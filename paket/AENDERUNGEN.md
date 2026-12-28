@@ -1,5 +1,8 @@
 # Änderungen
 
+## Fassung 19 (Testversion 15)
+- Beim Update steht jetzt da, worauf gerade gewartet wird: Download, Systemteil, Zustand der Sicherungen
+
 ## Fassung 19 (Testversion 14)
 - Zum Ausprobieren des Updates. Am Programm ist nichts geändert, der Teststand ist nachgeführt
 

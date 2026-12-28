@@ -96,6 +96,8 @@ def main(args):
     if args not in ([], ["suchen"]):
         print(__doc__)
         return 2
+    if not args:
+        print("Lade die neueste Fassung von GitHub, um sie zu vergleichen. Das kann einen Moment dauern ...", flush=True)
     with tempfile.TemporaryDirectory(prefix="sicherung-update-") as ordner:
         d, p = suchen(ordner)
         if args:

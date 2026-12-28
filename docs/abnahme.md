@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 14. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 15. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Auf einem echten
 Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 

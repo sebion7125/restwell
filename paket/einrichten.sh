@@ -202,6 +202,7 @@ chown root:root "$KONF/zeitplan"; chmod 644 "$KONF/zeitplan"
 trap - EXIT
 rm -f /usr/local/sbin/sicherung-platte.sh /usr/local/sbin/sicherung-neue-platte.sh \
   /usr/local/sbin/sicherung-system.sh /usr/local/sbin/sicherung-eingabe.py /etc/sicherung-platten
-echo "Sammle den Systemteil ..."
+echo "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
 systemctl start sicherung-system.service || echo "Fehlgeschlagen: journalctl -u sicherung-system"
+echo "Lese den Zustand der Sicherungen ..."
 systemctl start sicherung-status.service || echo "Fehlgeschlagen: journalctl -u sicherung-status"

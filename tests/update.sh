@@ -21,6 +21,7 @@ packen "Fassung 19 (Testversion 9)"; soll "älter" "$(u < /dev/null)" "nichts Ne
 packen "Fassung 19"; a="$(u suchen)"
 soll "fertige Fassung ist neuer als ihre Testversion" "$a" '"vorhanden": true'
 soll "alle Änderungen dazwischen" "$a" vierzehn; nicht "nicht die schon installierten" "$a" dreizehn
+soll "Meldung vor dem Download" "$(u <<< n | head -n 1)" "Lade die neueste Fassung"
 soll "Ablehnen" "$(u <<< n)" "Nichts geändert"
 [ ! -e "$T/gelaufen" ] || { echo "FEHLER trotz Nein installiert"; rc=1; }
 u <<< j >/dev/null; r=$?

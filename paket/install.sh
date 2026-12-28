@@ -23,6 +23,7 @@ fi
 # Ein Upload in die Cloud läuft einfach weiter, die Programme werden ihm nicht unter den Füßen
 # geändert (siehe einrichten.sh). Alles andere muss fertig sein.
 offen() { systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | awk '{print $1}' | grep -vE 'aufgewacht|sicherung-cloud' || true; }
+if [[ "$(offen)" == *sicherung-status* ]]; then echo "Warte kurz, bis der Zustand der Sicherungen gelesen ist ..."; fi
 for _ in {1..15}; do [[ "$(offen)" == *sicherung-status* ]] || break; sleep 2; done      # dauert nur Sekunden
 laeuft="$(offen)"
 case "$laeuft" in
