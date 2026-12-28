@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 21. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 22. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -25,15 +25,27 @@ auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 ## Nachgestellt
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
 
-Andere Distributionen mit Zwischenständen von Testversion 21, je eine frische virtuelle Maschine, `tests/vm/distribution.sh` und
+Alle Distributionen mit Zwischenständen von Testversion 21 und 22, je eine frische virtuelle Maschine, `tests/vm/distribution.sh` und
 `distribution-zurueck.sh`:
 - Installation samt fehlender Programme, Einrichtung über einen fertigen Plan, tägliche Sicherung auf die Systemplatte, Zeitgeber,
   `sicherung.sh schutz` ohne ❌, Systemteil, Archivprüfung ohne Fehler, Dateien zurückgeholt und verglichen, Oberfläche startet
   (ohne Bildschirm), zweite Installation darüber. Danach ein Programm entfernt und mit `wiederherstellen.sh` zurückgeholt, alles bis „Fertig“
-- Bestanden: Ubuntu 24.04 (restic 0.16.4), Debian 13, Fedora 44 mit SELinux (restic 0.19.1), Arch und openSUSE Tumbleweed mit SELinux
+- Bestanden: Ubuntu 26.04, Ubuntu 24.04 (restic 0.16.4), Debian 13, Fedora 44 mit SELinux (restic 0.19.1), Arch und openSUSE Tumbleweed mit SELinux
 - Dabei gefunden und behoben: SELinux ließ den Dienst nicht starten, `wiederherstellen.sh` öffnete kein Archiv auf der Systemplatte.
   Nur auf openSUSE beim Zurückholen des Systems: `tar` lief endlos, falscher Alarm zu den sudo-Regeln, SELinux-Kennzeichen fehlten
 - Nicht dabei: externe Platten, VeraCrypt, Cloud, Bedienung der Oberfläche, Snap- und Flatpak-Programme, neues System auf leerer Platte
+
+Entfernen mit Zwischenständen von Testversion 22, `tests/vm/deinstallieren.sh`:
+- Bei laufendem Upload und bei falschem Passwort bleibt alles, wie es ist, die Zeitgeber laufen weiter
+- Entfernt mit behaltenen Einstellungen: Archiv und Einstellungen unverändert. Nach neuer Installation sind Zeitplan, Autostart und
+  Sichern beim Einstecken wieder da, die alten Stände auch
+- Ganz entfernt: Archiv unverändert und fehlerfrei, Benutzer, Dienste und Programme weg, ein fremder Dienst mit ähnlichem Namen bleibt.
+  Danach neu eingerichtet und ins alte Archiv weitergesichert
+- Durchgelaufen: Ubuntu 26.04 und 24.04, Debian 13, Fedora 44 und openSUSE Tumbleweed mit SELinux, Arch. Desktop mit VeraCrypt (Ubuntu 26.04): nur mit behaltenen Einstellungen, über das Fenster
+- Dabei gefunden und behoben: Auf openSUSE fehlten `cmp` und `diff`, beim Entfernen blieb die Köderdatei liegen. Restwell prüft
+  jetzt alle Grundprogramme und installiert, was fehlt. Auf Fedora fehlte `perl`.
+  Seitdem gehört auch die Probe-Wiederherstellung (`sicherung.sh probe`) zur Prüfung
+- openSUSE außerdem: Scheitert die Paketabfrage, bleibt der vorige Systemteil
 
 Update eines eingerichteten Desktops mit Ubuntu 26.04 von Testversion 19 auf 21: Einstellungen unverändert, tägliche Sicherung auf eine
 VeraCrypt-Platte und Cloudsicherung setzen die alten Stände fort, Archivprüfung ohne Fehler, Schutz ohne ❌.

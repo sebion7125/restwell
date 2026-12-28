@@ -19,6 +19,7 @@
 #                                Anbieters von stdin (darf leer sein), es wird nicht gespeichert
 #   sprache KÜRZEL               Sprache für Oberfläche, Terminal und Berichte
 #   telegram-speichern           Token und Chat von stdin übernehmen
+#   deinstallieren behalten|alles   Restwell entfernen, Archive bleiben (deinstallieren.sh)
 #   intern-loesen                Schutz des Archivs auf der internen Platte aufheben, um sie auszuhängen
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
@@ -329,5 +330,6 @@ case "$was" in
     nichts_laeuft
     helfer_intern intern-loesen || fehler "$(txt 'Das Archiv wird noch benutzt')"
     sag 'Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt.' ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  deinstallieren) exec "$LIB/deinstallieren.sh" "$@" ;;
+  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

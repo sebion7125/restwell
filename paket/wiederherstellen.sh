@@ -99,8 +99,11 @@ for tag in ("system", "ausnahmen"):
     t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
     vor = [x for x in t if not ende or x["z"] < ende[0]]
     if t:
-        x = vor[-1] if vor else t[0]
-        print(tag, x["id"], zeit(x), x["hostname"], "" if vor else "spaeter")' "$STAND" "$QUELLE")"
+        # Auch hier geht ein vollständiger vor, sonst mit Warnung
+        x = ([y for y in vor if not halb(y)] or vor)[-1] if vor else ([y for y in t if not halb(y)] or t)[0]
+        print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + ("" if vor else "spaeter"))
+        if vor and vor[-1] is not x:
+            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])' "$STAND" "$QUELLE")"
 case $? in
   0) ;;
   3) sag 'Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben.' >&2; exit 1 ;;
@@ -110,13 +113,14 @@ esac
 STAND=""; SYSTEM_ID=""; AUSNAHMEN_ID=""
 while read -r was id zeit rechner zusatz; do
   case "$was" in
-    home) STAND="$id"; sag 'Home:       %s von %s' "${zeit/_/ }" "$rechner"
-      [ -z "$zusatz" ] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen.' ;;
+    home) STAND="$id"; sag 'Home:       %s von %s' "${zeit/_/ }" "$rechner" ;;
     neuer) sag '  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben.' "$id" "${zeit/_/ }" ;;
+    uebergangen) sag '  Der neuere vom %s ist unvollständig und wird nicht benutzt.' "${zeit/_/ }" ;;
     system) SYSTEM_ID="$id"; sag 'Systemteil: %s' "${zeit/_/ }" ;;
     ausnahmen) AUSNAHMEN_ID="$id"; sag 'Ausnahmen:  %s' "${zeit/_/ }" ;;
   esac
-  [ "$zusatz" != spaeter ] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
+  [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen.'
+  [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
 done <<< "$passend"
 
 A="${ARBEIT:-$HOME/wiederherstellung}"; mkdir -p "$A"; chmod 700 "$A"
@@ -168,7 +172,11 @@ andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergebe
   }
   ist_da() { if [ "$art" = pacman ]; then pacman -Qq "$1"; else rpm -q "$1"; fi >/dev/null 2>&1; }
   if [ "$art" = pacman ]; then      # Arch verträgt keine neuen Pakete auf einem sonst alten System, deshalb alles zusammen
-    sudo pacman -Syu || offen "$(txt 'Zuerst das System aktualisieren: sudo pacman -Syu')"
+    if ! sudo pacman -Syu; then
+      cp "$A/soll" "$HOME/pakete-manuell.txt"
+      offen "$(txt 'Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren' "$HOME/pakete-manuell.txt")"
+      return 0
+    fi
     pacman -Slq | sort -u > "$A/verfuegbar"
   elif [ "$art" = dnf ]; then dnf -q repoquery --available --queryformat '%{name}\n' | sort -u > "$A/verfuegbar"
   else sudo zypper refresh; zypper --quiet --xmlout search --type package | sed -n 's/.*<solvable [^>]*name="\([^"]*\)".*/\1/p' | sort -u > "$A/verfuegbar"; fi

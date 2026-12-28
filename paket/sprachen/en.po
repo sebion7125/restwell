@@ -1725,6 +1725,30 @@ msgid "Jetzt dem Bot in Telegram „Hallo“ schicken. Ich warte bis zu drei Min
 msgstr "Now send “Hello” to the bot in Telegram. I will wait up to three minutes ..."
 
 #: oberflaeche.py
+msgid "Restwell entfernen"
+msgstr "Remove Restwell"
+
+#: oberflaeche.py
+msgid "Entfernt werden Programme, Dienste, Zeitplan und diese Oberfläche. Alle Archive bleiben liegen, auf Platten und in der Cloud. Es wird aber nichts mehr gesichert."
+msgstr "This removes the programs, services, schedule and this app. All archives stay where they are, on drives and in the cloud. But nothing will be backed up anymore."
+
+#: oberflaeche.py
+msgid "Einstellungen und Passwort behalten.\nNach einer neuen Installation geht es damit weiter."
+msgstr "Keep settings and password.\nAfter a new installation, everything continues from there."
+
+#: oberflaeche.py
+msgid "Auch Einstellungen und Passwort löschen"
+msgstr "Delete settings and password too"
+
+#: oberflaeche.py
+msgid "Ohne das restic-Passwort lassen sich deine Archive nie wieder öffnen. Gib es zur Sicherheit ein, am besten von deinem Notfallblatt."
+msgstr "Without the restic password, your archives can never be opened again. Enter it to be safe, ideally from your emergency sheet."
+
+#: oberflaeche.py
+msgid "Restwell wird entfernt ..."
+msgstr "Removing Restwell ..."
+
+#: oberflaeche.py
 msgid "Montag"
 msgstr "Monday"
 
@@ -1961,6 +1985,14 @@ msgid "VeraCrypt-Container und Ordner damit. Sie werden jedes Mal ganz gelesen, 
 msgstr "VeraCrypt containers and folders with them. They are read completely each time because their date and size say nothing about changes."
 
 #: oberflaeche.py
+msgid "Entfernt Restwell von diesem Rechner. Alle Archive bleiben liegen, auf Platten und in der Cloud."
+msgstr "Removes Restwell from this computer. All archives stay where they are, on drives and in the cloud."
+
+#: oberflaeche.py
+msgid "Restwell entfernen ..."
+msgstr "Remove Restwell ..."
+
+#: oberflaeche.py
 msgid "Prüft, ob Skripte, Passwörter und Archive vor deinen eigenen Programmen geschützt sind."
 msgstr "Checks whether scripts, passwords and archives are protected from your own programs."
 
@@ -1987,6 +2019,10 @@ msgstr "Backup running"
 #: oberflaeche.py
 msgid "Die Oberfläche startet sich mit der neuen Fassung neu."
 msgstr "The app restarts with the new version."
+
+#: oberflaeche.py
+msgid "Die Oberfläche ist gerade beschäftigt (offener Dialog oder Zurückholen). Bitte zuerst beenden."
+msgstr "The app is busy right now (open dialog or restoring). Please close it first."
 
 #: oberflaeche.py
 msgid "heute"
@@ -2207,6 +2243,10 @@ msgstr "This label already exists."
 #: oberflaeche.py
 msgid "Ordner auswählen"
 msgstr "Choose folder"
+
+#: oberflaeche.py
+msgid "Unter „Zurückholen“ ist noch ein Archiv geöffnet. Bitte zuerst schließen."
+msgstr "An archive is still open under \"Restore\". Please close it first."
 
 #: oberflaeche.py
 msgid "Zeitplan"
@@ -2657,6 +2697,10 @@ msgid "Erster Upload"
 msgstr "First upload"
 
 #: oberflaeche.py
+msgid "In der Cloud noch nicht als vollständig bestätigt: {0}. Das holt der nächste Upload nach."
+msgstr "Not yet confirmed as complete in the cloud: {0}. The next upload will catch up on that."
+
+#: oberflaeche.py
 msgid "Wenig Platz"
 msgstr "Low space"
 
@@ -2875,6 +2919,10 @@ msgstr "Error {0}"
 #: oberflaeche.py
 msgid "vollständig {0}, danach nur unvollständig: {1}"
 msgstr "complete {0}, since then only incomplete: {1}"
+
+#: oberflaeche.py
+msgid "Bestätigung fehlt"
+msgstr "Confirmation missing"
 
 #: oberflaeche.py
 msgid "Upload steht seit {0:%H:%M} Uhr"
@@ -3140,6 +3188,54 @@ msgstr "Install now? Settings and archives stay. [y/N] "
 msgid " von {0} KiB ({1} %)"
 msgstr " of {0} KiB ({1} %)"
 
+#: deinstallieren.sh
+msgid "nur als root"
+msgstr "only as root"
+
+#: deinstallieren.sh
+msgid "%s. Es wurde nichts entfernt."
+msgstr "%s. Nothing was removed."
+
+#: deinstallieren.sh
+msgid "Nicht ganz entfernt: %s"
+msgstr "Not completely removed: %s"
+
+#: deinstallieren.sh
+msgid "Das restic-Passwort stimmt nicht"
+msgstr "The restic password is not correct"
+
+#: deinstallieren.sh
+msgid "Es läuft noch ein Auftrag der Sicherung (%s)"
+msgstr "A backup job is still running (%s)"
+
+#: deinstallieren.sh
+msgid "Die externe Platte wird noch benutzt"
+msgstr "The external drive is still in use"
+
+#: deinstallieren.sh
+msgid "Das Archiv auf der internen Platte wird noch benutzt"
+msgstr "The archive on the internal drive is still in use"
+
+#: deinstallieren.sh
+msgid "Unter %s ist noch etwas eingehängt"
+msgstr "Something is still mounted under %s"
+
+#: deinstallieren.sh
+msgid "Entferne Dienste und Zeitplan ..."
+msgstr "Removing services and schedule ..."
+
+#: deinstallieren.sh
+msgid "Entferne gesammelte Daten ..."
+msgstr "Removing collected data ..."
+
+#: deinstallieren.sh
+msgid "Entferne Programme ..."
+msgstr "Removing programs ..."
+
+#: deinstallieren.sh
+msgid "Das Archiv auf der Systemplatte bleibt: %s (nur mit sudo lesbar)"
+msgstr "The archive on the system drive stays: %s (only readable with sudo)"
+
 #: dienst.sh
 msgid "Konfiguration fehlt: %s"
 msgstr "Configuration missing: %s"
@@ -3361,6 +3457,10 @@ msgid "Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-
 msgstr "The system part is older than 7 days or missing: journalctl -u sicherung-system"
 
 #: dienst.sh
+msgid "Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system"
+msgstr "The system part could not be collected again last time, the previous one is being backed up: journalctl -u sicherung-system"
+
+#: dienst.sh
 msgid "Seit über %s Tagen keine externe Sicherung. Bitte eine Platte anstecken."
 msgstr "No external backup for more than %s days. Please plug in a drive."
 
@@ -3387,6 +3487,10 @@ msgstr "❌ Archive cannot be read"
 #: dienst.sh
 msgid "%s %s: vollständig %s, danach nur unvollständig (%s)"
 msgstr "%s %s: complete %s, after that only incomplete (%s)"
+
+#: dienst.sh
+msgid "%s %s: %s, in der Cloud noch nicht als vollständig bestätigt. Das holt der nächste Upload nach"
+msgstr "%s %s: %s, not yet confirmed as complete in the cloud. The next upload will catch up on that"
 
 #: dienst.sh
 msgid "⏳ Sicherung läuft gerade, Prüfung entfällt"
@@ -3689,10 +3793,6 @@ msgid "Der Empfang per Telegram startet nicht"
 msgstr "Receiving via Telegram does not start"
 
 #: einrichten.sh
-msgid "nur als root"
-msgstr "only as root"
-
-#: einrichten.sh
 msgid "Unbekannter Benutzer: %s"
 msgstr "Unknown user: %s"
 
@@ -3981,10 +4081,6 @@ msgid "Es läuft noch ein Auftrag der Sicherung, die Laufwerke bleiben eingehän
 msgstr "A backup job is still running, the drives stay mounted"
 
 #: helfer.sh
-msgid "Das Archiv auf der internen Platte wird noch benutzt"
-msgstr "The archive on the internal drive is still in use"
-
-#: helfer.sh
 msgid "Die Platte wird noch benutzt"
 msgstr "The drive is still in use"
 
@@ -4177,6 +4273,14 @@ msgid "Schritt %s von 5: %s"
 msgstr "Step %s of 5: %s"
 
 #: sammeln.sh
+msgid "Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorige Systemteil bleibt."
+msgstr "The list of installed packages could not be read (%s). The previous system part stays."
+
+#: sammeln.sh
+msgid "Hinweis: %s antwortet nicht, die Liste vom vorigen Mal bleibt."
+msgstr "Note: %s does not respond, the list from last time stays."
+
+#: sammeln.sh
 msgid "Listen der installierten Programme"
 msgstr "lists of installed programs"
 
@@ -4221,8 +4325,8 @@ msgid "Noch nicht eingerichtet: install.sh starten"
 msgstr "Not set up yet: run install.sh"
 
 #: sicherung.sh
-msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
-msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
 
 #: sicherung.sh
 msgid "Die Platte \"%s\" ist gerade unter %s geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?"
@@ -4335,6 +4439,62 @@ msgstr "Checked and harmless? Clear the alarm and record the decoy files again?"
 #: sicherung.sh
 msgid "Alarm bleibt bestehen."
 msgstr "The alarm stays open."
+
+#: sicherung.sh
+msgid "Achtung: Dein mount-platten.sh öffnet Laufwerke über Restwell und funktioniert danach nicht mehr."
+msgstr "Attention: Your mount-platten.sh opens drives through Restwell and will no longer work afterwards."
+
+#: sicherung.sh
+msgid "Das Archiv auf %s ist danach nicht mehr vor deinen eigenen Programmen geschützt."
+msgstr "After that, the archive on %s is no longer protected from your own programs."
+
+#: sicherung.sh
+msgid "Der Schlüssel von Restwell bleibt beim Cloudanbieter hinterlegt, bis du ihn dort entfernst."
+msgstr "The key of Restwell stays registered with your cloud provider until you remove it there."
+
+#: sicherung.sh
+msgid "Restwell wird von diesem Rechner entfernt: Programme, Dienste, Zeitplan und Oberfläche."
+msgstr "Restwell will be removed from this computer: programs, services, schedule and app."
+
+#: sicherung.sh
+msgid "Alle Archive bleiben liegen, auf Platten und in der Cloud. Es wird aber nichts mehr gesichert."
+msgstr "All archives stay where they are, on drives and in the cloud. But nothing will be backed up anymore."
+
+#: sicherung.sh
+msgid "  1  Einstellungen und Passwort behalten. Nach einer neuen Installation geht es damit weiter"
+msgstr "  1  Keep settings and password. After a new installation, everything continues from there"
+
+#: sicherung.sh
+msgid "  2  Auch Einstellungen und Passwort löschen"
+msgstr "  2  Delete settings and password too"
+
+#: sicherung.sh
+msgid "Auswahl [1]: "
+msgstr "Choice [1]: "
+
+#: sicherung.sh
+msgid "restic-Passwort: "
+msgstr "restic password: "
+
+#: sicherung.sh
+msgid "Restwell jetzt entfernen?"
+msgstr "Remove Restwell now?"
+
+#: sicherung.sh
+msgid "Restwell ist entfernt."
+msgstr "Restwell has been removed."
+
+#: sicherung.sh
+msgid "Restwell ist entfernt, bis auf die oben genannten Reste."
+msgstr "Restwell has been removed, except for the leftovers listed above."
+
+#: sicherung.sh
+msgid "Einstellungen und Passwort liegen weiter geschützt in /etc/sicherung."
+msgstr "Settings and password are still stored, protected, in /etc/sicherung."
+
+#: sicherung.sh
+msgid "Programme wie restic und rclone bleiben installiert, weil auch andere sie brauchen könnten."
+msgstr "Programs like restic and rclone stay installed, because others might need them too."
 
 #: sicherung.sh
 msgid "Ungültiger Eintrag in EXTERNE: %s"
@@ -4849,10 +5009,6 @@ msgid "  OFFEN: %s"
 msgstr "  OPEN: %s"
 
 #: wiederherstellen.sh
-msgid "restic-Passwort: "
-msgstr "restic password: "
-
-#: wiederherstellen.sh
 msgid "Archiv lässt sich nicht öffnen."
 msgstr "The archive cannot be opened."
 
@@ -4885,12 +5041,12 @@ msgid "Home:       %s von %s"
 msgstr "Home:        %s from %s"
 
 #: wiederherstellen.sh
-msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen."
-msgstr "  This snapshot is incomplete: the run was interrupted, or some files could not be read."
-
-#: wiederherstellen.sh
 msgid "  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben."
 msgstr "  There is a newer but incomplete snapshot: %s from %s. To use it, start again and enter its ID."
+
+#: wiederherstellen.sh
+msgid "  Der neuere vom %s ist unvollständig und wird nicht benutzt."
+msgstr "  The newer one from %s is incomplete and will not be used."
 
 #: wiederherstellen.sh
 msgid "Systemteil: %s"
@@ -4899,6 +5055,10 @@ msgstr "System part: %s"
 #: wiederherstellen.sh
 msgid "Ausnahmen:  %s"
 msgstr "Exceptions:  %s"
+
+#: wiederherstellen.sh
+msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen."
+msgstr "  This snapshot is incomplete: the run was interrupted, or some files could not be read."
 
 #: wiederherstellen.sh
 msgid "  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand."
@@ -4941,8 +5101,8 @@ msgid "1/6 Paketquellen und Pakete"
 msgstr "1/6 Package sources and packages"
 
 #: wiederherstellen.sh
-msgid "Zuerst das System aktualisieren: sudo pacman -Syu"
-msgstr "Update the system first: sudo pacman -Syu"
+msgid "Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren"
+msgstr "No packages were installed because updating the system failed. First: sudo pacman -Syu, then install the packages from %s"
 
 #: wiederherstellen.sh
 msgid "Im Ganzen ging es nicht, versuche einzeln ..."

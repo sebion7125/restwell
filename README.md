@@ -17,7 +17,7 @@ Nötig sind systemd und eine der Paketverwaltungen `apt`, `dnf`, `pacman` oder `
 | System | Getestet |
 |---|---|
 | Kubuntu 26.04 | auf echten Rechnern, Laptop und Desktop |
-| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtuellen Maschinen: installieren, sichern, Archiv prüfen, Dateien und ein Programm zurückholen |
+| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtuellen Maschinen: installieren, sichern, Archiv prüfen, Dateien und ein Programm zurückholen, Restwell entfernen |
 | andere mit diesen Paketverwaltungen, zum Beispiel Linux Mint | nein, müsste aber gehen |
 | ohne systemd (Alpine, Void, Devuan), mit schreibgeschütztem System (Silverblue, SteamOS), NixOS, Windows | geht nicht |
 
@@ -34,6 +34,8 @@ cd "$(mktemp -d)" && wget -qO- https://codeload.github.com/sebion7125/restwell/t
 
 Den Rest macht der Assistent. Auf einem schon eingerichteten Rechner aktualisiert derselbe Befehl, Einstellungen und Archive
 bleiben. Ab dann geht das auch im Programm: „Einstellungen“, „Update“ oder `sicherung.sh update`.
+
+Wieder entfernen: „Einstellungen“, „Entfernen“ oder `sicherung.sh deinstallieren`. Die Archive bleiben dabei immer liegen.
 
 Alles Weitere in [paket/LIESMICH.md](paket/LIESMICH.md), Änderungen in [paket/AENDERUNGEN.md](paket/AENDERUNGEN.md).
 

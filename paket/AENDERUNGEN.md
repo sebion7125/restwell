@@ -1,5 +1,19 @@
 # Änderungen
 
+## Fassung 19 (Testversion 22)
+- Neu: Restwell lässt sich wieder entfernen, unter „Einstellungen“, „Entfernen“ oder mit `sicherung.sh deinstallieren`. Archive
+  bleiben immer liegen, auf Platten und in der Cloud
+- Einstellungen und Passwort bleiben auf Wunsch erhalten, eine neue Installation macht dann dort weiter. Wer auch sie löscht,
+  muss vorher das restic-Passwort eingeben
+- Behoben: Ließ sich die Liste der installierten Pakete nicht lesen, entstand trotzdem ein neuer Systemteil mit leerer Liste. Jetzt
+  bleibt der vorige, und die tägliche Sicherung weist darauf hin
+- Behoben: „Linux neu aufsetzen“ wählte beim Systemteil auch einen unvollständigen Stand, ohne zu warnen. Jetzt geht der letzte
+  vollständige vor
+- Behoben: Klappt auf Arch die Aktualisierung des Systems nicht, installiert „Linux neu aufsetzen“ keine einzelnen Pakete mehr
+- Behoben: Einige Grundprogramme setzte Restwell stillschweigend voraus, zum Beispiel `perl` (fehlt auf Fedora) oder `cmp` und `diff`
+  (fehlen auf openSUSE). Bei jeder Installation und jedem Update prüft es sie jetzt und installiert, was fehlt
+- Übersicht und Bericht zeigen, wenn ein Stand in der Cloud noch nicht als vollständig bestätigt ist
+
 ## Fassung 19 (Testversion 21)
 - Restwell lässt sich jetzt auch auf Fedora, Arch, openSUSE und Debian installieren. Fehlende Programme holt es dort über die
   eigene Paketverwaltung. Getestet ist das in virtuellen Maschinen, auf echten Rechnern bisher nur Kubuntu 26.04

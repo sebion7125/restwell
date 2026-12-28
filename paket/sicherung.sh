@@ -51,6 +51,7 @@ Mit deinem Linux-Passwort:
   sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en
   sicherung.sh telegram        Telegram-Bot einrichten
   sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren
+  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen
   sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen
   sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen
   sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt
@@ -300,11 +301,12 @@ melder() {   # neue Meldungen des Dienstes auf dem Bildschirm zeigen (sicherung-
   echo "$groesse" > "$marke"
 }
 
+KOEDERTEXT='Diese Datei gehört zur Datensicherung (sicherung.sh).\nWird sie verändert oder gelöscht, gibt es Trojaner-Alarm.\n'
 koeder() {   # fehlende Köderdateien anlegen. Das darf nur der Benutzer selbst, der Dienst nicht.
   local k
   for k in "${KOEDER[@]}"; do
     if [ -w "$(dirname "$k")" ] && [ ! -e "$k" ]; then
-      printf 'Diese Datei gehört zur Datensicherung (sicherung.sh).\nWird sie verändert oder gelöscht, gibt es Trojaner-Alarm.\n' > "$k"
+      printf '%b' "$KOEDERTEXT" > "$k"
     fi
   done
 }
@@ -316,6 +318,65 @@ entwarnung() {
   [ "${1:-}" = ja ] || ja_sagen "$(txt 'Geprüft und harmlos? Alarm aufheben und Köder neu erfassen?')" || { sag 'Alarm bleibt bestehen.'; return 1; }
   koeder
   mit_passwort entwarnung
+}
+
+deinstallieren_hinweise() {   # was nach dem Entfernen anders ist, auch für die Oberfläche
+  if grep -qs 'sicherung-helfer' "$HOME/.local/bin/mount-platten.sh"; then
+    sag 'Achtung: Dein mount-platten.sh öffnet Laufwerke über Restwell und funktioniert danach nicht mehr.'
+  fi
+  if [ "$I_ART" = ort ]; then sag 'Das Archiv auf %s ist danach nicht mehr vor deinen eigenen Programmen geschützt.' "$I_ORT"; fi
+  if [[ "${CLOUD_ARCHIV:-}" == sftp:* ]]; then sag 'Der Schlüssel von Restwell bleibt beim Cloudanbieter hinterlegt, bis du ihn dort entfernst.'; fi
+}
+
+deinstallieren() {   # deinstallieren [behalten|alles]: ohne Angabe fragt es, was mit den Einstellungen geschehen soll
+  local art="$1" a geheim="" k f rc=0 units="${HOME:?}/.config/systemd/user" auto="${XDG_CONFIG_HOME:-${HOME:?}/.config}/autostart/sicherung.desktop"
+  [[ "$art" =~ ^(|behalten|alles)$ ]] || hilfe
+  if [ -t 0 ]; then
+    sag 'Restwell wird von diesem Rechner entfernt: Programme, Dienste, Zeitplan und Oberfläche.'
+    sag 'Alle Archive bleiben liegen, auf Platten und in der Cloud. Es wird aber nichts mehr gesichert.'
+    deinstallieren_hinweise
+    if [ -z "$art" ]; then
+      echo
+      sag '  1  Einstellungen und Passwort behalten. Nach einer neuen Installation geht es damit weiter'
+      sag '  2  Auch Einstellungen und Passwort löschen'
+      read -rp "$(txt 'Auswahl [1]: ')" a
+      case "$a" in ""|1) art=behalten ;; 2) art=alles ;; *) sag 'Abgebrochen.'; return 1 ;; esac
+    fi
+    if [ "$art" = alles ] && [ -s "$KONF_DIR/passwort" ]; then
+      sag 'Ohne das restic-Passwort lassen sich deine Archive nie wieder öffnen. Gib es zur Sicherheit ein, am besten von deinem Notfallblatt.'
+      read -rsp "$(txt 'restic-Passwort: ')" geheim; echo
+    fi
+    ja_sagen "$(txt 'Restwell jetzt entfernen?')" || { sag 'Abgebrochen.'; return 1; }
+    sudo -k; sudo true || return 1
+    a=0; /usr/local/bin/sicherung-oberflaeche --ende || a=$?
+    [ "$a" -ne 3 ] || return 1      # 3 = beschäftigt. Startet die Oberfläche gar nicht, läuft auch keine
+  else
+    [ -n "$art" ] || hilfe
+    [ "$art" != alles ] || IFS= read -r geheim || true
+  fi
+  # Vorher merken: War das Sichern beim Einstecken an?
+  if [ "$art" = behalten ] && ls -d "$units"/dev-disk-*.wants/sicherung-extern-*.service >/dev/null 2>&1; then touch "$EIGENES/einstecken"
+  else rm -f "${EIGENES:?}/einstecken"; fi
+  printf '%s\n' "$geheim" | mit_passwort deinstallieren "$art" || rc=$?
+  unset geheim
+  if [ -e "$VERWALTEN" ]; then      # abgelehnt oder abgebrochen, alles ist noch da
+    rm -f "${EIGENES:?}/einstecken"; [ "$rc" -ne 0 ] || rc=1; return "$rc"
+  fi
+  # Ab hier nur noch eigene Dateien, dafür braucht es keine Rechte
+  for f in "$units"/sicherung-extern-*.service "$units"/sicherung-melder.{path,service}; do
+    [ -e "$f" ] || continue
+    systemctl --user disable --now "$(basename "$f")" 2>/dev/null; rm -f "${f:?}"
+  done
+  systemctl --user daemon-reload 2>/dev/null
+  # Köderdateien nur, wenn sie unverändert unsere sind
+  for k in "${KOEDER[@]}"; do if [ -f "$k" ] && cmp -s "$k" <(printf '%b' "$KOEDERTEXT"); then rm -f "${k:?}"; fi; done
+  if [ "$art" = behalten ]; then [ ! -e "$auto" ] || mv "$auto" "$EIGENES/autostart.desktop"
+  else rm -f "${auto:?}"; rm -rf "${XDG_STATE_HOME:-${HOME:?}/.local/state}/sicherung"; fi
+  echo
+  if [ "$rc" -eq 0 ]; then sag 'Restwell ist entfernt.'; else sag 'Restwell ist entfernt, bis auf die oben genannten Reste.'; fi
+  if [ "$art" = behalten ]; then sag 'Einstellungen und Passwort liegen weiter geschützt in /etc/sicherung.'; fi
+  sag 'Programme wie restic und rclone bleiben installiert, weil auch andere sie brauchen könnten.'
+  return "$rc"
 }
 
 dienste() {   # dienste [an]: für jede Platte den Dienst anlegen, der beim Einstecken startet
@@ -664,6 +725,8 @@ case "${1:-}" in
   update)     "$LIB/update.py" ;;
   update-suchen) "$LIB/update.py" suchen ;;      # für die Oberfläche
   update-fenster) "$LIB/update.py"; read -rp "$(txt 'Fertig. Eingabetaste schließt das Fenster. ')" _ ;;
+  deinstallieren) deinstallieren "${2:-}"; exit ;;      # exit: Danach gibt es diese Datei nicht mehr
+  deinstallieren-hinweise) deinstallieren_hinweise ;;      # für die Oberfläche
   koeder)     koeder ;;
   dienste)    dienste "${2:-}" ;;
   melder)     melder ;;

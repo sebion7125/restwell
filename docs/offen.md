@@ -10,7 +10,6 @@
   Verantwortliche signiert jede Fassung mit einem eigenen Schlüssel, `update.py` prüft mit `ssh-keygen -Y verify`
 - Update als Ganzes umschalten: Heute wird jede Datei einzeln in einem Zug ersetzt. Bricht die Installation mittendrin ab, liegen
   alte und neue Dateien nebeneinander, bis man sie noch einmal startet
-- Deinstallieren gibt es nicht als Befehl
 - Andere Distributionen als Ubuntu auf echten Rechnern, dort besonders externe Platten, VeraCrypt und die Oberfläche von Hand
 - Snap- und Flatpak-Programme mit echten Paketen zurückholen
 - Monatliche automatische Probe-Wiederherstellung

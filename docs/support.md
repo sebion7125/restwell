@@ -76,7 +76,7 @@ Mit einer anderen wirkt das vorhandene Archiv verschwunden, obwohl es noch da is
 ## Update und Rückweg
 - Update: „Einstellungen“, „Update“ oder `sicherung.sh update`. Von Hand: Paket entpacken, darin `bash install.sh`. Einstellungen und Archive bleiben
 - Rückweg auf Fassung 18: `docs/abnahme.md`, letzter Abschnitt. Geht nur auf Rechnern, die vorher Fassung 18 hatten
-- Ein Programm zum Deinstallieren gibt es nicht. Vorübergehend abschalten: „Einstellungen“, „Zeitplan“, alle Haken weg
+- Entfernen: „Einstellungen“, „Entfernen“ oder `sicherung.sh deinstallieren`. Archive bleiben immer liegen. Nur vorübergehend abschalten: „Einstellungen“, „Zeitplan“, alle Haken weg
 
 ## Daten zurückholen
 Zuerst über die Oberfläche („Zurückholen“), sie überschreibt nie etwas. Rechner kaputt: `paket/LIESMICH.md`, „Nur einzelne Daten

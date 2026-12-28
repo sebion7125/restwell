@@ -57,6 +57,26 @@ command -v notify-send >/dev/null || pakete+=("$meldung")
 command -v pkexec >/dev/null || pakete+=("$polkit")
 if [ "$art" = apt ]; then command -v dpkg-repack >/dev/null || pakete+=(dpkg-repack); fi
 /usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' 2>/dev/null || pakete+=("$qt")
+# Grundprogramme. Meist sind sie da, aber nicht überall: Fedora kommt ohne perl, das kleinste openSUSE ohne cmp und diff
+fdisk="util-linux"; perl="perl"
+case "$art" in apt) fdisk=fdisk ;; dnf) perl="perl-interpreter" ;; esac
+while read -r prog paket; do
+  # sfdisk und mkfs.ext4 liegen oft nur im Suchpfad von root
+  if ! PATH="$PATH:/usr/sbin:/sbin" command -v "$prog" >/dev/null && [[ " ${pakete[*]} " != *" $paket "* ]]; then pakete+=("$paket"); fi
+done <<< "awk gawk
+sed sed
+grep grep
+find findutils
+tar tar
+cmp diffutils
+diff diffutils
+perl $perl
+flock util-linux
+lsblk util-linux
+blkid util-linux
+findmnt util-linux
+sfdisk $fdisk
+mkfs.ext4 e2fsprogs"
 if [ ${#pakete[@]} -gt 0 ]; then
   case "$art" in
     apt) sudo apt-get update -q || true; sudo apt-get install -y "${pakete[@]}" ;;
@@ -184,6 +204,9 @@ done
 rmdir "$HOME/.local/share/sicherung-system" 2>/dev/null || true
 
 /usr/local/bin/sicherung.sh koeder
+# Nach dem Entfernen mit behaltenen Einstellungen (deinstallieren in sicherung.sh) so weitermachen wie vorher
+if [ -e "$STAND/autostart.desktop" ]; then mkdir -p "$HOME/.config/autostart"; mv "$STAND/autostart.desktop" "$HOME/.config/autostart/sicherung.desktop"; fi
+if [ -e "$STAND/einstecken" ]; then rm -f "${STAND:?}/einstecken"; AUTOMATIK=ja; fi
 # Automatik beim Einstecken: neu eingerichtet immer an, beim Umstieg nach der Antwort, danach so lassen, wie sie ist
 if [ -n "$NEU" ] || [ "$AUTOMATIK" = ja ] || { [ -z "$AUTOMATIK" ] && ls -d "$UNITS"/dev-disk-*.wants >/dev/null 2>&1; }; then
   /usr/local/bin/sicherung.sh dienste an

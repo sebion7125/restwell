@@ -16,7 +16,7 @@ You need systemd and one of the package managers `apt`, `dnf`, `pacman` or `zypp
 | System | Tested |
 |---|---|
 | Kubuntu 26.04 | on real computers, a laptop and a desktop |
-| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtual machines: install, back up, check the archive, restore files and a program |
+| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtual machines: install, back up, check the archive, restore files and a program, remove Restwell |
 | others with these package managers, such as Linux Mint | no, but should work |
 | without systemd (Alpine, Void, Devuan), with a read-only system (Silverblue, SteamOS), NixOS, Windows | does not work |
 
@@ -33,6 +33,8 @@ cd "$(mktemp -d)" && wget -qO- https://codeload.github.com/sebion7125/restwell/t
 
 The assistant does the rest. On a computer that is already set up, the same command updates it and keeps settings and archives.
 From then on, updates also work inside the program: "Settings", "Update" or `sicherung.sh update`.
+
+To remove it: "Settings", "Remove" or `sicherung.sh deinstallieren`. The archives always stay where they are.
 
 ## Language
 

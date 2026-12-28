@@ -16,6 +16,8 @@ summe="$(du 'cd ~/Dokumente; export LC_ALL=C; cat x/*.txt gross.bin | sha256sum'
 install -d -o test ~test/paket; tar xzf "$1" -C ~test/paket; chown -R test: ~test/paket
 a="$(du 'bash ~/paket/restwell-main/paket/install.sh')"; echo "$a" | tail -n 25
 soll "Installation" "$a" "Noch ist nichts eingerichtet"
+fehlt=""; for i in awk sed grep find tar cmp diff perl flock lsblk blkid findmnt sfdisk mkfs.ext4; do PATH="$PATH:/usr/sbin:/sbin" command -v "$i" >/dev/null || fehlt+=" $i"; done
+soll "Grundprogramme da" "fehlt:$fehlt." "fehlt:."
 echo "restic: $(restic version 2>&1 | cut -c1-40)"
 /usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' && ok "PyQt6" || schlecht "PyQt6 lädt nicht"
 p="$(python3 -c 'import json; print(json.dumps({"passwort":"geheim-nur-test","intern":{"name":"intern","art":"setzen","wo":"system","quellen":["home"]},"einstellen":{"conf":{},"zeitplan":{"TAEGLICH":"ja"}}}))' | /usr/local/sbin/sicherung-verwalten assistent 2>&1)"
@@ -34,6 +36,7 @@ restic -r "$A" snapshots --compact 2>&1 | tail -n 8
 soll "Archivprüfung" "$(restic -r "$A" check 2>&1)" "no errors were found"
 rm -rf /root/zurueck; restic -r "$A" restore latest --tag home --target /root/zurueck >/dev/null 2>&1
 soll "zurückgeholt" "$(cd /root/zurueck/"$(echo ~test)"/Dokumente && export LC_ALL=C && cat x/*.txt gross.bin | sha256sum)" "$summe"
+soll "Probe-Wiederherstellung" "$(/usr/local/sbin/sicherung-verwalten abfrage probe intern "$(echo ~test)/Dokumente/x" 2>&1 </dev/null)" "Test bestanden"      # SELinux gibt systemd keine Leitung von sshd weiter
 du 'cd ~; timeout 60 env QT_QPA_PLATFORM=offscreen sicherung.sh status' | head -c 150; echo
 b="$(du 'QT_QPA_PLATFORM=offscreen timeout 40 /usr/local/bin/sicherung-oberflaeche; echo "rc $?"')"; soll "Oberfläche läuft (bis zum Abbruch)" "$b" "rc 124"
 x="$(du 'bash ~/paket/restwell-main/paket/install.sh')"; soll "noch einmal installieren" "$x" "Prüfen, ob alles geschützt ist"

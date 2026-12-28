@@ -23,6 +23,7 @@ os.environ.update(HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_AN
                   XDG_CONFIG_HOME=T + "/config", QT_QPA_PLATFORM="offscreen", QT_LOGGING_RULES="*.debug=false", PATH=T + "/bin:" + os.environ["PATH"])
 for name, inhalt in (("sicherung.sh", f"""case "$1 ${{2:-}}" in "status cloud") cat {T}/cloud.json ;; "status ") cat {T}/status.json ;;
   sftp-finger*) case "$2" in *aus*) echo "antwortet nicht"; exit 1 ;; u1.*) echo "{einrichtung_finger}" ;; *) echo "SHA256:{'B' * 43}" ;; esac ;;
+  deinstallieren-hinweise*) echo "Hinweis zum Test" ;; deinstallieren*) echo "$2 $(cat)" > {T}/entfernt; echo "es laeuft noch etwas" >&2; exit 1 ;;
   update-suchen*) echo "» Schritt 2 von 3" >&2; cat {T}/update.json ;; assistent*|einstellen*) cat > {T}/plan.json; echo fertig ;; esac"""),
                      ("rclone", 'printf "[%s]\\ntype = drive\\n" "$3"')):
     with open(f"{T}/bin/{name}", "w", encoding="utf-8") as f:
@@ -332,6 +333,11 @@ for n in range(z.quelle.count()):
     ist[z.quelle.currentData()] = [z.stand.itemText(i).split(", ", 1)[1][6:].removeprefix("Uhr ") for i in range(z.stand.count())]
 pruefe(f"Liste der Stände: {ist}", ist == soll)
 z.offen = None
+# Cloudstand, den nur dieser Rechner für vollständig hält: gelb und benannt, nicht "In Ordnung"
+karte = f.ueber.cloud
+for offen, farbe in (([], oberflaeche.GRUEN), (["cloud"], oberflaeche.GELB)):
+    f.ueber._stand(karte, {**WOLKE, "ausstehend": offen}, ["cloud"], 3)
+    pruefe(f"Bestätigung ausstehend: {offen}", karte.farbe == farbe)
 # Update: nur bei etwas Neuem erscheint der Knopf zum Installieren
 e = f.einst
 for neu in (False, True):
@@ -358,8 +364,30 @@ if os.path.exists(T + "/konsole"):
     with open(T + "/konsole", encoding="utf-8") as g:
         ist = g.read().strip()
     pruefe(f"Befehl im Terminal: {ist}", ist == "-e /usr/local/bin/sicherung.sh update-fenster")
+# Entfernen: Mit den Einstellungen geht das Passwort verloren, deshalb muss man es eingeben. Bei einem Fehler bleibt das Fenster offen
+with open(T + "/konf/passwort", "w", encoding="utf-8") as g:
+    g.write("x")
+d = oberflaeche.Entfernen(e, f)
+d.show()
+pruefe("Entfernen: behalten ist vorgewählt", d.behalten.isChecked() and d.k.isEnabled() and not d.passwort.isVisible())
+d.alles.setChecked(True)
+pruefe("Entfernen: ohne Passwort gesperrt", d.passwort.isVisible() and not d.k.isEnabled())
+d.passwort.setText("nur ein Test")
+QTest.qWait(200)
+bild(d, "entfernen")
+pruefe("Entfernen: Hinweise", "Hinweis zum Test" in d.hinweise.text())
+d.k.click()
+for _ in range(100):
+    QTest.qWait(20)
+    if not d.laeuft:
+        break
+with open(T + "/entfernt", encoding="utf-8") as g:
+    pruefe("Entfernen: Aufruf", g.read() == "alles nur ein Test\n")
+pruefe("Entfernen: Fehler wird gezeigt", "laeuft noch" in d.meldung.text() and d.isVisible() and d.k.isEnabled())
+d.reject()
+os.unlink(T + "/konf/passwort")
 f.tabs.setCurrentWidget(e)
-e.nav.setCurrentRow(e.nav.count() - 1)
+e.nav.setCurrentRow(e.nav.count() - 2)
 f.show()
 QTest.qWait(50)
 bild(f, "update")

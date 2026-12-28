@@ -20,6 +20,15 @@ installiert nur auf Wunsch, mit deinem Linux-Passwort. Von selbst wird nie gesuc
 Einstellungen, Listen und Archive bleiben, und ein laufender Upload in die Cloud läuft weiter. Von Hand geht es genauso:
 neues Paket entpacken, wieder `bash install.sh`.
 
+## Entfernen
+„Einstellungen“, „Entfernen“, oder im Terminal `sicherung.sh deinstallieren`. Beides verlangt dein Linux-Passwort.
+- **Archive bleiben immer liegen**, auf Platten, in der Cloud und auf der Systemplatte (`/var/lib/sicherung/archiv`). Öffnen
+  lassen sie sich auch ohne Restwell, mit restic und dem Passwort.
+- Einstellungen und Passwort bleiben, wenn du nichts anderes wählst. Eine neue Installation macht dann dort weiter.
+- Willst du auch sie löschen, musst du vorher das restic-Passwort eingeben. Ohne dieses Passwort sind alle Archive verloren.
+- Läuft noch eine Sicherung oder ein Upload, wird nichts entfernt.
+- Es bleiben: installierte Pakete wie restic und rclone, veränderte Köderdateien, eingehängte Platten in `/etc/fstab` und der Schlüssel beim Cloudanbieter.
+
 ## Sprache
 
 „Einstellungen“, „Sprache / Language“ oder `sicherung.sh sprache en`, zurück mit `sicherung.sh sprache de`. Das gilt für Oberfläche,

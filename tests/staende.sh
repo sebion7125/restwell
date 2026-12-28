@@ -99,9 +99,11 @@ bestaetigen; soll "auch später" "$(zeiten)" "True ['home'] ['home']"
 # Ausfall zwischen Stand und Vermerk: für einen neuen Rechner ohne Merkliste ist er nicht vollständig
 echt="$(declare -f restic)"; eval "echt_$echt"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || return 1; echt_restic "$@"; }
 sleep 1.1; FALL=gut; sichern home "$Q"; cp "$T/cloud-unbestaetigt" "$T/merk"; rm "$T/cloud-unbestaetigt"
+offen() { command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; print(json.load(sys.stdin)["ausstehend"])'; }
+cp "$T/merk" "$T/cloud-unbestaetigt"; soll "Vermerk steht aus: wird gesondert gezeigt" "$(offen) $(bericht | grep -c '^⚠️ home: .*noch nicht als vollständig bestätigt')" "['home'] 1"; rm "$T/cloud-unbestaetigt"
 soll "Ausfall vor dem Vermerk: gilt nicht" "$(zahl --tag home) $(zeiten)" "3 True ['home'] ['home']"
 eval "$echt"; mv "$T/merk" "$T/cloud-unbestaetigt"; bestaetigen; rm -f "$T/cloud-unbestaetigt"
-soll "beim nächsten Mal nachgeholt" "$(zahl --tag home) $(zeiten)" "3 False ['home'] []"
+soll "beim nächsten Mal nachgeholt" "$(zahl --tag home) $(zeiten) $(offen)" "3 False ['home'] [] []"
 CLOUD_BEHALTEN=(--keep-daily 7); sichern home "$Q"; soll "mit Aufbewahrung: Tag entfernt statt Vermerk" "$(zahl --tag home,unbestaetigt) $(zahl --tag home) $(zahl)" "3 4 6"; CLOUD_BEHALTEN=()
 # Dasselbe mit hartem Ausfall (kill -9) genau zwischen Stand und Vermerk, danach das echte Wiederherstellungsskript auf einem neuen Rechner
 neu ausfall; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; gut="$(letzter_stand home)"; sleep 1.1
@@ -172,6 +174,14 @@ liste+="$(stand v1 5T10:01:00 eins vollstaendig-e6h)"; soll "bestätigter schon"
 liste="[$(stand e6h 5T10:00:00 eins 'home","unbestaetigt'; stand e6s 5T10:02:00 eins system)"
 soll "kein vollständiger: nichts von selbst wählen" "$( (waehle "") 2>/dev/null || echo nein)" nein
 soll "aber ausdrücklich" "$(waehle e6h)" "e6h e6s "; liste="$alles"
+# Auch Systemteil und Ausnahmen: der letzte vollständige, ein unvollständiger nur mit Warnung
+text() { STAND="$1"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+liste+="$(stand e7s 3T12:07:00 eins 'system","unbestaetigt'; stand e7a 3T12:08:00 eins 'ausnahmen","unvollstaendig')"
+soll "Systemteil: vollständiger vor neuerem unvollständigen" "$(waehle "")" "e4h e4s e4a"
+soll "das wird gesagt" "$(text "" | grep -c 'ist unvollständig und wird nicht benutzt')" 2
+liste+="$(stand v7 3T12:09:00 eins vollstaendig-e7s)"; soll "bestätigter Systemteil zählt" "$(waehle "")" "e4h e7s e4a"
+liste="[$(stand e6h 5T10:00:00 eins home; stand e6s 5T10:02:00 eins 'system","unbestaetigt')"
+soll "nur ein unvollständiger Systemteil: mit Warnung" "$(waehle "") $(text "" | grep -c 'Dieser Stand ist unvollständig')" "e6h e6s  1"; liste="$alles"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
 soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
 soll "Ausnahmen gab es damals noch nicht: die ersten danach" "$(waehle e1)" "e1h e1s e2a"
@@ -187,4 +197,13 @@ tausch() { ( L="$T/sys/lauf/listen"; P="$T/sys/lauf/deb"; T="$A/lauf"; echo "$1"
 tausch eins; soll "erster Systemteil liegt bereit" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6< "$A/sperre"; flock -s 6; tausch zwei; soll "während des Lesens bleibt alles beim alten" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6<&-; tausch zwei; soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
+# Paketabfrage schlägt fehl oder liefert nichts: Skript hört auf, jede Paketverwaltung für sich
+abfragen() { ( L="$T/l"; rm -rf "$L"; mkdir -p "$L"; art="$1"; wie="$2"; set -o pipefail; sag() { :; }
+  hat() { [ "$1" = "$art" ]; }
+  gib() { case "$wie" in gut) echo paket ;; leer) ;; *) echo halb; return 42 ;; esac; }
+  apt-mark() { gib; }; dpkg-query() { gib; }; apt() { gib; }; pacman() { [ "$1" != -Qqem ] || return 1; gib; }; dnf() { gib; }; rpm() { gib; }
+  source <(sed -n '/^abfrage_kaputt()/p;/^if hat apt-mark/,/^fi$/p' "$PAKET/sammeln.sh"); echo weiter ); }
+for p in apt-mark pacman dnf zypper; do
+  soll "$p: gut, Fehler, leer" "$(abfragen $p gut) / $(abfragen $p kaputt) / $(abfragen $p leer)" "weiter /  / "
+done
 fi

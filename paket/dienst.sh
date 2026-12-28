@@ -511,6 +511,9 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   if [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-system')")
   fi
+  if [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
+    HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
+  fi
   [ ${#EXTERNE[@]} -gt 0 ] || return 0
   neueste="$(find "$STATUS_DIR" -name 'zuletzt-extern-*' -mtime -"${ERINNERN_TAGE:-14}" | head -n 1)"
   [ -z "$neueste" ] || return 0
@@ -523,20 +526,23 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   fi
 }
 
-staende_zeiten() {   # liest Stände als JSON, gibt {"quellen": {NAME: neuester vollständiger}, "unvollstaendig": {NAME: neuerer unvollständiger}} aus
+staende_zeiten() {   # liest Stände als JSON, gibt {"quellen": {NAME: neuester vollständiger}, "unvollstaendig": {NAME: neuerer unvollständiger},
+  # "ausstehend": [NAME, deren neuester vollständiger Stand nur hier als vollständig bekannt ist, noch nicht in der Cloud]} aus
   python3 -Ic 'import json,sys
 merk = set(open(sys.argv[1]).read().split()) if sys.argv[1] else set()
-voll, halb = {}, {}
+voll, halb, nurhier = {}, {}, {}
 alle = json.load(sys.stdin) or []
-gut = set(open(sys.argv[2]).read().split()) if sys.argv[2] else set()
-gut |= {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
+hier = set(open(sys.argv[2]).read().split()) if sys.argv[2] else set()
+dort = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
 for s in alle:
     tags = s.get("tags") or []
-    ziel = halb if "unvollstaendig" in tags or s["id"] in merk or "unbestaetigt" in tags and s["id"] not in gut else voll
+    ziel = halb if "unvollstaendig" in tags or s["id"] in merk or "unbestaetigt" in tags and s["id"] not in hier | dort else voll
     for k in tags:
         if k not in ("unvollstaendig", "unbestaetigt") and not k.startswith("vollstaendig-") and not k.endswith("-teil"):
+            if ziel is voll and s["time"] > voll.get(k, ""):
+                nurhier[k] = "unbestaetigt" in tags and s["id"] not in dort
             ziel[k] = max(ziel.get(k, ""), s["time"])
-json.dump({"quellen": voll, "unvollstaendig": {k: t for k, t in halb.items() if t > voll.get(k, "")}}, sys.stdout)' \
+json.dump({"quellen": voll, "ausstehend": [k for k, n in nurhier.items() if n], "unvollstaendig": {k: t for k, t in halb.items() if t > voll.get(k, "")}}, sys.stdout)' \
     "$(if [ -e "$STATUS_DIR/unvollstaendig-cloud" ]; then echo "$STATUS_DIR/unvollstaendig-cloud"; fi)" \
     "$(if [ -e "$STATUS_DIR/cloud-unbestaetigt" ]; then echo "$STATUS_DIR/cloud-unbestaetigt"; fi)"    # das eine von Testversion 16
 }
@@ -551,7 +557,7 @@ alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
 }
 
 archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
-  local titel="$1" max="$2" sperre="$3" menge="$4" q z halb json zeiten eigene=(); shift 4
+  local titel="$1" max="$2" sperre="$3" menge="$4" q z halb offen json zeiten eigene=(); shift 4
   echo; echo "$titel"
   if in_der_cloud; then eigene=(--host "$(uname -n)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
   if ! json="$(restic snapshots --retry-lock 5m --json "${eigene[@]}" 2>"$TMP/fehler")"; then
@@ -559,13 +565,16 @@ archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
   fi
   zeiten="$(staende_zeiten <<< "$json")"
   for q in "$@"; do   # aus dem Archiv selbst gelesen, nicht aus eigenen Notizen
-    { read -r z; read -r halb; } < <(python3 -Ic 'import json,sys
+    { read -r z; read -r halb; read -r offen; } < <(python3 -Ic 'import json,sys
 d=json.loads(sys.argv[2])
-print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""), sep="\n")' "$q" "$zeiten")
+print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""), "ja" if sys.argv[1] in d["ausstehend"] else "", sep="\n")' "$q" "$zeiten")
     alter "$z" "$max"
     if [ -n "$halb" ]; then   # Frisch, aber lückenhaft: weder in Ordnung noch ausgefallen
       z="$ALTER"; alter "$halb" "$max"; if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
       sag '%s %s: vollständig %s, danach nur unvollständig (%s)' "$ZEICHEN" "$q" "$z" "$ALTER"
+    elif [ -n "$offen" ]; then
+      if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
+      sag '%s %s: %s, in der Cloud noch nicht als vollständig bestätigt. Das holt der nächste Upload nach' "$ZEICHEN" "$q" "$ALTER"
     else echo "$ZEICHEN $q: $ALTER"; fi
   done
   exec 8> "$STATUS_DIR/sperre$sperre"

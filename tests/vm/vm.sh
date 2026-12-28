@@ -37,7 +37,9 @@ case "$was" in
     if [ -e "$O/initrd" ]; then start+=(-initrd "$O/initrd"); fi
     if [ ! -e "$O/kern" ]; then      # fertiges Abbild mit eigenem Startprogramm, eingerichtet über cloud-init
       start=(-drive "file=$O/seed.iso,if=virtio,format=raw,readonly=on"); platte=",bootindex=1"; fi
-    qemu-system-x86_64 -machine q35 -accel tcg,thread=multi -cpu max -smp 4 -m "${VM_MB:-3000}" -display none -daemonize -pidfile "$V/pid" \
+    # Mit KVM (Hardwarebeschleunigung) um ein Vielfaches schneller, ohne geht es auch
+    accel=(-accel "tcg,thread=multi"); if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm); fi
+    qemu-system-x86_64 -machine q35 "${accel[@]}" -cpu max -smp "${VM_KERNE:-4}" -m "${VM_MB:-3000}" -display none -daemonize -pidfile "$V/pid" \
       -drive "file=$V/system.qcow2,if=none,id=sys,cache=unsafe" -device "virtio-blk-pci,drive=sys${platte:-}" "${start[@]}" -device virtio-scsi-pci,id=s "${args[@]}" \
       -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$(port)-:22" -device virtio-net-pci,netdev=n \
       -device virtio-rng-pci -device virtio-keyboard-pci -serial "file:$V/konsole" -qmp "unix:$V/qmp,server=on,wait=off"

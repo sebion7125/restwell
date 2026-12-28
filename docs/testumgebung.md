@@ -8,8 +8,10 @@ Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht i
 | `abbild.sh ORDNER` | Wegwerf-Umgebung, root | Abbild bauen |
 | `vm.sh` | Wegwerf-Umgebung | VMs anlegen, kopieren, starten, darin Befehle ausführen, Platten ausstecken |
 | `abbild-debian.sh ORDNER` | Wegwerf-Umgebung, root | Abbild für Debian bauen |
+| `distributionen.sh [NAME]...` | Wegwerf-Umgebung | alle Distributionen nebeneinander: Abbild laden, VM anlegen, die drei Prüfungen darunter. Mit `/dev/kvm` (Hardwarebeschleunigung) schnell |
 | `distribution.sh PAKET` | VM, root | ganzer Durchlauf auf einer frischen Distribution, auch mit fertigen Cloud-Abbildern (Fedora, Arch, openSUSE) |
 | `distribution-zurueck.sh PROGRAMM` | VM, root | danach: Programm entfernen und mit `wiederherstellen.sh` zurückholen |
+| `deinstallieren.sh PAKET` | VM, root | nach `distribution.sh`: entfernen, wieder installieren, ganz entfernen, neu einrichten |
 | `helfer-test.sh` | VM, root | Attrappen für `pkexec` und `kdialog`, SFTP-Speicher auf Port 23 |
 | `desktop.sh` | VM, root | Desktop mit VeraCrypt-Laufwerken D und H nachstellen |
 | `daten.sh` | VM | Testdaten |

@@ -2,6 +2,20 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 22)
+- New: Restwell can be removed again, under "Settings", "Remove" or with `sicherung.sh deinstallieren`. Archives always stay where
+  they are, on drives and in the cloud
+- Settings and password are kept if you like, a new installation then continues from there. To delete them too, you have to enter
+  the restic password first
+- Fixed: If the list of installed packages could not be read, a new system part with an empty list was created anyway. Now the
+  previous one stays, and the daily backup points it out
+- Fixed: "Reinstalling Linux" also picked an incomplete snapshot for the system part, without a warning. Now the last complete one
+  is preferred
+- Fixed: If updating the system fails on Arch, "Reinstalling Linux" no longer installs single packages
+- Fixed: Restwell silently relied on some basic programs, for example `perl` (missing on Fedora) or `cmp` and `diff` (missing on
+  openSUSE). Every installation and update now checks them and installs what is missing
+- Overview and report show when a snapshot in the cloud is not yet confirmed as complete
+
 ## Fassung 19 (Testversion 21)
 - Restwell can now also be installed on Fedora, Arch, openSUSE and Debian. It gets missing programs through the package manager of
   the system. This was tested in virtual machines, on real computers only Kubuntu 26.04 so far

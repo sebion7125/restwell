@@ -18,7 +18,9 @@ mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
 T="$(mktemp -d "$A/lauf.XXXXXX")"
 PAUSIERT=()
 ende() {
-  local c
+  local rc=$? c
+  # Der Sicherungsdienst liest das und weist täglich darauf hin (erinnern in dienst.sh)
+  if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler"; else date '+%F %T' > "$A/fehler"; fi
   for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null 2>&1; done
   rm -rf "${T:?}"
 }
@@ -28,6 +30,12 @@ als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
 # Für die Anzeige beim Installieren (einrichten.sh)
 schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" > "$A/schritt"; }
 hat() { command -v "$1" >/dev/null 2>&1; }
+# Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.
+abfrage_kaputt() { sag 'Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorige Systemteil bleibt.' "$1" >&2; exit 1; }
+vorige_liste() {   # vorige_liste DATEI PROGRAMM: Nebensache, dafür fällt nicht der ganze Systemteil aus
+  sag 'Hinweis: %s antwortet nicht, die Liste vom vorigen Mal bleibt.' "$2"
+  tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null || rm -f "${L:?}/$1"
+}
 
 # --- Listen ----------------------------------------------------------------
 schritt 1 "$(txt 'Listen der installierten Programme')"
@@ -40,20 +48,25 @@ uname -n > "$L/rechnername"
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
 if hat apt-mark; then
-apt-mark showmanual | sort > "$L/apt-manuell"
-dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' > "$L/apt-alle"
-apt list '?obsolete' 2>/dev/null | sed -n 's,/.*,,p' | sort -u > "$L/apt-ohne-quelle"
+  apt-mark showmanual | sort > "$L/apt-manuell" && [ -s "$L/apt-manuell" ] || abfrage_kaputt apt-mark
+  dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' > "$L/apt-alle" || abfrage_kaputt dpkg-query
+  apt list '?obsolete' 2>/dev/null | sed -n 's,/.*,,p' | sort -u > "$L/apt-ohne-quelle" || abfrage_kaputt apt
 # Andere Paketverwaltungen: selbst gewählte Pakete, bei Arch getrennt nach Paketquellen und AUR (gibt es in keiner Quelle)
-elif hat pacman; then pacman -Qqen > "$L/pakete-manuell"; pacman -Qqem > "$L/pakete-fremd"
-elif hat dnf; then dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null | sort -u > "$L/pakete-manuell"
+elif hat pacman; then
+  pacman -Qqen > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt pacman
+  pacman -Qqem > "$L/pakete-fremd"      # meldet auch dann einen Fehler, wenn es nur keine gibt
+elif hat dnf; then      # ohne Netz: mit den zuletzt geladenen Paketquellen
+  { dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null || dnf -q -C repoquery --userinstalled --queryformat '%{name}\n'; } \
+    | sort -u > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt dnf
 elif hat zypper; then   # zypper merkt sich, was nur als Abhängigkeit kam
-  rpm -qa --queryformat '%{NAME}\n' | sort -u | comm -23 - <(grep -v '^#' /var/lib/zypp/AutoInstalled 2>/dev/null | sort -u) > "$L/pakete-manuell"
+  rpm -qa --queryformat '%{NAME}\n' | sort -u | comm -23 - <(grep -v '^#' /var/lib/zypp/AutoInstalled 2>/dev/null | sort -u) > "$L/pakete-manuell" \
+    && [ -s "$L/pakete-manuell" ] || abfrage_kaputt rpm
 fi
-hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap"
+hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap" || { ! hat snap || vorige_liste snap snap; }
 if hat flatpak; then
   flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" 2>/dev/null
-  flatpak list --system --app --columns=origin,application > "$L/flatpak-system" 2>/dev/null
-  als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null
+  flatpak list --system --app --columns=origin,application > "$L/flatpak-system" 2>/dev/null || vorige_liste flatpak-system flatpak
+  als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null || vorige_liste flatpak-benutzer flatpak
 fi
 systemctl list-unit-files --state=enabled --no-legend 2>/dev/null | awk '{print $1}' > "$L/dienste-aktiv"
 find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \

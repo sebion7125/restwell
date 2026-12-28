@@ -920,13 +920,18 @@ class Uebersicht(QWidget):
         alt = [q for q in namen if not (t := halb.get(q) or zeiten[q]) or (dt.datetime.now() - t).total_seconds() > tage * 86400]
         text = "\n".join(f"{QUELLEN.get(q, q)}: " + (txt("vollständig {0}, danach nur unvollständig: {1}").format(zeit_kurz(t), zeit_kurz(halb[q]))
                                                      if q in halb else zeit_kurz(t)) for q, t in zeiten.items())
+        # Nur dieser Rechner weiß, dass der Stand vollständig ist. Ginge er jetzt verloren, wählte ein neuer Rechner einen älteren
+        offen = [q for q in namen if q in s.get("ausstehend", []) and q not in halb]
+        if offen:
+            text += "\n" + txt("In der Cloud noch nicht als vollständig bestätigt: {0}. Das holt der nächste Upload nach.").format(
+                ", ".join(QUELLEN.get(q, q) for q in offen))
         if s["platz"]:
             text += "\n" + s["platz"]
         nie = not any(zeiten.values()) and not halb
         eng = s["platz"].startswith("⚠️")
-        karte.setze(ROT if alt else GELB if eng or halb else GRUEN,
+        karte.setze(ROT if alt else GELB if eng or halb or offen else GRUEN,
                     txt("Noch keine Sicherung") if nie else txt("Veraltet") if alt else txt("Wenig Platz") if eng else txt("Unvollständig") if halb
-                    else txt("In Ordnung"), text)
+                    else txt("Bestätigung fehlt") if offen else txt("In Ordnung"), text)
 
     # --- Fortschritt ---
     def lagen(self):
@@ -1936,6 +1941,83 @@ class Pfadliste(QWidget):
         return "\n".join(aus + dazu).strip("\n") + "\n"
 
 
+class Entfernen(Dialog):
+    """Restwell deinstallieren. Archive bleiben immer, Einstellungen und Passwort auf Wunsch auch."""
+
+    def __init__(self, eltern, fenster):
+        super().__init__(eltern)
+        self.f = fenster
+        self.laeuft = False
+        self.setWindowTitle(txt("Restwell entfernen"))
+        self.setMinimumWidth(520)
+        v = QVBoxLayout(self)
+        self.text = QLabel(txt("Entfernt werden Programme, Dienste, Zeitplan und diese Oberfläche. Alle Archive bleiben liegen, auf Platten "
+                               "und in der Cloud. Es wird aber nichts mehr gesichert."))
+        self.hinweise = QLabel()
+        self.behalten = QRadioButton(txt("Einstellungen und Passwort behalten.\nNach einer neuen Installation geht es damit weiter."))
+        self.behalten.setChecked(True)
+        self.alles = QRadioButton(txt("Auch Einstellungen und Passwort löschen"))
+        self.warnung = QLabel(txt("Ohne das restic-Passwort lassen sich deine Archive nie wieder öffnen. Gib es zur Sicherheit ein, "
+                                  "am besten von deinem Notfallblatt."))
+        self.passwort = QLineEdit()
+        self.passwort.setEchoMode(QLineEdit.EchoMode.Password)
+        self.passwort.setPlaceholderText(txt("restic-Passwort"))
+        self.meldung = QLabel()
+        for w in (self.text, self.hinweise, self.behalten, self.alles, self.warnung, self.passwort, self.meldung):
+            if isinstance(w, QLabel):
+                w.setWordWrap(True)
+            v.addWidget(w)
+        z = QHBoxLayout()
+        z.addStretch()
+        self.k = QPushButton(txt("Entfernen"))
+        self.k.setAutoDefault(False)
+        self.k.clicked.connect(self.los)
+        self.zu = QPushButton(txt("Abbrechen"))
+        self.zu.setDefault(True)
+        self.zu.clicked.connect(self.reject)
+        z.addWidget(self.k)
+        z.addWidget(self.zu)
+        v.addLayout(z)
+        self.alles.toggled.connect(self.stand)
+        self.passwort.textChanged.connect(self.stand)
+        self.stand()
+        skript(self, "deinstallieren-hinweise").fertig.connect(lambda _rc, aus, _f: self.hinweise.setText(aus.strip()))
+
+    def stand(self, *_):
+        geheim = self.alles.isChecked() and os.path.exists(KONF + "/passwort")
+        self.warnung.setVisible(geheim)
+        self.passwort.setVisible(geheim)
+        self.k.setEnabled(not self.laeuft and (not geheim or bool(self.passwort.text())))
+        for w in (self.behalten, self.alles, self.passwort, self.zu):
+            w.setEnabled(not self.laeuft)
+
+    def reject(self):
+        if not self.laeuft:
+            super().reject()
+
+    def los(self):
+        if self.f.zurueck.halter:
+            self.meldung.setText(txt("Unter „Zurückholen“ ist noch ein Archiv geöffnet. Bitte zuerst schließen."))
+            return
+        self.laeuft = True
+        self.stand()
+        self.meldung.setText(txt("Restwell wird entfernt ..."))
+        skript(self, "deinstallieren", "alles" if self.alles.isChecked() else "behalten",
+               eingabe=self.passwort.text() + "\n").fertig.connect(self.fertig)
+
+    def fertig(self, rc, aus, fehler):
+        self.laeuft = False
+        if os.path.exists(SKRIPT):       # abgelehnt oder abgebrochen, alles ist noch da
+            self.stand()
+            self.meldung.setText(fehler.strip()[-400:] or txt("Abgebrochen."))
+            return
+        text = aus.strip().split("\n\n")[-1]
+        if rc:
+            text += "\n\n" + fehler.strip()[-400:]
+        QMessageBox.information(self, txt("Restwell entfernen"), text)
+        QApplication.quit()
+
+
 class Einstellungen(QWidget):
     """Alles, was sonst in /etc/sicherung von Hand geändert wird. Lesen darf das jeder,
     gespeichert wird in einem Rutsch mit deinem Linux-Passwort."""
@@ -1957,7 +2039,8 @@ class Einstellungen(QWidget):
         for titel, bauen in ((txt("Zeitplan"), self._zeitplan), (txt("Cloud"), self._cloud), (txt("Cloud-Auswahl"), self._cloudliste),
                              (txt("Aufbewahrung"), self._aufbewahrung), (txt("Warnungen"), self._warnungen),
                              (txt("Ausschlüsse"), self._ausschluss), (txt("Zusätzlich sichern"), self._zusatz),
-                             (txt("Sicherheit"), self._sicherheit), (txt("Sprache / Language"), self._sprache), (txt("Update"), self._update)):
+                             (txt("Sicherheit"), self._sicherheit), (txt("Sprache / Language"), self._sprache), (txt("Update"), self._update),
+                             (txt("Entfernen"), self._entfernen)):
             seite = QWidget()
             v = QVBoxLayout(seite)
             v.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -2272,6 +2355,12 @@ class Einstellungen(QWidget):
         self.container = Pfadliste()
         self.container.liste.setMinimumHeight(140)
         v.addWidget(self.container)
+
+    def _entfernen(self, v):
+        self._text(v, txt("Entfernt Restwell von diesem Rechner. Alle Archive bleiben liegen, auf Platten und in der Cloud."))
+        k = QPushButton(txt("Restwell entfernen ..."))
+        k.clicked.connect(lambda: Entfernen(self, self.f).exec())
+        v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def _sicherheit(self, v):
         self._text(v, txt("Prüft, ob Skripte, Passwörter und Archive vor deinen eigenen Programmen geschützt sind."))
@@ -2664,7 +2753,23 @@ def neustart_erbitten(name):
     return 0
 
 
+def ende_erbitten(name):
+    """Vor dem Entfernen: bittet ein laufendes Fenster, sich zu beenden. 3 = es ist noch beschäftigt."""
+    s = QLocalSocket()
+    s.connectToServer(name)
+    if not s.waitForConnected(500):
+        return 0
+    s.write(b"ende")
+    s.waitForBytesWritten(1000)
+    if s.waitForReadyRead(5000) and bytes(s.readAll()) == b"spaeter":
+        print(txt("Die Oberfläche ist gerade beschäftigt (offener Dialog oder Zurückholen). Bitte zuerst beenden."))
+        return 3
+    return 0
+
+
 def main():
+    if "--ende" in sys.argv:
+        return ende_erbitten(f"sicherung-oberflaeche-{os.getuid()}")
     if "--neustart" in sys.argv:
         return neustart_erbitten(f"sicherung-oberflaeche-{os.getuid()}")
     app = QApplication(sys.argv)
@@ -2689,14 +2794,17 @@ def main():
         c = server.nextPendingConnection()
 
         def lesen():
-            if bytes(c.readAll()) != b"neustart":
+            bitte = bytes(c.readAll())
+            if bitte not in (b"neustart", b"ende"):
                 return
             c.setProperty("erledigt", True)
             # Nicht mitten in einem Dialog und nicht, solange ein Archiv zum Zurückholen offen ist
             frei = not (f.zurueck.halter or QApplication.activeModalWidget() or f.einst.geaendert())
             c.write(b"ja" if frei else b"spaeter")
             c.waitForBytesWritten(1000)
-            if frei:
+            if frei and bitte == b"ende":
+                QTimer.singleShot(300, f.beenden)
+            elif frei:
                 # Offen bleibt offen, in der Leiste bleibt in der Leiste
                 leise = ["--leiste"] if f.leiste and not f.isVisible() else []
                 QTimer.singleShot(300, lambda: os.execv(os.path.abspath(__file__), [os.path.abspath(__file__), *leise]))
