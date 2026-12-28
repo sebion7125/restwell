@@ -28,3 +28,9 @@ Alles Weitere in [paket/LIESMICH.md](paket/LIESMICH.md), Änderungen in [paket/A
 | `tests/` | Prüfungen, laufen auch vor jedem Packen |
 
 Packen: `./bauen.sh` erzeugt `sicherung-NN.tar.gz`.
+
+## Lizenz
+
+[GNU General Public License 3](LICENSE) (GPL 3). Copyright 2026 sebion7125. Benutzen, ändern und weitergeben
+ist erlaubt. Wer Restwell weitergibt, auch verändert, muss den Quellcode unter derselben Lizenz mitgeben. Benutzung auf eigene
+Gefahr, ohne Gewährleistung.
