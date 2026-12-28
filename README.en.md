@@ -2,11 +2,26 @@
 
 [Deutsch](README.md)
 
-"Set up and forget" backups for Ubuntu and its relatives, based on [restic](https://restic.net/). With an app and terminal
+"Set up and forget" backups for Linux, based on [restic](https://restic.net/). With an app and terminal
 commands, its own service user, an alarm for ransomware-like changes, and a restore of the whole system.
 
-**Status: beta.** Version 19 is still a test version. What has been tested and what has not is listed in
-[docs/abnahme.md](docs/abnahme.md) (German). Please do not use it as your only backup, and try restoring files yourself.
+**Status: open beta.** Version 19 is still a test version. **On real computers it has only been tried with Kubuntu 26.04 so far.**
+Please do not use it as your only backup, and try restoring files yourself. Test details:
+[docs/abnahme.md](docs/abnahme.md) (German).
+
+## Where it runs
+
+You need systemd and one of the package managers `apt`, `dnf`, `pacman` or `zypper`. Restwell installs missing programs itself.
+
+| System | Tested |
+|---|---|
+| Kubuntu 26.04 | on real computers, a laptop and a desktop |
+| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtual machines: install, back up, check the archive, restore files and a program |
+| others with these package managers, such as Linux Mint | no, but should work |
+| without systemd (Alpine, Void, Devuan), with a read-only system (Silverblue, SteamOS), NixOS, Windows | does not work |
+
+External disks, VeraCrypt and cloud have only been tested with Ubuntu 26.04. The app fits best with KDE.
+Please report bugs and experiences as an [issue](https://github.com/sebion7125/restwell/issues), without passwords or personal data.
 
 ## Install
 

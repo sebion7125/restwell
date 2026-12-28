@@ -597,7 +597,10 @@ schutz() {   # Selbstprüfung: was könnte ein Programm mit deinen normalen Rech
   g="$(sudo -n -l 2>/dev/null | grep NOPASSWD | grep -v 'NOPASSWD: /usr/local/sbin/sicherung-helfer *$')"
   if [ -n "$g" ]; then schlecht "$(txt 'weitere sudo-Regeln ohne Passwort, bitte ansehen:')"; printf '%s\n' "$g"; else gut "$(txt 'keine weiteren sudo-Regeln ohne Passwort')"; fi
   sag 'Dienst (dafür wird dein Passwort gebraucht)'
-  mit_passwort abfrage zugriff || rc=1
+  # Startet der Dienst gar nicht, kommt von ihm auch kein ❌. Dann ist das selbst der Fehler.
+  g="$(mit_passwort abfrage zugriff)" || rc=1
+  if [ -n "$g" ]; then printf '%s\n' "$g"; fi
+  if [[ "$g" != *[✅❌]* ]]; then schlecht "$(txt 'Der Dienst ließ sich nicht prüfen. Startet er nicht, wird auch nicht gesichert. Mehr dazu: journalctl -u "sicherung-*"')"; fi
   return "$rc"
 }
 

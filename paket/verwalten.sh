@@ -116,7 +116,7 @@ sftp_einrichten() {   # HOST BENUTZER PORT FINGERABDRUCK, Passwort von stdin. De
     || fehler "HOST BENUTZER PORT FINGERABDRUCK"
   IFS= read -r geheim || true
   install -d -o root -g sicherung -m 750 "$S"
-  if [ ! -f "$S/schluessel" ]; then ssh-keygen -q -t ed25519 -N "" -C "datensicherung@$(hostname)" -f "$S/schluessel"; fi
+  if [ ! -f "$S/schluessel" ]; then ssh-keygen -q -t ed25519 -N "" -C "datensicherung@$(uname -n)" -f "$S/schluessel"; fi
   chown root:sicherung "$S/schluessel"; chmod 640 "$S/schluessel"
   # als Dienst lesen: bei root bemängelt ssh-keygen das Leserecht der Gruppe
   als_dienst ssh-keygen -y -f "$S/schluessel" > "$S/schluessel.pub"

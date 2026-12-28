@@ -222,7 +222,7 @@ letzter_stand() {   # Kennung des neuesten Standes einer Quelle, leer falls kein
 d=json.load(sys.stdin) or []
 eigene=[x for x in d if x.get("hostname")==sys.argv[1]]
 d=eigene if eigene or sys.argv[2] else d
-print(max(d,key=lambda x:x["time"])["id"] if d else "")' "$(hostname)" "$nur" 2>/dev/null
+print(max(d,key=lambda x:x["time"])["id"] if d else "")' "$(uname -n)" "$nur" 2>/dev/null
 }
 
 alarm_ausloesen() {
@@ -320,7 +320,7 @@ zwischenstaende_weg() {   # Der vollständige Stand enthält alles. Entfernt wer
   [ ! -e "$ALARM" ] || return 0        # bei offenem Alarm wird nichts entfernt
   rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$1"
   if [[ "$UNVOLL" == *" $1 "* ]]; then return 0; fi
-  mapfile -t ids < <(restic snapshots --json --no-lock --host "$(hostname)" --tag "$1-teil" 2>/dev/null \
+  mapfile -t ids < <(restic snapshots --json --no-lock --host "$(uname -n)" --tag "$1-teil" 2>/dev/null \
     | python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null | grep .)
   if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
@@ -553,7 +553,7 @@ alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
 archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
   local titel="$1" max="$2" sperre="$3" menge="$4" q z halb json zeiten eigene=(); shift 4
   echo; echo "$titel"
-  if in_der_cloud; then eigene=(--host "$(hostname)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
+  if in_der_cloud; then eigene=(--host "$(uname -n)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
   if ! json="$(restic snapshots --retry-lock 5m --json "${eigene[@]}" 2>"$TMP/fehler")"; then
     sag '❌ Archiv lässt sich nicht lesen'; return
   fi
@@ -692,7 +692,7 @@ cloud_sichern() {   # cloud_sichern NAME ...: mit dem gerade gültigen Limit
 }
 
 cloud_tempo() {   # "TEMPO FAKTOR" laut den Zwischenständen: Bytes pro Sekunde und wie viel das Packen spart
-  restic snapshots --json --no-lock --host "$(hostname)" --tag cloud-teil 2>/dev/null | python3 -Ic 'import datetime,json,sys
+  restic snapshots --json --no-lock --host "$(uname -n)" --tag cloud-teil 2>/dev/null | python3 -Ic 'import datetime,json,sys
 def z(t): return datetime.datetime.fromisoformat(t[:19]).timestamp()
 try:
     d=sorted((x["summary"] for x in json.load(sys.stdin) or [] if x.get("summary")), key=lambda s: s["backup_start"])
@@ -755,7 +755,7 @@ cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie be
 cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
   [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
   # nur die eigenen Stände: dasselbe Archiv könnte noch ein anderer Rechner benutzen
-  aufraeumen cloud --host "$(hostname)" "${CLOUD_BEHALTEN[@]}"
+  aufraeumen cloud --host "$(uname -n)" "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
   local ids
   mapfile -t ids < <(restic snapshots --json --no-lock 2>/dev/null | python3 -Ic 'import json,sys
@@ -840,7 +840,7 @@ status() {   # status [cloud]
   echo '[]' > "$TMP/snap"; : > "$TMP/platz"
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
-      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(hostname)" > "$TMP/snap" 2>/dev/null || rc=$?
+      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>/dev/null || rc=$?
         case "$rc" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
       ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
     else echo '"aus"' > "$TMP/snap"; fi

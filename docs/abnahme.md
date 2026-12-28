@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 19. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 21. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -25,6 +25,19 @@ auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 ## Nachgestellt
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
 
+Andere Distributionen mit Zwischenständen von Testversion 21, je eine frische virtuelle Maschine, `tests/vm/distribution.sh` und
+`distribution-zurueck.sh`:
+- Installation samt fehlender Programme, Einrichtung über einen fertigen Plan, tägliche Sicherung auf die Systemplatte, Zeitgeber,
+  `sicherung.sh schutz` ohne ❌, Systemteil, Archivprüfung ohne Fehler, Dateien zurückgeholt und verglichen, Oberfläche startet
+  (ohne Bildschirm), zweite Installation darüber. Danach ein Programm entfernt und mit `wiederherstellen.sh` zurückgeholt, alles bis „Fertig“
+- Bestanden: Ubuntu 24.04 (restic 0.16.4), Debian 13, Fedora 44 mit SELinux (restic 0.19.1), Arch und openSUSE Tumbleweed mit SELinux
+- Dabei gefunden und behoben: SELinux ließ den Dienst nicht starten, `wiederherstellen.sh` öffnete kein Archiv auf der Systemplatte.
+  Nur auf openSUSE beim Zurückholen des Systems: `tar` lief endlos, falscher Alarm zu den sudo-Regeln, SELinux-Kennzeichen fehlten
+- Nicht dabei: externe Platten, VeraCrypt, Cloud, Bedienung der Oberfläche, Snap- und Flatpak-Programme, neues System auf leerer Platte
+
+Update eines eingerichteten Desktops mit Ubuntu 26.04 von Testversion 19 auf 21: Einstellungen unverändert, tägliche Sicherung auf eine
+VeraCrypt-Platte und Cloudsicherung setzen die alten Stände fort, Archivprüfung ohne Fehler, Schutz ohne ❌.
+
 Mit Testversion 18 (Zwischenstände davon), im laufenden Dienst, mit einer nachgebauten Storage Box und einem eigenen SFTP-Server:
 - Cloudzugang über einen fertigen Plan des Assistenten und im Terminal mit `sicherung.sh sftp-neu`: Schlüssel hinterlegt, Verbindung
   geprüft. Das Passwort des Anbieters taucht in Prozessen, Protokoll, Einstellungen und Ausgabe nicht auf
@@ -39,6 +52,7 @@ Mit Testversion 18 (Zwischenstände davon), im laufenden Dienst, mit einer nachg
   und „Noch nicht bereit“ nach dem Anmelden nur mit Attrappen bzw. gar nicht geprüft
 - Neustart mit unterbrochenem Upload (Testversion 19): Upload startet knapp zwei Minuten nach dem Rechnerstart von selbst. Die
   Unterbrechung war durch Setzen des Merkers nachgestellt
+- Dasselbe auf einem echten Rechner: Anzeige und Fortsetzen nach einem Neustart laut Benutzer in Ordnung, ohne Protokoll
 
 Mit Testversion 17 (Zwischenstände davon), im laufenden Dienst:
 - Frisches System mit englischer Spracheinstellung: Installation, Assistent im Terminal über einen fertigen Plan, tägliche

@@ -23,7 +23,7 @@ source <(funktion dienst.sh sichern unvollstaendig bestaetigen in_der_cloud letz
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 alarm_ausloesen() { echo x >> "$T/alarme"; }
-hostname() { echo "$RECHNER"; }
+uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
 restic() {
   local rc=0

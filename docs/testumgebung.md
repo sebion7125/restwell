@@ -1,12 +1,15 @@
 # Testumgebung
 
-Virtuelle Maschinen mit Ubuntu 26.04 unter qemu. Nur in einer Wegwerf-Umgebung, **nie auf einem Rechner mit echten
+Virtuelle Maschinen unter qemu, meist mit Ubuntu 26.04. Nur in einer Wegwerf-Umgebung, **nie auf einem Rechner mit echten
 Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht in `VM_ORDNER`.
 
 | Skript | Läuft | Aufgabe |
 |---|---|---|
 | `abbild.sh ORDNER` | Wegwerf-Umgebung, root | Abbild bauen |
 | `vm.sh` | Wegwerf-Umgebung | VMs anlegen, kopieren, starten, darin Befehle ausführen, Platten ausstecken |
+| `abbild-debian.sh ORDNER` | Wegwerf-Umgebung, root | Abbild für Debian bauen |
+| `distribution.sh PAKET` | VM, root | ganzer Durchlauf auf einer frischen Distribution, auch mit fertigen Cloud-Abbildern (Fedora, Arch, openSUSE) |
+| `distribution-zurueck.sh PROGRAMM` | VM, root | danach: Programm entfernen und mit `wiederherstellen.sh` zurückholen |
 | `helfer-test.sh` | VM, root | Attrappen für `pkexec` und `kdialog`, SFTP-Speicher auf Port 23 |
 | `desktop.sh` | VM, root | Desktop mit VeraCrypt-Laufwerken D und H nachstellen |
 | `daten.sh` | VM | Testdaten |

@@ -649,8 +649,8 @@ msgid "Anmeldung abbrechen"
 msgstr "Cancel sign-in"
 
 #: einrichtung.py
-msgid "Dafür fehlt das Programm rclone. Im Terminal installieren mit: sudo apt install rclone"
-msgstr "This needs the program rclone. Install it in a terminal with: sudo apt install rclone"
+msgid "Dafür fehlt das Programm rclone. Im Terminal installieren, zum Beispiel mit: sudo apt install rclone"
+msgstr "The program rclone is missing for this. Install it in the terminal, for example with: sudo apt install rclone"
 
 #: einrichtung.py
 msgid "Bitte zuerst im Browser anmelden."
@@ -3021,8 +3021,8 @@ msgid "Bitte außerhalb des Rechners aufbewahren, nicht zusammen mit der Sicheru
 msgstr "Please keep it away from the computer and not together with the backup drive."
 
 #: passwort.py
-msgid "1. Auf einem Linux-Rechner das freie Programm restic installieren:  sudo apt install restic"
-msgstr "1. On a Linux computer, install the free program restic:  sudo apt install restic"
+msgid "1. Auf einem Linux-Rechner das freie Programm restic installieren, zum Beispiel:  sudo apt install restic"
+msgstr "1. Install the free program restic on a Linux computer, for example:  sudo apt install restic"
 
 #: passwort.py
 msgid "2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung."
@@ -3757,6 +3757,10 @@ msgid "sudo-Regel ungültig, abgebrochen"
 msgstr "sudo rule invalid, cancelled"
 
 #: einrichten.sh
+msgid "Die SELinux-Regel ließ sich nicht eintragen. Die Sicherung startet dann vermutlich nicht."
+msgstr "The SELinux rule could not be installed. The backup will probably not start then."
+
+#: einrichten.sh
 msgid "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."
 msgstr "The schedule could not be set up completely, see above."
 
@@ -4023,6 +4027,18 @@ msgstr "(tray icon, \"Quit\") and start again."
 #: install.sh
 msgid "Es läuft gerade ein Auftrag der Sicherung (%s). Bitte warten, bis er fertig ist."
 msgstr "A backup job is running right now (%s). Please wait until it has finished."
+
+#: install.sh
+msgid "Restwell braucht systemd. Auf diesem System läuft es nicht. Es wurde nichts geändert."
+msgstr "Restwell needs systemd. It does not run on this system. Nothing was changed."
+
+#: install.sh
+msgid "Das hat nicht geklappt. Meist hilft es, zuerst das System zu aktualisieren: sudo pacman -Syu"
+msgstr "That did not work. Usually it helps to update the system first: sudo pacman -Syu"
+
+#: install.sh
+msgid "Bitte zuerst selbst installieren: %s"
+msgstr "Please install these yourself first: %s"
 
 #: install.sh
 msgid "restic ist zu alt."
@@ -4593,6 +4609,10 @@ msgid "Dienst (dafür wird dein Passwort gebraucht)"
 msgstr "Service (your password is needed for this)"
 
 #: sicherung.sh
+msgid "Der Dienst ließ sich nicht prüfen. Startet er nicht, wird auch nicht gesichert. Mehr dazu: journalctl -u \"sicherung-*\""
+msgstr "The service could not be checked. If it does not start, nothing is backed up either. More: journalctl -u \"sicherung-*\""
+
+#: sicherung.sh
 msgid "Passwort mit der Kennung %s aus \"%s\" entfernen? Es öffnet das Archiv dann nicht mehr."
 msgstr "Remove the password with the ID %s from \"%s\"? It will no longer open the archive."
 
@@ -4821,8 +4841,8 @@ msgid "Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhäng
 msgstr "The internal drive can be unmounted now. The archive is protected again the next time it is mounted."
 
 #: wiederherstellen.sh
-msgid "Stellt Ubuntu nach einer Neuinstallation wieder her.\n\nVorher: dieselbe Ubuntu-Version installieren, denselben Benutzernamen anlegen,\nArchiv erreichbar machen (Platte einhängen). Dann:\n  ./wiederherstellen.sh /PFAD/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (vorher: rclone config, Zugang \"google\" anlegen)\nDen Schritt \"Home\" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.\nJeder Schritt fragt nach und lässt sich wiederholen."
-msgstr "Restores Ubuntu after a fresh installation.\n\nBefore that: install the same Ubuntu version, create the same user name,\nmake the archive accessible (mount the drive). Then:\n  ./wiederherstellen.sh /PATH/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (first: rclone config, create the remote \"google\")\nRun the step \"Home\" in a text console (Ctrl+Alt+F3), not in Plasma.\nEvery step asks first and can be repeated."
+msgid "Stellt Linux nach einer Neuinstallation wieder her.\n\nVorher: dieselbe Distribution in derselben Version installieren, denselben Benutzernamen anlegen,\nArchiv erreichbar machen (Platte einhängen). Dann:\n  ./wiederherstellen.sh /PFAD/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (vorher: rclone config, Zugang \"google\" anlegen)\nDen Schritt \"Home\" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.\nJeder Schritt fragt nach und lässt sich wiederholen."
+msgstr "Restores Linux after a fresh installation.\n\nBefore that: install the same version of the same distribution, create the same user name,\nmake the archive accessible (mount the drive). Then:\n  ./wiederherstellen.sh /PATH/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (first: rclone config, create the remote \"google\")\nRun the step \"Home\" in a text console (Ctrl+Alt+F3), not in Plasma.\nEvery step asks first and can be repeated."
 
 #: wiederherstellen.sh
 msgid "  OFFEN: %s"
@@ -4901,8 +4921,8 @@ msgid "Gesammelt am: %s"
 msgstr "Collected on: %s"
 
 #: wiederherstellen.sh
-msgid "ACHTUNG: Sicherung stammt von Ubuntu %s, hier läuft %s."
-msgstr "WARNING: The backup is from Ubuntu %s, this is %s."
+msgid "ACHTUNG: Sicherung stammt von %s, hier läuft %s."
+msgstr "WARNING: The backup is from %s, this computer runs %s."
 
 #: wiederherstellen.sh
 msgid "Trotzdem weiter? Pakete und Einstellungen passen dann evtl. nicht."
@@ -4921,6 +4941,26 @@ msgid "1/6 Paketquellen und Pakete"
 msgstr "1/6 Package sources and packages"
 
 #: wiederherstellen.sh
+msgid "Zuerst das System aktualisieren: sudo pacman -Syu"
+msgstr "Update the system first: sudo pacman -Syu"
+
+#: wiederherstellen.sh
+msgid "Im Ganzen ging es nicht, versuche einzeln ..."
+msgstr "It did not work all at once, trying one by one ..."
+
+#: wiederherstellen.sh
+msgid "Paket nicht verfügbar: %s"
+msgstr "Package not available: %s"
+
+#: wiederherstellen.sh
+msgid "Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht."
+msgstr "This is a different distribution than on the old system. Packages often have other names there, so Restwell does not install them."
+
+#: wiederherstellen.sh
+msgid "Pakete selbst installieren, Liste: %s"
+msgstr "Install packages yourself, list: %s"
+
+#: wiederherstellen.sh
 msgid "Paketquellen übernehmen und %s Pakete installieren?"
 msgstr "Take over the package sources and install %s packages?"
 
@@ -4929,20 +4969,12 @@ msgid "apt update meldete Fehler, Paketquellen prüfen"
 msgstr "apt update reported errors, check the package sources"
 
 #: wiederherstellen.sh
-msgid "Im Ganzen ging es nicht, versuche einzeln ..."
-msgstr "It did not work all at once, trying one by one ..."
-
-#: wiederherstellen.sh
 msgid "Paket nicht installiert: %s"
 msgstr "Package not installed: %s"
 
 #: wiederherstellen.sh
 msgid "Eigene .deb-Pakete prüfen: %s/deb"
 msgstr "Check your own .deb packages: %s/deb"
-
-#: wiederherstellen.sh
-msgid "Paket nicht verfügbar: %s"
-msgstr "Package not available: %s"
 
 #: wiederherstellen.sh
 msgid "2/6 Snap und Flatpak"
@@ -4955,6 +4987,10 @@ msgstr "Install Snap and Flatpak programs?"
 #: wiederherstellen.sh
 msgid "Snap: %s"
 msgstr "Snap: %s"
+
+#: wiederherstellen.sh
+msgid "%s ist nicht installiert. Programme dafür stehen in %s"
+msgstr "%s is not installed. Its programs are listed in %s"
 
 #: wiederherstellen.sh
 msgid "Flatpak: %s"
@@ -4997,8 +5033,8 @@ msgid "Gruppe fehlt: %s"
 msgstr "Group missing: %s"
 
 #: wiederherstellen.sh
-msgid "Kernel-Parameter in /etc/default/grub eintragen, dann sudo update-grub. Bisher: %s"
-msgstr "Enter the kernel parameters in /etc/default/grub, then sudo update-grub. Before: %s"
+msgid "Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s"
+msgstr "Add the kernel parameters to /etc/default/grub, then run %s. Previously: %s"
 
 #: wiederherstellen.sh
 msgid "Bei Bedarf vergleichen: /root/etc-alt/crypttab"

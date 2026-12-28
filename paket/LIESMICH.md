@@ -324,11 +324,11 @@ Zwischenstand übertragen wurde, ist erst mit dem nächsten Lauf erreichbar. Kle
 ## Linux neu aufsetzen
 
 Täglich, eine Viertelstunde vor der Sicherung, sammelt `sicherung-system` ein, was nicht im Home liegt: Paketlisten
-(apt, Snap, Flatpak), von Hand installierte .deb, `/etc` mit VPN-Profilen und sudo-Regeln,
+(apt, dnf, pacman oder zypper, Snap, Flatpak), von Hand installierte .deb, `/etc` mit VPN-Profilen und sudo-Regeln,
 `/usr/local`, `/opt`, `/srv` und die Docker-Volumes (Container werden dafür kurz angehalten).
 Abgelegt wird es in `/var/lib/sicherung-system`, für normale Programme nicht lesbar.
 
-1. Dieselbe Ubuntu-Version installieren, Festplattenverschlüsselung wählen, **denselben
+1. Dieselbe Distribution in derselben Version installieren, Festplattenverschlüsselung wählen, **denselben
    Benutzernamen** anlegen, aktualisieren und neu starten.
 2. Externe Platte einhängen (Archive auf ext4-Platten liest das Skript selbst mit sudo). Bei der VeraCrypt-Platte zuerst VeraCrypt installieren
    (veracrypt.fr), bei ext4-Platten genügt ein Klick.

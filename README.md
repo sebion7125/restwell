@@ -2,12 +2,27 @@
 
 [English](README.en.md)
 
-Datensicherung für Ubuntu und seine Verwandten nach dem Prinzip „einrichten und vergessen“, auf Basis von
+Datensicherung für Linux nach dem Prinzip „einrichten und vergessen“, auf Basis von
 [restic](https://restic.net/). Mit Oberfläche und Befehlen fürs Terminal, eigenem Dienstbenutzer,
 Trojaner-Alarm und Wiederherstellung des ganzen Systems.
 
-**Stand: Beta.** Fassung 19 ist noch eine Testversion. Was getestet ist und was nicht, steht in
-[docs/abnahme.md](docs/abnahme.md). Bitte nicht als einzige Sicherung benutzen und das Zurückholen selbst ausprobieren.
+**Stand: offene Beta.** Fassung 19 ist noch eine Testversion. **Auf echten Rechnern ist sie bisher nur mit Kubuntu 26.04 erprobt.**
+Bitte nicht als einzige Sicherung benutzen und das Zurückholen selbst ausprobieren. Einzelheiten zum Test:
+[docs/abnahme.md](docs/abnahme.md).
+
+## Wo es läuft
+
+Nötig sind systemd und eine der Paketverwaltungen `apt`, `dnf`, `pacman` oder `zypper`. Fehlende Programme installiert Restwell selbst.
+
+| System | Getestet |
+|---|---|
+| Kubuntu 26.04 | auf echten Rechnern, Laptop und Desktop |
+| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtuellen Maschinen: installieren, sichern, Archiv prüfen, Dateien und ein Programm zurückholen |
+| andere mit diesen Paketverwaltungen, zum Beispiel Linux Mint | nein, müsste aber gehen |
+| ohne systemd (Alpine, Void, Devuan), mit schreibgeschütztem System (Silverblue, SteamOS), NixOS, Windows | geht nicht |
+
+Externe Platten, VeraCrypt und Cloud sind nur mit Ubuntu 26.04 getestet. Am besten passt die Oberfläche zu KDE.
+Fehler und Erfahrungen bitte als [Issue](https://github.com/sebion7125/restwell/issues) melden, ohne Passwörter und persönliche Angaben.
 
 ## Installieren
 

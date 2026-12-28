@@ -2,6 +2,15 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 21)
+- Restwell can now also be installed on Fedora, Arch, openSUSE and Debian. It gets missing programs through the package manager of
+  the system. This was tested in virtual machines, on real computers only Kubuntu 26.04 so far
+- "Reinstalling Linux" also backs up and restores programs on these systems. On a different distribution than before, they are
+  only listed, not installed
+- If Snap or Flatpak is missing on the new system, their programs are put in your home as a list instead of silently missing
+- Fixed: With the archive on the system disk, "Reinstalling Linux" stopped because the archive could not be opened
+- `sicherung.sh schutz` now reports if the backup service does not start at all. Until now there was no line about it
+
 ## Fassung 19 (Testversion 20)
 - The list of changes appears in the selected language during an update. If a translation is missing, the English entry is shown,
   otherwise the German one

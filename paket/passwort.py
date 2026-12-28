@@ -120,7 +120,7 @@ def _inhalt(ziele):
         (txt("Was ist das?"), [txt("Dieses Passwort öffnet die verschlüsselten Sicherungen. Ohne es sind sie verloren, niemand kann es zurücksetzen."),
                           txt("Bitte außerhalb des Rechners aufbewahren, nicht zusammen mit der Sicherungsplatte.")]),
         (txt("Dateien zurückholen, auch ohne dieses Programm"), [
-            txt("1. Auf einem Linux-Rechner das freie Programm restic installieren:  sudo apt install restic"),
+            txt("1. Auf einem Linux-Rechner das freie Programm restic installieren, zum Beispiel:  sudo apt install restic"),
             txt("2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung."),
             txt("3. Stände anzeigen:  sudo restic -r /PFAD/restic-archiv snapshots"),
             txt("4. Zurückholen:  sudo restic -r /PFAD/restic-archiv restore latest --tag home --target /tmp/zurueck"),

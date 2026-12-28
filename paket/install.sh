@@ -39,15 +39,35 @@ cloud_ist() { systemctl show -p "$1" --value sicherung-cloud.service; }
 UPLOAD=""; if [ "$(cloud_ist ActiveState)" = activating ]; then UPLOAD="$(cloud_ist InvocationID)"; fi   # Kennung dieses Laufs
 
 # --- Programme --------------------------------------------------------------
+# Paketverwaltung und die Namen, die sich unterscheiden
+polkit=polkit; qt=python3-pyqt6; ssh=openssh-clients; meldung=libnotify
+if command -v apt-get >/dev/null; then art=apt; polkit=pkexec; ssh=openssh-client; meldung=libnotify-bin
+elif command -v dnf >/dev/null; then art=dnf
+elif command -v pacman >/dev/null; then art=pacman; qt=python-pyqt6; ssh=openssh
+elif command -v zypper >/dev/null; then art=zypper; meldung=libnotify-tools; qt="python3$(/usr/bin/python3 -c 'import sys; print(sys.version_info[1])')-PyQt6"
+else art=""; fi
+[ -d /run/systemd/system ] || { sag 'Restwell braucht systemd. Auf diesem System läuft es nicht. Es wurde nichts geändert.'; exit 1; }
 pakete=()
 command -v restic >/dev/null || pakete+=(restic)
 command -v curl >/dev/null || pakete+=(curl)
 command -v rclone >/dev/null || pakete+=(rclone)      # für Google Drive und andere Cloudspeicher
 command -v kdialog >/dev/null || pakete+=(kdialog)
-command -v pkexec >/dev/null || pakete+=(pkexec)
-command -v dpkg-repack >/dev/null || pakete+=(dpkg-repack)
-/usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' 2>/dev/null || pakete+=(python3-pyqt6)
-if [ ${#pakete[@]} -gt 0 ]; then sudo apt-get update -q || true; sudo apt-get install -y "${pakete[@]}"; fi
+command -v ssh-keyscan >/dev/null || pakete+=("$ssh")      # für Storage Box und eigenen Server
+command -v notify-send >/dev/null || pakete+=("$meldung")
+command -v pkexec >/dev/null || pakete+=("$polkit")
+if [ "$art" = apt ]; then command -v dpkg-repack >/dev/null || pakete+=(dpkg-repack); fi
+/usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' 2>/dev/null || pakete+=("$qt")
+if [ ${#pakete[@]} -gt 0 ]; then
+  case "$art" in
+    apt) sudo apt-get update -q || true; sudo apt-get install -y "${pakete[@]}" ;;
+    dnf) sudo dnf install -y "${pakete[@]}" ;;
+    # Bewusst ohne -y: Neue Pakete auf einem sonst alten System können es unter Arch beschädigen
+    pacman) sudo pacman -S --needed --noconfirm "${pakete[@]}" \
+      || { sag 'Das hat nicht geklappt. Meist hilft es, zuerst das System zu aktualisieren: sudo pacman -Syu'; exit 1; } ;;
+    zypper) sudo zypper --non-interactive install "${pakete[@]}" ;;
+    *) sag 'Bitte zuerst selbst installieren: %s' "${pakete[*]}"; exit 1 ;;
+  esac
+fi
 if ! grep -q -- --retry-lock <<< "$(restic backup --help)"; then sag 'restic ist zu alt.'; exit 1; fi
 
 # --- Fragen -----------------------------------------------------------------

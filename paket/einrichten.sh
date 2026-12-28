@@ -32,12 +32,14 @@ systemctl stop sicherung-cloud-takt.timer 2>/dev/null || true
 trap 'if systemctl is-enabled --quiet sicherung-cloud-takt.timer 2>/dev/null; then systemctl start sicherung-cloud-takt.timer; fi' EXIT
 
 # --- Der Dienstbenutzer: kein Login, kein Passwort, keine Gruppen -------------
+# useradd gibt es überall, adduser bedeutet je nach Distribution etwas anderes
+dienstbenutzer() { useradd --system --user-group --no-create-home --home-dir "$1" --shell /usr/sbin/nologin "$2"; }
 if ! getent passwd sicherung >/dev/null; then
-  adduser --quiet --system --group --no-create-home --home "$VAR" --shell /usr/sbin/nologin sicherung
+  dienstbenutzer "$VAR" sicherung
 fi
 # Eigener Benutzer für Befehle per Telegram: gehört zu nichts und darf nichts
 if ! getent passwd sicherung-bot >/dev/null; then
-  adduser --quiet --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin sicherung-bot
+  dienstbenutzer /nonexistent sicherung-bot
 fi
 install -d -o root -g root -m 755 "$VAR"
 install -d -o sicherung -g sicherung -m 700 "$VAR/status" "$VAR/cache" "$VAR/probe" "$VAR/rclone"
@@ -214,6 +216,15 @@ regel="$(mktemp)"
 echo "$WER ALL=(root) NOPASSWD: /usr/local/sbin/sicherung-helfer" > "$regel"
 visudo -cf "$regel" >/dev/null || { sag 'sudo-Regel ungültig, abgebrochen'; exit 1; }
 install -o root -g root -m 440 "$regel" /etc/sudoers.d/sicherung
+
+# --- SELinux (Fedora und Verwandte) ---------------------------------------------------
+# haertung.conf verdeckt dem Dienst /etc/shadow und /etc/gshadow. Dafür muss systemd dort etwas darüberhängen dürfen, was die
+# Vorgaben von Fedora verbieten. Die Regel erlaubt nur das Verdecken, kein Lesen. Entfernen: sudo semodule -r restwell
+if command -v selinuxenabled >/dev/null && selinuxenabled && [[ "$(semodule -l)" != *restwell* ]]; then
+  regel="$(mktemp -d)"; echo '(allow init_t shadow_t (file (mounton)))' > "$regel/restwell.cil"
+  semodule -i "$regel/restwell.cil" || sag 'Die SELinux-Regel ließ sich nicht eintragen. Die Sicherung startet dann vermutlich nicht.'
+  rm -rf "${regel:?}"
+fi
 
 # --- Dienste ----------------------------------------------------------------------
 # Zeitplan: beim ersten Mal nach den Antworten in install.sh, danach zählt die Datei

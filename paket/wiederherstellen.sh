@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Stellt Ubuntu nach einer Neuinstallation wieder her.
+# Stellt Linux nach einer Neuinstallation wieder her.
 #
-# Vorher: dieselbe Ubuntu-Version installieren, denselben Benutzernamen anlegen,
+# Vorher: dieselbe Distribution in derselben Version installieren, denselben Benutzernamen anlegen,
 # Archiv erreichbar machen (Platte einhängen). Dann:
 #   ./wiederherstellen.sh /PFAD/restic-archiv
 #   ./wiederherstellen.sh sftp:storagebox:restic-archiv
@@ -9,6 +9,7 @@
 # Den Schritt "Home" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.
 # Jeder Schritt fragt nach und lässt sich wiederholen.
 set -uo pipefail
+PATH="$PATH:/usr/sbin:/sbin"      # restorecon und update-grub, bei Debian und openSUSE sonst nicht zu finden
 # Liegt neben dem Archiv auf der externen Platte. Fehlt es, ist die Anleitung eben deutsch.
 # shellcheck disable=SC2059
 txt() { local t="$1"; shift; printf -- "$t" "$@"; }
@@ -19,9 +20,9 @@ for f in "$(dirname "$(readlink -f "$0")")"/{texte.sh,restwell-sprache/texte.sh}
   if [ -r "$f" ]; then source "$f"; break; fi
 done
 W="${WURZEL:-}"            # nur für Tests
-[ $# -ge 1 ] || { sag 'Stellt Ubuntu nach einer Neuinstallation wieder her.
+[ $# -ge 1 ] || { sag 'Stellt Linux nach einer Neuinstallation wieder her.
 
-Vorher: dieselbe Ubuntu-Version installieren, denselben Benutzernamen anlegen,
+Vorher: dieselbe Distribution in derselben Version installieren, denselben Benutzernamen anlegen,
 Archiv erreichbar machen (Platte einhängen). Dann:
   ./wiederherstellen.sh /PFAD/restic-archiv
   ./wiederherstellen.sh sftp:storagebox:restic-archiv
@@ -37,15 +38,24 @@ frage() { ja_sagen "$1"; }
 titel() { printf '\n=== %s ===\n' "$*"; }
 offen() { sag '  OFFEN: %s' "$*"; printf '%s\n' "$*" >> "$OFFEN"; }
 
-command -v restic >/dev/null || { sudo apt update && sudo apt install -y restic; } || exit 1
-if [[ "$RESTIC_REPOSITORY" == rclone:* ]] && ! command -v rclone >/dev/null; then sudo apt install -y rclone || exit 1; fi
+holen() {   # holen PROGRAMM: installieren, falls es fehlt
+  command -v "$1" >/dev/null && return 0
+  if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install -y "$1"
+  elif command -v dnf >/dev/null; then sudo dnf install -y "$1"
+  elif command -v pacman >/dev/null; then sudo pacman -S --needed "$1"
+  elif command -v zypper >/dev/null; then sudo zypper install "$1"
+  else sag 'Bitte zuerst selbst installieren: %s' "$1"; return 1; fi
+}
+holen restic || exit 1
+if [[ "$RESTIC_REPOSITORY" == rclone:* ]]; then holen rclone || exit 1; fi
 if [ -z "${RESTIC_PASSWORD:-}" ]; then
   read -rsp "$(txt 'restic-Passwort: ')" RESTIC_PASSWORD; echo; export RESTIC_PASSWORD
 fi
 # Auf ext4-Platten gehört das Archiv allein dem Sicherungsdienst. Dann mit sudo lesen, das
 # Passwort geht dabei über stdin und taucht in keiner Befehlszeile auf.
 MIT_SUDO=""
-if [ -d "$RESTIC_REPOSITORY" ] && ! [ -r "$RESTIC_REPOSITORY/config" ]; then
+# Auf der Systemplatte ist schon der Ordner darüber verschlossen, dann sieht nur root, ob es ihn gibt.
+if [[ "$RESTIC_REPOSITORY" == /* ]] && ! [ -r "$RESTIC_REPOSITORY/config" ] && { [ -d "$RESTIC_REPOSITORY" ] || sudo test -d "$RESTIC_REPOSITORY"; }; then
   MIT_SUDO=1
   restic() {
     printf '%s\n' "$RESTIC_PASSWORD" | sudo sh -c 'IFS= read -r RESTIC_PASSWORD; export RESTIC_PASSWORD; exec restic "$@"' sh -r "$RESTIC_REPOSITORY" "$@"
@@ -126,16 +136,61 @@ sag 'Gesammelt am: %s' "$(cat "$S/stand")"
 
 # --- Prüfungen --------------------------------------------------------------
 # shellcheck disable=SC1091
-alt="$(. "$L/os-release"; echo "$VERSION_ID")"; neu="$(. /etc/os-release; echo "$VERSION_ID")"
-[ "$alt" = "$neu" ] || { sag 'ACHTUNG: Sicherung stammt von Ubuntu %s, hier läuft %s.' "$alt" "$neu"
+# shellcheck disable=SC1090
+system_ist() { ( VERSION_ID=""; . "$1"; echo "${NAME:-?}${VERSION_ID:+ $VERSION_ID}" ); }
+alt="$(system_ist "$L/os-release")"; neu="$(system_ist /etc/os-release)"
+[ "$alt" = "$neu" ] || { sag 'ACHTUNG: Sicherung stammt von %s, hier läuft %s.' "$alt" "$neu"
   frage "$(txt 'Trotzdem weiter? Pakete und Einstellungen passen dann evtl. nicht.')" || exit 1; }
 [ "$(cat "$L/benutzer")" = "$(id -un)" ] || { sag 'Benutzer muss %s heißen.' "$(cat "$L/benutzer")"; exit 1; }
 [ "$(cat "$L/uid")" = "$(id -u)" ] || sag 'Hinweis: Benutzernummer war %s, ist jetzt %s.' "$(cat "$L/uid")" "$(id -u)"
 
 # --- 1 Pakete ----------------------------------------------------------------
 titel "$(txt '1/6 Paketquellen und Pakete')"
-if frage "$(txt 'Paketquellen übernehmen und %s Pakete installieren?' "$(wc -l < "$L/apt-manuell")")"; then
-  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --wildcards \
+kennung() { sed -n 's/^ID=//p' "$1" | tr -d '"'; }      # ubuntu, debian, fedora ...
+# Paketquellen von Debian haben auf Ubuntu nichts zu suchen und umgekehrt
+gleich=""; if [ "$(kennung "$L/os-release")" = "$(kennung /etc/os-release)" ]; then gleich=1; fi
+art=""; for p in apt-get dnf pacman zypper; do if command -v "$p" >/dev/null; then art="$p"; break; fi; done
+liste="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then liste="$L/apt-manuell"; fi
+
+andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergeben. Den Rest nennt die Liste am Ende
+  local pk=() p
+  # Zusätzliche Paketquellen, vorhandene Dateien bleiben. pacman.conf wird nicht ersetzt, sie gilt für das ganze System.
+  # Unbekannte Schlüssel zeigt die Paketverwaltung selbst an und fragt nach.
+  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --skip-old-files --wildcards \
+    'etc/yum.repos.d/*' 'etc/pki/rpm-gpg/*' 'etc/zypp/repos.d/*' 2>/dev/null
+  grep -vE '^(kernel|gpg-pubkey)(-|$)' "$liste" | sort -u > "$A/soll"
+  einspielen() {
+    case "$art" in
+      dnf) sudo dnf install "$@" ;;
+      pacman) sudo pacman -S --needed "$@" ;;
+      zypper) sudo zypper install "$@" ;;
+    esac
+  }
+  ist_da() { if [ "$art" = pacman ]; then pacman -Qq "$1"; else rpm -q "$1"; fi >/dev/null 2>&1; }
+  if [ "$art" = pacman ]; then      # Arch verträgt keine neuen Pakete auf einem sonst alten System, deshalb alles zusammen
+    sudo pacman -Syu || offen "$(txt 'Zuerst das System aktualisieren: sudo pacman -Syu')"
+    pacman -Slq | sort -u > "$A/verfuegbar"
+  elif [ "$art" = dnf ]; then dnf -q repoquery --available --queryformat '%{name}\n' | sort -u > "$A/verfuegbar"
+  else sudo zypper refresh; zypper --quiet --xmlout search --type package | sed -n 's/.*<solvable [^>]*name="\([^"]*\)".*/\1/p' | sort -u > "$A/verfuegbar"; fi
+  mapfile -t pk < <(comm -12 "$A/soll" "$A/verfuegbar" | while read -r p; do ist_da "$p" || echo "$p"; done)
+  if [ ${#pk[@]} -gt 0 ] && ! einspielen "${pk[@]}"; then
+    sag 'Im Ganzen ging es nicht, versuche einzeln ...'
+    for p in "${pk[@]}"; do ist_da "$p" || einspielen "$p" || true; done
+  fi
+  while read -r p; do
+    ist_da "$p" || offen "$(txt 'Paket nicht verfügbar: %s' "$p")"
+  done < <(cat "$A/soll" "$L/pakete-fremd" 2>/dev/null)
+}
+
+if [ -z "$gleich" ] || [ -z "$art" ] || { [ "$art" = apt-get ] && [ ! -e "$L/apt-manuell" ]; }; then
+  sag 'Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht.'
+  if [ -e "$liste" ]; then
+    cp "$liste" "$HOME/pakete-manuell.txt"; offen "$(txt 'Pakete selbst installieren, Liste: %s' "$HOME/pakete-manuell.txt")"
+  fi
+elif [ "$art" != apt-get ]; then
+  if frage "$(txt 'Paketquellen übernehmen und %s Pakete installieren?' "$(wc -l < "$liste")")"; then andere_pakete; fi
+elif frage "$(txt 'Paketquellen übernehmen und %s Pakete installieren?' "$(wc -l < "$L/apt-manuell")")"; then
+  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --keep-directory-symlink --wildcards \
     'etc/apt/sources.list.d/*' 'etc/apt/keyrings/*' 'etc/apt/preferences.d/*' 'etc/apt/trusted.gpg.d/*' \
     'usr/share/keyrings/*' 2>/dev/null
   sudo apt update || offen "$(txt 'apt update meldete Fehler, Paketquellen prüfen')"
@@ -167,6 +222,8 @@ if frage "$(txt 'Snap- und Flatpak-Programme installieren?')"; then
       sudo snap install "$name" --channel="${kanal//…/}" "${opt[@]}" </dev/null \
         || sudo snap install "$name" "${opt[@]}" </dev/null || offen "$(txt 'Snap: %s' "$name")"
     done < "$L/snap"
+  elif [ -s "$L/snap" ]; then
+    cp "$L/snap" "$HOME/snap-programme.txt"; offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' snap "$HOME/snap-programme.txt")"
   fi
   if command -v flatpak >/dev/null; then
     while IFS=$'\t' read -r name url; do
@@ -177,6 +234,9 @@ if frage "$(txt 'Snap- und Flatpak-Programme installieren?')"; then
       [ -n "$app" ] && { sudo flatpak install -y --system "$quelle" "$app" </dev/null || offen "$(txt 'Flatpak: %s' "$app")"; }
     done < <(cat "$L/flatpak-system" 2>/dev/null)
     # Flatpaks des Benutzers liegen samt Programm im Home und kommen mit Schritt 5.
+  elif [ -s "$L/flatpak-system" ]; then
+    cp "$L/flatpak-system" "$HOME/flatpak-programme.txt"
+    offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' flatpak "$HOME/flatpak-programme.txt")"
   fi
 fi
 
@@ -186,6 +246,7 @@ sag 'Übernommen werden: VPN- und Netzprofile, udev, sudo-Regeln, Drucker, eigen
 sag 'Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv.'
 sag 'Das vollständige alte /etc liegt danach zum Vergleichen in /root/etc-alt.'
 if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
+  sudo_gut=""; if sudo visudo -c >/dev/null 2>&1; then sudo_gut=1; fi
   sudo mkdir -p "$W/root/etc-alt"; sudo chmod 700 "$W/root/etc-alt"
   sudo tar xpf "$S/dateien.tar" -C "$W/root/etc-alt" --strip-components=1 etc
   T="$W/root/etc-alt"
@@ -201,8 +262,14 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   done
   sudo find "$W/etc/sudoers.d" "$W/etc/NetworkManager/system-connections" "$W/etc/udev/rules.d" \
     "$W/etc/NetworkManager/dispatcher.d" -name '*.vor-wiederherstellung' -delete 2>/dev/null
-  if ! sudo visudo -c >/dev/null; then offen "$(txt 'sudo-Regeln fehlerhaft, bitte sofort mit visudo prüfen')"; fi
-  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --acls --xattrs --wildcards \
+  # openSUSE besteht die ganze Prüfung schon frisch installiert nicht (Dateirechte). Dann zählen nur die übernommenen Dateien
+  regeln_gut() {
+    if [ -n "$sudo_gut" ]; then sudo visudo -c >/dev/null
+    else sudo find "$W/etc/sudoers.d" -type f -exec sh -c 'for d; do visudo -cf "$d" >/dev/null || exit 1; done' sh {} +; fi
+  }
+  if ! regeln_gut; then offen "$(txt 'sudo-Regeln fehlerhaft, bitte sofort mit visudo prüfen')"; fi
+  # Ohne --keep-directory-symlink läuft das tar von openSUSE endlos, sobald es einen Ordner schon gibt
+  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --keep-directory-symlink --acls --xattrs --wildcards \
     'usr/local/*' 'opt/*' 'srv/*' 'usr/share/sddm/themes/*' 'var/spool/cron/*' 2>/dev/null
   # fstab: nur eigene Laufwerke unter /mnt ergänzen, das neue System nicht anfassen
   while read -r zeile; do
@@ -219,8 +286,13 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
     getent group "$g" >/dev/null || { [ "$g" = "$(id -un)" ] || offen "$(txt 'Gruppe fehlt: %s' "$g")"; continue; }
     sudo usermod -aG "$g" "$(id -un)"
   done < "$L/gruppen"
-  offen "$(txt 'Kernel-Parameter in /etc/default/grub eintragen, dann sudo update-grub. Bisher: %s' "$(sudo grep -hs '^GRUB_CMDLINE_LINUX' "$T/default/grub" "$T"/default/grub.d/*.cfg | tr '\n' ' ')")"
+  if command -v update-grub >/dev/null; then grub='sudo update-grub'
+  elif [ -d /boot/grub2 ]; then grub='sudo grub2-mkconfig -o /boot/grub2/grub.cfg'
+  else grub='sudo grub-mkconfig -o /boot/grub/grub.cfg'; fi
+  offen "$(txt 'Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s' "$grub" "$(sudo grep -hs '^GRUB_CMDLINE_LINUX' "$T/default/grub" "$T"/default/grub.d/*.cfg | tr '\n' ' ')")"
   offen "$(txt 'Bei Bedarf vergleichen: /root/etc-alt/crypttab')"
+  # SELinux (Fedora, openSUSE): kopierte Dateien brauchen die Kennzeichnung ihres neuen Ortes, sonst sperrt es Dienste aus
+  if command -v restorecon >/dev/null; then sudo restorecon -R "$W/etc" "$W/usr/local" "$W/opt" "$W/srv" 2>/dev/null; fi
   sudo systemctl daemon-reload
   sudo udevadm control --reload 2>/dev/null
 fi
@@ -251,6 +323,7 @@ if frage "$(txt 'Home jetzt zurückspielen?')"; then
   restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" --overwrite if-changed \
     || offen "$(txt 'Beim Zurückspielen des Home gab es Fehler')"
   if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid")" != "$(id -u)" ]; then sudo chown -R "$(id -u):$(id -g)" "$HOME"; fi
+  if command -v restorecon >/dev/null; then sudo restorecon -R "$HOME" 2>/dev/null; fi
   if [ -n "$AUSNAHMEN_ID" ]; then
     restic restore "$AUSNAHMEN_ID" --target "${ZIEL_HOME:-/}" --include "$HOME" \
       || offen "$(txt 'Ausnahmen (trotzdem-sichern.txt) prüfen')"

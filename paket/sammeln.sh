@@ -36,12 +36,19 @@ cp /etc/os-release "$L/os-release"
 printf '%s\n' "$WER" > "$L/benutzer"
 id -u "$WER" > "$L/uid"
 id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
-hostname > "$L/rechnername"
+uname -n > "$L/rechnername"
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
+if hat apt-mark; then
 apt-mark showmanual | sort > "$L/apt-manuell"
 dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' > "$L/apt-alle"
 apt list '?obsolete' 2>/dev/null | sed -n 's,/.*,,p' | sort -u > "$L/apt-ohne-quelle"
+# Andere Paketverwaltungen: selbst gewählte Pakete, bei Arch getrennt nach Paketquellen und AUR (gibt es in keiner Quelle)
+elif hat pacman; then pacman -Qqen > "$L/pakete-manuell"; pacman -Qqem > "$L/pakete-fremd"
+elif hat dnf; then dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null | sort -u > "$L/pakete-manuell"
+elif hat zypper; then   # zypper merkt sich, was nur als Abhängigkeit kam
+  rpm -qa --queryformat '%{NAME}\n' | sort -u | comm -23 - <(grep -v '^#' /var/lib/zypp/AutoInstalled 2>/dev/null | sort -u) > "$L/pakete-manuell"
+fi
 hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap"
 if hat flatpak; then
   flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" 2>/dev/null
@@ -63,7 +70,7 @@ done > "$L/python-umgebungen"
 # --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
 schritt 2 "$(txt 'von Hand installierte Pakete')"
 P="$A/deb"; mkdir -p "$P"
-if hat dpkg-repack; then
+if hat dpkg-repack && [ -e "$L/apt-ohne-quelle" ]; then
   : > "$T/deb-soll"
   while read -r p; do
     [ -n "$p" ] || continue
@@ -99,7 +106,9 @@ done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
       -fprintf "$L/zu-gross-oder-modell" '%s\t%p\n' \) \
     -o \( -type f -o -type l -o -type d \) -print0 ) 2>/dev/null | sort -z > "$T/alle.liste"
 # Was in /opt und /usr aus einem Paket stammt, bringt das Paket wieder mit.
-cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
+if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
+elif hat pacman; then pacman -Qlq | sed 's,/$,,'
+elif hat rpm; then rpm -qa --list; fi | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
 python3 - "$T" <<'PY'
 import sys
 t = sys.argv[1]

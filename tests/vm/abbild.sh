@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Baut das Abbild für die Test-VM: Ubuntu 26.04 mit allem, was die Sicherung braucht.
+# Baut das Abbild für die Test-VM: Ubuntu 26.04 (andere: UBUNTU=24.04) mit allem, was die Sicherung braucht.
 # Installiert wird per chroot in das Abbild, nicht auf diesem Rechner. Braucht root, qemu-utils, gdisk
 # und Netz. Nur in einer Wegwerf-Umgebung ausführen, nie auf einem Rechner mit echten Archiven.
 #   abbild.sh ORDNER          (dort landen abbild.qcow2 und der SSH-Schlüssel)
 set -euo pipefail
 O="$(readlink -f "${1:?Ordner fehlt}")"; mkdir -p "$O"; cd "$O"
-QUELLE=https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img
+U="${UBUNTU:-26.04}"
+QUELLE=https://cloud-images.ubuntu.com/releases/$U/release/ubuntu-$U-server-cloudimg-amd64.img
 VC="${VERACRYPT:-1.26.30}"
 [ -s server.img ] || curl -fsSL -o server.img "$QUELLE"
 [ -s "vc-$VC.deb" ] || curl -fsSL -o "vc-$VC.deb" \
-  "https://github.com/veracrypt/VeraCrypt/releases/download/VeraCrypt_$VC/veracrypt-console-$VC-Ubuntu-26.04-amd64.deb"
+  "https://github.com/veracrypt/VeraCrypt/releases/download/VeraCrypt_$VC/veracrypt-console-$VC-Ubuntu-$U-amd64.deb"
 [ -s schluessel ] || ssh-keygen -q -t ed25519 -N "" -C test -f schluessel
 qemu-img convert -O raw server.img basis.raw
 truncate -s 14G basis.raw

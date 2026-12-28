@@ -33,9 +33,12 @@ case "$was" in
   an)
     args=()
     for p in a b c; do args+=(-drive "file=$V/platte-$p.qcow2,if=none,id=p$p,discard=unmap,cache=unsafe" -device "scsi-hd,drive=p$p,id=sd$p,serial=TEST$p,bus=s.0"); done
+    start=(-kernel "$O/kern" -append "root=/dev/vda1 rw console=ttyS0 mitigations=off quiet systemd.show_status=0")
+    if [ -e "$O/initrd" ]; then start+=(-initrd "$O/initrd"); fi
+    if [ ! -e "$O/kern" ]; then      # fertiges Abbild mit eigenem Startprogramm, eingerichtet über cloud-init
+      start=(-drive "file=$O/seed.iso,if=virtio,format=raw,readonly=on"); platte=",bootindex=1"; fi
     qemu-system-x86_64 -machine q35 -accel tcg,thread=multi -cpu max -smp 4 -m "${VM_MB:-3000}" -display none -daemonize -pidfile "$V/pid" \
-      -kernel "$O/kern" -append "root=/dev/vda1 rw console=ttyS0 mitigations=off quiet systemd.show_status=0" \
-      -drive "file=$V/system.qcow2,if=virtio,cache=unsafe" -device virtio-scsi-pci,id=s "${args[@]}" \
+      -drive "file=$V/system.qcow2,if=none,id=sys,cache=unsafe" -device "virtio-blk-pci,drive=sys${platte:-}" "${start[@]}" -device virtio-scsi-pci,id=s "${args[@]}" \
       -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$(port)-:22" -device virtio-net-pci,netdev=n \
       -device virtio-rng-pci -device virtio-keyboard-pci -serial "file:$V/konsole" -qmp "unix:$V/qmp,server=on,wait=off"
     warten ;;

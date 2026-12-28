@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# In der VM, als root, nach distribution.sh: Holt wiederherstellen.sh ein entferntes Programm samt Paketquelle zurück?
+#   distribution-zurueck.sh PROGRAMM      ein kleines Paket aus den Quellen der Distribution, zum Beispiel cowsay
+set -uo pipefail
+[ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
+P="${1:-cowsay}"; rc=0; heim="$(echo ~test)"
+laeuft() { systemctl start "$1.service" && systemctl show -p Result --value "$1"; }   # ohne den Dienst selbst wäre "Result" auch success
+soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2:0:400}"; rc=1; fi; }
+da() { if command -v dpkg >/dev/null; then dpkg -s "$P"; elif command -v pacman >/dev/null; then pacman -Qq "$P"; else rpm -q "$P"; fi >/dev/null 2>&1 && echo da || echo weg; }
+paket() {   # paket an|weg
+  if command -v apt-get >/dev/null; then if [ "$1" = an ]; then apt-get install -y "$P"; else apt-get purge -y "$P"; fi
+  elif command -v dnf >/dev/null; then if [ "$1" = an ]; then dnf install -y "$P"; else dnf remove -y "$P"; fi
+  elif command -v pacman >/dev/null; then if [ "$1" = an ]; then pacman -S --noconfirm "$P"; else pacman -Rs --noconfirm "$P"; fi
+  elif [ "$1" = an ]; then zypper --non-interactive install "$P"; else zypper --non-interactive remove "$P"; fi >/dev/null 2>&1
+}
+# Rückfragen der Paketverwaltung beantwortet hier niemand
+if command -v pacman >/dev/null; then printf '#!/bin/sh\nexec /usr/bin/pacman --noconfirm "$@"\n' > /usr/local/bin/pacman; chmod 755 /usr/local/bin/pacman; fi
+if command -v zypper >/dev/null; then printf 'Defaults secure_path="/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' > /etc/sudoers.d/test-pfad; chmod 440 /etc/sudoers.d/test-pfad; printf "#!/bin/sh\nexec /usr/bin/zypper --non-interactive \"\$@\"\n" > /usr/local/bin/zypper; chmod 755 /usr/local/bin/zypper; fi
+if [ -e /etc/dnf/dnf.conf ]; then grep -q assumeyes /etc/dnf/dnf.conf || echo 'assumeyes=True' >> /etc/dnf/dnf.conf; fi
+paket an; soll "Programm installiert" "$(da)" da
+systemctl start sicherung-system.service
+soll "gesichert" "$(laeuft sicherung-taeglich)" success
+paket weg; soll "Programm entfernt" "$(da)" weg
+a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh /var/lib/sicherung/archiv/restic-archiv" 2>&1)"
+echo "$a" | tail -n 40
+soll "Programm wieder da" "$(da)" da
+soll "Ablauf fertig" "$a" "=== Fertig ==="
+soll "sudo-Regeln" "$(for d in /etc/sudoers.d/*; do visudo -cf "$d" >/dev/null || echo "$d fehlerhaft"; done; ! grep sudo-Regeln ~test/wiederherstellung-offen.txt && echo gut)" gut
+soll "Dienst läuft danach" "$(laeuft sicherung-taeglich)" success
+echo "Dateien: $(find "$heim/Dokumente" -type f | wc -l)"; echo "ENDE rc $rc"

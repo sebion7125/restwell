@@ -1,5 +1,14 @@
 # Änderungen
 
+## Fassung 19 (Testversion 21)
+- Restwell lässt sich jetzt auch auf Fedora, Arch, openSUSE und Debian installieren. Fehlende Programme holt es dort über die
+  eigene Paketverwaltung. Getestet ist das in virtuellen Maschinen, auf echten Rechnern bisher nur Kubuntu 26.04
+- „Linux neu aufsetzen“ sichert und holt Programme auch auf diesen Systemen zurück. Auf einer anderen Distribution als vorher
+  werden sie nur aufgelistet, nicht installiert
+- Fehlen Snap oder Flatpak auf dem neuen System, kommen deren Programme als Liste ins Home, statt still zu fehlen
+- Behoben: Liegt das Archiv auf der Systemplatte, brach „Linux neu aufsetzen“ mit „Archiv lässt sich nicht öffnen“ ab
+- `sicherung.sh schutz` meldet jetzt, wenn der Sicherungsdienst gar nicht startet. Bisher fehlte dazu eine Zeile
+
 ## Fassung 19 (Testversion 20)
 - Die Änderungsliste erscheint beim Update in der eingestellten Sprache. Fehlt eine Übersetzung, kommt der englische Eintrag, sonst
   der deutsche

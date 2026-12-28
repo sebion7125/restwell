@@ -244,7 +244,7 @@ class GoogleZugang(QWidget):
 
     def fehlt(self):
         if not shutil.which("rclone"):
-            return txt("Dafür fehlt das Programm rclone. Im Terminal installieren mit: sudo apt install rclone")
+            return txt("Dafür fehlt das Programm rclone. Im Terminal installieren, zum Beispiel mit: sudo apt install rclone")
         if not self.wahl.currentData() and not self.neu_text:
             return txt("Bitte zuerst im Browser anmelden.")
         if not re.fullmatch(r"[\w./ -]+", self.ordner.text(), re.A):
