@@ -463,6 +463,8 @@ ziel() {   # Archiv für liste/probe/pruefen wählen; externe Platten hängt vor
 
 nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen kann
   exec 9> "$STATUS_DIR/sperre${1:-}"
+  flock -n 9 && return 0
+  log "$(txt 'Eine andere Sicherung läuft noch, diese wartet auf ihr Ende.')"
   flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
 }
 

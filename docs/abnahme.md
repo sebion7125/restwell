@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 18. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 19. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -29,7 +29,16 @@ Mit Testversion 18 (Zwischenstände davon), im laufenden Dienst, mit einer nachg
 - Cloudzugang über einen fertigen Plan des Assistenten und im Terminal mit `sicherung.sh sftp-neu`: Schlüssel hinterlegt, Verbindung
   geprüft. Das Passwort des Anbieters taucht in Prozessen, Protokoll, Einstellungen und Ausgabe nicht auf
 - Falscher Fingerabdruck, falsches oder fehlendes Passwort, Server ohne Befehle, Port zu: klare Meldung, bisheriger Zugang bleibt
-- Wechsel auf ein anderes Cloudziel: neues Archiv angelegt, erste Cloudsicherung fertig
+- Wechsel auf ein anderes Cloudziel: neues Archiv angelegt, erste Cloudsicherung und ein zweiter Lauf fertig
+- Sprache mitten in einer Sicherung umgestellt: Alarm und Protokoll dieses Laufs bleiben in einer Sprache
+- Externe Platte gesichert und abgeschaltet, während eine zweite verbunden war: Mit Testversion 18 fehlte in `sicherung.sh platten` der
+  Hinweis, dass sie vermutlich noch steckt. Mit Testversion 19 steht er da. In der Oberfläche nur mit Attrappen geprüft
+- Externe Sicherung bei ausgehängtem Quell-Laufwerk (Testversion 19): Meldung nennt das Laufwerk, nach dem Einhängen läuft sie von
+  selbst weiter und wird fertig. Die Meldung beim Warten auf eine andere laufende Sicherung ist ungetestet
+- Veralteter Zustand „interne Platte nicht erreichbar“ (Testversion 19): beim ersten Nachsehen berichtigt. Das Umspringen im Fenster
+  und „Noch nicht bereit“ nach dem Anmelden nur mit Attrappen bzw. gar nicht geprüft
+- Neustart mit unterbrochenem Upload (Testversion 19): Upload startet knapp zwei Minuten nach dem Rechnerstart von selbst. Die
+  Unterbrechung war durch Setzen des Merkers nachgestellt
 
 Mit Testversion 17 (Zwischenstände davon), im laufenden Dienst:
 - Frisches System mit englischer Spracheinstellung: Installation, Assistent im Terminal über einen fertigen Plan, tägliche

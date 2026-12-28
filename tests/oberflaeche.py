@@ -262,6 +262,17 @@ os.utime(T + "/anzeige/status-cloud.json", (1, 1))
 f.ueber.neuer_zustand()
 f.ueber.neuer_zustand()
 pruefe(f"neuer Cloud-Zustand nicht gelesen: {gelesen}", gelesen == ["cloud"])
+# Wird die interne Platte ein- oder ausgehängt, wird der Zustand sofort neu gelesen
+gelesen.clear()
+merk, f.ueber.intern = f.ueber.intern, {"name": "h", "art": "ort", "wo": "/", "quellen": ["home"]}
+f.ueber.intern_lage = None
+f.ueber.lagen()
+f.ueber.lagen()
+pruefe("ohne Wechsel neu gelesen", not gelesen)
+f.ueber.intern["wo"] = T
+f.ueber.lagen()
+pruefe(f"Wechsel der internen Platte nicht gelesen: {gelesen}", gelesen == ["lokal"])
+f.ueber.intern = merk
 # Nur die zuletzt abgeschaltete Platte steckt vermutlich noch, bis wieder eine zu sehen war
 with open(T + "/anzeige/extern-aus", "w", encoding="utf-8") as g:
     g.write("klein\n")
@@ -271,6 +282,29 @@ os.utime(T + "/anzeige/extern-aus", (1, 1))
 pruefe("nach einem Neustart noch genannt", oberflaeche.zuletzt_drin(0)[0] is None)
 os.remove(T + "/anzeige/extern-aus")
 pruefe("ohne Vermerk etwas genannt", oberflaeche.zuletzt_drin(0)[0] is None)
+# Eine zweite Platte, die schon vorher steckte, ändert daran nichts, eine neue schon
+echt, f.ueber.externe = oberflaeche.lage, {n: oberflaeche.Karte(n) for n in ("klein", "gross")}
+for n, k in f.ueber.externe.items():
+    k.partuuid = n
+stecken = {"klein", "gross"}
+oberflaeche.lage = lambda p, orte: ("#888", "steckt" if p in stecken else "weg", p in stecken)
+f.ueber.lagen()
+stecken.remove("klein")
+with open(T + "/anzeige/extern-aus", "w", encoding="utf-8") as g:
+    g.write("klein\n")
+spaeter = oberflaeche.time.time() + 5
+os.utime(T + "/anzeige/extern-aus", (spaeter, spaeter))
+f.ueber.lagen()
+pruefe("Hinweis fehlt, wenn eine zweite Platte steckt", "steckt vermutlich noch" in f.ueber.externe["klein"].lage.text())
+stecken.remove("gross")
+f.ueber.lagen()
+pruefe("Hinweis fehlt, wenn die zweite weg ist", "steckt vermutlich noch" in f.ueber.externe["klein"].lage.text())
+os.utime(T + "/anzeige/extern-aus", (spaeter - 6, spaeter - 6))
+stecken.add("gross")
+f.ueber.lagen()
+pruefe("Hinweis bleibt nach dem Wechsel stehen", "weg" in f.ueber.externe["klein"].lage.text())
+os.remove(T + "/anzeige/extern-aus")
+oberflaeche.lage, f.ueber.externe = echt, {}
 # Ein neuer Alarm und seine Entwarnung sind sofort zu sehen, nicht erst nach einer Minute
 gelesen.clear()
 with open(T + "/anzeige/alarm", "w", encoding="utf-8") as g:

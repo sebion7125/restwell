@@ -2425,12 +2425,12 @@ msgid "Status nicht lesbar"
 msgstr "Status not readable"
 
 #: oberflaeche.py
-msgid "Nicht erreichbar"
-msgstr "Not reachable"
+msgid "Noch nicht bereit"
+msgstr "Not ready yet"
 
 #: oberflaeche.py
-msgid "Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."
-msgstr "The drive is not mounted or the archive is not readable."
+msgid "Nach dem Anmelden kann es etwas dauern, bis das Laufwerk eingehängt ist."
+msgstr "After logging in it can take a while until the drive is mounted."
 
 #: oberflaeche.py
 msgid "Platte austragen ..."
@@ -2451,6 +2451,10 @@ msgstr "Telegram is set up."
 #: oberflaeche.py
 msgid "Telegram ist nicht eingerichtet."
 msgstr "Telegram is not set up."
+
+#: oberflaeche.py
+msgid "Nicht erreichbar"
+msgstr "Not reachable"
 
 #: oberflaeche.py
 msgid "Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud“."
@@ -2629,6 +2633,10 @@ msgid "Darauf ist jetzt:<br>"
 msgstr "On it now:<br>"
 
 #: oberflaeche.py
+msgid "Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."
+msgstr "The drive is not mounted or the archive is not readable."
+
+#: oberflaeche.py
 msgid "Letzte Sicherung: {0}\nGesichert werden: "
 msgstr "Last backup: {0}\nBacked up: "
 
@@ -2793,8 +2801,8 @@ msgid "Noch nicht vollständig."
 msgstr "Not complete yet."
 
 #: oberflaeche.py
-msgid "Upload unterbrochen, wird automatisch fortgesetzt"
-msgstr "Upload interrupted, continues automatically"
+msgid "Upload unterbrochen, geht nach spätestens 20 Minuten von selbst weiter, wenn alle Laufwerke da sind"
+msgstr "Upload interrupted, continues by itself within 20 minutes if all drives are there"
 
 #: oberflaeche.py
 msgid "beim Schnitt der letzten Viertelstunde, {0}"
@@ -3319,6 +3327,10 @@ msgstr "No cloud storage set up (CLOUD_ARCHIV is empty)."
 #: dienst.sh
 msgid "Noch kein Archiv auf diesem Ziel."
 msgstr "No archive on this destination yet."
+
+#: dienst.sh
+msgid "Eine andere Sicherung läuft noch, diese wartet auf ihr Ende."
+msgstr "Another backup is still running, this one waits for it to finish."
 
 #: dienst.sh
 msgid "Es läuft bereits eine andere Sicherung."
@@ -3875,6 +3887,14 @@ msgstr "Drive \"%s\" is switched off and can be removed."
 #: helfer.sh
 msgid "Platte \"%s\" ist ausgehängt, läuft aber noch. Am besten erst nach dem Herunterfahren herausnehmen."
 msgstr "Drive \"%s\" is unmounted but still spinning. It is best removed after shutting down."
+
+#: helfer.sh
+msgid "Die Sicherung auf \"%s\" wartet auf das Laufwerk %s. Sobald es eingehängt ist, geht es weiter."
+msgstr "The backup to \"%s\" is waiting for the drive %s. It continues as soon as the drive is mounted."
+
+#: helfer.sh
+msgid "Warte auf das Laufwerk %s. Sobald es eingehängt ist, geht es weiter."
+msgstr "Waiting for the drive %s. The backup continues as soon as it is mounted."
 
 #: helfer.sh
 msgid "Das Archiv der internen Platte ließ sich nicht vorbereiten"

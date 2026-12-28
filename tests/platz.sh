@@ -25,7 +25,7 @@ pruefe() {   # pruefe WAS INTERN ERREICHBAR PLATZ [cloud]
   rm -f "$T/df" "$T/sudo"
   bekommen="$(bash "$T/sicherung.sh" status "${@:5}" | python3 -Ic 'import json,sys; s=json.load(sys.stdin); print(s["erreichbar"], s["platz"])')"
   [ "$bekommen" = "$3 $4" ] || { echo "$1: erwartet \"$3 $4\", bekommen \"$bekommen\""; exit 1; }
-  [ ! -s "$T/sudo" ] || { echo "$1: Helfer aufgerufen: $(cat "$T/sudo")"; exit 1; }
+  [ -n "${HELFER_OK:-}" ] || [ ! -s "$T/sudo" ] || { echo "$1: Helfer aufgerufen: $(cat "$T/sudo")"; exit 1; }
 }
 kein_df() { [ ! -e "$T/df" ] || { echo "$1: df wurde aufgerufen: $(cat "$T/df")"; exit 1; }; }
 
@@ -34,7 +34,10 @@ pruefe "frischer Wert ersetzt den alten" "h|/mnt/platte|home" True "$neu"
 [ "$(cat "$T/df")" = "-h /mnt/platte" ] || { echo "df falsch aufgerufen: $(cat "$T/df")"; exit 1; }
 BELEGT=90 pruefe "Warnung bei wenig Platz" "h|/mnt/platte|home" True "⚠️ WENIG PLATZ: 60G von 100G frei (90% belegt)"
 pruefe "Systemplatte" "h|system|home" True "$neu"
-VORHER=false pruefe "nicht erreichbar" "h|/mnt/platte|home" False "$alt"
+# Der abgelegte Zustand widerspricht der eingehängten Platte: einmal auffrischen lassen, danach eine Minute Ruhe
+HELFER_OK=1 VORHER=false pruefe "nicht erreichbar" "h|/mnt/platte|home" False "$alt"
+grep -q 'starten status$' "$T/sudo" 2>/dev/null || { echo "nicht erreichbar: kein Auffrischen verlangt"; exit 1; }
+VORHER=false pruefe "nicht erreichbar, gerade erst gefragt" "h|/mnt/platte|home" False "$alt"
 pruefe "Cloud bleibt unverändert" "h|/mnt/platte|home" True "$alt" cloud; kein_df "Cloud"
 pruefe "keine interne Platte" "" True "$alt"; kein_df "keine interne Platte"
 pruefe "ausgehängt" "h|/mnt/andere|home" False "$alt"; kein_df "ausgehängt"

@@ -262,6 +262,11 @@ status() {   # status [cloud]: JSON für die Oberfläche. Liest nur, was der Die
   if [ "$KONF_DIR/sicherung.conf" -nt "$d" ] || { ! frisch "$d" "$minuten" && ! frisch "$EIGENES/gefragt${1:-}" 10; }; then
     touch "$EIGENES/gefragt${1:-}"; helfer starten "status${1:+-$1}" >&2
   fi
+  # Abgelegt, als die interne Platte noch fehlte, inzwischen ist sie da: nicht bis zu einer Stunde falsch anzeigen
+  if [ -z "${1:-}" ] && [ "$I_ART" = ort ] && mountpoint -q "$I_WO" && grep -q '"erreichbar": false' "$d" 2>/dev/null \
+      && ! frisch "$EIGENES/gefragt" 1; then
+    touch "$EIGENES/gefragt"; helfer starten status >&2
+  fi
   local da=()
   for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then da+=("${e%%|*}"); fi; done
   local da_innen=1; if [ "$I_ART" = ort ] && ! mountpoint -q "$I_WO"; then da_innen=""; fi
@@ -427,8 +432,12 @@ platten() {
   sag 'Interne Platte:'
   if [ -n "$I_NAME" ]; then echo "  $I_NAME ($I_WO): $I_QUELLEN"; else sag '  keine eingerichtet'; fi
   sag 'Externe Platten:'
-  local dran="" aus seit; read -r aus seit < <(zuletzt_drin) || true
-  for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then dran=1; fi; done
+  local dran="" aus seit uuid geraet; read -r aus seit < <(zuletzt_drin) || true
+  for e in "${EXTERNE[@]}"; do
+    IFS='|' read -r _ uuid _ <<< "$e"; geraet="/dev/disk/by-partuuid/${uuid,,}"
+    # Kam danach eine andere dazu, ist die abgeschaltete vermutlich heraus
+    if [ -L "$geraet" ] && [ "$(stat -c %Y "$geraet")" -gt "$(stat -c %Y "$ANZEIGE/extern-aus" 2>/dev/null || echo 0)" ]; then dran=1; fi
+  done
   for e in "${EXTERNE[@]}"; do
     IFS='|' read -r name _ quellen <<< "$e"; echo "  $name: $quellen"
     if angesteckt "$name"; then sag '    angeschlossen'

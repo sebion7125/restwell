@@ -331,7 +331,7 @@ def lage(partuuid, orte):
 
 def zuletzt_drin(da):
     """(Name, Zeit) der Platte, die Restwell zuletzt abgeschaltet hat und die deshalb vermutlich noch steckt. da: Unixzeit,
-    zu der zuletzt eine externe Platte zu sehen war. Danach und nach einem Neustart weiß es niemand mehr."""
+    zu der zuletzt eine externe Platte dazukam. Danach und nach einem Neustart weiß es niemand mehr."""
     try:
         seit = os.stat(STATUS + "/extern-aus").st_mtime
         with open("/proc/stat", encoding="ascii") as f:
@@ -781,7 +781,8 @@ class Uebersicht(QWidget):
         self.intern_k.hide()
         z.addWidget(self.intern_k)
         self.bericht_an = False
-        self.extern_da = 0
+        self.extern_da, self.extern_vorher = 0, set()
+        self.intern_lage, self.gestartet = None, time.monotonic()
         self.bericht_k = QPushButton(txt("Bericht jetzt erstellen"))
         self.bericht_k.setToolTip(txt("Prüft dabei 5 GiB des Archivs auf der internen Platte und dauert deshalb einen Moment"))
         self.bericht_k.clicked.connect(self.bericht)
@@ -840,6 +841,8 @@ class Uebersicht(QWidget):
             w.setEnabled(bool(s.get("passwort", True)))
         if not i:
             pass
+        elif not s["erreichbar"] and time.monotonic() - self.gestartet < 180:      # nach der Anmeldung kommen die Laufwerke erst noch
+            self.h.setze(GELB, txt("Noch nicht bereit"), txt("Nach dem Anmelden kann es etwas dauern, bis das Laufwerk eingehängt ist."))
         elif not s["erreichbar"]:
             self.h.setze(ROT, txt("Nicht erreichbar"), txt("Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."))
         else:
@@ -929,14 +932,20 @@ class Uebersicht(QWidget):
     def lagen(self):
         orte = einhaengungen()
         if self.intern:
-            self.h.setze_lage(*interne_lage(self.intern, orte))
+            farbe, text = interne_lage(self.intern, orte)
+            self.h.setze_lage(farbe, text)
+            # Ein- oder ausgehängt: sofort neu lesen, sonst widersprechen sich die beiden Zeilen bis zu einer Minute
+            vorher, self.intern_lage = self.intern_lage, farbe
+            if vorher not in (None, farbe):
+                self.laden()
         lagen = {n: lage(k.partuuid, orte) for n, k in self.externe.items()}
         # Lässt sich das Volume keiner Partition zuordnen, aber nur eine Platte ist da, dann ist sie es
         da = [n for n, x in lagen.items() if x[2]]
         if EXTERN_ORT in orte.values() and len(da) == 1:
             lagen[da[0]] = LAGE_SICHERUNG
-        if da:
+        if set(da) - self.extern_vorher:        # eine neue: Die abgeschaltete ist vermutlich heraus. Eine zweite, die noch steckt, sagt nichts
             self.extern_da = time.time()
+        self.extern_vorher = set(da)
         aus, seit = zuletzt_drin(self.extern_da)
         if aus in lagen:
             lagen[aus] = (BLAU, txt("um {0:%H:%M} Uhr abgeschaltet, steckt vermutlich noch und kann heraus").format(seit), False)
@@ -965,7 +974,7 @@ class Uebersicht(QWidget):
         elif eingerichtet and (grund := self.cloud_wartet()):
             self.cloud.setze_lage(GELB, txt("Wartet: {0}. Geht danach von selbst weiter.").format(grund))
         elif os.path.exists(STATUS + "/cloud-unfertig"):
-            self.cloud.setze_lage(GELB, txt("Upload unterbrochen, wird automatisch fortgesetzt"))
+            self.cloud.setze_lage(GELB, txt("Upload unterbrochen, geht nach spätestens 20 Minuten von selbst weiter, wenn alle Laufwerke da sind"))
         else:
             self.cloud.lage.clear()
             self.cloud.lage.hide()

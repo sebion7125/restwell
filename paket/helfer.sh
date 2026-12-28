@@ -248,11 +248,16 @@ extern_fertig() {
 }
 
 warten_auf_laufwerke() {   # warten_auf_laufwerke AUFTRAG [NAME]
-  local noetig p t=0
+  local noetig p t=0 text=""
   mapfile -t noetig < <(laufwerke_fuer "$@")
   for p in "${noetig[@]}"; do
     # Die Platten kommen erst mit deiner Anmeldung. Die Wartezeit läuft deshalb erst ab dann.
     until mountpoint -q "$p"; do
+      if [ "$text" != "$p" ]; then      # sonst sieht es aus, als hinge der Start
+        text="$p"
+        if [ "$1" = extern ]; then meldung info "$(txt 'Die Sicherung auf "%s" wartet auf das Laufwerk %s. Sobald es eingehängt ist, geht es weiter.' "$2" "$p")" || true
+        else sag 'Warte auf das Laufwerk %s. Sobald es eingehängt ist, geht es weiter.' "$p"; fi
+      fi
       [ "$t" -lt "$WARTEN" ] || return 0
       sleep 5
       case "$(loginctl show-user "$BENUTZER" -p State --value 2>/dev/null)" in active|online) t=$((t + 5)) ;; esac
@@ -290,10 +295,15 @@ gerade_beendet() {   # gerade_beendet DIENST: vor weniger als einer Viertelstund
   [ -n "$t" ] && t="$(date -d "$t" +%s 2>/dev/null)" && [ $(( $(date +%s) - t )) -lt 900 ]
 }
 
+gestartet() { awk '$1=="btime"{print $2}' /proc/stat; }      # Start des Rechners als Unixzeit
+abgewartet() {   # abgewartet DATEI: Viertelstunde seit dem letzten Versuch vorbei. War er vor einem Neustart, gleich weiter
+  [ -z "$(find "$1" -mmin -15)" ] || [ "$(stat -c %Y "$1")" -lt "$(gestartet)" ]
+}
+
 takt() {   # alle fünf Minuten, falls etwas offen ist
   # Verpasste oder abgebrochene tägliche Sicherung nachholen, sobald alles da ist. Frühestens eine Viertelstunde nach
   # dem Abbruch, sonst käme sie einem Aushängen der Laufwerke in die Quere.
-  if [ -e "$ANZEIGE/taeglich-offen" ] && [ -z "$(find "$ANZEIGE/taeglich-offen" -mmin -15)" ] \
+  if [ -e "$ANZEIGE/taeglich-offen" ] && abgewartet "$ANZEIGE/taeglich-offen" \
       && ! laeuft sicherung-taeglich.service && ! gerade_beendet sicherung-taeglich.service && laufwerke_da taeglich; then
     sag 'Hole die tägliche Sicherung nach.'
     systemctl start --no-block sicherung-taeglich.service
@@ -326,7 +336,7 @@ cloud_takt() {   # Unterbrochenes fortsetzen, abgelaufene Pause beenden, Limit n
       cloud_los
     fi
   # nach einem Fehlschlag eine Viertelstunde warten; die Datei wird bei jedem Versuch neu datiert
-  elif [ -e "$a/cloud-unfertig" ] && [ -z "$(find "$a/cloud-unfertig" -mmin -15)" ] && laufwerke_da cloud; then
+  elif [ -e "$a/cloud-unfertig" ] && abgewartet "$a/cloud-unfertig" && laufwerke_da cloud; then
     cloud_los
   fi
 }

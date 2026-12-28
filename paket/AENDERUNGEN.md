@@ -1,5 +1,14 @@
 # Änderungen
 
+## Fassung 19 (Testversion 19)
+- Nach einem Neustart geht eine unterbrochene Sicherung ohne die übliche Viertelstunde Wartezeit weiter, sobald die Laufwerke da
+  sind. Die Übersicht sagt bei einem unterbrochenen Upload, wie lange es höchstens dauert
+- Nach dem Anmelden stand bei der internen Platte noch bis zu einer Minute „Nicht erreichbar“, obwohl sie schon eingehängt war. Jetzt
+  springt die Anzeige sofort um, und in den ersten Minuten steht dort „Noch nicht bereit“ statt einer roten Warnung
+- Wartet eine Sicherung auf ein nicht eingehängtes Laufwerk oder auf eine andere Sicherung, steht das jetzt im Protokoll. Bei
+  externen Platten kommt für das Laufwerk auch eine Meldung. Bisher sah es aus, als hinge der Start
+- Der Hinweis „steckt vermutlich noch und kann heraus“ erscheint auch, wenn gleichzeitig eine zweite externe Platte verbunden ist
+
 ## Fassung 19 (Testversion 18)
 - Hetzner Storage Box und eigener Server (SFTP) lassen sich im Assistenten einrichten, in der Oberfläche und im Terminal. Ein
   Befehl zum Abtippen ist nicht mehr nötig: Restwell hinterlegt seinen Schlüssel selbst und probiert den Zugang aus. Das Passwort
