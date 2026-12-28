@@ -23,10 +23,11 @@ From then on, updates also work inside the program: "Settings", "Update" or `sic
 
 The app, terminal, reports and Telegram messages are available in German and English. A new installation uses the language of the
 system, or English if there is no translation. Change it under "Settings", "Sprache / Language", or with `sicherung.sh sprache en`.
-The names of commands and files stay German. The [manual](paket/LIESMICH.md) and the [list of changes](paket/AENDERUNGEN.md)
-are only available in German so far.
+The names of commands and files stay German. The [list of changes](paket/sprachen/AENDERUNGEN.en.md) is
+available in English, the [manual](paket/LIESMICH.md) only in German so far.
 
 To add a language, copy `paket/sprachen/en.po`, change `X-Name` at the top, translate the texts and run `python3 tests/texte.py`.
+Optionally translate the list of changes as `paket/sprachen/AENDERUNGEN.xx.md`, otherwise the English one is shown.
 
 ## Licence
 

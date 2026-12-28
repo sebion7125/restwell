@@ -3125,6 +3125,10 @@ msgid "Keine Verbindung zur Adresse für Updates ({0})."
 msgstr "No connection to the update address ({0})."
 
 #: update.py
+msgid "Neu:         {0}"
+msgstr "New:       {0}"
+
+#: update.py
 msgid "Schritt 2 von 3: Lade herunter, {0} KiB"
 msgstr "Step 2 of 3: Downloading, {0} KiB"
 

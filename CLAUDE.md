@@ -15,7 +15,7 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 - Verhalten, Entscheidungen und Risiken in Worten erklären, nicht nur im Code.
 - Klar trennen, was echt getestet, was nur nachgestellt und was gar nicht getestet ist.
 - Fehler direkt benennen. Keine Behauptung ohne Beleg im Code oder Test.
-- Zu jeder neuen Fassung `paket/fassung` und `paket/AENDERUNGEN.md` nachführen, sonst findet `update.py` sie nicht.
+- Zu jeder neuen Fassung `paket/fassung`, `paket/AENDERUNGEN.md` und die Übersetzung `paket/sprachen/AENDERUNGEN.en.md` nachführen, sonst findet `update.py` sie nicht.
   Dort bleibt es bei „Fassung N“, angezeigt wird „Restwell N“. Ältere Fassungen könnten das Update sonst nicht lesen.
 - **`main` ist das, was Benutzer beim Update bekommen.** Dort landet nur, was geprüft ist.
 

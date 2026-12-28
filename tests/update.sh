@@ -23,6 +23,17 @@ soll "fertige Fassung ist neuer als ihre Testversion" "$a" '"vorhanden": true'
 soll "alle Änderungen dazwischen" "$a" vierzehn; nicht "nicht die schon installierten" "$a" dreizehn
 a="$(u <<< n)"; soll "Schritte beim Laden" "$a" "Schritt 1 von 3"; soll "Menge" "$a" "KiB"; soll "Vergleich" "$a" "Schritt 3 von 3"
 soll "Schritte stören das JSON nicht" "$(python3 -I "$T/lib/update.py" suchen 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["neu"])')" "Restwell 19, Stand"
+# Änderungen in der eingestellten Sprache, je Abschnitt: eigene, sonst Englisch, sonst Deutsch
+mkdir -p "$P/sprachen" "$T/lib/sprachen"; cp paket/sprachen/en.po "$T/lib/sprachen/"; cp paket/sprachen/en.po "$T/lib/sprachen/fr.po"
+printf '# C\n\n## Fassung 19 (Testversion 14)\n- fourteen\n' > "$P/sprachen/AENDERUNGEN.en.md"; packen "Fassung 19"
+a="$(RESTWELL_SPRACHE=en u <<< n)"; soll "Englisch" "$a" "fourteen"; nicht "Englisch statt Deutsch" "$a" vierzehn
+soll "nicht übersetzter Abschnitt deutsch" "$a" "fertig"; soll "Überschrift übersetzt" "$a" "## Restwell 19 (test version 14)"
+soll "Neu übersetzt" "$a" "New: "; soll "Deutsch bleibt Deutsch" "$(u <<< n)" "vierzehn"
+soll "ohne eigene Liste Englisch" "$(RESTWELL_SPRACHE=fr u <<< n)" "fourteen"
+printf '## Fassung 19\n- fini\n' > "$P/sprachen/AENDERUNGEN.fr.md"; packen "Fassung 19"
+a="$(RESTWELL_SPRACHE=fr u <<< n)"; soll "eigene Liste" "$a" "fini"; soll "Lücke englisch gefüllt" "$a" "fourteen"
+printf '## Unsinn\n\xff' > "$P/sprachen/AENDERUNGEN.en.md"; rm "$P/sprachen/AENDERUNGEN.fr.md"; packen "Fassung 19"
+soll "kaputte Übersetzung: Deutsch" "$(RESTWELL_SPRACHE=en u <<< n)" "vierzehn"
 soll "Ablehnen" "$(u <<< n)" "Nichts geändert"
 [ ! -e "$T/gelaufen" ] || { echo "FEHLER trotz Nein installiert"; rc=1; }
 a="$(u <<< j)"; r=$?; soll "Hinweis nach gescheiterter Installation" "$a" "nicht fertig geworden"

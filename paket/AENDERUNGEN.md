@@ -1,5 +1,9 @@
 # Änderungen
 
+## Fassung 19 (Testversion 20)
+- Die Änderungsliste erscheint beim Update in der eingestellten Sprache. Fehlt eine Übersetzung, kommt der englische Eintrag, sonst
+  der deutsche
+
 ## Fassung 19 (Testversion 19)
 - Nach einem Neustart geht eine unterbrochene Sicherung ohne die übliche Viertelstunde Wartezeit weiter, sobald die Laufwerke da
   sind. Die Übersicht sagt bei einem unterbrochenen Upload, wie lange es höchstens dauert

@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from sprache import fassung as name, txt  # noqa: E402
+from sprache import SPRACHE, fassung as name, txt  # noqa: E402
 
 REPO = "sebion7125/restwell"
 QUELLE = os.environ.get("UPDATE_QUELLE") or f"https://codeload.github.com/{REPO}/tar.gz/refs/heads/main"
@@ -57,10 +57,24 @@ def installiert():
     raise Fehler(txt("Die installierte Fassung ist nicht zu erkennen."))
 
 
-def aenderungen(text, seit):
-    """Die Abschnitte aus AENDERUNGEN.md, die neuer sind als die installierte Fassung."""
-    teile = re.split(r"(?m)^## ", text)[1:]
-    return "\n\n".join("## " + t.strip() for t in teile if nummer(t) > nummer(seit))
+def abschnitte(text):
+    """[(Nummer der Fassung, Abschnitt)] in der Reihenfolge der Datei"""
+    return [(nummer(t), "## " + t.strip()) for t in re.split(r"(?m)^## ", text)[1:]]
+
+
+def aenderungen(p, seit):
+    """Was neuer ist als die installierte Fassung, in der eingestellten Sprache. Maßgeblich ist die deutsche AENDERUNGEN.md,
+    fehlt dazu ein Abschnitt in der eigenen Sprache, kommt der englische, sonst der deutsche."""
+    with open(p + "/AENDERUNGEN.md", encoding="utf-8") as g:
+        alle = abschnitte(g.read())
+    uebersetzt = {}
+    for k in dict.fromkeys(("en", SPRACHE)) if SPRACHE != "de" else ():
+        try:
+            with open(f"{p}/sprachen/AENDERUNGEN.{k}.md", encoding="utf-8") as g:
+                uebersetzt.update(abschnitte(g.read()))
+        except (OSError, ValueError, Fehler):       # eine kaputte Übersetzung hält das Update nicht auf
+            pass
+    return "\n\n".join(uebersetzt.get(n, t) for n, t in alle if n > nummer(seit))
 
 
 def laden():
@@ -104,9 +118,7 @@ def suchen(ordner):
     p = auspacken(daten, ordner)
     with open(p + "/fassung", encoding="utf-8") as g:
         neu = g.read().strip()
-    with open(p + "/AENDERUNGEN.md", encoding="utf-8") as g:
-        text = g.read()
-    return {"installiert": alt, "neu": neu, "vorhanden": nummer(neu) > nummer(alt), "aenderungen": aenderungen(text, alt)}, p
+    return {"installiert": alt, "neu": neu, "vorhanden": nummer(neu) > nummer(alt), "aenderungen": aenderungen(p, alt)}, p
 
 
 def main(args):
@@ -125,7 +137,7 @@ def main(args):
         if not d["vorhanden"]:
             print(txt("Es gibt nichts Neueres."))
             return 0
-        print(f"Neu:         {name(d['neu'])}\n\n{name(d['aenderungen'])}\n")
+        print(txt("Neu:         {0}").format(name(d['neu'])) + f"\n\n{name(d['aenderungen'])}\n")
         if input(txt("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ")).strip().lower() not in ("j", "ja", txt("j"), txt("ja")):
             print(txt("Nichts geändert."))
             return 0

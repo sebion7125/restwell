@@ -53,6 +53,16 @@ def main():
             if not sprache.passt(t, texte[t]):
                 fehler.append(f"{datei}: andere Platzhalter: {t[:90]!r}")
         fehler += [f"{datei}: überholt: {t[:90]!r}" for t in texte if t not in da]
+    # Änderungsliste: Englisch muss da sein. Jede Übersetzung hat dieselben Fassungen und gleich viele Punkte je Fassung
+    def liste(datei):
+        with open(datei, encoding="utf-8") as f:
+            return [(t.split("\n")[0], len(re.findall(r"(?m)^- ", t))) for t in re.split(r"(?m)^## ", f.read())[1:]]
+    if "nachtragen" not in sys.argv:
+        soll = liste("AENDERUNGEN.md")
+        for datei in sorted({"sprachen/AENDERUNGEN.en.md", *glob.glob("sprachen/AENDERUNGEN.*.md")}):
+            ist = liste(datei) if os.path.exists(datei) else []
+            fehler += [f"{datei}: passt nicht zu AENDERUNGEN.md: {a[0]}" for a in soll if a not in ist]
+            fehler += [f"{datei}: überzählig: {a[0]}" for a in ist if a not in soll]
     if fehler:
         sys.exit("\n".join(fehler))
     print(f"{len(da)} Texte, Sprachen: {', '.join(sprache.namen())}")
