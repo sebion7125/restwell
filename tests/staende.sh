@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Mit echtem restic und den echten Funktionen aus dem Paket: unvollständige Stände, Vergleich vor der externen Platte,
+# mehrere Rechner in einem Archiv, Systemteil in einem Zug, passende Stände bei der Wiederherstellung.
+# shellcheck disable=SC1090,SC2034,SC2317,SC2030,SC2031
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/../paket"
+command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
+if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
+  A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
+  for t in aufbewahrung zwischen abbruch vorab rechner wiederherstellen systemteil; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
+fi
+PAKET="$PWD"; T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
+export RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$T/cache"
+soll() { [ "$2" = "$3" ] || { echo "FEHLER: $1: \"$2\" statt \"$3\""; exit 1; }; echo "ok: $1"; }
+funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
+# shellcheck source=/dev/null
+source <(funktion dienst.sh sichern unvollstaendig in_der_cloud letzter_stand vergleichen aufraeumen lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
+log() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
+alarm_ausloesen() { echo x >> "$T/alarme"; }
+hostname() { echo "$RECHNER"; }
+# Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
+restic() {
+  local rc=0
+  if [ "$1" = backup ]; then
+    if [ "$FALL" = kaputt ]; then return 1; fi
+    command restic backup -q --host "$RECHNER" "${@:2}" || rc=$?
+    if [ "$FALL" = teilweise ]; then rc=3; fi; return "$rc"
+  fi
+  command restic "$@"
+}
+neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; FALL=gut; }
+zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
+quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
+RECHNER=eins; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
+AUFFAELLIG="$PAKET/auffaellig.py"; Q="$T/q"; mkdir "$Q"; echo a > "$Q/a"; echo b > "$Q/b"
+
+set +e   # wie der Dienst selbst, soll() bricht bei Abweichungen ab
+if [ "$1" = aufbewahrung ]; then
+neu tage; heute="$(date +%F)"; gestern="$(date -d '1 day ago' +%F)"
+sichern home --time "$gestern 00:01:00" "$Q"; sichern home --time "$heute 00:01:00" "$Q"; voll="$(letzter_stand home)"
+rm "$Q/a"; FALL=teilweise; sichern home --time "$heute 00:02:00" "$Q"; echo a > "$Q/a"; FALL=gut
+aufraeumen tage --keep-daily 60
+soll "vollständiger Stand vom selben Tag bleibt" "$(command restic snapshots --json | grep -c "\"id\":\"$voll\"")" 1
+soll "unvollständiger ist gekennzeichnet" "$(zahl --tag home,unvollstaendig)" 1
+sichern home --time "$heute 00:03:00" "$Q"; aufraeumen tage --keep-daily 60
+soll "der nächste vollständige löst ihn ab, sonst nichts" "$(zahl --tag home) $(zahl --tag home,unvollstaendig)" "3 1"
+CLOUD_ARCHIV="$T/tage"; FALL=teilweise; sichern home --time "$heute 00:04:00" "$Q"
+soll "Cloud ohne Aufbewahrung bleibt unberührt" "$(zahl --tag home,unvollstaendig)" 1; CLOUD_ARCHIV=""
+
+elif [ "$1" = zwischen ] || [ "$1" = abbruch ]; then
+# Zwischenstände: ab 1,5 MB Neuem alle 1 MB einer. Sonderzeichen in Namen dürfen nichts durcheinanderbringen.
+KONF_DIR="$T"; LIB="$PAKET"; TMP="$T"; ZIELNAME=platte; ETAPPE_PLATTE=1000000; echo '*.tmp' > "$T/ausschluss.txt"; : > "$T/container"; : > "$T/fuse"
+gross() { mkdir -p "$(dirname "$Q/$1")"; head -c "${2:-700000}" /dev/urandom > "$Q/$1"; }
+hat() { command restic ls "$1" | grep -c "$2"; }
+neu zwischen
+if [ "$1" = zwischen ]; then
+  normal home "$Q"; soll "wenig Neues: kein Zwischenstand" "$(find "$T/zwischen-home" -type f | wc -l)" 0
+  sleep 1.1; for n in 'a [1]' 'b*$x' 'c?ä' d e; do gross "neu/$n/f"; done; gross weg.tmp
+  # Bei jedem Lauf mitzählen, was der jeweilige Stand enthält
+  eval "echtes_$(declare -f sichern)"; sichern() { echtes_sichern "$@"; echo "${TAG:-$1} $(hat latest '/f$') $(hat latest '/b$') $(hat latest 'weg.tmp') ${FORTSCHRITT_TEIL:-}" >> "$T/verlauf"; }
+  normal home "$Q"; soll "Zwischenstände wachsen, alles Alte ist immer dabei" "$(paste -sd ';' "$T/verlauf")" \
+    "home-teil 2 1 0 Teil 1 von 3;home-teil 4 1 0 Teil 2 von 3;home 5 1 0 Teil 3 von 3"
+  soll "danach sind sie weg" "$(zahl --tag home-teil) $(zahl --tag home) $(find "$T" -maxdepth 1 -name 'zwischen-platte*' | wc -l)" "0 2 0"
+else
+  normal home "$Q"; sleep 1.1; for n in {1..8}; do gross "neu/$n/f"; done
+  eval "echtes_$(declare -f sichern)"; lauf=0
+  sichern() { lauf=$((lauf + 1)); [ "$lauf" != "$AB" ] || FALL=kaputt; echtes_sichern "$@"; FALL=gut; }
+  voll="$(letzter_stand home)"; AB=3; normal home "$Q"
+  soll "Abbruch: Fehler gemeldet, Zwischenstand bleibt" "${#FEHLER[@]} $(zahl --tag home-teil)" "1 2"
+  soll "darin alles bis dahin" "$(hat "$(letzter_stand home-teil)" '/f$')" 4
+  soll "neuester vollständiger ist weiter der alte" "$(letzter_stand home)" "$voll"
+  FEHLER=(); lauf=0; AB=0; normal home "$Q"
+  soll "Fortsetzen: nur noch das Fehlende in Teilen" "$lauf" 2
+  soll "fertig: alles da, Zwischenstände weg" "$(hat "$(letzter_stand home)" '/f$') $(zahl --tag home-teil)" "8 0"
+fi
+elif [ "$1" = vorab ]; then
+# Vor der externen Platte: Was intern nicht verglichen wurde, muss extern verglichen werden
+I_NAME=intern; I_QUELLEN="home D"; INNEN="$T/innen"; TMP="$T"; ANZEIGE="$T"; LAUFZEIT="$T"; ARCHIV_NAME=archiv; EXTERN_ORT="$T/extern"
+brauche() { :; }; innen_pruefen() { :; }; nur_einmal() { :; }; vorbereiten() { :; }; koeder_pruefen() { :; }; sonderfaelle() { :; }
+archiv_bereit() { :; }; abschluss() { :; }; quelle_lesen() { Q_GRENZE=50; }; df() { echo 1 1; }
+extern_waehlen() { EXTERN_NAME=klein; EXTERN_QUELLEN="home D"; BEHALTEN_EXTERN=(--keep-daily unlimited); }
+quelle_sichern() { local vorher f="$FALL"; if [ "$1" = D ]; then FALL=gut; fi; vorher="$(letzter_stand "$1")"; sichern "$1" "$Q"; FALL="$f"
+  [[ " $SCHON_GEPRUEFT " == *" $1 "* ]] || vergleichen "$1" "$vorher"; }
+nach_innen() { local q; for q in $I_QUELLEN; do quelle_sichern "$q"; done; }
+alarme() { if [ -e "$T/alarme" ]; then wc -l < "$T/alarme"; else echo 0; fi; }
+viele() { mkdir -p "$Q/viele"; local i; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; }
+mkdir "$EXTERN_ORT"; viele; neu extern/archiv; for q in home D; do sichern "$q" "$Q"; done; neu innen; for q in home D; do sichern "$q" "$Q"; done
+echo "home D" > "$T/vorab"; rm -r "$Q/viele"; FALL=kaputt; SCHON_GEPRUEFT=""
+( lauf_vorab ) || true; soll "intern scheitert home: nur D gilt als verglichen" "$(cat "$T/vorab") $(alarme)" "D 1"
+FALL=gut; FEHLER=(); ( lauf_extern klein >/dev/null ); soll "dann vergleicht die externe Platte home selbst" "$(alarme)" 2
+rm "$T/alarme"; viele; ( FEHLER=(); lauf_vorab; lauf_extern klein >/dev/null ); rm -r "$Q/viele"; rm -f "$T/alarme"
+( FEHLER=(); lauf_vorab; FEHLER=(); lauf_extern klein >/dev/null ); soll "nach gutem Vergleich kein doppelter Alarm" "$(alarme)" 2
+innen_pruefen() { abbruch weg; }; ( lauf_vorab >/dev/null ) || true
+soll "Abbruch gleich am Anfang: alter Vermerk gilt nicht mehr" "$([ -e "$T/vorab" ] && echo da || echo weg)" weg
+
+elif [ "$1" = rechner ]; then
+neu geteilt; sichern cloud "$Q"; a="$(letzter_stand cloud)"; RECHNER=zwei; sichern cloud "$Q"; RECHNER=eins
+soll "eigener Stand geht vor" "$(letzter_stand cloud)" "$a"
+RECHNER=neu; soll "Platte: umbenannter Rechner findet seine Stände" "$([ -n "$(letzter_stand cloud)" ] && echo ja)" ja
+CLOUD_ARCHIV="$RESTIC_REPOSITORY"; soll "Cloud: fremde Stände zählen nicht" "$(letzter_stand cloud)" ""
+RECHNER=eins
+
+elif [ "$1" = wiederherstellen ]; then
+# Wiederherstellung: Auswahl der passenden Stände, der echte Abschnitt aus wiederherstellen.sh
+# Kennungen: Rechner, Tag, Quelle. Am 1. fehlen die Ausnahmen, am 3. wurde home zweimal gesichert.
+stand() { printf '{"id":"%s","time":"%s","hostname":"%s","tags":["%s"]},' "$1" "2026-01-0$2.123456789+01:00" "$3" "$4"; }
+liste="[$(stand e1h 1T10:00:00 eins home; stand e1s 1T10:05:00 eins system
+  stand e2h 2T10:00:00 eins home; stand e2s 2T10:05:00 eins system; stand e2a 2T10:06:00 eins ausnahmen
+  stand z2h 2T10:02:00 zwei home; stand z2s 2T10:07:00 zwei system; stand z2a 2T10:08:00 zwei ausnahmen
+  stand e3h 3T10:00:00 eins 'home","unvollstaendig'; stand e4h 3T12:00:00 eins home; stand e4s 3T12:05:00 eins system; stand e4a 3T12:06:00 eins ausnahmen
+  stand t5h 4T10:00:00 eins home-teil)"
+restic() { echo "${liste%,}]"; }
+QUELLE=home; waehle() { STAND="$1"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
+soll "alter Stand: Systemteil und Ausnahmen von damals" "$(waehle e2)" "e2h e2s e2a"
+soll "leer = neuester" "$(waehle "")" "e4h e4s e4a"
+soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
+soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
+soll "Ausnahmen gab es damals noch nicht: die ersten danach" "$(waehle e1)" "e1h e1s e2a"
+soll "Zwischenstand nur auf ausdrücklichen Wunsch" "$(waehle t5)" "t5h e4s e4a"
+soll "mehrdeutige Kennung wird abgelehnt" "$( (waehle e) 2>/dev/null || echo nein)" nein
+soll "unbekannte Kennung wird abgelehnt" "$( (waehle zzzz) 2>/dev/null || echo nein)" nein
+
+elif [ "$1" = systemteil ]; then
+# Systemteil: Solange eine Sicherung liest, wird nichts ausgetauscht
+A="$T/sys"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"
+tausch() { ( L="$T/sys/lauf/listen"; P="$T/sys/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"
+  SPERRE_WARTEN=1; source <(sed -n '/^# Erst alles fertigstellen/,/^exec 7>&-/p' "$PAKET/sammeln.sh") ) >/dev/null; }
+tausch eins; soll "erster Systemteil liegt bereit" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
+exec 6< "$A/sperre"; flock -s 6; tausch zwei; soll "während des Lesens bleibt alles beim alten" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
+exec 6<&-; tausch zwei; soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
+fi

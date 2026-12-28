@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# Richtet die Sicherung ein. Kann gefahrlos mehrfach ausgeführt werden.
+# Alles, was root braucht, steht in einrichten.sh.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+[ "$(id -u)" -ne 0 ] || { echo "Bitte ohne sudo starten."; exit 1; }
+[ -d "${HOME:?}" ] || exit 1
+ALT="$HOME/.config/sicherung"; UNITS="$HOME/.config/systemd/user"; STAND="$HOME/.local/state/sicherung"
+MOUNT="$HOME/.local/bin/mount-platten.sh"; UNMOUNT="$HOME/.local/bin/unmount-platten.sh"
+NEU=""; if [ ! -e /etc/sicherung/sicherung.conf ] && [ ! -e "$ALT/sicherung.conf" ]; then NEU=1; fi      # hier noch nie eingerichtet
+frage() { local a; read -rp "$1 [j/N] " a; [[ "$a" == [jJ]* ]]; }
+
+# --- Läuft gerade etwas? ----------------------------------------------------
+for f in "$STAND/sperre" "$STAND/sperre-cloud"; do
+  if [ -e "$f" ] && ! flock -n "$f" true; then echo "Es läuft gerade eine Sicherung. Bitte warten, bis sie fertig ist."; exit 1; fi
+done
+# Einmal vorab fragen, bevor irgendetwas angehalten wird. Ohne Anmeldung hier aufhören, sonst
+# sähe es weiter unten so aus, als gäbe es noch kein restic-Passwort.
+if ! sudo -n true 2>/dev/null; then
+  echo "Zum Einrichten wird dein Benutzerpasswort gebraucht."
+  sudo true || { echo "Ohne Passwort geht es nicht. Es wurde nichts geändert."; exit 1; }
+fi
+# Ein Upload in die Cloud läuft einfach weiter, die Programme werden ihm nicht unter den Füßen
+# geändert (siehe einrichten.sh). Alles andere muss fertig sein.
+offen() { systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | awk '{print $1}' | grep -vE 'aufgewacht|sicherung-cloud' || true; }
+for _ in {1..15}; do [[ "$(offen)" == *sicherung-status* ]] || break; sleep 2; done      # dauert nur Sekunden
+laeuft="$(offen)"
+case "$laeuft" in
+  "") ;;
+  *sitzung*|*staende*)
+    echo "In der Oberfläche ist noch ein Archiv zum Zurückholen geöffnet. Bitte dort schließen oder die Oberfläche beenden"
+    echo "(Symbol in der Leiste, \"Beenden\") und noch einmal starten."; exit 1 ;;
+  *) echo "Es läuft gerade ein Auftrag der Sicherung (${laeuft//$'\n'/, }). Bitte warten, bis er fertig ist."; exit 1 ;;
+esac
+UPLOAD=""; if [ "$(systemctl show -p ActiveState --value sicherung-cloud.service)" = activating ]; then UPLOAD=1; fi
+
+# --- Programme --------------------------------------------------------------
+pakete=()
+command -v restic >/dev/null || pakete+=(restic)
+command -v curl >/dev/null || pakete+=(curl)
+command -v rclone >/dev/null || pakete+=(rclone)      # für Google Drive und andere Cloudspeicher
+command -v kdialog >/dev/null || pakete+=(kdialog)
+command -v pkexec >/dev/null || pakete+=(pkexec)
+command -v dpkg-repack >/dev/null || pakete+=(dpkg-repack)
+/usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' 2>/dev/null || pakete+=(python3-pyqt6)
+if [ ${#pakete[@]} -gt 0 ]; then sudo apt-get update -q || true; sudo apt-get install -y "${pakete[@]}"; fi
+if ! grep -q -- --retry-lock <<< "$(restic backup --help)"; then echo "restic ist zu alt."; exit 1; fi
+
+# --- Fragen -----------------------------------------------------------------
+UMSTELLEN=nein
+if [ -z "$NEU" ] && [ -f "$MOUNT" ] && ! grep -q 'sicherung-helfer anmelden' "$MOUNT"; then
+  neu="$(mktemp)"
+  if python3 -I mount_anpassen.py anpassen "$MOUNT" > "$neu"; then
+    echo
+    echo "Die Sicherung läuft jetzt unter einem eigenen Benutzer. Damit der auf die"
+    echo "Sicherungsplatte schreiben darf, muss mount-platten.sh die Laufwerke anders einhängen. Geändert wird nur das hier:"
+    diff "$MOUNT" "$neu" || true
+    neu_ab=""
+    if [ -f "$UNMOUNT" ] && ! grep -q 'sicherung-helfer abmelden' "$UNMOUNT"; then
+      neu_ab="$(mktemp)"
+      if python3 -I mount_anpassen.py anpassen "$UNMOUNT" > "$neu_ab"; then
+        echo "Und passend dazu in unmount-platten.sh:"; diff "$UNMOUNT" "$neu_ab" || true
+      else
+        neu_ab=""
+        echo "unmount-platten.sh bitte selbst umstellen. Zum Aushängen dort nur noch aufrufen:"
+        echo "  sudo -n /usr/local/sbin/sicherung-helfer abmelden"
+      fi
+    fi
+    if frage "So ändern (die alten Fassungen bleiben mit der Endung .vor-sicherung-17)?"; then UMSTELLEN=ja
+    else echo "Ohne diese Änderung kann nicht auf die interne Platte gesichert werden. Nichts wurde verändert."; exit 1; fi
+  else
+    echo "mount-platten.sh kann ich nicht selbst umstellen. Statt \"sudo veracrypt\" muss es je Laufwerk aufrufen:"
+    echo "  sudo -n /usr/local/sbin/sicherung-helfer anmelden EINHÄNGEORT      (VeraCrypt-Passwort über die Standardeingabe)"
+    echo "Die Laufwerke stehen dafür in /etc/sicherung/laufwerke: PARTUUID|EINHÄNGEORT|VeraCrypt-Optionen|Dateisystem-Optionen"
+    frage "Trotzdem weiter?" || exit 1
+  fi
+fi
+WECKEN=""; AUTOMATIK=""   # leer = Zeitplan behalten
+if [ -n "$NEU" ]; then WECKEN=nein; AUTOMATIK=nein      # fragt gleich der Assistent
+elif [ ! -e /etc/sicherung/zeitplan ]; then
+WECKEN=nein
+if frage "Nachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?"; then WECKEN=ja; fi
+AUTOMATIK=nein
+if frage "Automatik einschalten (täglich 5 Uhr und beim Einstecken)?"; then AUTOMATIK=ja; fi
+fi
+
+NEUES_PASSWORT=""
+# nur bei der Umstellung von ganz alten Fassungen; sonst legt es der Assistent fest
+if [ -e "$ALT/sicherung.conf" ] && [ ! -s "$ALT/passwort" ] && ! sudo test -s /etc/sicherung/passwort; then
+  echo
+  echo "Passwort für die restic-Archive festlegen. OHNE dieses Passwort sind alle"
+  echo "Sicherungen verloren: unbedingt auch außerhalb dieses Rechners aufbewahren."
+  while true; do
+    read -rsp "Passwort: " NEUES_PASSWORT; echo; read -rsp "Wiederholen: " p2; echo
+    [ -n "$NEUES_PASSWORT" ] && [ "$NEUES_PASSWORT" = "$p2" ] && break
+    echo "Leer oder nicht gleich, bitte noch einmal."
+  done
+  unset p2
+fi
+
+# Zugang zur Storage Box übernehmen, falls es in ~/.ssh/config eine Kurzwahl gibt
+SSH="$(mktemp -d)"; trap 'rm -rf "${SSH:?}"' EXIT
+if grep -qiE '^[[:space:]]*Host[[:space:]].*\bstoragebox\b' "$HOME/.ssh/config" 2>/dev/null; then
+  eintrag() { ssh -G storagebox 2>/dev/null | awk -v k="$1" '$1==k && !n++ {print $2}'; }
+  wirt="$(eintrag hostname)"; tuer="$(eintrag port)"; key="$(eintrag identityfile)"; key="${key/#\~/$HOME}"
+  such="$wirt"; if [ "$tuer" != 22 ]; then such="[$wirt]:$tuer"; fi
+  if [ -f "$key" ]; then
+    cp "$key" "$SSH/schluessel"
+    ssh-keygen -F "$such" -f "$HOME/.ssh/known_hosts" | grep -v '^#' > "$SSH/known_hosts" || echo "Hinweis: $wirt ist noch nicht in known_hosts"
+    cat > "$SSH/config" <<U
+Host storagebox
+  HostName $wirt
+  User $(eintrag user)
+  Port $tuer
+  IdentityFile /etc/sicherung/ssh/schluessel
+  IdentitiesOnly yes
+  UserKnownHostsFile /etc/sicherung/ssh/known_hosts
+  StrictHostKeyChecking yes
+  ServerAliveInterval 60
+U
+  fi
+fi
+
+# --- Einrichten (root) --------------------------------------------------------
+echo; echo "Richte ein ..."
+printf '%s\n' "$NEUES_PASSWORT" | sudo bash -p ./einrichten.sh "$(id -un)" "$WECKEN" "$AUTOMATIK" "$SSH"
+unset NEUES_PASSWORT
+
+# --- Eigener Teil -------------------------------------------------------------
+if [ "$UMSTELLEN" = ja ]; then
+  cp -p "$MOUNT" "$MOUNT.vor-sicherung-17"
+  cat "$neu" > "$MOUNT"
+  echo "umgestellt: mount-platten.sh"
+  if [ -n "$neu_ab" ]; then
+    cp -p "$UNMOUNT" "$UNMOUNT.vor-sicherung-17"
+    cat "$neu_ab" > "$UNMOUNT"; echo "umgestellt: unmount-platten.sh"
+  fi
+fi
+# Zeitgeber und Skripte früherer Fassungen, sie liefen unter deinem Benutzer
+for u in taeglich cloud bericht; do
+  if [ -e "$UNITS/sicherung-$u.timer" ]; then systemctl --user disable --now "sicherung-$u.timer" || true; fi
+  rm -f "$UNITS/sicherung-$u.timer" "$UNITS/sicherung-$u.service"
+done
+for f in sicherung.sh sicherung-auffaellig.py sicherung-fortschritt.py sicherung-konfig.py sicherung-oberflaeche; do
+  rm -f "$HOME/.local/bin/$f"
+done
+rm -f "$HOME/.local/share/applications/sicherung.desktop"
+if [ -f "$HOME/.config/autostart/sicherung.desktop" ]; then
+  sed -i 's|[^ ="]*/sicherung-oberflaeche|/usr/local/bin/sicherung-oberflaeche|' "$HOME/.config/autostart/sicherung.desktop"
+fi
+if [ -d "$ALT" ]; then   # Geheimnisse liegen jetzt geschützt in /etc/sicherung (geprüft von einrichten.sh)
+  rm -f "$ALT/passwort" "$ALT/telegram.env" "$ALT/cloud.env" "$ALT/.paket/cloud.env"
+  ziel="$HOME/.config/sicherung-alt"; if [ -e "$ziel" ]; then ziel+="-$(date +%Y%m%d%H%M%S)"; fi
+  mv "$ALT" "$ziel"; echo "Alte Einstellungen (ohne Passwörter) liegen in $ziel und können weg."
+fi
+# Der Systemteil liegt jetzt in /var/lib/sicherung-system
+for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do
+  rm -f "$HOME/.local/share/sicherung-system/$f"
+done
+rmdir "$HOME/.local/share/sicherung-system" 2>/dev/null || true
+
+/usr/local/bin/sicherung.sh koeder
+# Automatik beim Einstecken: neu eingerichtet immer an, beim Umstieg nach der Antwort, danach so lassen, wie sie ist
+if [ -n "$NEU" ] || [ "$AUTOMATIK" = ja ] || { [ -z "$AUTOMATIK" ] && ls -d "$UNITS"/dev-disk-*.wants >/dev/null 2>&1; }; then
+  /usr/local/bin/sicherung.sh dienste an
+else /usr/local/bin/sicherung.sh dienste; fi
+
+if [ -n "$UPLOAD" ]; then echo "Der Upload in die Cloud ist ohne Unterbrechung weitergelaufen."; fi
+# Läuft die Oberfläche, soll sie gleich die neue Fassung zeigen
+/usr/local/bin/sicherung-oberflaeche --neustart || true
+echo
+echo "Installiert: $(cat fassung)"
+if [ ! -s /etc/sicherung/passwort ]; then
+  echo "Noch ist nichts eingerichtet. Das macht der Assistent: Was, wohin, Passwort, fertig."
+  if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+    echo "Er öffnet sich jetzt. Später: im Startmenü \"Restwell\"."
+    setsid /usr/local/bin/sicherung-oberflaeche >/dev/null 2>&1 < /dev/null &
+  else echo "Hier starten mit:  sicherung.sh einrichten"; fi
+  exit 0
+fi
+echo "Oberfläche: im Startmenü unter \"Restwell\""
+if [ "$UMSTELLEN" = ja ]; then
+  echo "WICHTIG: Bitte jetzt neu starten. Erst danach kann wieder auf die interne Platte gesichert werden."
+  echo "Anschließend prüfen:  sicherung.sh schutz"
+else echo "Prüfen, ob alles geschützt ist:  sicherung.sh schutz"; fi

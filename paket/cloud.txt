@@ -1,0 +1,5 @@
+# Was in die Cloud geht: ein vollständiger Pfad pro Zeile. "#" am Anfang = aus.
+# ausschluss.txt gilt auch hier. Gesamtgröße anzeigen: sicherung.sh cloud-groesse
+~HOME~/Dokumente
+~HOME~/Bilder
+~HOME~/Schreibtisch

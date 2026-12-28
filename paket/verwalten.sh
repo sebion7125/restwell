@@ -1,0 +1,294 @@
+#!/bin/bash -p
+# Alles, was dein Passwort verlangt. Wird von sicherung.sh und der Oberfläche über sudo bzw.
+# das Passwortfenster (pkexec) gestartet. Abfragen laufen nicht als root, sondern in
+# derselben Sandbox wie die Sicherung.
+#   abfrage liste|probe|pruefen|schluessel|schluessel-neu|schluessel-weg|cloud-test|zugriff [ZIEL ...]
+#   sitzung ZIEL [schluessel]    Archiv lesend öffnen bzw. Passwörter verwalten (für die Oberfläche)
+#   oeffnen ZIEL                 Stände unter /run/sicherung-staende einhängen
+#   freigabe | entwarnung        offenen Alarm übergehen bzw. aufheben
+#   platte-neu NAME SERIENNUMMER QUELLE... | platte-aufnehmen NAME PARTUUID QUELLE...
+#   platte-quellen NAME QUELLE... | platte-entfernen NAME | ordner-neu NAME PFAD | ordner-weg NAME
+#   intern-setzen NAME WO QUELLE...     interne Platte: PARTUUID, Einhängepunkt oder "system"
+#   intern-neu NAME SERIENNUMMER QUELLE... | intern-weg
+#   passwort-setzen              restic-Passwort von stdin, nur solange es noch keins gibt
+#   passwort-zeigen              restic-Passwort ausgeben, nur für das Notfallblatt
+#   assistent                    Plan des Einrichtungsassistenten von stdin ausführen (assistent.py)
+#   rclone-speichern NAME        einen rclone-Zugang von stdin übernehmen
+#   einstellen                   Einstellungen als JSON von stdin übernehmen (einstellen.py)
+#   cloud-zugang HOST BENUTZER PORT     Zugang per SFTP anlegen, zeigt Schlüssel und Fingerabdruck
+#   cloud-vertrauen FINGERABDRUCK       den gezeigten Server ab jetzt anerkennen
+#   telegram-speichern           Token und Chat von stdin übernehmen
+#   intern-loesen                Schutz des Archivs auf der internen Platte aufheben, um sie auszuhängen
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 022
+KONF=/etc/sicherung/sicherung.conf
+LIB=/usr/local/lib/sicherung
+RUN=/run/sicherung
+HELFER=/usr/local/sbin/sicherung-helfer
+fehler() { echo "Abgebrochen: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || fehler "nur als root"
+[ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$KONF muss root gehören und Rechte 644 haben"
+# shellcheck source=sicherung.conf
+source "$KONF"
+# shellcheck source=gemeinsam.sh
+source "$LIB/gemeinsam.sh"
+
+sandbox() {   # sandbox UNITNAME PROGRAMM ARGUMENTE...
+  local name="$1" z eig=() art=--pipe rc=0; shift
+  while IFS= read -r z; do [ -z "$z" ] || eig+=(-p "$z"); done < "$LIB/haertung.conf"
+  if [ "${MIT_TASTATUR:-}" = 1 ]; then art=--pty; fi
+  if systemctl is-active --quiet "$name.service"; then fehler "Es läuft schon eine andere Abfrage"; fi
+  trap 'systemctl stop "$name.service" 2>/dev/null' INT TERM HUP
+  systemd-run --quiet --collect --wait "$art" --unit="$name" "${eig[@]}" \
+    -p "ExecStartPre=+-$HELFER bereit abfrage" -- "$@" <&0 &
+  wait $! || rc=$?
+  # nach einem Signal kommt wait vorzeitig zurück, dann das Ende abwarten
+  wait 2>/dev/null || true
+  return "$rc"
+}
+
+eintragen() {   # Änderung an sicherung.conf, geprüft durch konfig.py
+  python3 -I "$LIB/konfig.py" "$KONF" "$@"
+  chown root:root "$KONF"; chmod 644 "$KONF"
+}
+
+vorab_pruefen() {   # vorab_pruefen platte|intern NAME QUELLE...: prüfen, ob der Eintrag gelingen wird, bevor etwas gelöscht ist
+  local t; t="$(mktemp -d)"; cp "$KONF" "$t/probe.conf"
+  if ! python3 -I "$LIB/konfig.py" "$t/probe.conf" "$1" "$2" 00000000-0000 "${@:3}"; then rm -rf "$t"; exit 1; fi
+  rm -rf "$t"
+}
+
+formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, legt ext4 an, setzt UUID
+  local name="$1" serie="$2" treffer dev teil t u e a
+  # Verschlüsselte Laufwerke, die nicht offen sind, sehen aus wie leere Platten. Dann lieber gar nichts tun.
+  while IFS= read -r a; do
+    mountpoint -q "$a" || fehler "$a ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert"
+  done < <(alle_laufwerke; cut -s -d'|' -f2 /etc/sicherung/laufwerke 2>/dev/null)
+  [ -n "$serie" ] || fehler "Seriennummer fehlt"
+  mapfile -t treffer < <(lsblk -dnpro NAME,SERIAL,TYPE | awk -v s="$serie" '$2==s && $3=="disk"{print $1}')
+  [ ${#treffer[@]} -eq 1 ] || fehler "${#treffer[@]} Platten mit Seriennummer $serie gefunden"
+  dev="${treffer[0]}"
+  [[ "$dev" =~ ^/dev/sd[a-z]+$ ]] || { [ "${3:-}" = intern ] && [[ "$dev" =~ ^/dev/nvme[0-9]+n[0-9]+$ ]]; } || fehler "$dev ist keine SATA- oder USB-Platte"
+  # nichts anfassen, was eingehängt, entschlüsselt oder schon Sicherungsplatte ist
+  [ -z "$(lsblk -nro MOUNTPOINTS "$dev" | tr -d '[:space:]')" ] || fehler "auf $dev ist noch etwas eingehängt"
+  if grep -qvE '^(disk|part)$' <<< "$(lsblk -nro TYPE "$dev")"; then fehler "auf $dev ist noch ein verschlüsseltes Volume offen"; fi
+  while read -r u; do
+    [ -n "$u" ] || continue
+    for e in "${EXTERNE[@]}"; do
+      if [[ "${e,,}" == *"|${u,,}|"* ]]; then fehler "das ist schon eine Sicherungsplatte"; fi
+    done
+    if [ "${I_WO,,}" = "${u,,}" ]; then fehler "das ist die interne Sicherungsplatte"; fi
+    if grep -qiF -- "$u|" /etc/sicherung/laufwerke 2>/dev/null; then fehler "das ist eins deiner eingetragenen Laufwerke"; fi
+    if grep -qiF -- "$u" /etc/fstab; then fehler "die Platte steht in /etc/fstab"; fi
+  done < <(lsblk -nro PARTUUID,UUID "$dev" | tr ' ' '\n')
+  wipefs -a "$dev" >/dev/null
+  printf 'label: gpt\n,,L\n' | sfdisk --quiet --wipe always --wipe-partitions always "$dev" >&2
+  udevadm settle
+  teil="${dev}1"; [[ "$dev" != *nvme* ]] || teil="${dev}p1"
+  [ -b "$teil" ] || fehler "Partition $teil fehlt"
+  mkfs.ext4 -q -m 0 -T largefile -L "$name" "$teil" >&2
+  UUID="$(blkid -p -o value -s PART_ENTRY_UUID "$teil")"
+  [[ "$UUID" =~ ^[0-9a-fA-F-]+$ ]] || fehler "PARTUUID nicht lesbar"
+}
+
+ziel_da() {   # externe Platte muss der Helfer schon eingehängt haben
+  if ist_intern "$1"; then return 0; fi
+  case "$1" in
+    cloud) ;;
+    *) [ "$(cat "$RUN/extern-name" 2>/dev/null)" = "$1" ] || fehler "Platte \"$1\" ist nicht eingehängt" ;;
+  esac
+}
+
+nichts_laeuft() {
+  [ -z "$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | grep -vE 'aufgewacht|cloud-takt' || true)" ] \
+    || fehler "Es läuft noch ein Auftrag der Sicherung"
+}
+
+helfer_intern() { env -u SUDO_UID "$HELFER" "$@"; }      # Handgriffe, die sonst nur die Dienste dürfen
+
+# shellcheck disable=SC2016  # $RECYCLE.BIN heißt wirklich so
+hat_eigene_daten() {   # hat_eigene_daten ORT: liegt dort mehr als ein Archiv?
+  [ -n "$(find "$1" -mindepth 1 -maxdepth 1 ! -name "$ARCHIV_NAME" ! -name lost+found ! -name 'System Volume Information' \
+    ! -iname '$RECYCLE.BIN' ! -name '.Trash-*' ! -name wiederherstellen.sh ! -name LIESMICH.md -print -quit)" ]
+}
+
+fest_einhaengen() {   # fest_einhaengen GERÄT PARTUUID NAME: setzt WO, wenn auf der Partition eigene Dateien liegen
+  # Der Benutzer behält sie dann ganz normal unter /mnt (über /etc/fstab), verdeckt wird nur das Archiv.
+  local dev="$1" art tmp ort opt=nosuid,nodev,nofail,x-systemd.device-timeout=15 typ daten=""
+  ort="$(findmnt --fstab -rno TARGET --source "$dev" | head -n 1 || true)"
+  if [ -n "$ort" ]; then mount "$ort" || fehler "$ort lässt sich nicht einhängen"; WO="$ort"; return 0; fi
+  while read -r ort; do
+    [ -z "$ort" ] || umount "$(printf '%b' "$ort")" || fehler "Auf der Platte ist noch etwas geöffnet. Bitte schließen und noch einmal versuchen"
+  done < <(lsblk -nro MOUNTPOINTS "$dev")
+  art="$(blkid -p -o value -s TYPE "$dev")"; typ="$art"; [ "$art" != ntfs ] || typ=ntfs3
+  tmp="$(mktemp -d)"
+  if ! mount -t "$typ" -o ro,nosuid,nodev,noexec "$dev" "$tmp"; then
+    rmdir "$tmp"; fehler "Die Platte lässt sich nicht einhängen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten"
+  fi
+  if hat_eigene_daten "$tmp"; then daten=1; fi
+  umount "$tmp"; rmdir "$tmp"
+  [ -n "$daten" ] || return 0
+  case "$art" in ntfs|exfat|vfat) opt+=",uid=$(id -u "$BENUTZER"),gid=$(id -g sicherung),umask=007" ;; esac
+  ort="$( (blkid -p -o value -s LABEL "$dev" || true) | tr -cd 'A-Za-z0-9_-')"; ort="/mnt/${ort:-$3}"
+  if [ -e "$ort" ] && { mountpoint -q "$ort" || [ -n "$(ls -A "$ort")" ]; }; then ort="$ort-sicherung"; fi
+  if findmnt --fstab -n --mountpoint "$ort" >/dev/null 2>&1; then fehler "$ort steht schon in /etc/fstab"; fi
+  mkdir -p "$ort"
+  cp -p /etc/fstab /etc/fstab.vor-sicherung
+  { cat /etc/fstab.vor-sicherung; [ -z "$(tail -c 1 /etc/fstab.vor-sicherung)" ] || echo
+    echo "# von der Datensicherung eingetragen (interne Platte mit eigenen Dateien)"
+    echo "PARTUUID=${2,,} $ort $typ $opt 0 0"; } > /etc/fstab.neu
+  chmod --reference=/etc/fstab /etc/fstab.neu; mv /etc/fstab.neu /etc/fstab
+  systemctl daemon-reload
+  if ! mount "$ort" || [[ ",$(findmnt -no OPTIONS "$ort")," != *,rw,* ]]; then
+    umount "$ort" 2>/dev/null || true
+    mv /etc/fstab.vor-sicherung /etc/fstab; systemctl daemon-reload
+    fehler "Die Platte lässt sich nicht mit Schreibrecht einhängen, es wurde nichts geändert. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten"
+  fi
+  echo "Deine Dateien auf dieser Platte findest du ab jetzt unter $ort"
+  WO="$ort"
+}
+
+intern_setzen() {   # intern_setzen NAME WO QUELLE...
+  local wo="$2" art dort
+  case "$wo" in
+    system) ;;
+    /*)
+      wo="$(readlink -f -- "$wo")"
+      mountpoint -q "$wo" && [ "$wo" != / ] || fehler "$wo ist kein eingehängtes Laufwerk"
+      art="$(findmnt -no FSTYPE -T "$wo" | tail -n 1)"
+      [[ "$art" =~ ^(ext4|xfs|btrfs|exfat|ntfs3|fuseblk|vfat)$ ]] || fehler "$wo ist kein Laufwerk in diesem Rechner ($art)" ;;
+    *)
+      [[ "$wo" =~ ^[0-9a-fA-F-]+$ ]] || fehler "ungültige PARTUUID"
+      dort="$(readlink -e "/dev/disk/by-partuuid/${wo,,}")" || fehler "Partition nicht gefunden"
+      art="$(blkid -p -o value -s TYPE "$dort" || true)"
+      [[ "$art" =~ ^(ext4|xfs|btrfs|ntfs|exfat|vfat)$ ]] || fehler "Auf der Partition ist kein passendes Dateisystem. Verschlüsselte Laufwerke bitte über ihren Einhängepunkt eintragen"
+      while read -r art; do
+        case "$art" in ""|/run/media/*|/media/*|/run/sicherung/*) ;; *) fehler "Die Partition ist schon unter $art eingehängt. Bitte diesen Ort eintragen" ;; esac
+      done < <(lsblk -nro MOUNTPOINTS "$dort") ;;
+  esac
+  nichts_laeuft
+  helfer_intern intern-loesen || fehler "Das bisherige Archiv wird noch benutzt"
+  case "$wo" in system|/*) ;; *) WO="$wo"; fest_einhaengen "$dort" "$wo" "$1"; wo="$WO" ;; esac
+  eintragen intern "$1" "$wo" "${@:3}"
+  # Bei Laufwerken ohne eigene Rechte (exFAT, NTFS) braucht der Dienst Schreibrecht über seine Gruppe
+  if [[ "$wo" == /* ]] && grep -qF "|$wo|" /etc/sicherung/laufwerke 2>/dev/null; then
+    WO="$wo" G="$(id -g sicherung)" perl -pi -e 's/uid=(\d+),gid=\d+(,umask=\d+)?/uid=$1,gid=$ENV{G},umask=007/ if (split /\|/)[1] eq $ENV{WO}' /etc/sicherung/laufwerke
+  fi
+  helfer_intern bereit abfrage
+  if ! setpriv --reuid=sicherung --regid=sicherung --init-groups test -w "$RUN/h"; then
+    echo "Eingetragen, aber der Dienst darf dort noch nicht schreiben. Bitte das Laufwerk einmal neu einhängen (ab- und wieder anmelden)."
+  fi
+}
+
+was="${1:-}"; shift || true
+case "$was" in
+  abfrage)
+    case "${1:-}" in
+      zugriff) sandbox sicherung-abfrage "$LIB/dienst.sh" zugriff ;;
+      cloud-test) sandbox sicherung-abfrage "$LIB/dienst.sh" cloud-test ;;
+      liste|probe|pruefen|schluessel|schluessel-neu|schluessel-weg)
+        [ "$1" != schluessel-weg ] || [[ "${3:-}" =~ ^[0-9a-f]{8,64}$ ]] || fehler "ungültige Kennung"
+        ziel_da "${2:-$(standard_ziel)}"
+        if [ "$1" = schluessel-neu ]; then MIT_TASTATUR=1; fi
+        sandbox sicherung-abfrage "$LIB/dienst.sh" "$@" ;;
+      *) fehler "unbekannte Abfrage" ;;
+    esac ;;
+  sitzung) ziel_da "${1:-$(standard_ziel)}"; sandbox sicherung-sitzung "$LIB/dienst.sh" sitzung "${1:-$(standard_ziel)}" ${2:+schluessel} ;;
+  oeffnen)   # Einhängen als Ordner geht nur als root; lesbar ist, was du auch sonst lesen darfst
+    ziel_da "${1:-$(standard_ziel)}"
+    ort=/run/sicherung-staende; mkdir -p "$ort"
+    ziel="${1:-$(standard_ziel)}"
+    if [ "$ziel" = cloud ]; then fehler "Bitte die Oberfläche benutzen, um Dateien aus der Cloud zu holen"; fi
+    env -u SUDO_UID "$HELFER" bereit abfrage
+    archiv="$RUN/h"; if ! ist_intern "$ziel"; then archiv="$RUN/extern/$ARCHIV_NAME"; fi
+    systemctl is-active --quiet sicherung-staende.service && fehler "Es ist schon ein Archiv als Ordner geöffnet"
+    trap 'systemctl stop sicherung-staende.service 2>/dev/null' INT TERM HUP
+    # Als eigener Dienst, damit ihn auch die Oberfläche beenden kann
+    systemd-run --quiet --collect --wait --pipe --unit=sicherung-staende -p KillSignal=SIGINT \
+      -p "ExecStopPost=-umount -q $ort" -E HOME=/root -- \
+      restic -r "$archiv" --password-file /etc/sicherung/passwort --no-lock --no-cache mount --allow-other "$ort" <&0 &
+    rc=0; wait $! || rc=$?; wait 2>/dev/null || true
+    # 130 = mit Strg+C beendet, das ist hier der normale Weg
+    [ "$rc" -eq 130 ] || exit "$rc" ;;
+  einstellen)
+    python3 -I "$LIB/einstellen.py"
+    "$LIB/dienste.sh" "$BENUTZER" || fehler "Die Einstellungen sind gespeichert, aber der Zeitplan ließ sich nicht ganz umstellen."
+    env -u SUDO_UID "$HELFER" cloud-takt || true   # ein neues Limit gilt sofort
+    "$HELFER" starten status ;;
+  cloud-zugang)
+    [[ "${1:-}" =~ ^[A-Za-z0-9.-]+$ && "${2:-}" =~ ^[A-Za-z0-9._-]+$ && "${3:-}" =~ ^[0-9]{1,5}$ && "$1" != -* && "$2" != -* ]] || fehler "HOST BENUTZER PORT"
+    S=/etc/sicherung/ssh
+    install -d -o root -g sicherung -m 750 "$S"
+    if [ ! -f "$S/schluessel" ]; then ssh-keygen -q -t ed25519 -N "" -C "datensicherung@$(hostname)" -f "$S/schluessel"; fi
+    chown root:sicherung "$S/schluessel"; chmod 640 "$S/schluessel"
+    # als Dienst lesen: bei root bemängelt ssh-keygen das Leserecht der Gruppe
+    setpriv --reuid=sicherung --regid=sicherung --clear-groups --no-new-privs ssh-keygen -y -f "$S/schluessel" > "$S/schluessel.pub"
+    # Den Serverschlüssel holt ein Prozess ohne Rechte, die Antwort kommt schließlich von außen
+    such="$1"; if [ "$3" != 22 ]; then such="[$1]:$3"; fi
+    setpriv --reuid=sicherung --regid=sicherung --clear-groups --no-new-privs \
+      ssh-keyscan -T 15 -p "$3" -t ed25519 "$1" 2>/dev/null | grep -F "$such ssh-ed25519 " | head -n 1 > "$S/known_hosts.neu" || true
+    [ -s "$S/known_hosts.neu" ] || fehler "$1 antwortet nicht auf Port $3"
+    printf 'Host storagebox\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile %s/schluessel\n  IdentitiesOnly yes\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  ServerAliveInterval 60\n' \
+      "$1" "$2" "$3" "$S" "$S" > "$S/config.neu"
+    chown root:sicherung "$S"/*; chmod 640 "$S"/*
+    echo "SCHLUESSEL $(cat "$S/schluessel.pub")"
+    echo "FINGERABDRUCK $(ssh-keygen -lf "$S/known_hosts.neu" | awk '{print $2}')" ;;
+  cloud-vertrauen)
+    S=/etc/sicherung/ssh
+    [ -s "$S/known_hosts.neu" ] && [ -s "$S/config.neu" ] || fehler "Zuerst den Zugang anlegen"
+    [ "$(ssh-keygen -lf "$S/known_hosts.neu" | awk '{print $2}')" = "${1:-}" ] || fehler "Der Fingerabdruck passt nicht"
+    mv "$S/known_hosts.neu" "$S/known_hosts"; mv "$S/config.neu" "$S/config"
+    "$HELFER" starten status
+    "$HELFER" starten status-cloud || true ;;
+  freigabe) : > "$RUN/freigabe"; touch "$RUN/freigabe" ;;
+  entwarnung) sandbox sicherung-abfrage "$LIB/dienst.sh" entwarnung ;;
+  platte-neu)
+    [ $# -ge 3 ] || fehler "NAME SERIENNUMMER QUELLE..."
+    vorab_pruefen platte "$1" "${@:3}"
+    formatieren "$1" "$2"
+    eintragen platte "$1" "$UUID" "${@:3}" ;;
+  platte-aufnehmen)
+    [ $# -ge 3 ] || fehler "NAME PARTUUID QUELLE..."
+    [[ "$2" =~ ^[0-9a-fA-F-]+$ ]] || fehler "ungültige PARTUUID"
+    readlink -e "/dev/disk/by-partuuid/${2,,}" >/dev/null || fehler "Partition nicht angeschlossen"
+    eintragen platte "$@" ;;
+  platte-quellen) eintragen quellen "$@" ;;
+  platte-entfernen) eintragen entfernen "$1" ;;
+  ordner-neu) eintragen ordner "$@" ;;
+  ordner-weg) eintragen ordner-weg "$1" ;;
+  telegram-speichern)
+    read -r token; read -r chat
+    [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ && "$chat" =~ ^-?[0-9]+$ ]] || fehler "ungültige Angaben"
+    ( umask 077; printf 'TELEGRAM_TOKEN=%s\nTELEGRAM_CHAT=%s\n' "$token" "$chat" > /etc/sicherung/telegram.env.neu )
+    chown root:sicherung /etc/sicherung/telegram.env.neu; chmod 640 /etc/sicherung/telegram.env.neu
+    mv /etc/sicherung/telegram.env.neu /etc/sicherung/telegram.env
+    "$LIB/dienste.sh" "$BENUTZER" || true ;;      # der Bot soll den neuen Zugang benutzen
+  intern-setzen) [ $# -ge 3 ] || fehler "NAME WO QUELLE..."; intern_setzen "$@" ;;
+  intern-neu)
+    [ $# -ge 3 ] || fehler "NAME SERIENNUMMER QUELLE..."
+    nichts_laeuft
+    vorab_pruefen intern "$1" "${@:3}"
+    formatieren "$1" "$2" intern
+    intern_setzen "$1" "$UUID" "${@:3}" ;;
+  intern-weg)
+    nichts_laeuft; helfer_intern intern-loesen || fehler "Das Archiv wird noch benutzt"
+    eintragen intern-weg ;;
+  passwort-zeigen) [ -s /etc/sicherung/passwort ] || fehler "Es gibt noch kein Passwort"; cat /etc/sicherung/passwort ;;
+  passwort-setzen)
+    [ ! -s /etc/sicherung/passwort ] || fehler "Es gibt schon ein restic-Passwort"
+    IFS= read -r neu; [ -n "$neu" ] || fehler "leeres Passwort"
+    ( umask 077; printf '%s\n' "$neu" > /etc/sicherung/passwort.neu )
+    chown root:sicherung /etc/sicherung/passwort.neu; chmod 640 /etc/sicherung/passwort.neu
+    mv /etc/sicherung/passwort.neu /etc/sicherung/passwort ;;
+  assistent) python3 -I "$LIB/assistent.py" ausfuehren ;;
+  rclone-speichern)   # enthält den Zugang im Klartext, deshalb von Anfang an nur für root und den Dienst
+    install -o root -g sicherung -m 640 /dev/null /etc/sicherung/rclone.conf.neu
+    python3 -I "$LIB/assistent.py" rclone-pruefen "${1:-}" > /etc/sicherung/rclone.conf.neu || { rm -f /etc/sicherung/rclone.conf.neu; exit 1; }
+    mv /etc/sicherung/rclone.conf.neu /etc/sicherung/rclone.conf ;;
+  h-loesen|intern-loesen)
+    nichts_laeuft
+    helfer_intern intern-loesen || fehler "Das Archiv wird noch benutzt"
+    echo "Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt." ;;
+  *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

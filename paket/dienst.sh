@@ -1,0 +1,922 @@
+#!/bin/bash
+# Der eigentliche Sicherungsdienst. Läuft als Benutzer "sicherung" ohne root-Rechte in
+# einer Sandbox (haertung.conf) mit genau einem Sonderrecht: alle Dateien lesen.
+# Wird nur von systemd gestartet. Für dich gedacht ist der Befehl sicherung.sh.
+#   taeglich | vorab | extern NAME | cloud | bericht | status [cloud]
+#   liste | pruefen | probe | schluessel | schluessel-neu | schluessel-weg | entwarnung | zugriff
+set -uo pipefail
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LIB="$(dirname "$(readlink -f "$0")")"
+KONF_DIR=/etc/sicherung
+STATUS_DIR=/var/lib/sicherung/status      # nur für den Dienst
+ANZEIGE=/var/lib/sicherung/anzeige        # lesbar für dich: Zustand, Fortschritt, Meldungen
+LAUFZEIT=/run/sicherung                   # Einhängepunkte, für andere Programme unzugänglich
+SYSTEMTEIL=/var/lib/sicherung-system/fertig
+SYSTEMSPERRE=/var/lib/sicherung-system/sperre   # hält sammeln.sh auf, solange der Systemteil gelesen wird
+# shellcheck source=sicherung.conf
+source "$KONF_DIR/sicherung.conf" || { echo "Konfiguration fehlt: $KONF_DIR" >&2; exit 1; }
+# shellcheck source=gemeinsam.sh
+source "$LIB/gemeinsam.sh"
+PASSWORTDATEI="$KONF_DIR/passwort"
+INNEN="$LAUFZEIT/h"                       # das Archiv der internen Platte, wo auch immer sie eingehängt ist
+RCLONE_ORT=/var/lib/sicherung/rclone      # Arbeitskopie des rclone-Zugangs, nur für den Dienst
+EXTERN_ORT="$LAUFZEIT/extern"
+ALARM="$ANZEIGE/alarm"
+KOEDER_SUMMEN="$STATUS_DIR/koeder.sha256"
+AUFFAELLIG="$LIB/auffaellig.py"
+export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
+
+TMP="$(mktemp -d)"
+PROBE=""
+SCHON_GEPRUEFT=""
+VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
+UNMARKIERT=""  # gesetzt, wenn sich ein unvollständiger Stand nicht kennzeichnen ließ
+FEHLER=()
+HINWEISE=()
+FORT=""        # Datei mit dem Fortschritt, gesetzt bei Sicherungsläufen
+ZIELNAME=""
+OFFEN=""       # Merkzettel des laufenden Auftrags: Solange die Datei da ist, versucht es der Takt weiter
+FORTSCHRITT="$LIB/fortschritt.py"
+FERN=""   # bei Sicherungsläufen gesetzt: Fehler auch per Telegram melden
+TELEGRAM_KONF="$KONF_DIR/telegram.env"
+TELEGRAM_API="${TELEGRAM_API:-https://api.telegram.org}"
+TELEGRAM_OFFEN="$STATUS_DIR/telegram-offen"
+
+log() { printf '%s  %s\n' "$(date '+%F %T')" "$*"; }
+
+phase() {   # phase TEXT: Zwischenstand für die Oberfläche
+  [ -n "$FORT" ] || return 0
+  printf '{"ziel":"%s","quelle":"","text":"%s","pid":%d}\n' "$ZIELNAME" "$1" "$$" > "$FORT.neu" \
+    && mv "$FORT.neu" "$FORT"
+}
+
+tg_aufruf() {   # tg_aufruf METHODE [curl-Optionen]; die Adresse enthält den
+  # Schlüssel und geht deshalb nicht über die sichtbare Befehlszeile
+  local m="$1"; shift
+  curl -sS --fail-with-body --connect-timeout 10 --max-time 30 --retry 2 \
+    -K <(printf 'url = "%s/bot%s/%s"\n' "$TELEGRAM_API" "$TELEGRAM_TOKEN" "$m") "$@"
+}
+
+nachts() { local h; h="$(date +%-H)"; [ "$h" -ge 22 ] || [ "$h" -lt 8 ]; }
+
+telegram() {   # Nachricht schicken; ohne Netz aufheben und beim nächsten Mal nachreichen
+  [ -r "$TELEGRAM_KONF" ] || return 0
+  local TELEGRAM_TOKEN="" TELEGRAM_CHAT=""
+  # shellcheck source=/dev/null
+  source "$TELEGRAM_KONF"
+  [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT" ] || return 0
+  { if [ -s "$TELEGRAM_OFFEN" ]; then echo "Nachgereicht:"; tail -c 1500 "$TELEGRAM_OFFEN" | iconv -c -f UTF-8 -t UTF-8; echo; fi
+    printf '%s\n' "$1"; } > "$TMP/telegram"
+  local leise=false; if nachts; then leise=true; fi   # kommt an, klingelt aber nicht
+  if tg_aufruf sendMessage --data-urlencode "chat_id=$TELEGRAM_CHAT" \
+      --data-urlencode "disable_notification=$leise" \
+      --data-urlencode "text@$TMP/telegram" >/dev/null 2>"$TMP/telegram-fehler"; then
+    rm -f "$TELEGRAM_OFFEN"; return 0
+  fi
+  log "Telegram nicht erreichbar, Nachricht wird später nachgereicht."
+  printf '%s  %s\n' "$(date '+%d.%m. %H:%M')" "$1" >> "$TELEGRAM_OFFEN"
+  return 1
+}
+
+melden() {   # melden info|fehler TEXT [TEXT_FÜR_TELEGRAM]
+  log "$2"
+  if [ "$1" = fehler ] && [ -n "$FERN" ]; then telegram "⚠️ ${3:-$2}"; fi
+  # Der Dienst hat keinen Zugang zum Bildschirm. "sicherung.sh melder" zeigt es dort an.
+  if [ "$(stat -c %s "$ANZEIGE/meldungen" 2>/dev/null || echo 0)" -gt 100000 ]; then : > "$ANZEIGE/meldungen"; fi
+  printf '%s\t%s\n' "$1" "${2//$'\n'/\\n}" >> "$ANZEIGE/meldungen"
+  return 0
+}
+
+ende() {
+  local rc=$?
+  trap - EXIT
+  if [ -n "$FORT" ]; then rm -f "$FORT" "$FORT.neu"; fi
+  rm -rf "$TMP"
+  if [ -n "$PROBE" ]; then rm -rf "$PROBE"; fi
+  exit "$rc"
+}
+trap ende EXIT
+trap 'exit 130' INT TERM
+
+abbruch() {   # etwas, das sich nicht von selbst gibt: melden und nicht alle Viertelstunde wiederholen
+  if [ -n "$OFFEN" ]; then rm -f "$OFFEN"; fi
+  melden fehler "$1"; exit 1
+}
+
+brauche() {   # gewartet hat schon "sicherung-helfer bereit", hier wird nur noch geprüft
+  local p
+  while IFS= read -r p; do
+    mountpoint -q "$p" || abbruch "$p ist nicht eingehängt, Sicherung abgebrochen."
+  done < <(laufwerke_fuer "$@")
+}
+
+innen_da() {   # ist das Archiv der internen Platte erreichbar?
+  [ -n "$I_NAME" ] && mountpoint -q "$INNEN" && { [ "$I_ART" != ort ] || mountpoint -q "$I_WO"; }
+}
+
+innen_pruefen() {
+  innen_da || abbruch "Das Archiv auf der internen Platte ist nicht vorbereitet: journalctl -u 'sicherung-*'"
+  [ -w "$INNEN" ] && return 0
+  if [ "$I_ART" = ort ]; then abbruch "Die Sicherung darf auf der internen Platte ($I_WO) nicht schreiben. Bitte ab- und wieder anmelden. Hilft das nicht, passen die Rechte beim Einhängen nicht, siehe LIESMICH.md, Interne Platte."; fi
+  if [[ "$(findmnt -no OPTIONS -T "$INNEN" | tail -n 1)" =~ (^|,)ro(,|$) ]]; then abbruch "Die interne Platte lässt sich nur lesen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten."; fi
+  abbruch "Die Sicherung darf auf der internen Platte nicht schreiben."
+}
+
+warte_auf() {   # warte_auf AUFTRAG WAS: Fehlt ein Laufwerk, einmal ruhig melden und aufhören. Der Takt holt es nach.
+  local p fehlt=() marke="$STATUS_DIR/wartet-$1" text
+  while IFS= read -r p; do mountpoint -q "$p" || fehlt+=("$p"); done < <(laufwerke_fuer "$1")
+  if [ ${#fehlt[@]} -eq 0 ] && [ "$1" = taeglich ] && [ "$I_ART" = uuid ] && ! innen_da; then fehlt=("die interne Platte \"$I_NAME\""); fi
+  if [ ${#fehlt[@]} -eq 0 ]; then rm -f "$marke"; return 0; fi
+  text="$2 wartet auf $(printf '%s, ' "${fehlt[@]}" | sed 's/, $//') und wird dann von selbst nachgeholt."
+  if [ -z "$(find "$marke" -mmin -1440 2>/dev/null)" ]; then
+    touch "$marke"; melden info "$text"; telegram "⏳ $text"
+  else log "$text"; fi
+  exit 1
+}
+
+liste_lesen() {   # Datei ohne Kommentare und Leerzeilen, nur vorhandene Pfade
+  local z
+  while IFS= read -r z || [ -n "$z" ]; do
+    [[ -z "$z" || "$z" == \#* ]] && continue
+    if [ -e "$z" ]; then printf '%s\n' "$z"
+    else log "Hinweis: $z gibt es nicht (aus $1)" >&2; fi
+  done < "$KONF_DIR/$1"
+}
+
+archiv_bereit() {   # legt das Archiv beim ersten Mal an
+  [ -r "$PASSWORTDATEI" ] || abbruch "Passwortdatei fehlt, bitte install.sh ausführen."
+  if [ ! -f "$RESTIC_REPOSITORY/config" ]; then
+    if [ -d "$RESTIC_REPOSITORY" ] && [ -n "$(ls -A "$RESTIC_REPOSITORY")" ]; then
+      abbruch "$RESTIC_REPOSITORY ist nicht leer, aber kein restic-Archiv."
+    fi
+    log "Lege neues Archiv an: $RESTIC_REPOSITORY"
+    restic init || abbruch "Archiv konnte nicht angelegt werden."
+  fi
+  restic cat config >/dev/null || abbruch "Archiv lässt sich nicht öffnen (Passwort?)."
+}
+
+sichern() {   # sichern NAME [restic-Optionen und Pfade]
+  local name="$1" rc; shift
+  log "Sichere $name ..."
+  if [ -n "$FORT" ] && [ ! -t 1 ] && [ -r "$FORTSCHRITT" ]; then
+    # Fällt die Anzeige aus, läuft die Sicherung trotzdem weiter.
+    RESTIC_PROGRESS_FPS=1 restic backup --json --tag "${TAG:-$name}" --retry-lock 10m "$@" 2>&1 \
+      | { python3 "$FORTSCHRITT" "$FORT" "$ZIELNAME" "$name" "$$" || cat >/dev/null; }
+    rc=${PIPESTATUS[0]}
+  else
+    phase "Sichere $name"
+    restic backup --tag "${TAG:-$name}" --retry-lock 10m "$@"
+    rc=$?
+  fi
+  case $rc in
+    0) ;;
+    3) HINWEISE+=("$name: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen")
+      [ -n "${TAG:-}" ] || unvollstaendig "$name" ;;
+    *) FEHLER+=("$name: restic-Fehler $rc") ;;
+  esac
+}
+
+unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
+  local id
+  # In der Cloud wird ohne eingestellte Aufbewahrung nie etwas entfernt, auch kein ersetzter Eintrag
+  if in_der_cloud && [ ${#CLOUD_BEHALTEN[@]} -eq 0 ]; then return 0; fi
+  id="$(letzter_stand "$1")"
+  if [ -z "$id" ] || ! restic tag --quiet --retry-lock 10m --add unvollstaendig "$id" >/dev/null; then
+    UNMARKIERT=1; log "$1: Der unvollständige Stand ließ sich nicht kennzeichnen."
+  fi
+}
+
+in_der_cloud() { [ -n "${CLOUD_ARCHIV:-}" ] && [ "${RESTIC_REPOSITORY:-}" = "$CLOUD_ARCHIV" ]; }
+
+letzter_stand() {   # Kennung des neuesten Standes einer Quelle, leer falls keiner da ist
+  # Ein Archiv kann mehreren Rechnern gehören: eigene Stände gehen vor. Auf Platten zählen sonst auch fremde,
+  # damit nach dem Umbenennen des Rechners weiter verglichen wird. In der Cloud zählen nur eigene.
+  local nur=""; if in_der_cloud; then nur=1; fi
+  restic snapshots --retry-lock 10m --json --tag "$1" --latest 1 2>/dev/null \
+    | python3 -c 'import json,sys
+d=json.load(sys.stdin) or []
+eigene=[x for x in d if x.get("hostname")==sys.argv[1]]
+d=eigene if eigene or sys.argv[2] else d
+print(max(d,key=lambda x:x["time"])["id"] if d else "")' "$(hostname)" "$nur" 2>/dev/null
+}
+
+alarm_ausloesen() {
+  printf '%s\n%s\n\n' "$(date '+%F %T')" "$1" >> "$ALARM"
+  melden fehler "AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:"$'\n'"$1" \
+    "ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht anstecken! Einzelheiten am Rechner: sicherung.sh alarm"
+}
+
+vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
+  local name="$1" alt="$2" neu grenze="${3:-}" aus rc
+  [ -n "$alt" ] || return 0
+  neu="$(letzter_stand "$name")"
+  [ -n "$neu" ] && [ "$neu" != "$alt" ] || return 0
+  if [ -z "$grenze" ]; then quelle_lesen "$name"; grenze="$Q_GRENZE"; fi
+  aus="$(restic diff --retry-lock 10m --json "$alt" "$neu" 2>/dev/null \
+    | python3 "$AUFFAELLIG" "$name" "${grenze:-2000}" "${GRENZE_KAPUTT:-20}")"
+  rc=$?
+  log "$aus"
+  case $rc in
+    0) VERGLICHEN+=("$name") ;;
+    10) VERGLICHEN+=("$name"); alarm_ausloesen "$aus" ;;
+    *) HINWEISE+=("$name: Prüfung auf Auffälligkeiten nicht möglich") ;;
+  esac
+}
+
+koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
+  local k
+  : > "$KOEDER_SUMMEN.neu"
+  for k in "${KOEDER[@]}"; do
+    if [ -f "$k" ]; then sha256sum "$k" >> "$KOEDER_SUMMEN.neu"; else log "Köder fehlt noch: $k"; fi
+  done
+  mv "$KOEDER_SUMMEN.neu" "$KOEDER_SUMMEN"
+}
+
+koeder_pruefen() {
+  local aus
+  [ ${#KOEDER[@]} -gt 0 ] || return 0
+  if [ ! -s "$KOEDER_SUMMEN" ]; then koeder_erfassen; return 0; fi
+  aus="$(LC_ALL=C sha256sum --check --quiet "$KOEDER_SUMMEN" 2>/dev/null)" && return 0
+  alarm_ausloesen "Köderdatei verändert oder verschwunden:"$'\n'"$aus"
+}
+
+fremde_mounts() {   # FUSE-Ordner anderer Benutzer sperrt der Kernel für alle, sogar für root. Auslassen.
+  findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,os,re,sys
+for z in sys.stdin:
+    ort, _, art = z.rstrip("\n").rpartition(" ")
+    ort = codecs.escape_decode(ort.encode())[0].decode("utf-8", "replace")
+    if art.startswith("fuse"):
+        try:
+            os.stat(ort)
+        except OSError:
+            print(re.sub(r"([\\*?\[\]$])", lambda m: "$$" if m[1] == "$" else "\\" + m[1], ort))' > "$TMP/fuse"
+}
+
+zwischenstaende() {   # zwischenstaende NAME GRENZE LISTE SICHERN [Optionen und Pfade]
+  # Vor großen Läufen: alle paar GB ein Stand mit dem Tag NAME-teil. Bricht der Lauf ab, kommt man damit an alles bis
+  # dahin heran. Ein eigenes Tag, damit Vergleich, Aufbewahrung und "neuester Stand" ihn nie für vollständig halten.
+  # Rückgabe 1 nur, wenn die Sicherung selbst scheitert. Klappt das Planen nicht, geht es ohne weiter.
+  local name="$1" grenze="$2" liste="$3" befehl="$4" d="$TMP/zwischen-$1" seit=0 beginn f alle hinweise=("${HINWEISE[@]}"); shift 4
+  local merk="$STATUS_DIR/zwischen-$ZIELNAME-$name"
+  unset FORTSCHRITT_TEIL
+  rm -rf "$d"; mkdir "$d" || return 0
+  f="$(letzter_stand "$name")"
+  if [ -n "$f" ]; then
+    seit="$(restic snapshots --json --no-lock "$f" 2>/dev/null | python3 -Ic 'import datetime,json,sys
+print(datetime.datetime.fromisoformat(json.load(sys.stdin)[0]["time"]).timestamp())' 2>/dev/null)" || return 0
+  fi
+  if [ -z "$(letzter_stand "$name-teil")" ]; then rm -f "$merk"; fi
+  phase "Prüfe, wie viel neu ist: $name"
+  python3 -I "$LIB/etappen.py" --neu "$liste" "$KONF_DIR/ausschluss.txt" "$seit" "$merk" "$d" "$grenze" || return 0
+  alle="$(find "$d" -name '???' | wc -l)"
+  [ "$alle" -gt 0 ] || return 0
+  log "$name: viel Neues, Zwischenstände unterwegs: $alle"
+  for f in "$d"/???; do
+    beginn="$(date +%s)"
+    export FORTSCHRITT_TEIL="Teil $((10#${f##*/})) von $((alle + 1))"
+    TAG="$name-teil" "$befehl" "$name" --exclude-file "$f" "$@"
+    HINWEISE=("${hinweise[@]}")
+    [ ${#FEHLER[@]} -eq 0 ] || { unset FORTSCHRITT_TEIL; return 1; }
+    printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$(cat "$f.json")" > "$merk.neu" && mv "$merk.neu" "$merk"
+    if [ "$ZIELNAME" = cloud ]; then touch "$STATUS_DIR/cloud-voran"; fi
+  done
+  export FORTSCHRITT_TEIL="Teil $((alle + 1)) von $((alle + 1))"
+}
+
+zwischenstaende_weg() {   # Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
+  local ids
+  unset FORTSCHRITT_TEIL
+  [ ! -e "$ALARM" ] || return 0        # bei offenem Alarm wird nichts entfernt
+  rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$1"
+  mapfile -t ids < <(restic snapshots --json --no-lock --host "$(hostname)" --tag "$1-teil" 2>/dev/null \
+    | python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null | grep .)
+  if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "Zwischenstände bleiben vorerst stehen."; fi
+}
+
+normal() {   # Quelle mit Ausschlussliste und ohne Container
+  local name="$1" vorher fehler=${#FEHLER[@]} bisher=("${FEHLER[@]}"); shift
+  local opt=(--one-file-system --exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
+    --exclude-file "$TMP/fuse" "$@")
+  vorher="$(letzter_stand "$name")"
+  printf '%s\n' "${@: -1}" > "$TMP/wurzel"
+  FEHLER=()      # Fehler einer anderen Quelle sollen diese nicht aufhalten
+  if zwischenstaende "$name" "${ETAPPE_PLATTE:-21474836480}" "$TMP/wurzel" sichern "${opt[@]}"; then sichern "$name" "${opt[@]}"; fi
+  unset FORTSCHRITT_TEIL
+  if [ ${#FEHLER[@]} -eq 0 ]; then zwischenstaende_weg "$name"; fi
+  FEHLER=("${bisher[@]}" "${FEHLER[@]}")
+  if [ ${#FEHLER[@]} -gt "$fehler" ]; then return; fi
+  # Auf der externen Platte kann der letzte Stand Monate alt sein. Was schon beim
+  # Lauf auf die interne Platte geprüft wurde, hier nicht noch einmal vergleichen.
+  [[ " $SCHON_GEPRUEFT " == *" $name "* ]] || vergleichen "$name" "$vorher"
+}
+
+netz_mounts() {   # netz_mounts LISTE: eingehängte Netz- und Cloudordner (z. B. Google Drive über rclone), die
+  # irgendwo unterhalb der Auswahl liegen, gehen nicht mit in die Cloud. Wer so einen Ordner
+  # ausdrücklich in die Liste schreibt, bekommt ihn. Echte Laufwerke bleiben immer dabei.
+  findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,re,sys
+wahl = [z.rstrip("\n").rstrip("/") for z in open(sys.argv[1], encoding="utf-8", errors="surrogateescape") if z.strip()]
+for z in sys.stdin:
+    ort, _, art = z.rstrip("\n").rpartition(" ")
+    ort = codecs.escape_decode(ort.encode())[0].decode("utf-8", "surrogateescape")
+    if not re.fullmatch(r"fuse\..*|nfs.*|cifs|smb.*|9p|davfs.*|ceph.*|autofs", art):
+        continue
+    if any(ort.startswith(w + "/") for w in wahl) and not any((w + "/").startswith(ort + "/") for w in wahl):
+        sys.stdout.buffer.write(re.sub(r"([\\*?\[\]$])", lambda m: "$$" if m[1] == "$" else "\\" + m[1], ort).encode("utf-8", "surrogateescape") + b"\n")' "$1"
+}
+
+quelle_sichern() {   # quelle_sichern NAME: eine eingetragene Quelle ins gewählte Archiv
+  local opt=()
+  if ! quelle_lesen "$1"; then FEHLER+=("Unbekannte Quelle \"$1\""); return; fi
+  # Ein leerer Einhängepunkt sähe aus, als wäre alles gelöscht
+  if [ -n "$Q_LAUFWERK" ] && ! mountpoint -q "$Q_LAUFWERK"; then FEHLER+=("$1: $Q_LAUFWERK ist nicht eingehängt"); return; fi
+  if [ ! -d "$Q_PFAD" ]; then FEHLER+=("$1: $Q_PFAD gibt es nicht"); return; fi
+  # exFAT hat keine dauerhaften Dateinummern. Ohne --ignore-inode würde nach jedem Einhängen alles neu gelesen.
+  if [ "$Q_INODE" = nein ] || [[ "$(findmnt -no FSTYPE -T "$Q_PFAD")" =~ ^(exfat|vfat)$ ]]; then opt=(--ignore-inode); fi
+  if [ "$I_ART" = ort ]; then opt+=(--exclude "$I_ORT/$ARCHIV_NAME"); fi
+  normal "$1" "${opt[@]}" "$Q_PFAD"
+}
+
+# shellcheck disable=SC2120
+systemteil() {   # /etc, Paketlisten, Docker-Daten usw., gesammelt von sammeln.sh
+  if [ -e "$SYSTEMTEIL/stand" ]; then system_festhalten; sichern system "$@" "$SYSTEMTEIL"; exec 7<&-; fi
+}
+
+system_festhalten() {   # Solange gelesen wird, tauscht sammeln.sh nichts aus. Sonst passten die Dateien nicht zusammen.
+  { exec 7< "$SYSTEMSPERRE"; } 2>/dev/null || return 0     # noch nie mit einer Fassung gesammelt, die sperrt
+  flock -s -w 300 7 || HINWEISE+=("Der Systemteil wurde während der Sicherung erneuert")
+}
+
+sonderfaelle() {
+  systemteil
+  if [ -s "$TMP/container" ]; then sichern container --force --files-from-verbatim "$TMP/container"; fi
+  if [ -s "$TMP/ausnahmen" ]; then sichern ausnahmen --files-from-verbatim "$TMP/ausnahmen"; fi
+}
+
+aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
+  local marke="$STATUS_DIR/aufgeraeumt-$1" opt=(); shift
+  if [ -e "$ALARM" ]; then
+    log "Alarm ist offen: Es werden keine alten Stände gelöscht."; return 0
+  fi
+  if [ -n "$UNMARKIERT" ]; then log "Alte Stände bleiben diesmal alle stehen."; return 0; fi
+  if [ ! -e "$marke" ]; then touch "$marke"
+  elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
+  if restic forget --retry-lock 10m --group-by host,tags "$@" "${opt[@]}" >/dev/null; then
+    if [ ${#opt[@]} -gt 0 ]; then touch "$marke"; fi
+  else FEHLER+=("Aufräumen alter Stände"); fi
+}
+
+abschluss() {   # abschluss NAME
+  local text
+  if [ ${#FEHLER[@]} -gt 0 ]; then
+    text="$1 FEHLGESCHLAGEN:"$'\n'"$(printf '%s\n' "${FEHLER[@]}")"
+    melden fehler "$text"; return 1
+  fi
+  date '+%F %T' > "$STATUS_DIR/zuletzt-$2"
+  if [[ "$2" == extern-* ]]; then rm -f "$STATUS_DIR/erinnert"; fi
+  text="$1 fertig."
+  [ ${#HINWEISE[@]} -gt 0 ] && text+=$'\n'"$(printf '%s\n' "${HINWEISE[@]}")"
+  # Nach langen Läufen auch aufs Handy. Der tägliche kurze Lauf soll nicht stören.
+  if [ "$SECONDS" -ge "${MELDEN_AB:-1800}" ]; then
+    text+=$'\n'"Dauer: $((SECONDS / 3600)) h $((SECONDS % 3600 / 60)) min"
+    telegram "✅ $text"
+  fi
+  melden info "$text"
+  return 0
+}
+
+extern_waehlen() {   # setzt EXTERN_NAME und EXTERN_QUELLEN
+  platte_lesen "${1:-}" || abbruch "Platte \"${1:-}\" ist nicht eingetragen."
+  EXTERN_NAME="$1"; EXTERN_QUELLEN="$P_QUELLEN"
+  [ "$(cat "$LAUFZEIT/extern-name" 2>/dev/null)" = "$EXTERN_NAME" ] && mountpoint -q "$EXTERN_ORT" \
+    || abbruch "Platte \"$EXTERN_NAME\" ist nicht eingehängt."
+}
+
+cloud_vorbereiten() {
+  [ -n "${CLOUD_ARCHIV:-}" ] || abbruch "Kein Cloudspeicher eingerichtet (CLOUD_ARCHIV ist leer)."
+  if [ -f "$KONF_DIR/cloud.env" ]; then
+    set -a
+    # shellcheck source=cloud.env
+    source "$KONF_DIR/cloud.env"
+    set +a
+  fi
+  export RESTIC_REPOSITORY="$CLOUD_ARCHIV"
+  CLOUD_VERBINDUNG=()
+  case "$CLOUD_ARCHIV" in
+    sftp:*) CLOUD_VERBINDUNG=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes") ;;
+    rclone:*)
+      # rclone erneuert den Zugang ab und zu und will ihn dann speichern. /etc ist für den Dienst
+      # nicht schreibbar, deshalb arbeitet er mit einer Kopie. Ein neu eingerichteter Zugang gewinnt.
+      if [ -s "$KONF_DIR/rclone.conf" ]; then
+        ( umask 077; mkdir -p "$RCLONE_ORT" )
+        if [ ! -s "$RCLONE_ORT/rclone.conf" ] || [ "$KONF_DIR/rclone.conf" -nt "$RCLONE_ORT/uebernommen" ]; then
+          ( umask 077; cat "$KONF_DIR/rclone.conf" > "$RCLONE_ORT/neu" && mv "$RCLONE_ORT/neu" "$RCLONE_ORT/rclone.conf" )
+          touch "$RCLONE_ORT/uebernommen"
+        fi
+        export RCLONE_CONFIG="$RCLONE_ORT/rclone.conf"
+      fi
+      # Gelöschtes soll bei Google keinen Platz mehr belegen, sonst füllen alte Sperrdateien den Papierkorb
+      CLOUD_VERBINDUNG=(-o "rclone.args=serve restic --stdio --b2-hard-delete --drive-use-trash=false") ;;
+  esac
+  if [ ${#CLOUD_VERBINDUNG[@]} -gt 0 ]; then restic() { command restic "${CLOUD_VERBINDUNG[@]}" "$@"; }; fi
+}
+
+ziel() {   # Archiv für liste/probe/pruefen wählen; externe Platten hängt vorher der Helfer ein
+  local z="${1:-$(standard_ziel)}"
+  if ist_intern "$z"; then innen_pruefen; export RESTIC_REPOSITORY="$INNEN"
+  elif [ "$z" = cloud ]; then cloud_vorbereiten; return 0
+  else extern_waehlen "$z"; export RESTIC_REPOSITORY="$EXTERN_ORT/$ARCHIV_NAME"; fi
+  [ -f "$RESTIC_REPOSITORY/config" ] || abbruch "Noch kein Archiv auf diesem Ziel."
+}
+
+nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen kann
+  exec 9> "$STATUS_DIR/sperre${1:-}"
+  flock -w 21600 9 || abbruch "Es läuft bereits eine andere Sicherung."
+}
+
+vorbereiten() {
+  liste_lesen container.txt > "$TMP/container"
+  liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"
+  fremde_mounts
+}
+
+nach_innen() {   # die eingetragenen Quellen ins Archiv auf der internen Platte
+  local q
+  export RESTIC_REPOSITORY="$INNEN"
+  if [ "$I_ART" = system ] && [ "$(df --output=avail -B1M "$I_ORT" | tail -n 1)" -lt 5000 ]; then
+    FEHLER+=("Auf der Systemplatte sind weniger als 5 GB frei, das Archiv darauf wächst nicht weiter"); return
+  fi
+  archiv_bereit
+  for q in $I_QUELLEN; do quelle_sichern "$q"; done
+  sonderfaelle
+  aufraeumen taeglich "${BEHALTEN_TAEGLICH[@]}"
+}
+
+lauf_taeglich() {
+  # Solange diese Datei da ist, holt der Takt eine unterbrochene oder verpasste Sicherung nach
+  OFFEN="$ANZEIGE/taeglich-offen"; touch "$OFFEN"
+  if [ -n "$I_NAME" ]; then warte_auf taeglich "Die tägliche Sicherung"; innen_pruefen; fi
+  nur_einmal; ZIELNAME="${I_NAME:-taeglich}"; FORT="$ANZEIGE/fortschritt-lokal.json"; phase "Bereite vor"; vorbereiten
+  koeder_pruefen
+  if [ -n "$I_NAME" ]; then
+    melden info "Tägliche Sicherung auf die interne Platte läuft."
+    nach_innen
+  fi
+  erinnern
+  # Bei einem echten Fehler nicht alle Viertelstunde neu versuchen, nur wenn unterwegs ein Laufwerk verschwand
+  if [ ${#FEHLER[@]} -eq 0 ] || { laufwerke_da taeglich && innen_da; }; then rm -f "$OFFEN"; fi
+  if [ -z "$I_NAME" ]; then   # ohne interne Platte nur Köder und Erinnerung
+    [ ${#HINWEISE[@]} -eq 0 ] || melden info "$(printf '%s\n' "${HINWEISE[@]}")"
+    return 0
+  fi
+  abschluss "Tägliche Sicherung" taeglich
+}
+
+erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
+  local neueste stand="$SYSTEMTEIL/stand"
+  if [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then
+    HINWEISE+=("Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-system")
+  fi
+  [ ${#EXTERNE[@]} -gt 0 ] || return 0
+  neueste="$(find "$STATUS_DIR" -name 'zuletzt-extern-*' -mtime -"${ERINNERN_TAGE:-14}" | head -n 1)"
+  [ -z "$neueste" ] || return 0
+  neueste="Seit über ${ERINNERN_TAGE:-14} Tagen keine externe Sicherung. Bitte eine Platte anstecken."
+  if [ -z "$(find "$STATUS_DIR" -name 'zuletzt-extern-*' -print -quit)" ]; then neueste="Auf die externe Platte wurde noch nie gesichert. Bitte anstecken."; fi
+  HINWEISE+=("$neueste")
+  # per Telegram nicht täglich, sondern alle drei Tage
+  if [ -z "$(find "$STATUS_DIR/erinnert" -mmin -4300 2>/dev/null)" ]; then
+    if telegram "💾 $neueste"; then touch "$STATUS_DIR/erinnert"; fi
+  fi
+}
+
+alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
+  local t tage
+  if [ -z "$1" ] || ! t="$(date -d "$1" +%s 2>/dev/null)"; then ZEICHEN="❌"; ALTER="noch nie"; return; fi
+  tage=$(( ($(date +%s) - t) / 86400 ))
+  ZEICHEN="✅"; if [ "$tage" -ge "$2" ]; then ZEICHEN="❌"; fi
+  ALTER="$(date -d "@$t" '+%d.%m.%Y %H:%M')"
+  case $tage in 0) ;; 1) ALTER+=" (vor 1 Tag)" ;; *) ALTER+=" (vor $tage Tagen)" ;; esac
+}
+
+archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
+  local titel="$1" max="$2" sperre="$3" menge="$4" q z json eigene=(); shift 4
+  echo; echo "$titel"
+  if in_der_cloud; then eigene=(--host "$(hostname)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
+  if ! json="$(restic snapshots --retry-lock 5m --json "${eigene[@]}" 2>"$TMP/fehler")"; then
+    echo "❌ Archiv lässt sich nicht lesen"; return
+  fi
+  for q in "$@"; do   # aus dem Archiv selbst gelesen, nicht aus eigenen Notizen
+    z="$(python3 -c 'import json,sys
+t=[x["time"] for x in json.load(sys.stdin) or [] if sys.argv[1] in (x.get("tags") or [])]
+print(max(t) if t else "")' "$q" <<< "$json")"
+    alter "$z" "$max"; echo "$ZEICHEN $q: $ALTER"
+  done
+  exec 8> "$STATUS_DIR/sperre$sperre"
+  if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then echo "⏳ Sicherung läuft gerade, Prüfung entfällt"
+  elif restic check --retry-lock 10m --read-data-subset="$menge" >"$TMP/check" 2>&1; then
+    echo "✅ Prüfung bestanden ($menge gelesen)"
+  else echo "❌ PRÜFUNG FEHLGESCHLAGEN"; cat "$TMP/check" >&2; fi
+  exec 8>&-
+}
+
+bericht_text() {
+  local e name z container=() quellen=()
+  if [ -s "$TMP/container" ]; then container=(container); fi
+  echo "Sicherungsbericht $(date '+%d.%m.%Y')"
+  if [ -e "$ALARM" ]; then echo; echo "🚨 OFFENER ALARM, bitte am Rechner prüfen"; fi
+  if [ -n "$I_NAME" ]; then
+    if innen_da && [ -f "$INNEN/config" ]; then
+      read -ra quellen <<< "$I_QUELLEN"
+      RESTIC_REPOSITORY="$INNEN" archiv_bericht "Interne Platte ($I_NAME)" 2 "" 5G "${quellen[@]}" "${container[@]}"
+      df -h "$INNEN" | platz
+    else echo; echo "Interne Platte ($I_NAME)"; echo "❌ nicht eingehängt oder noch kein Archiv"; fi
+  fi
+  if [ ${#EXTERNE[@]} -gt 0 ]; then echo; echo "Externe Platten"; fi
+  for e in "${EXTERNE[@]}"; do
+    name="${e%%|*}"
+    z="$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)"
+    alter "$z" "${ERINNERN_TAGE:-14}"; echo "$ZEICHEN $name: $ALTER"
+  done
+  if [ -n "${CLOUD_ARCHIV:-}" ]; then
+    [ "$CLOUD_CONTAINER" = ja ] || container=()
+    ( cloud_vorbereiten; BERICHT_WARTEN=5
+      archiv_bericht "Cloud" 3 -cloud 500M cloud "${container[@]}"
+      cloud_platz )
+  fi
+  echo
+  z="$(stat -c %y "$SYSTEMTEIL/stand" 2>/dev/null)"
+  alter "$z" 7; echo "$ZEICHEN Systemteil: $ALTER"
+}
+
+cloud_platz() {   # freier Platz des Cloudspeichers, soweit der Anbieter ihn verrät (SSH und rclone)
+  if [[ "$CLOUD_ARCHIV" =~ ^sftp:([^:/]+): ]]; then
+    ssh -n -F "$KONF_DIR/ssh/config" -o BatchMode=yes -o ConnectTimeout=20 "${BASH_REMATCH[1]}" df -h 2>/dev/null | platz
+  elif [[ "$CLOUD_ARCHIV" =~ ^rclone:([^:]+): ]]; then
+    timeout 60 rclone about "${BASH_REMATCH[1]}:" --json 2>/dev/null | python3 -Ic 'import json,sys
+d=json.load(sys.stdin); g,f=d["total"],d["free"]
+print("x %.0fG %.0fG %.0fG %d%% x" % (g/2**30, (g-f)/2**30, f/2**30, (g-f)*100//g))' 2>/dev/null | platz
+  fi
+}
+
+lauf_bericht() {
+  ZIELNAME=bericht; FORT="$ANZEIGE/fortschritt-bericht.json"
+  phase "Prüfe eine Stichprobe des Archivs und erstelle den Bericht"
+  vorbereiten
+  bericht_text > "$TMP/bericht"
+  cat "$TMP/bericht"
+  [ -r "$TELEGRAM_KONF" ] || { log "Telegram ist nicht eingerichtet: sicherung.sh telegram"; return 0; }
+  telegram "$(cat "$TMP/bericht")" || return 0   # wird nachgereicht
+}
+
+lauf_vorab() {   # vor jeder externen Sicherung: Köder prüfen und, falls eingerichtet, frisch auf die interne Platte
+  local q alle=1
+  rm -f "$STATUS_DIR/vorab"        # gilt immer nur für den Lauf, der gerade beginnt
+  if [ -n "$I_NAME" ]; then brauche vorab; innen_pruefen; fi
+  nur_einmal; ZIELNAME="${I_NAME:-taeglich}"; FORT="$ANZEIGE/fortschritt-lokal.json"
+  phase "Prüfe auf Auffälligkeiten"; vorbereiten
+  koeder_pruefen
+  if [ -z "$I_NAME" ]; then
+    log "Keine interne Platte: Verglichen wird gleich mit dem letzten Stand auf der externen."; return 0
+  fi
+  export RESTIC_REPOSITORY="$INNEN"
+  for q in $I_QUELLEN; do [ -f "$INNEN/config" ] && [ -n "$(letzter_stand "$q")" ] || alle=""; done
+  if [ -n "$alle" ]; then
+    nach_innen
+    # Nur was wirklich verglichen wurde. Den Rest vergleicht die externe Platte mit ihrem eigenen letzten Stand.
+    echo "${VERGLICHEN[*]}" > "$STATUS_DIR/vorab"
+    [ ${#FEHLER[@]} -eq 0 ] || { melden fehler "Sicherung auf die interne Platte FEHLGESCHLAGEN:"$'\n'"$(printf '%s\n' "${FEHLER[@]}")"; return 1; }
+  else
+    log "Noch kein Stand auf der internen Platte, die Vorabprüfung entfällt."
+  fi
+}
+
+lauf_extern() {
+  local q
+  extern_waehlen "${1:-}"
+  # Ein offener Alarm lässt sich nur mit deinem Passwort übergehen (sicherung-verwalten freigabe)
+  if [ -e "$ALARM" ] && ! [ "$LAUFZEIT/freigabe" -nt "$ALARM" ]; then
+    abbruch "Offener Alarm, nichts auf \"$EXTERN_NAME\" geschrieben."
+  fi
+  # Ist eine interne Platte eingerichtet, muss sie da sein: Über sie läuft der Vergleich vorab.
+  brauche extern "$EXTERN_NAME"
+  if [ -n "$I_NAME" ]; then innen_pruefen; fi
+  nur_einmal; ZIELNAME="$EXTERN_NAME"; FORT="$ANZEIGE/fortschritt-lokal.json"; phase "Bereite vor"; vorbereiten
+  if [ -n "$(find "$STATUS_DIR/vorab" -mmin -720 2>/dev/null)" ]; then SCHON_GEPRUEFT="$(cat "$STATUS_DIR/vorab")"; fi
+  export RESTIC_REPOSITORY="$EXTERN_ORT/$ARCHIV_NAME"
+  archiv_bereit
+  melden info "Sicherung auf \"$EXTERN_NAME\" läuft, Platte bitte nicht abziehen."
+  for q in $EXTERN_QUELLEN; do quelle_sichern "$q"; done
+  sonderfaelle
+  aufraeumen "extern-$EXTERN_NAME" "${BEHALTEN_EXTERN[@]}"
+  log "Prüfe die Struktur des Archivs ..."
+  phase "Prüfe das Archiv"
+  restic check --retry-lock 10m || FEHLER+=("Archivprüfung")
+  df -B1 --output=size,avail "$EXTERN_ORT" | tail -n 1 > "$STATUS_DIR/platz-extern-$EXTERN_NAME"
+  abschluss "Sicherung auf \"$EXTERN_NAME\"" "extern-$EXTERN_NAME"
+}
+
+cloud_pausiert() {   # in cloud-pause steht, bis wann (Unixzeit), 0 = bis auf Weiteres
+  local bis; bis="$(cat "$ANZEIGE/cloud-pause" 2>/dev/null)" || return 1
+  [ "$bis" = 0 ] || [ "$bis" -gt "$(date +%s)" ]
+}
+
+cloud_sichern() {   # cloud_sichern NAME ...: mit dem gerade gültigen Limit
+  local l; l="$(limit_jetzt)"
+  echo "$l" > "$STATUS_DIR/cloud-limit"      # daran erkennt der Takt, ob ein anderes gelten müsste
+  # Zeitplan der Limits: So rechnet die Restzeit mit, dass später ein anderes Tempo gilt
+  export FORTSCHRITT_PLAN="${CLOUD_LIMIT:-0} ${CLOUD_LIMIT_ZWEI:-} ${CLOUD_LIMIT_ZWEI:+$CLOUD_ZWEI_VON $CLOUD_ZWEI_BIS}"
+  export FORTSCHRITT_LIMIT="$l"               # nach einem Wechsel misst die Anzeige das Tempo neu
+  if [ "$l" -gt 0 ]; then sichern "$1" --limit-upload "$l" "${@:2}"; else sichern "$@"; fi
+}
+
+cloud_tempo() {   # "TEMPO FAKTOR" laut den Zwischenständen: Bytes pro Sekunde und wie viel das Packen spart
+  restic snapshots --json --no-lock --host "$(hostname)" --tag cloud-teil 2>/dev/null | python3 -Ic 'import datetime,json,sys
+def z(t): return datetime.datetime.fromisoformat(t[:19]).timestamp()
+try:
+    d=sorted((x["summary"] for x in json.load(sys.stdin) or [] if x.get("summary")), key=lambda s: s["backup_start"])
+    alt=0
+    paare=[]
+    for s in d:
+        paare.append((max(0,s["total_bytes_processed"]-alt), z(s["backup_end"])-z(s["backup_start"])))
+        alt=s["total_bytes_processed"]
+    paare=paare[-10:]
+    roh=sum(s.get("data_added",0) for s in d); gepackt=sum(s.get("data_added_packed",0) for s in d)
+    print(int(sum(p[0] for p in paare)/max(1,sum(p[1] for p in paare))), round(roh/gepackt,3) if gepackt else 0)
+except (ValueError,KeyError,TypeError): print(0, 0)' || echo 0 0
+}
+
+cloud_etappen() {   # erster Upload: alle paar GB ein Zwischenstand, damit Pausen fast nichts kosten
+  local f teil hinweise=("${HINWEISE[@]}")
+  teil="$(letzter_stand cloud-teil)"
+  if [ -n "$teil" ]; then restic snapshots --json --no-lock "$teil" 2>/dev/null; fi \
+    | python3 -Ic 'import json,sys
+try: print(json.dumps(json.load(sys.stdin)[0]["paths"]))
+except (ValueError,IndexError): print("[]")' > "$TMP/schon"
+  mkdir "$TMP/etappen"
+  python3 -I "$LIB/etappen.py" "$TMP/cloud" "$KONF_DIR/ausschluss.txt" "$TMP/schon" "$TMP/etappen" "${CLOUD_ETAPPE:-5368709120}" || return 0
+  FORTSCHRITT_GESAMT="$(cat "$TMP/etappen/gesamt")"; export FORTSCHRITT_GESAMT
+  for f in "$TMP/etappen"/[0-9]*; do
+    [ -e "$f" ] || break
+    # Für die Anzeige: was schon oben ist, und Erfahrungswerte der letzten Etappen
+    FORTSCHRITT_BASIS="$(cat "$TMP/etappen/basis-${f##*/}")"
+    read -r FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR < <(cloud_tempo)
+    export FORTSCHRITT_BASIS FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR
+    TAG=cloud-teil cloud_sichern cloud ${teil:+--parent "$teil"} "${CLOUD_OPT[@]}" --files-from-raw "$f"
+    HINWEISE=("${hinweise[@]}")
+    [ ${#FEHLER[@]} -eq 0 ] || return 1
+    touch "$STATUS_DIR/cloud-voran"
+    teil="$(letzter_stand cloud-teil)"
+  done
+  CLOUD_TEIL="$teil"
+}
+
+cloud_unterbrochen() {   # Netz weg o. Ä.: der Takt versucht es weiter, gemeldet wird erst nach einem Tag ohne Fortschritt
+  log "$1 Wird automatisch fortgesetzt."
+  if [ -z "$(find "$STATUS_DIR/cloud-voran" "$STATUS_DIR/cloud-gewarnt" -mmin -1440 2>/dev/null)" ]; then
+    touch "$STATUS_DIR/cloud-gewarnt"
+    melden fehler "Die Sicherung in die Cloud kommt seit einem Tag nicht voran: $1"
+  fi
+  exit 1
+}
+
+cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie bei Platten, Grenze der großzügigsten Quelle
+  local e grenze=0
+  # Was gerade erst als harmlos bestätigt wurde, soll hier nicht noch einmal Alarm geben
+  if [ "$STATUS_DIR/entwarnt" -nt "$STATUS_DIR/zuletzt-cloud" ]; then log "Nach der Entwarnung entfällt der Vergleich dieses Mal."; return 0; fi
+  for e in "${QUELLEN[@]}"; do
+    quelle_lesen "${e%%|*}"
+    if [ "${Q_GRENZE:-0}" -gt "$grenze" ]; then grenze="$Q_GRENZE"; fi
+  done
+  vergleichen cloud "$1" "$grenze"
+}
+
+cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
+  [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
+  # nur die eigenen Stände: dasselbe Archiv könnte noch ein anderer Rechner benutzen
+  aufraeumen cloud --host "$(hostname)" "${CLOUD_BEHALTEN[@]}"
+}
+
+lauf_cloud() {
+  local CLOUD_TEIL="" CLOUD_OPT neu=1 vorher platz
+  if cloud_pausiert; then log "Die Cloudsicherung ist pausiert."; exit 3; fi   # 3: für botschaft.py
+  rm -f "$ANZEIGE/cloud-pause"
+  OFFEN="$ANZEIGE/cloud-unfertig"
+  cloud_vorbereiten
+  # Solange cloud-unfertig da ist, versucht es der Takt (sicherung-cloud-takt) weiter
+  if [ -s "$ANZEIGE/cloud-wartet" ]; then   # schreibt der Helfer: Akkubetrieb oder getaktetes Netz
+    log "Die Cloudsicherung wartet: $(cat "$ANZEIGE/cloud-wartet")."
+    [ -e "$ANZEIGE/cloud-unfertig" ] || touch "$STATUS_DIR/cloud-voran"
+    touch "$ANZEIGE/cloud-unfertig"; exit 3
+  fi
+  if [ -n "$(laufwerke_fuer cloud)" ] && ! laufwerke_da cloud; then
+    [ -e "$ANZEIGE/cloud-unfertig" ] || touch "$STATUS_DIR/cloud-voran"
+    touch "$ANZEIGE/cloud-unfertig"
+  fi
+  warte_auf cloud "Die Sicherung in die Cloud"
+  nur_einmal -cloud; ZIELNAME=cloud; FORT="$ANZEIGE/fortschritt-cloud.json"; phase "Bereite vor"; vorbereiten
+  koeder_pruefen
+  if [ -e "$ALARM" ]; then abbruch "Offener Alarm, es wird nichts in die Cloud geladen."; fi
+  liste_lesen cloud.txt > "$TMP/cloud"
+  [ -s "$TMP/cloud" ] || abbruch "cloud.txt enthält keine vorhandenen Pfade."
+  # Solange diese Datei da ist, setzt der Takt (sicherung-cloud-takt) einen unterbrochenen Lauf fort
+  if [ -e "$ANZEIGE/cloud-unfertig" ]; then neu=""; else touch "$STATUS_DIR/cloud-voran"; fi
+  touch "$ANZEIGE/cloud-unfertig"
+  if ! restic cat config >/dev/null 2>"$TMP/fehler"; then
+    # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
+    if [ -e "$STATUS_DIR/cloud-angelegt" ]; then
+      cloud_unterbrochen "Cloudarchiv nicht erreichbar: $(tail -n 2 "$TMP/fehler")."
+    fi
+    restic init || abbruch "Cloudarchiv konnte nicht angelegt werden."
+  fi
+  touch "$STATUS_DIR/cloud-angelegt"
+  if [ -n "$neu" ]; then melden info "Sicherung in die Cloud läuft."; else log "Setze die Cloudsicherung fort."; fi
+  netz_mounts "$TMP/cloud" > "$TMP/netz"
+  if [ -s "$TMP/netz" ]; then log "Nicht mit in die Cloud, weil selbst aus dem Netz: $(paste -sd ' ' "$TMP/netz")"; fi
+  CLOUD_OPT=(--exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
+    --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
+  vorher="$(letzter_stand cloud)"
+  if [ -z "$vorher" ]; then cloud_etappen
+  else zwischenstaende cloud "${CLOUD_ETAPPE:-5368709120}" "$TMP/cloud" cloud_sichern "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"; fi
+  unset FORTSCHRITT_GESAMT FORTSCHRITT_BASIS FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR
+  if [ ${#FEHLER[@]} -eq 0 ]; then
+    cloud_sichern cloud ${CLOUD_TEIL:+--parent "$CLOUD_TEIL"} "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"
+    if [ ${#FEHLER[@]} -eq 0 ]; then cloud_vergleichen "$vorher"; fi
+  fi
+  if [ ${#FEHLER[@]} -eq 0 ] && [ -e "$SYSTEMTEIL/stand" ]; then
+    system_festhalten; cloud_sichern system "$SYSTEMTEIL"; exec 7<&-
+  fi
+  if [ ${#FEHLER[@]} -eq 0 ] && [ "$CLOUD_CONTAINER" = ja ] && [ -s "$TMP/container" ]; then
+    cloud_sichern container --force --files-from-verbatim "$TMP/container"
+  fi
+  if [ ${#FEHLER[@]} -gt 0 ]; then cloud_unterbrochen "${FEHLER[*]}."; fi
+  rm -f "$ANZEIGE/cloud-unfertig" "$ANZEIGE/cloud-trotzdem" "$STATUS_DIR/cloud-gewarnt"
+  zwischenstaende_weg cloud
+  cloud_aufbewahren
+  platz="$(cloud_platz)"
+  if [[ "$platz" == *"WENIG PLATZ"* ]]; then HINWEISE+=("Cloudspeicher: $platz"); fi
+  abschluss "Cloudsicherung" cloud
+}
+
+status() {   # status [cloud]
+  local e name
+  echo '[]' > "$TMP/snap"; : > "$TMP/platz"
+  if [ "${1:-}" = cloud ]; then
+    if [ -n "${CLOUD_ARCHIV:-}" ]; then
+      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(hostname)" > "$TMP/snap" 2>/dev/null || rc=$?
+        case "$rc" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
+      ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
+    else echo '"aus"' > "$TMP/snap"; fi
+  elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
+  elif innen_da; then
+    if [ -f "$INNEN/config" ]; then
+      RESTIC_REPOSITORY="$INNEN" restic snapshots --json --no-lock > "$TMP/snap" 2>/dev/null || echo null > "$TMP/snap"
+    fi
+    df -h "$INNEN" | platz > "$TMP/platz"
+  else echo null > "$TMP/snap"; fi
+  # ob eine Platte gerade steckt, ergänzt sicherung.sh; der Dienst sieht keine Geräte
+  printf '%s\n' "${QUELLEN[@]}" > "$TMP/quellen"
+  : > "$TMP/externe"
+  for e in "${EXTERNE[@]}"; do
+    name="${e%%|*}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
+      "$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" >> "$TMP/externe"
+  done
+  # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
+  awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" > "$TMP/zugang" 2>/dev/null
+  python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" <<'PY'
+import json, os, sys
+t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen = sys.argv[1:]
+lies = lambda p: open(p, encoding="utf-8", errors="replace").read() if os.path.exists(p) else ""
+snap = json.loads(lies(t + "/snap") or "null")
+quellen = {}
+for s in snap if isinstance(snap, list) else []:
+    for k in s.get("tags") or []:
+        if k != "unvollstaendig" and not k.endswith("-teil"):
+            quellen[k] = max(quellen.get(k, ""), s["time"])
+ext = []
+for z in lies(t + "/externe").splitlines():
+    name, uuid, q, da, zuletzt, platz = (z.split("\t") + [""] * 6)[:6]
+    ext.append({"name": name, "partuuid": uuid, "quellen": q.split(), "angesteckt": bool(da), "zuletzt": zuletzt,
+                "platz": [int(x) for x in platz.split()] if platz.strip() else None})
+json.dump({"erreichbar": snap is not None, "eingerichtet": snap != "aus", "quellen": quellen,
+           "platz": lies(t + "/platz").strip(), "externe": ext, "erinnern_tage": int(tage),
+           "moeglich": [z.split("|")[:2] for z in lies(t + "/quellen").splitlines() if "|" in z],
+           "intern": {"name": i_name, "art": i_art, "wo": i_wo, "quellen": i_quellen.split()} if i_name else None,
+           "alarm": lies(alarm), "system": lies(stand).strip(), "telegram": os.path.exists(tg),
+           "zugang": lies(t + "/zugang").split()},
+          sys.stdout, ensure_ascii=False)
+PY
+}
+
+entwarnung() {
+  [ -e "$ALARM" ] || return 0
+  mv "$ALARM" "$STATUS_DIR/alarm-erledigt-$(date +%Y%m%d-%H%M%S)"
+  koeder_erfassen
+  touch "$STATUS_DIR/entwarnt"
+  echo "Alarm aufgehoben."
+}
+
+pruefen() {   # pruefen ZIEL [alles]; ohne "alles" nur eine Stichprobe der Daten
+  if [ "${2:-}" = alles ]; then
+    log "Lese das ganze Archiv ein und vergleiche alle Prüfsummen. Das kann Stunden dauern."
+    if restic check --read-data; then echo "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt."
+    else echo "FEHLER im Archiv, bitte nichts Altes löschen!"; return 1; fi
+  elif [ "$1" = cloud ]; then restic check --read-data-subset=500M   # muss heruntergeladen werden
+  else restic check --read-data-subset=5G; fi
+}
+
+probe() {   # probe ZIEL [ORDNER]: Ordner zurückholen und mit dem Original vergleichen
+  local quelle tag brauche frei
+  quelle_lesen home
+  quelle="$(readlink -f -- "${2:-$Q_PFAD/Dokumente}")"
+  [ -d "$quelle" ] || abbruch "$quelle gibt es nicht."
+  # die Quelle, die am genauesten passt und auf diesem Ziel auch gesichert wird
+  local e name pfad lang=0
+  tag=""
+  for e in "${QUELLEN[@]}"; do
+    IFS='|' read -r name pfad _ <<< "$e"
+    if [[ "$quelle/" == "$pfad"/* && " ${EXTERN_QUELLEN:-$I_QUELLEN} " == *" $name "* ]] && [ ${#pfad} -gt "$lang" ]; then tag="$name"; lang=${#pfad}; fi
+  done
+  [ "$RESTIC_REPOSITORY" != "${CLOUD_ARCHIV:-}" ] || tag=cloud
+  [ -n "$tag" ] || abbruch "$quelle wird auf diesem Ziel nicht gesichert."
+  brauche="$(du -sk "$quelle" | cut -f1)"; frei="$(df -k --output=avail /var/lib/sicherung | tail -n 1)"
+  [ $((brauche + 5000000)) -lt "$frei" ] \
+    || abbruch "Für $quelle ist nicht genug Platz auf der Systemplatte. Bitte einen kleineren Ordner nehmen."
+  PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"
+  restic restore latest --tag "$tag" --include "$(printf '%s' "$quelle" | sed 's/[][*?\\]/\\&/g')" --target "$PROBE" \
+    || abbruch "Test-Wiederherstellung fehlgeschlagen."
+  [ -d "$PROBE$quelle" ] || abbruch "$quelle ist in diesem Archiv nicht enthalten."
+  if diff -r --no-dereference "$quelle" "$PROBE$quelle"; then
+    echo "Test bestanden: $quelle stimmt vollständig überein ($(find "$PROBE$quelle" -type f | wc -l) Dateien)."
+  else
+    echo "Es gibt Unterschiede (siehe oben). Normal ist das nur bei Dateien, die seit der"
+    echo "Sicherung geändert wurden oder in ausschluss.txt stehen."; return 1
+  fi
+}
+
+cloud_test() {   # Verbindung prüfen, ohne etwas anzulegen
+  local rc=0 opt
+  cloud_vorbereiten
+  opt=("${CLOUD_VERBINDUNG[@]}")
+  if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
+  # mit Zeitgrenze, restic selbst versucht es sonst eine Viertelstunde lang
+  # shellcheck disable=SC2033
+  timeout 60 restic "${opt[@]}" cat config --no-lock >/dev/null 2>"$TMP/fehler" || rc=$?
+  case "$rc" in
+    0) echo "Die Verbindung steht. Dort liegt schon ein Archiv, und das Passwort passt." ;;
+    10) echo "Die Verbindung steht. Dort liegt noch kein Archiv, es wird bei der ersten Sicherung angelegt." ;;
+    12) echo "Die Verbindung steht, aber das Archiv dort hat ein anderes Passwort."; return 1 ;;
+    *) cat "$TMP/fehler"; echo "Keine Verbindung."; return 1 ;;
+  esac
+}
+
+zugriff() {   # Selbsttest für sicherung.sh schutz: kann der Dienst alles Nötige, und nur das?
+  local rc=0 p
+  ja() { if "${@:2}" 2>/dev/null; then echo "✅ $1"; else echo "❌ $1"; rc=1; fi; }
+  nein() { if "${@:2}" 2>/dev/null; then echo "❌ $1"; rc=1; else echo "✅ $1"; fi; }
+  quelle_lesen home
+  ja "Dienst kann das Home lesen" test -r "$Q_PFAD/.bashrc" -o -r "$Q_PFAD/."
+  while IFS= read -r p; do
+    [ -d "$p" ] && nein "Dienst kann in $p nichts ändern" touch "$p/.sicherung-schreibtest"
+  done < <(for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung)
+  if innen_da; then ja "Dienst kann ins Archiv auf der internen Platte schreiben" test -w "$INNEN"; fi
+  nein "Dienst läuft nicht als root" test "$(id -u)" -eq 0
+  return "$rc"
+}
+
+status_ablegen() {   # status_ablegen [cloud]
+  local d="$ANZEIGE/status${1:+-$1}.json"
+  status "${1:-}" > "$d.neu" && mv "$d.neu" "$d"
+}
+
+danach() {   # danach BEFEHL...: ausführen und den angezeigten Zustand auffrischen
+  local rc
+  "$@"; rc=$?
+  if [ -n "$FORT" ]; then rm -f "$FORT" "$FORT.neu"; fi
+  status_ablegen
+  if [ "$1" = lauf_cloud ]; then status_ablegen cloud; fi
+  return "$rc"
+}
+
+case "${1:-}" in
+  taeglich) FERN=1; danach lauf_taeglich ;;
+  vorab)    FERN=1; danach lauf_vorab ;;
+  extern)   FERN=1; danach lauf_extern "${2:-}" ;;
+  cloud)    FERN=1; danach lauf_cloud ;;
+  bericht)  danach lauf_bericht ;;
+  status)   status_ablegen "${2:-}" ;;
+  liste)    ziel "${2:-}"; restic snapshots --no-lock ;;
+  probe)    ziel "${2:-}"; probe "${2:-}" "${3:-}" ;;
+  pruefen)  ziel "${2:-}"; pruefen "${2:-}" "${3:-}" ;;
+  schluessel)     ziel "${2:-}"; restic key list ;;
+  schluessel-neu) ziel "${2:-}"; restic key add ;;
+  schluessel-weg) ziel "${2:-}"; restic key remove --retry-lock 1m "${3:-}" ;;
+  cloud-test) cloud_test ;;
+  entwarnung) entwarnung; status_ablegen ;;
+  zugriff)  zugriff ;;
+  sitzung)  ziel "${2:-}" >&2
+    zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
+    if [ "${3:-}" = schluessel ]; then zusatz=(--schluessel "${zusatz[@]}"); fi
+    python3 -I "$LIB/sitzung.py" "${zusatz[@]}" ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

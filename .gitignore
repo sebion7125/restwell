@@ -1,0 +1,4 @@
+# Persönliches gehört nie ins Repo: eigene Listen, Notizen, Suchwörter für tests/pruefen.sh
+privat/
+*.tar.gz
+__pycache__/

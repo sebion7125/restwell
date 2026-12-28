@@ -1,0 +1,400 @@
+#!/bin/bash -p
+# Die wenigen Handgriffe der Sicherung, für die Linux root verlangt. Dieses Skript darf
+# ohne Passwort gestartet werden (sudo-Regel), kann deshalb nur genau das hier:
+#   starten AUFTRAG [NAME]   einen der festen Aufträge starten und auf das Ende warten
+#   stoppen AUFTRAG [NAME]   ihn abbrechen
+#   cloud-pause MINUTEN | cloud-weiter   Upload anhalten (0 = bis auf Weiteres) bzw. fortsetzen
+#   anmelden ORT             Laufwerk aus /etc/sicherung/laufwerke einhängen (Passwort von stdin)
+#   stoppen taeglich endgueltig   ... und auch nicht nachholen (sonst geschieht das von selbst)
+#   abmelden                 beim Abmelden alle VeraCrypt-Laufwerke aushängen
+#   einhaengen NAME          eingetragene externe Platte unzugänglich einhängen (Passwort von stdin)
+#   abgeben                  externe Platte aushängen und abschalten, wenn nichts mehr läuft
+#   suchen                   abgeschaltete, noch steckende Platte wieder anmelden
+# Nur für die Dienste: bereit AUFTRAG [NAME] | fertig NAME | schlafen AUFTRAG | meldung ART TEXT | cloud-takt | intern-loesen
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 022
+KONF=/etc/sicherung/sicherung.conf
+LIB=/usr/local/lib/sicherung
+RUN=/run/sicherung
+EXT="$RUN/extern"
+ANZEIGE=/var/lib/sicherung/anzeige
+fehler() { echo "$*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || fehler "nur als root"
+# Aus einem Dienst heraus gestartet, stecken wir in dessen eigener Sicht auf das Dateisystem.
+# Ein- und Aushängen muss aber im echten System geschehen.
+if [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then exec nsenter -t 1 -m -- "$0" "$@"; fi
+[ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$KONF muss root gehören und Rechte 644 haben"
+# shellcheck source=sicherung.conf
+source "$KONF"
+# shellcheck source=gemeinsam.sh
+source "$LIB/gemeinsam.sh"
+SUID="$(id -u sicherung)"; SGID="$(id -g sicherung)"
+install -d -o root -g sicherung -m 750 "$RUN"
+[ -d "$RUN/h" ] || mkdir "$RUN/h"; [ -d "$EXT" ] || mkdir "$EXT"
+
+als_dienst() { setpriv --reuid="$SUID" --regid="$SGID" --init-groups --no-new-privs -- "$@"; }
+meldung() {   # erscheint über "sicherung.sh melder" auf dem Bildschirm
+  echo "$2"
+  # shellcheck disable=SC2016
+  printf '%s\t%s\n' "$1" "${2//$'\n'/\\n}" | als_dienst sh -c 'umask 027; cat >> /var/lib/sicherung/anzeige/meldungen'
+}
+
+unit() {   # unit AUFTRAG [NAME]
+  case "$1" in
+    taeglich|vorab|cloud|bericht|status|status-cloud|system) echo "sicherung-$1.service" ;;
+    abfrage|sitzung|staende) echo "sicherung-$1.service" ;;
+    extern) eintrag "${2:-}"; echo "sicherung-extern@$NAME.service" ;;
+    *) fehler "unbekannter Auftrag: $1" ;;
+  esac
+}
+eintrag() {   # setzt NAME und UUID einer eingetragenen Platte
+  NAME=""; if platte_lesen "$1"; then NAME="$1"; UUID="$P_UUID"; fi
+  [[ "$NAME" =~ ^[A-Za-z0-9]+$ && "$UUID" =~ ^[0-9a-fA-F-]+$ ]] || fehler "Platte \"$1\" ist nicht eingetragen"
+}
+beschaeftigt() {   # läuft etwas, das eine externe Platte benutzt?
+  [ -n "$(systemctl list-units --plain --no-legend --state=active,activating,deactivating \
+    'sicherung-extern@*.service' sicherung-abfrage.service sicherung-sitzung.service sicherung-staende.service)" ]
+}
+geraet() { readlink -e "/dev/disk/by-partuuid/${1,,}" || fehler "Platte ist nicht angeschlossen"; }
+
+# 9>&-: VeraCrypt lässt einen Prozess laufen, der sonst die Sperre behielte
+veracrypt_einhaengen() {   # veracrypt_einhaengen GERÄT ORT ART OPTIONEN; Passwort von stdin, Rückgabe 3 = falsches Passwort
+  local aus rc=0 geheim
+  IFS= read -r geheim || true
+  aus="$(printf '%s\n' "$geheim" | veracrypt --text --non-interactive --stdin --mount "$1" "$2" ${3:+"--mount-options=$3"} "--fs-options=$4" 2>&1 9>&-)" || rc=$?
+  if [ "$rc" -ne 0 ] && ! grep -qiE 'incorrect|passwor' <<< "$aus"; then
+    # Das Passwort stimmt, nur das Einhängen nicht: ältere VeraCrypt-Versionen kennen "kernelntfs" nicht,
+    # und ext4 verträgt keine Angaben zum Besitzer. Dann nur entschlüsseln und selbst einhängen.
+    rc=0; aus+=$'\n'"$(veracrypt_selbst "$1" "$2" "$4" "$geheim" 2>&1 9>&-)" || rc=$?
+  fi
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$aus" >&2
+    if grep -qiE 'incorrect|passwor' <<< "$aus"; then exit 3; fi
+    exit 1
+  fi
+}
+
+veracrypt_selbst() {   # veracrypt_selbst GERÄT ORT OPTIONEN PASSWORT
+  local ab art
+  veracrypt --text --non-interactive --dismount "$1" >/dev/null 2>&1 || true      # Rest des ersten Versuchs
+  printf '%s\n' "$4" | veracrypt --text --non-interactive --stdin --filesystem=none --mount "$1" || return 1
+  ab="$(veracrypt --text --non-interactive --list "$1" | awk '{for (i=1; i<=NF; i++) if ($i ~ "^/dev/mapper/") {print $i; exit}}')"
+  if [ -b "$ab" ]; then
+    art="$(blkid -p -o value -s TYPE "$ab" || true)"
+    case "$art" in
+      ntfs) mount -t ntfs3 -o "$3" "$ab" "$2" && return 0 ;;
+      exfat|vfat) mount -t "$art" -o "$3" "$ab" "$2" && return 0 ;;
+      ext4|xfs|btrfs) mount -o nosuid,nodev "$ab" "$2" && return 0 ;;
+      *) echo "In dem VeraCrypt-Volume ist kein bekanntes Dateisystem" ;;
+    esac
+  fi
+  veracrypt --text --non-interactive --dismount "$1" >/dev/null 2>&1 || true
+  return 1
+}
+
+archiv_vorbereiten() {   # Ordner anlegen; auf Dateisystemen mit Besitzern gehört er allein dem Dienst
+  [ ! -L "$1" ] || fehler "$1 ist eine Verknüpfung, das ist nicht erlaubt"
+  [ -d "$1" ] || mkdir "$1"
+  # ntfs3 merkt sich ebenfalls Besitzer: Was root anlegt, gehört trotz uid= beim Einhängen root
+  case "$(findmnt -no FSTYPE -T "$1" | tail -n 1)" in
+    ext4|xfs|btrfs|ntfs3)
+      if [ "$(stat -c %u "$1")" != "$SUID" ]; then
+        echo "Übergebe $1 an den Sicherungsdienst ..."
+        chown -hR sicherung:sicherung "$1"
+      fi
+      chmod 700 "$1" ;;
+  esac
+}
+
+innen_loesen() {   # Abdeckung und Zugang des Dienstes entfernen, auch mehrfach übereinander liegende
+  local p orte=("$RUN/h")
+  case "$I_ART" in ort) orte=("$I_ORT/$ARCHIV_NAME" "$RUN/h") ;; uuid) orte=("$RUN/h" "$I_ORT") ;; esac
+  for p in "${orte[@]}"; do
+    while mountpoint -q "$p"; do umount "$p" || return 1; done
+  done
+}
+
+partition_einhaengen() {   # partition_einhaengen GERÄT ORT: unverschlüsselt formatierte Partition, nur für den Dienst
+  local opt=nosuid,nodev,noexec eigen="uid=$SUID,gid=$SGID,umask=077" art
+  art="$(blkid -p -o value -s TYPE "$1" || true)"
+  case "$art" in
+    ext4|xfs|btrfs) mount -o "$opt" "$1" "$2" ;;
+    ntfs) mount -t ntfs3 -o "$opt,$eigen" "$1" "$2" ;;
+    exfat|vfat) mount -t "$art" -o "$opt,$eigen" "$1" "$2" ;;
+    *) fehler "unbekanntes Dateisystem auf $1" ;;
+  esac
+}
+
+fremd_aushaengen() {   # fremd_aushaengen GERÄT NAME: Plasma hängt unverschlüsselte Platten gern selbst ein (/run/media/...).
+  # Dort aushängen, damit das Archiv nicht offen liegt. Geht nicht, wenn etwas darauf offen ist.
+  local wo
+  while read -r wo; do
+    wo="$(printf '%b' "$wo")"
+    case "$wo" in
+      "") ;;
+      /run/media/*|/media/*) umount "$wo" || fehler "Auf der Platte \"$2\" ist noch etwas geöffnet ($wo). Bitte schließen und noch einmal starten" ;;
+      *) fehler "Die Platte \"$2\" ist schon unter $wo eingehängt. Bitte dort aushängen und noch einmal starten" ;;
+    esac
+  done < <(lsblk -nro MOUNTPOINTS "$1")
+}
+
+innen_schuetzen() (   # Archiv der internen Platte für den Dienst nach $RUN/h holen und am alten Ort verdecken
+  ort="$I_ORT/$ARCHIV_NAME"
+  exec 8> "$RUN/h-sperre"; flock 8
+  case "$I_ART" in
+    "") innen_loesen; exit 0 ;;
+    ort) mountpoint -q "$I_ORT" || exit 0 ;;
+    uuid)
+      if ! mountpoint -q "$I_ORT"; then
+        dev="$(readlink -e "/dev/disk/by-partuuid/${I_WO,,}")" || { echo "Interne Platte \"$I_NAME\" nicht gefunden"; exit 0; }
+        while mountpoint -q "$RUN/h"; do umount "$RUN/h" || exit 1; done
+        install -d -o root -g root -m 755 "$I_ORT"      # erreichbar nur über $RUN, das ist zu
+        fremd_aushaengen "$dev" "$I_NAME"
+        partition_einhaengen "$dev" "$I_ORT" || exit 1
+      fi ;;
+    system) install -d -o sicherung -g sicherung -m 700 "$I_ORT" ;;
+  esac
+  h="$(stat -c %d "$I_ORT")"
+  if [ "$I_ART" != ort ]; then   # liegt schon an einem Ort, an den niemand sonst kommt: nur bereitstellen
+    if ! mountpoint -q "$RUN/h"; then
+      archiv_vorbereiten "$ort"
+      mount --bind "$ort" "$RUN/h" && mount --make-private "$RUN/h" || exit 1
+    fi
+    [ "$(stat -c %d "$RUN/h")" = "$h" ] || { echo "Das Archiv der internen Platte ließ sich nicht bereitstellen" >&2; exit 1; }
+    exit 0
+  fi
+  # Schon richtig? Der Dienst sieht die Platte, am alten Ort liegt etwas anderes darüber.
+  if ! mountpoint -q "$RUN/h" || [ "$(stat -c %d "$RUN/h")" != "$h" ] || [ "$(stat -c %d "$ort")" = "$h" ]; then
+    innen_loesen || exit 1
+    archiv_vorbereiten "$ort"
+    mount --bind "$ort" "$RUN/h" || exit 1
+    # Ohne diese Zeile gibt der Kernel die Abdeckung an die Kopie weiter und sperrt auch den Dienst aus
+    mount --make-private "$RUN/h"
+    mount --bind "$LIB/gesperrt" "$ort"
+    mount -o remount,bind,ro "$ort"
+  fi
+  [ "$(stat -c %d "$RUN/h")" = "$h" ] && [ "$(stat -c %d "$ort")" != "$h" ] || { echo "Das Archiv auf der internen Platte ließ sich nicht richtig abdecken" >&2; exit 1; }
+)
+
+extern_einhaengen() {
+  local dev rc
+  exec 9> "$RUN/extern-sperre"; flock -w 30 9 || fehler "Eine andere Platte wird gerade eingehängt"
+  eintrag "$1"; dev="$(geraet "$UUID")"
+  if mountpoint -q "$EXT"; then
+    if [ "$(cat "$RUN/extern-name")" = "$NAME" ]; then return 0; fi
+    fehler "Es ist noch die Platte \"$(cat "$RUN/extern-name")\" eingehängt"
+  fi
+  fremd_aushaengen "$dev" "$NAME"
+  case "$(blkid -p -o value -s TYPE "$dev" || true)" in
+    "") veracrypt_einhaengen "$dev" "$EXT" kernelntfs "uid=$SUID,gid=$SGID,umask=077,nosuid,nodev"; echo veracrypt > "$RUN/extern-art" ;;
+    *) partition_einhaengen "$dev" "$EXT"; echo normal > "$RUN/extern-art" ;;
+  esac
+  mountpoint -q "$EXT" || fehler "Die Platte wurde nicht eingehängt"
+  echo "$NAME" > "$RUN/extern-name"
+  rc=0; ( archiv_vorbereiten "$EXT/$ARCHIV_NAME" ) || rc=$?
+  if [ "$rc" -ne 0 ]; then extern_loesen; exit 1; fi
+  [ -e "$EXT/$ARCHIV_NAME/config" ] || echo "NOCH_LEER"      # für sicherung.sh
+  # Anleitung und Wiederherstellung griffbereit neben das Archiv legen
+  for f in wiederherstellen.sh LIESMICH.md; do
+    cp --remove-destination "$LIB/$f" "$EXT/$f" 2>/dev/null || echo "Hinweis: $f nicht kopiert"
+  done
+}
+
+stilllegen() {   # Platte anhalten und abmelden, danach darf sie heraus
+  local dev platte
+  dev="$(geraet "$1")"; platte="$(lsblk -dnro PKNAME "$dev")"
+  [[ "$platte" =~ ^sd[a-z]+$ ]] || fehler "keine SATA- oder USB-Platte: $platte"
+  # Nichts darf mehr eingehängt oder entschlüsselt sein (auch andere Partitionen).
+  [ -z "$(lsblk -nro MOUNTPOINTS "/dev/$platte" | tr -d '[:space:]')" ] || fehler "noch eingehängt"
+  [ -z "$(lsblk -nro TYPE "/dev/$platte" | grep -vE '^(disk|part)$' || true)" ] || fehler "noch in Benutzung"
+  # Als Teil des Dienstes ist der direkte Zugriff auf das Gerät gesperrt, dann genügt sync: Alles ist
+  # schon ausgehängt, und beim Abmelden leert der Kernel den Schreibpuffer der Platte selbst.
+  sync; blockdev --flushbufs "/dev/$platte" 2>/dev/null || true
+  echo 1 > "/sys/block/$platte/device/delete"
+  sleep 8   # Auslaufen abwarten
+}
+
+extern_loesen() {
+  sync
+  for _ in 1 2 3 4 5 6; do
+    if [ "$(cat "$RUN/extern-art" 2>/dev/null)" = veracrypt ]; then
+      veracrypt --text --non-interactive --dismount "$EXT" >/dev/null 2>&1 || true
+    else umount "$EXT" 2>/dev/null || true; fi
+    mountpoint -q "$EXT" || { rm -f "$RUN/extern-name" "$RUN/extern-art" "$RUN/freigabe"; return 0; }
+    sleep 5
+  done
+  return 1
+}
+
+extern_fertig() {
+  mountpoint -q "$EXT" || return 0
+  local name; name="$(cat "$RUN/extern-name")"
+  if ! extern_loesen; then
+    meldung fehler "Externe Platte ließ sich NICHT aushängen. Noch nicht abziehen!"; return 1
+  fi
+  if [ "${EXTERN_ABSCHALTEN:-ja}" = nein ]; then
+    meldung info "Platte \"$name\" ist fertig und bleibt angeschlossen. Vor dem Abziehen bitte auswerfen."; return 0
+  fi
+  eintrag "$name"
+  if (stilllegen "$UUID"); then meldung info "Platte \"$name\" ist abgeschaltet und kann heraus."
+  else meldung info "Platte \"$name\" ist ausgehängt, läuft aber noch. Am besten erst nach dem Herunterfahren herausnehmen."; fi
+}
+
+warten_auf_laufwerke() {   # warten_auf_laufwerke AUFTRAG [NAME]
+  local noetig p t=0
+  mapfile -t noetig < <(laufwerke_fuer "$@")
+  for p in "${noetig[@]}"; do
+    # Die Platten kommen erst mit deiner Anmeldung. Die Wartezeit läuft deshalb erst ab dann.
+    until mountpoint -q "$p"; do
+      [ "$t" -lt "$WARTEN" ] || return 0
+      sleep 5
+      case "$(loginctl show-user "$BENUTZER" -p State --value 2>/dev/null)" in active|online) t=$((t + 5)) ;; esac
+    done
+  done
+}
+
+bereit() {   # vor dem Start eines Auftrags: auf Laufwerke warten, Archiv der internen Platte vorbereiten
+  case "$1" in
+    # Schon jetzt vormerken: Wird der Rechner während des Wartens ausgeschaltet, holt der Takt sie nach
+    taeglich) anzeige_datei "touch taeglich-offen" ;;
+    cloud) cloud_grund_merken ;;
+  esac
+  if [ "$1" != cloud ] || [ ! -s "$ANZEIGE/cloud-wartet" ]; then warten_auf_laufwerke "$@"; fi
+  innen_schuetzen || echo "Das Archiv der internen Platte ließ sich nicht vorbereiten"
+}
+
+# Fortsetzen, ohne auf die tägliche Sicherung zu warten (After= in der Unit gilt nur für den Zeitplan).
+# Sonst stünde der Upload stundenlang, wenn die selbst hinter einer externen Platte wartet.
+cloud_los() { systemctl start --no-block --job-mode=ignore-dependencies sicherung-cloud.service; }
+
+anzeige_datei() { als_dienst sh -c "umask 027; cd $ANZEIGE && $1"; }
+
+cloud_grund_merken() {   # steht in cloud-wartet etwas, wird gerade nicht hochgeladen, und die Oberfläche zeigt den Grund
+  local g
+  if g="$(cloud_wartet)"; then
+    [ "$g" = "$(cat "$ANZEIGE/cloud-wartet" 2>/dev/null)" ] || anzeige_datei "echo '$g' > cloud-wartet"
+  elif [ -e "$ANZEIGE/cloud-wartet" ]; then anzeige_datei "rm -f cloud-wartet"; fi
+}
+
+laeuft() { case "$(systemctl show -p ActiveState --value "$1")" in active|activating|deactivating|reloading) return 0 ;; esac; return 1; }
+
+gerade_beendet() {   # gerade_beendet DIENST: vor weniger als einer Viertelstunde zu Ende gegangen, egal wie
+  local t; t="$(systemctl show -p InactiveEnterTimestamp --value "$1")"
+  [ -n "$t" ] && t="$(date -d "$t" +%s 2>/dev/null)" && [ $(( $(date +%s) - t )) -lt 900 ]
+}
+
+takt() {   # alle fünf Minuten, falls etwas offen ist
+  # Verpasste oder abgebrochene tägliche Sicherung nachholen, sobald alles da ist. Frühestens eine Viertelstunde nach
+  # dem Abbruch, sonst käme sie einem Aushängen der Laufwerke in die Quere.
+  if [ -e "$ANZEIGE/taeglich-offen" ] && [ -z "$(find "$ANZEIGE/taeglich-offen" -mmin -15)" ] \
+      && ! laeuft sicherung-taeglich.service && ! gerade_beendet sicherung-taeglich.service && laufwerke_da taeglich; then
+    echo "Hole die tägliche Sicherung nach."
+    systemctl start --no-block sicherung-taeglich.service
+  fi
+  if [ -z "$(find "$ANZEIGE/cloud-trotzdem" -mmin -720 2>/dev/null)" ]; then rm -f "$ANZEIGE/cloud-trotzdem"; fi
+  if [ -n "${CLOUD_ARCHIV:-}" ]; then cloud_takt; fi
+}
+
+cloud_takt() {   # Unterbrochenes fortsetzen, abgelaufene Pause beenden, Limit nach Uhrzeit wechseln
+  local a="$ANZEIGE" bis aktiv=""
+  if laeuft sicherung-cloud.service; then aktiv=1; fi
+  cloud_grund_merken
+  if [ -e "$a/cloud-pause" ]; then
+    bis="$(cat "$a/cloud-pause")"; [[ "$bis" =~ ^[0-9]+$ ]] || bis=0
+    if [ "$bis" -eq 0 ] || [ "$bis" -gt "$(date +%s)" ]; then return 0; fi
+    anzeige_datei "rm -f cloud-pause"
+    [ -n "$aktiv" ] || cloud_los
+  elif [ -s "$a/cloud-wartet" ]; then   # Akku oder getaktetes Netz: anhalten, es geht später von selbst weiter
+    if [ -n "$aktiv" ] && [ -e "$a/fortschritt-cloud.json" ]; then
+      echo "Halte die Cloudsicherung an: $(cat "$a/cloud-wartet")"
+      systemctl stop sicherung-cloud.service
+      touch -d '-20 min' "$a/cloud-unfertig"      # danach ohne Wartezeit weiter
+    fi
+  elif [ -n "$aktiv" ]; then
+    if [ -e /var/lib/sicherung/status/cloud-limit ] && [ -e "$a/fortschritt-cloud.json" ] \
+        && [ "$(cat /var/lib/sicherung/status/cloud-limit)" != "$(limit_jetzt)" ]; then
+      echo "Neues Upload-Limit: $(limit_jetzt) KiB/s. Starte die Cloudsicherung dafür kurz neu."
+      : > "$RUN/cloud-neustart"      # sonst ginge der Rechner danach in den Standby
+      systemctl stop sicherung-cloud.service; rm -f "$RUN/cloud-neustart"
+      cloud_los
+    fi
+  # nach einem Fehlschlag eine Viertelstunde warten; die Datei wird bei jedem Versuch neu datiert
+  elif [ -e "$a/cloud-unfertig" ] && [ -z "$(find "$a/cloud-unfertig" -mmin -15)" ] && laufwerke_da cloud; then
+    cloud_los
+  fi
+}
+
+niemand_da() {   # nur, wenn der Wecker geweckt hat und seitdem keine Eingabe kam
+  local s art typ gesperrt=""
+  if [ ! -e /run/sicherung-geweckt ] || ! systemctl is-active --quiet sicherung-aufgewacht.service; then
+    echo "Nicht vom Wecker geweckt oder jemand war am Rechner."; return 1
+  fi
+  while read -r s _; do
+    [ -n "$s" ] || continue
+    art="$(loginctl show-session "$s" -p Class --value)"
+    [[ "$art" == user || "$art" == user-early ]] || continue
+    if [ "$(loginctl show-session "$s" -p Remote --value)" = yes ]; then echo "Jemand ist aus der Ferne angemeldet."; return 1; fi
+    typ="$(loginctl show-session "$s" -p Type --value)"
+    if [[ "$typ" == wayland || "$typ" == x11 ]] \
+        && [ "$(loginctl show-session "$s" -p LockedHint --value)" = yes ]; then gesperrt=1
+    else echo "Der Bildschirm ist nicht gesperrt."; return 1; fi
+  done < <(loginctl list-sessions --no-legend)
+  [ -n "$gesperrt" ] || { echo "Keine gesperrte Sitzung gefunden."; return 1; }
+}
+
+schlafen() {   # nach der nächtlichen Sicherung zurück in den Standby, wenn niemand da ist
+  local ich andere; ich="$(unit "$1")"
+  if [ -e "$RUN/cloud-neustart" ]; then return 0; fi
+  if [ "$1" = taeglich ] && systemctl is-active --quiet sicherung-cloud.timer && [ ! -s "$ANZEIGE/cloud-wartet" ]; then echo "Danach folgt noch die Cloud."; return 0; fi
+  andere="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' \
+    | awk -v ich="$ich" '$1 != ich && $1 != "sicherung-aufgewacht.service" && $1 != "sicherung-cloud-takt.service" {print $1}')"
+  if [ -n "$andere" ]; then echo "Es läuft noch: $andere. Der Rechner bleibt an."; return 0; fi
+  niemand_da || { echo "Rechner bleibt an."; return 0; }
+  echo "Gehe in einer Minute zurück in den Standby, falls niemand etwas eingibt."
+  sleep 60
+  niemand_da || { echo "Rechner bleibt an."; return 0; }
+  # laufende Programme mit Standby-Sperre (z. B. ein Video) werden beachtet
+  systemctl suspend --check-inhibitors=yes
+}
+
+case "${1:-}" in
+  starten) u="$(unit "${2:-}" "${3:-}")"
+    case "$2" in abfrage|sitzung|staende) fehler "nur mit Passwort: sicherung.sh" ;; esac
+    if [ "$2" = cloud ]; then anzeige_datei "touch cloud-trotzdem"; fi      # von Hand gestartet gilt auch im Akkubetrieb
+    if [ "$2" = extern ] && { ! mountpoint -q "$EXT" || [ "$(cat "$RUN/extern-name" 2>/dev/null)" != "$3" ]; }; then fehler "Platte \"$3\" ist nicht eingehängt"; fi
+    systemctl start "$u" ;;
+  stoppen)
+    if [ "${2:-}" = taeglich ] && [ "${3:-}" = endgueltig ]; then anzeige_datei "rm -f taeglich-offen"; fi
+    # von Hand abgebrochen: nicht gleich wieder fortsetzen, erst zur nächsten geplanten Zeit
+    if [ "${2:-}" = cloud ]; then anzeige_datei "rm -f cloud-unfertig cloud-trotzdem"; fi
+    u="$(unit "${2:-}" "${3:-}")"; systemctl stop "$u" 2>/dev/null ;;
+  cloud-pause)
+    [[ "${2:-}" =~ ^[0-9]{1,5}$ ]] || fehler "cloud-pause MINUTEN (0 = bis auf Weiteres)"
+    bis=0; if [ "$2" -gt 0 ]; then bis=$(( $(date +%s) + $2 * 60 )); fi
+    anzeige_datei "echo $bis > cloud-pause.neu && mv cloud-pause.neu cloud-pause && touch cloud-unfertig"
+    systemctl stop sicherung-cloud.service 2>/dev/null ;;
+  cloud-weiter) anzeige_datei "rm -f cloud-pause"; cloud_los ;;
+  anmelden)
+    zeile="$(awk -F'|' -v o="${2:-}" '$2 == o' /etc/sicherung/laufwerke)"
+    [ -n "$zeile" ] || fehler "${2:-} steht nicht in /etc/sicherung/laufwerke"
+    IFS='|' read -r uuid ort art fsopt <<< "$zeile"
+    mountpoint -q "$ort" && fehler "$ort ist schon eingehängt"
+    veracrypt_einhaengen "$(geraet "$uuid")" "$ort" "$art" "$fsopt"
+    [ "$I_ART" != ort ] || [ "$ort" != "$I_ORT" ] || innen_schuetzen || echo "Hinweis: Das Archiv auf $ort ist noch nicht geschützt" ;;
+  abmelden)
+    [ -z "$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | grep -vE 'aufgewacht|cloud-takt' || true)" ] \
+      || fehler "Es läuft noch ein Auftrag der Sicherung, die Laufwerke bleiben eingehängt"
+    innen_loesen || fehler "Das Archiv auf der internen Platte wird noch benutzt"
+    rc=0; veracrypt --text --non-interactive --dismount || rc=$?
+    innen_schuetzen || true   # falls die Platte noch benutzt wurde und eingehängt blieb
+    exit "$rc" ;;
+  einhaengen) extern_einhaengen "${2:-}" ;;
+  abgeben) beschaeftigt && fehler "Die Platte wird noch benutzt"
+    if [ "${2:-}" = an ]; then ! mountpoint -q "$EXT" || extern_loesen; else extern_fertig; fi ;;   # an: nicht abschalten
+  suchen) for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > "$h"; done ;;
+  bereit|fertig|schlafen|meldung|cloud-takt|intern-loesen)
+    [ -z "${SUDO_UID:-}" ] || fehler "nur für die Dienste"
+    case "$1" in cloud-takt) takt ;; intern-loesen) innen_loesen ;; bereit) bereit "$2" "${3:-}" ;; fertig) extern_fertig ;; schlafen) schlafen "$2" ;; meldung) meldung "$2" "$3" ;; esac ;;
+  *) fehler "unbekannter Befehl" ;;
+esac

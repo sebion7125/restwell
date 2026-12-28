@@ -1,0 +1,46 @@
+# Schnittstellen, die stabil bleiben müssen
+
+Eigene Skripte können die Sicherung mitbenutzen, zum Beispiel zum Einhängen verschlüsselter Laufwerke. **Ändert sich hier etwas,
+vorher ansagen und genau beschreiben, was dort angepasst werden muss.**
+
+| Was | Zusage |
+|---|---|
+| `/usr/local/sbin/sicherung-helfer` | Pfad bleibt. |
+| sudo-Regel | `NOPASSWD` genau für diesen Helfer, für den Benutzer aus `BENUTZER` |
+| `anmelden ORT` | Passwort über stdin, Rückgabe 3 = falsches Passwort |
+| `abmelden` | hängt alle Laufwerke aus, scheitert bei laufenden Aufträgen |
+| `stoppen AUFTRAG [NAME]` | beendet jeden Auftrag, auch künftige neue. Neu in Fassung 19: Eine so beendete tägliche Sicherung wird nachgeholt, sobald die Laufwerke wieder da sind (frühestens 15 min nach dem Abbruch, auch nach `systemctl stop`). Einen eigenen Dienst gibt es dafür nicht, `sicherung-cloud-takt` startet dann `sicherung-taeglich`. `stoppen taeglich endgueltig` unterbindet das |
+| `/etc/sicherung/sicherung.conf` | **Kein Teil der Zusage.** Seit Fassung 19 gibt es `HOME_PFAD`, `D_PFAD`, `F_PFAD`, `H_PFAD`, `GRENZE_x` und `WEITERE_QUELLEN` nicht mehr, sie stehen in `QUELLEN`. Wer sie von außen gelesen hat, muss umstellen |
+| `cloud-pause MINUTEN`, `cloud-weiter` | hält den Upload an, danach geht es von selbst weiter |
+| `/etc/sicherung/laufwerke` | Felder durch `\|` getrennt, Einhängeort an zweiter Stelle |
+| `VOLUMES`-Block in `~/.local/bin/mount-platten.sh` | Format nicht ändern |
+| Dienstnamen | jeder laufende `sicherung-*.service` gilt als laufender Auftrag, ausgenommen `sicherung-aufgewacht` und `sicherung-cloud-takt`. Der Zeitgeber `sicherung-cloud-takt` läuft seit Fassung 19 immer, auch ohne Cloud |
+
+**Folgen:**
+- Ein neuer **Dauerdienst darf nicht `sicherung-…` heißen**. Vorbild: `datensicherung-telegram`.
+- `mount-platten.sh` hat in `vc_mount` als erste Zeile `mountpoint -q "$3" && return 0`. Erhalten.
+- Aufträge müssen einen Abbruch jederzeit verkraften und danach zügig enden, nicht erst nach den 5 min aus `TimeoutStopSec`.
+
+## Verschlüsselte Laufwerke beim Anmelden einhängen
+Sonderfall, der im Assistenten nicht angeboten wird. Der Code dafür bleibt vollständig erhalten.
+
+Ein eigenes Skript `~/.local/bin/mount-platten.sh` kann VeraCrypt-Laufwerke über `sicherung-helfer anmelden ORT` ohne
+sudo-Passwort einhängen. Welche Partition mit welchen Optionen, steht in `/etc/sicherung/laufwerke`
+(`PARTUUID|ORT|VeraCrypt-Optionen|Dateisystem-Optionen`). Liegt das Archiv der internen Platte auf NTFS, exFAT oder FAT32,
+braucht dieses Laufwerk dort `gid=` mit der Nummer der Gruppe `sicherung` und `umask=007`.
+
+`unmount-platten.sh` benutzt `sicherung-helfer abmelden`. Läuft noch eine Sicherung, bleiben die Laufwerke eingehängt.
+
+`install.sh` stellt beide Skripte um (`mount_anpassen.py`). Passt das Muster nicht, nennt die Meldung den nötigen Aufruf.
+
+## Tags im Archiv
+Die Quellnamen bleiben. Neu seit Testversion 12: Unvollständige Stände tragen zusätzlich `unvollstaendig`. Wer nach dem Quellnamen
+filtert, findet sie wie bisher. Wer alle Tags auflistet, muss dieses eine auslassen, es ist keine Quelle.
+Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
+eigenes Tag, damit `latest --tag home` nie einen unvollständigen Stand liefert.
+
+## Wiederherstellung
+Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` sichert `sammeln.sh` nicht,
+zum Beispiel Module unter `/usr/lib/dracut`. `wiederherstellen.sh` spielt nur eine feste Auswahl aus `/etc` zurück,
+dazu gehören `sudoers.d` und `systemd/system`, nicht aber `dracut.conf.d`, `grub.d` und `ssh`. Alles aus `/usr/local`
+kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/system-ausnahmen.txt`.

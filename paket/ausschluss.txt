@@ -1,0 +1,45 @@
+# Wird NICHT gesichert. Groß-/Kleinschreibung egal. "$$" steht für ein "$".
+
+# Sprach- und Bildmodelle (jederzeit neu ladbar)
+*.gguf
+*.safetensors
+*.ckpt
+
+# Zwischenspeicher und Neubaubares
+~HOME~/.cache
+~HOME~/.npm
+~HOME~/.gradle/caches
+~HOME~/.local/share/Trash
+~HOME~/.local/share/baloo
+~HOME~/.local/share/containers/storage/overlay*
+~HOME~/.var/app/*/cache
+~HOME~/snap/*/*/.cache
+~HOME~/.config/**/Cache
+~HOME~/.config/**/Code Cache
+~HOME~/.config/**/GPUCache
+~HOME~/.config/**/GPUPersistentCache
+~HOME~/.config/**/Dawn*Cache
+~HOME~/.config/**/Shared Dictionary
+~HOME~/.config/**/CacheStorage
+~HOME~/snap/*/*/.config/**/Cache
+~HOME~/snap/*/*/.config/**/Code Cache
+~HOME~/snap/*/*/.config/**/GPUCache
+~HOME~/snap/*/*/.config/**/GPUPersistentCache
+~HOME~/snap/*/*/.config/**/Dawn*Cache
+~HOME~/snap/*/*/.config/**/Shared Dictionary
+~HOME~/snap/*/*/.config/**/CacheStorage
+~HOME~/Android/Sdk
+node_modules
+.venv
+__pycache__
+
+# Windows-Systemkram
+$$RECYCLE.BIN
+System Volume Information
+pagefile.sys
+hiberfil.sys
+swapfile.sys
+.Trash-1000
+
+# Steam-Spiele (neu ladbar)
+steamapps/common

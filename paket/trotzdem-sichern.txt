@@ -1,0 +1,11 @@
+# Ausnahmen: wird IMMER gesichert, auch wenn ausschluss.txt es ausschließt.
+# Ein vollständiger Pfad pro Zeile, Datei oder Ordner.
+# Eigene Systemeinstellungen, liegen außerhalb des Home:
+/etc/fstab
+/etc/crypttab
+/etc/udev/rules.d
+/etc/modprobe.d
+/etc/sysctl.d
+/etc/security/limits.d
+/etc/apt/sources.list.d
+/etc/NetworkManager/dispatcher.d

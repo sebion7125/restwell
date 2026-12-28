@@ -1,0 +1,5 @@
+# Zusätzliche Ausnahmen für den Systemteil (/etc, /usr/local, /opt, /root, /srv), ein Pfad pro Zeile.
+# Ein * steht für beliebigen Text, auch über Ordner hinweg. Kennwörter, Rechnerkennung und
+# SSH-Host-Schlüssel mit üblichem Namen bleiben immer draußen. Beispiele:
+#   /etc/eigener-dienst/schluessel
+#   /srv/fernwartung

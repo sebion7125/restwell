@@ -1,0 +1,3 @@
+Hier liegt das Archiv der Datensicherung. Es ist verdeckt, damit kein Programm es
+verändern oder löschen kann. Dateien zurückholen: im Startmenü "Restwell".
+H aushängen: erst  sicherung.sh h-loesen

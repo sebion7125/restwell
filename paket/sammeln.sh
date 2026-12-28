@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Sammelt alles vom System, was nicht im Home liegt, und legt es für den Sicherungsdienst
+# bereit. Läuft als root, weil es fremde Einstellungen und Docker-Daten lesen muss, darf aber
+# nur in /var/lib/sicherung-system schreiben (sicherung-system.service).
+# Aufruf: sammeln.sh BENUTZER
+set -uo pipefail
+export LC_ALL=C.UTF-8
+W="${WURZEL:-}"            # nur für Tests
+WER="${1:?Benutzername fehlt}"
+HEIM="$(getent passwd "$WER" | cut -d: -f6)"
+[ -d "$HEIM" ] || { echo "Kein Home für $WER" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Bitte als root starten." >&2; exit 1; }
+A="$W/var/lib/sicherung-system"
+ZIEL="$A/fertig"
+mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
+T="$(mktemp -d "$A/lauf.XXXXXX")"
+PAUSIERT=()
+ende() {
+  local c
+  for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null 2>&1; done
+  rm -rf "${T:?}"
+}
+trap ende EXIT
+trap 'exit 130' INT TERM
+als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
+hat() { command -v "$1" >/dev/null 2>&1; }
+
+# --- Listen ----------------------------------------------------------------
+L="$T/listen"; mkdir -p "$L"
+cp /etc/os-release "$L/os-release"
+printf '%s\n' "$WER" > "$L/benutzer"
+id -u "$WER" > "$L/uid"
+id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
+hostname > "$L/rechnername"
+uname -a > "$L/kernel"
+lsblk -f > "$L/laufwerke" 2>/dev/null
+apt-mark showmanual | sort > "$L/apt-manuell"
+dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' > "$L/apt-alle"
+apt list '?obsolete' 2>/dev/null | sed -n 's,/.*,,p' | sort -u > "$L/apt-ohne-quelle"
+hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap"
+if hat flatpak; then
+  flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" 2>/dev/null
+  flatpak list --system --app --columns=origin,application > "$L/flatpak-system" 2>/dev/null
+  als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null
+fi
+systemctl list-unit-files --state=enabled --no-legend 2>/dev/null | awk '{print $1}' > "$L/dienste-aktiv"
+find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \
+  \( -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) -printf '%s\t%p\n' \
+  > "$L/modelle-neu-laden" 2>/dev/null
+
+# Python-Umgebungen werden nicht gesichert, aber ihre Paketlisten
+find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2>/dev/null | while read -r v; do
+  v="$(dirname "$v")"; echo "# $v ($(sed -n 's/^version[_info]* *= *//p' "$v/pyvenv.cfg" | head -n 1))"
+  find "$v"/lib/python*/site-packages -maxdepth 1 -name '*.dist-info' -printf '%f\n' 2>/dev/null \
+    | sed -E 's/\.dist-info$//; s/-([^-]+)$/==\1/' | sort; echo
+done > "$L/python-umgebungen"
+
+# --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
+P="$A/deb"; mkdir -p "$P"
+if hat dpkg-repack; then
+  : > "$T/deb-soll"
+  while read -r p; do
+    [ -n "$p" ] || continue
+    case "$p" in linux-image*|linux-headers*|linux-modules*|linux-tools*) continue ;; esac
+    v="$(dpkg-query -W -f='${Version}_${Architecture}' "$p" 2>/dev/null)" || continue
+    n="${p%%:*}_${v//:/%}.deb"; echo "$n" >> "$T/deb-soll"
+    if [ ! -e "$P/$n" ]; then
+      mkdir -p "$T/repack"
+      if (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1); then
+        find "$T/repack" -name '*.deb' -exec mv {} "$P/$n" \; -quit
+      else echo "Hinweis: $p ließ sich nicht als .deb sichern"; fi
+    fi
+  done < "$L/apt-ohne-quelle"
+  for f in "$P"/*.deb; do   # überholte Versionen weg
+    [ -e "$f" ] && ! grep -qxF "$(basename "$f")" "$T/deb-soll" && rm -f "$f"
+  done
+fi
+
+# --- Dateien ---------------------------------------------------------------
+# Kennwort-Hashes, Rechnerkennung und Host-Schlüssel gehören nicht auf ein neues System.
+grenze="${MAX_MB:-1000}"
+# eigene Ausnahmen aus system-ausnahmen.txt, ein Pfad pro Zeile, auch mit * (gilt dann über Ordner hinweg)
+EIGENE=()
+while IFS= read -r z || [ -n "$z" ]; do
+  z="${z#/}"; z="${z%/}"
+  if [ -n "$z" ] && [[ "$z" != \#* ]]; then EIGENE+=(-o -path "$z"); fi
+done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
+( cd "${W:-/}" && find etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes \
+    -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
+      -o -path 'etc/gshadow-' -o -path etc/machine-id -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
+    -o \( -type f -a \( -size +"${grenze}M" -o -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) \
+      -fprintf "$L/zu-gross-oder-modell" '%s\t%p\n' \) \
+    -o \( -type f -o -type l -o -type d \) -print0 ) 2>/dev/null | sort -z > "$T/alle.liste"
+# Was in /opt und /usr aus einem Paket stammt, bringt das Paket wieder mit.
+cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
+python3 - "$T" <<'PY'
+import sys
+t = sys.argv[1]
+pakete = set(open(t + "/aus-paketen", "rb").read().splitlines())
+alle = open(t + "/alle.liste", "rb").read().split(b"\0")
+with open(t + "/dateien.liste", "wb") as f:
+    f.write(b"".join(p + b"\0" for p in alle if p and p not in pakete))
+PY
+tar --create --file "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs \
+  --files-from "$T/dateien.liste" 2>"$T/tar.log"
+rc=$?; [ $rc -le 1 ] || { echo "tar-Fehler $rc:"; tail -n 5 "$T/tar.log"; exit 1; }
+
+# --- Docker ----------------------------------------------------------------
+if hat docker && docker info >/dev/null 2>&1; then
+  mapfile -t alle < <(docker ps -aq)
+  [ ${#alle[@]} -gt 0 ] && docker inspect "${alle[@]}" > "$L/docker-container.json"
+  docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images"
+  mapfile -t netze < <(docker network ls -q --filter type=custom)
+  [ ${#netze[@]} -gt 0 ] && docker network inspect "${netze[@]}" > "$L/docker-netze.json"
+  wo="$(docker info --format '{{.DockerRootDir}}')/volumes"
+  if [ -d "$wo" ]; then
+    # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
+    mapfile -t laufend < <(docker ps -q --filter status=running)
+    for c in "${laufend[@]}"; do docker pause "$c" >/dev/null 2>&1 && PAUSIERT+=("$c"); done
+    tar --create --file "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
+      --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' . 2>>"$T/tar.log"
+    rc=$?
+    for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
+    [ $rc -le 1 ] || { echo "Docker-Volumes: tar-Fehler $rc"; exit 1; }
+  fi
+fi
+
+# --- Ablage (nur root und der Sicherungsdienst können sie lesen) -------------
+# Erst alles fertigstellen, dann in einem Zug austauschen. Eine Sicherung, die den Systemteil gerade liest, hält
+# so lange die Sperre, sonst fände sie neue und alte Dateien gemischt vor.
+tar --create --file "$T/listen.tar" -C "$L" --sort=name . || exit 1
+tar --create --file "$T/deb.tar" -C "$P" --sort=name . || exit 1
+date '+%F %T' > "$T/stand"
+neu=()
+for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do   # unveränderte Dateien nicht anfassen
+  if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then neu+=("$T/$f"); fi
+done
+exec 7>> "$A/sperre"
+if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
+  echo "Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom $(cat "$ZIEL/stand" 2>/dev/null)."; exit 0
+fi
+mv "${neu[@]}" "$ZIEL/" || exit 1
+exec 7>&-
+echo "System gesammelt: $(du -sh "$ZIEL" | cut -f1) in $ZIEL"

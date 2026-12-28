@@ -1,0 +1,3 @@
+# VeraCrypt-Container: werden bei jedem Lauf vollständig eingelesen, weil
+# Datum und Größe bei ihnen nichts über Änderungen aussagen.
+# Ein vollständiger Pfad pro Zeile, Datei oder Ordner. Schreibweise genau beachten.

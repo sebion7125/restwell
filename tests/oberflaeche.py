@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Öffnet die Oberfläche unsichtbar, mit einer Attrappe statt sicherung.sh, und geht den Assistenten durch.
+Braucht PyQt6. Aufruf: tests/oberflaeche.py [ORDNER FÜR BILDER]"""
+import datetime as dt
+import json
+import os
+import shutil
+import sys
+import tempfile
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+PAKET = os.path.join(os.path.dirname(HIER), "paket")
+sys.dont_write_bytecode = True
+sys.path[:0] = [PAKET]
+BILDER = sys.argv[1] if len(sys.argv) > 1 else ""
+T = tempfile.mkdtemp()
+os.makedirs(T + "/konf")
+os.makedirs(T + "/anzeige")
+os.makedirs(T + "/bin")
+os.environ.update(HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_ANZEIGE=T + "/anzeige", SICHERUNG_KONF=T + "/konf",
+                  XDG_CONFIG_HOME=T + "/config", QT_QPA_PLATFORM="offscreen", QT_LOGGING_RULES="*.debug=false", PATH=T + "/bin:" + os.environ["PATH"])
+for name, inhalt in (("sicherung.sh", f"""case "$1 ${{2:-}}" in "status cloud") cat {T}/cloud.json ;; "status ") cat {T}/status.json ;;
+  update-suchen*) cat {T}/update.json ;; assistent*|einstellen*) cat > {T}/plan.json; echo fertig ;; esac"""),
+                     ("rclone", 'printf "[%s]\\ntype = drive\\n" "$3"')):
+    with open(f"{T}/bin/{name}", "w", encoding="utf-8") as f:
+        f.write("#!/bin/bash\n" + inhalt + "\n")
+    os.chmod(f"{T}/bin/{name}", 0o755)
+for name in ("sicherung.conf", "ausschluss.txt", "cloud.txt", "container.txt", "trotzdem-sichern.txt", "system-ausnahmen.txt"):
+    with open(f"{PAKET}/{name}", encoding="utf-8") as f, open(f"{T}/konf/{name}", "w", encoding="utf-8") as g:
+        g.write(f.read().replace("~HOME~", T).replace("~BENUTZER~", "test"))
+with open(T + "/konf/zeitplan", "w", encoding="utf-8") as f:
+    f.write("TAEGLICH=ja\nZEIT=05:00\nWECKEN=nein\nCLOUD=nein\nCLOUDZEIT=05:10\nBERICHT=nein\nBERICHTSTAG=Sun\nBERICHTSZEIT=18:00\n")
+
+try:
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QApplication
+except ImportError:
+    shutil.rmtree(T)
+    print("übersprungen, PyQt6 fehlt")
+    sys.exit(0)
+import einrichtung  # noqa: E402
+import oberflaeche  # noqa: E402
+
+app = QApplication(sys.argv[:1])
+JETZT = dt.datetime.now().isoformat()
+BASIS = {"erreichbar": True, "eingerichtet": True, "quellen": {}, "platz": "", "externe": [], "erinnern_tage": 14,
+         "moeglich": [["home", T]], "intern": None, "alarm": "", "system": JETZT, "telegram": False, "zugang": [], "passwort": True}
+KLEIN = {"name": "klein", "partuuid": "abc-1", "quellen": ["home"], "angesteckt": False, "zuletzt": JETZT, "platz": [2000, 1000]}
+WOLKE = {"erreichbar": True, "eingerichtet": True, "quellen": {"cloud": JETZT}, "platz": ""}
+KEINE = {"erreichbar": True, "eingerichtet": False, "quellen": {}, "platz": ""}
+fehler = []
+
+
+def pruefe(was, gut):
+    if not gut:
+        fehler.append(was)
+
+
+def bild(fenster, name):
+    if BILDER:
+        fenster.grab().save(os.path.join(BILDER, name + ".png"))
+
+
+def fenster(name, status, cloud):
+    for datei, d in (("status", status), ("cloud", cloud)):
+        with open(f"{T}/{datei}.json", "w", encoding="utf-8") as g:
+            json.dump(d, g)
+    f = oberflaeche.Fenster()
+    f.ueber.gefragt = True
+    f.show()
+    for _ in range(100):
+        QTest.qWait(50)
+        if f.ueber.h_status and f.ueber.cloud_status:
+            break
+    f.ueber.fortschritt()
+    QTest.qWait(50)
+    bild(f, name)
+    pruefe(f"{name}: Einstellungen gelten schon nach dem Laden als geändert: {f.einst.aenderungen()}", not f.einst.geaendert())
+    return f
+
+
+# Nur Home, externe Platte und Cloud: keine Karte für eine interne Platte, der Grund fürs Warten steht da
+with open(T + "/anzeige/cloud-wartet", "w", encoding="utf-8") as g:
+    g.write("Akkubetrieb")
+f = fenster("laptop", {**BASIS, "externe": [KLEIN]}, WOLKE)
+pruefe("laptop: Karte ohne interne Platte", f.ueber.h.isHidden() and not f.ueber.intern_k.isHidden())
+pruefe("laptop: Grund fürs Warten", "Akkubetrieb" in f.ueber.cloud.lage.text())
+pruefe("laptop: Zurückholen bietet eine interne Platte an", f.zurueck.ziel.findData("h") < 0 and f.zurueck.ziel.findData("klein") >= 0)
+os.unlink(T + "/anzeige/cloud-wartet")
+
+# Interne Platte da, Zustand noch von Fassung 18
+alt = {**BASIS, "moeglich": [["home", T], ["D", "/mnt/D-Daten"], ["H", "/mnt/H-Backups"]], "quellen": {"home": JETZT, "D": JETZT}, "externe": [KLEIN]}
+f = fenster("fassung-18", {k: w for k, w in alt.items() if k not in ("intern", "passwort")}, WOLKE)
+pruefe("fassung-18: Karte fehlt", not f.ueber.h.isHidden() and f.ueber.h.farbe == oberflaeche.GRUEN)
+pruefe("fassung-18: Assistent drängt sich auf", f.ueber.erst.isHidden())
+
+# Einstellungen
+f = fenster("intern", {**alt, "intern": {"name": "h", "art": "ort", "wo": "/", "quellen": ["home", "D"]}}, WOLKE)
+for i in range(f.einst.nav.count()):
+    f.tabs.setCurrentWidget(f.einst)
+    f.einst.nav.setCurrentRow(i)
+    QTest.qWait(30)
+    bild(f, f"einstellungen-{i}")
+f.einst.grenzen["home"].setValue(1234)
+f.einst.akku.setChecked(False)
+f.einst.wolke_weg.setChecked(True)
+pruefe(f"einstellungen: {f.einst.aenderungen()}", f.einst.aenderungen() == {
+    "conf": {"CLOUD_AKKU": "nein", "CLOUD_BEHALTEN": "(--keep-daily 90 --keep-monthly unlimited)"}, "grenzen": {"home": "1234"}})
+
+# Assistent
+PLATTEN = [
+    {"pfad": "/dev/sdb", "name": "USB-Platte", "groesse": 2e12, "serie": "SERIE1", "usb": True, "system": False, "benutzt": False, "leer": True, "art": "",
+     "teile": [{"pfad": "/dev/sdb1", "groesse": 2e12, "art": "", "name": "", "partuuid": "u-1", "orte": []}]},
+    {"pfad": "/dev/nvme1n1", "name": "Zweite Platte", "groesse": 1e12, "serie": "SERIE2", "usb": False, "system": False, "benutzt": False, "leer": False, "art": "",
+     "teile": [{"pfad": "/dev/nvme1n1p1", "groesse": 1e12, "art": "ext4", "name": "daten", "partuuid": "u-2", "orte": []}]},
+    {"pfad": "/dev/nvme0n1", "name": "System", "groesse": 1e12, "serie": "SERIE3", "usb": False, "system": True, "benutzt": True, "leer": False, "art": "", "teile": []}]
+einrichtung.plan_werkzeug.platten = lambda: PLATTEN
+
+# Warum eine Platte nicht so benutzbar ist, wie sie ist, wird gesagt und nie als Auswahl angeboten
+warum = einrichtung.plan_werkzeug.warum_nicht
+for art, teil, wort in (("", "ReiserFS", "nicht unterstützt"), ("", "crypto_LUKS", "LUKS"), ("exfat", None, "ohne Partition"), ("", None, "VeraCrypt"),
+                        ("", "ntfs", ""), ("", "vfat", ""), ("", "", "")):
+    grund = warum({"art": art, "teile": [] if teil is None else [{"art": teil, "partuuid": "u", "groesse": 2e12}]})
+    assert (wort in grund) if wort else grund == "", (art, teil, grund)
+einrichtung.plan_werkzeug.hat_akku = lambda: True
+einrichtung.plan_werkzeug.eigene_laufwerke = lambda: []
+einrichtung.plan_werkzeug.rclone_zugaenge = lambda: [("gdrive", "drive")]
+f = fenster("neu", {**BASIS, "passwort": False}, KEINE)
+pruefe("neu: Hinweis auf den Assistenten fehlt", not f.ueber.erst.isHidden())
+a = einrichtung.Assistent(f, f.ueber.h_status)
+a.hat_passwort = False
+a.show()
+
+
+def weiter():
+    QTest.qWait(50)
+    bild(a, f"assistent-{a.currentId()}")
+    pruefe(f"Assistent, Seite {a.currentId()}: {a.currentPage().fehlt()}", a.currentPage().isComplete())
+    a.next()
+
+
+a.s_was.dazu("/mnt")
+weiter()
+for h in a.s_wohin.haken.values():
+    h.setChecked(True)
+weiter()
+wahl = a.s_extern.wahl
+pruefe("extern bietet interne Platten an", not any("Zweite" in wahl.liste.item(i).text() or "System" in wahl.liste.item(i).text() for i in range(wahl.liste.count())))
+wahl.liste.setCurrentRow(1)
+pruefe("formatieren ohne Bestätigung", not a.currentPage().isComplete())
+pruefe("Warnung vor Platten ohne Dateisystem", "VeraCrypt" in wahl.hinweis.text())
+wahl.sicher.setText("LÖSCHEN")
+weiter()
+pruefe("die gerade gewählte Platte wird noch einmal zum Löschen angeboten",
+       not any("SERIE1" in a.s_intern.wahl.liste.item(i).text() for i in range(a.s_intern.wahl.liste.count())))
+a.s_intern.wahl.liste.setCurrentRow(0)
+weiter()
+weiter()
+weiter()
+a.s_passwort.vorschlagen()
+wort = a.s_passwort.eins.text()
+pruefe("Vorschlag", len(wort.split(".")) == 6 and a.s_passwort.gross.text() == wort and not a.s_passwort.isComplete())
+QTest.qWait(50)
+bild(a, "assistent-passwort")
+a.s_passwort.zwei.setText(wort[:3])
+pruefe("beim Abtippen noch zu sehen", a.s_passwort.gross.isHidden())
+blatt = einrichtung.pw.blatt_html("a<b", a.ziele())
+pruefe("Notfallblatt", "a&lt;b" in blatt and "Externe Platte" in blatt and "Google Drive" in blatt)
+gedruckt = []
+oberflaeche.blatt_drucken = lambda eltern, wort, ziele: gedruckt.append((wort, ziele))
+oberflaeche.skript, alt = (lambda e, *a: oberflaeche.Befehl(e, "/bin/echo", "eingerichtet " + a[0])), oberflaeche.skript
+f.einst.notfallblatt()
+for _ in range(40):
+    QTest.qWait(50)
+    if gedruckt:
+        break
+oberflaeche.skript = alt
+pruefe(f"Notfallblatt mit eingerichtetem Passwort: {gedruckt}", gedruckt and gedruckt[0][0] == "eingerichtet passwort-zeigen")
+a.s_passwort.eins.setText("nur ein Test")
+a.s_passwort.zwei.setText("nur ein Test")
+pruefe("Passwort nicht notiert", not a.s_passwort.isComplete())
+a.s_passwort.notiert.setChecked(True)
+weiter()
+QTest.qWait(50)
+bild(a, "assistent-los")
+a.s_los.los()
+for _ in range(100):
+    QTest.qWait(50)
+    if a.eingerichtet:
+        break
+bild(a, "assistent-fertig")
+with open(T + "/plan.json", encoding="utf-8") as g:
+    plan = json.load(g)
+soll = {"quellen": [{"name": "mnt", "pfad": "/mnt"}], "passwort": "nur ein Test",
+        "extern": {"art": "neu", "name": "extern", "wo": "SERIE1", "quellen": ["home", "mnt"]},
+        "intern": {"art": "setzen", "name": "intern", "wo": plan["intern"]["wo"], "quellen": ["home", "mnt"]},
+        "rclone": {"name": "gdrive", "text": "[gdrive]\ntype = drive\n"},
+        "einstellen": {"conf": {"CLOUD_ARCHIV": "rclone:gdrive:restic-archiv", "CLOUD_GETAKTET": "nein", "CLOUD_AKKU": "nein"},
+                       "zeitplan": {"TAEGLICH": "ja", "ZEIT": "12:00", "WECKEN": "nein", "CLOUD": "ja", "CLOUDZEIT": "12:10"}, "listen": {}}}
+pruefe(f"Plan: {plan}", plan == soll and plan["intern"]["wo"] == "u-2")
+for d, name in ((einrichtung.InternNeu(f, [["home", T]], set(), set()), "intern-neu"), (einrichtung.RcloneZugang(f), "google")):
+    d.show()
+    QTest.qWait(50)
+    bild(d, name)
+# Legt der Dienst den Cloud-Zustand erst nach dem Lauf ab, wird er von selbst neu gelesen, sonst nicht
+gelesen = []
+f.ueber.laden, f.ueber.cloud_laden = (lambda: gelesen.append("lokal")), (lambda: gelesen.append("cloud"))
+f.ueber.neuer_zustand()
+gelesen.clear()
+f.ueber.neuer_zustand()
+pruefe("Zustand ohne Anlass neu gelesen", not gelesen)
+with open(T + "/anzeige/status-cloud.json", "a", encoding="utf-8") as g:
+    g.write(" ")
+os.utime(T + "/anzeige/status-cloud.json", (1, 1))
+f.ueber.neuer_zustand()
+f.ueber.neuer_zustand()
+pruefe(f"neuer Cloud-Zustand nicht gelesen: {gelesen}", gelesen == ["cloud"])
+# Unvollständige Stände und Zwischenstände stehen bei ihrer Quelle, gekennzeichnet und ohne eigenen Eintrag
+z = f.zurueck
+z.offen, z.baum_zeigen = "h", lambda: None
+z._staende(0, json.dumps([{"time": f"2026-12-0{n}T10:00:00+01:00", "id": str(n), "tags": t, "paths": ["/x"]} for n, t in
+                          enumerate((["home"], ["home", "unvollstaendig"], ["home-teil"], ["cloud-teil"]), 1)]), "")
+soll = {"home": ["(abgebrochen, unvollständig)", "(unvollständig)", "Uhr"], "cloud": ["(abgebrochen, unvollständig)"]}
+ist = {}
+for n in range(z.quelle.count()):
+    z.quelle.setCurrentIndex(n)
+    ist[z.quelle.currentData()] = [z.stand.itemText(i).split(", ", 1)[1][6:].removeprefix("Uhr ") for i in range(z.stand.count())]
+pruefe(f"Liste der Stände: {ist}", ist == soll)
+z.offen = None
+# Update: nur bei etwas Neuem erscheint der Knopf zum Installieren
+e = f.einst
+for neu in (False, True):
+    with open(T + "/update.json", "w", encoding="utf-8") as g:
+        json.dump({"installiert": "Fassung 1", "neu": "Fassung 2", "vorhanden": neu, "aenderungen": "## Fassung 2\n- etwas Neues"}, g)
+    e.update_suchen()
+    for _ in range(100):
+        QTest.qWait(20)
+        if e.update_k.isEnabled():
+            break
+    pruefe(f"Update-Knopf bei neu={neu}", e.update_los.isHidden() != neu)
+f.tabs.setCurrentWidget(e)
+e.nav.setCurrentRow(e.nav.count() - 1)
+f.show()
+QTest.qWait(50)
+bild(f, "update")
+shutil.rmtree(T, ignore_errors=True)
+print("\n".join("❌ " + x for x in fehler) or "bestanden")
+sys.stdout.flush()
+os._exit(1 if fehler else 0)       # ohne das Aufräumen von Qt, das am Ende gern abstürzt
