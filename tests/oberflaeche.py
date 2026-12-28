@@ -238,6 +238,21 @@ for neu in (False, True):
         if e.update_k.isEnabled():
             break
     pruefe(f"Update-Knopf bei neu={neu}", e.update_los.isHidden() != neu)
+# Der Knopf öffnet ein Terminal mit dem Befehl (Attrappe statt konsole)
+with open(T + "/bin/konsole", "w", encoding="utf-8") as g:
+    g.write(f'#!/bin/bash\necho "$*" > {T}/konsole.neu; mv {T}/konsole.neu {T}/konsole\n')
+os.chmod(T + "/bin/konsole", 0o755)
+e.update_los.click()
+for _ in range(100):
+    QTest.qWait(20)
+    if os.path.exists(T + "/konsole"):
+        break
+else:
+    pruefe("Terminal für das Update geöffnet", False)
+if os.path.exists(T + "/konsole"):
+    with open(T + "/konsole", encoding="utf-8") as g:
+        ist = g.read().strip()
+    pruefe(f"Befehl im Terminal: {ist}", ist == "-e /usr/local/bin/sicherung.sh update-fenster")
 f.tabs.setCurrentWidget(e)
 e.nav.setCurrentRow(e.nav.count() - 1)
 f.show()

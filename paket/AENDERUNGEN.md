@@ -1,5 +1,8 @@
 # Änderungen
 
+## Fassung 19 (Testversion 14)
+- Zum Ausprobieren des Updates. Am Programm ist nichts geändert, der Teststand ist nachgeführt
+
 ## Fassung 19 (Testversion 13)
 - Das Programm heißt jetzt Restwell. Befehle, Einstellungen und Archive heißen weiter wie bisher
 - Update aus dem Programm: „Einstellungen“, „Update“ oder `sicherung.sh update`. Nie von selbst

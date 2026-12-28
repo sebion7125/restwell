@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 13. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 14. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Auf einem echten
 Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 
@@ -9,6 +9,9 @@ Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 - Sicherung auf eine interne NTFS-Platte mit eigenen Dateien, Wiederherstellung davon
 - Upload nach Google Drive über rclone, mit sehr wenigen Daten
 - Handy-Hotspot erkannt, der Upload wartet
+- Neustart mit Testversion 13: läuft danach ohne Eingriff weiter
+- Stichproben aus allen eingerichteten Sicherungen zurückgeholt und alle Archive vollständig geprüft (Angabe des Benutzers,
+  mit welcher Testversion ist nicht festgehalten)
 
 ## Nachgestellt
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
@@ -67,9 +70,8 @@ Mit früheren Testversionen, seitdem nicht wiederholt:
   die der Helfer über die PARTUUID einhängt, bleibt der Wert bis zu einer Stunde alt: Der Benutzer kommt dort nicht heran
 - echter Desktop mit mehreren Laufwerken, Hetzner Storage Box, Wecken aus dem Standby auf echter Hardware
 - Google Drive mit großen Datenmengen, bei vollem Speicher und nach abgelaufener Anmeldung
-- externe Platte am Laptop, Zurückholen aus Google Drive
+- externe Platte am Laptop mit Testversion 11 oder neuer
 - Einstellungen `EXTERN_FRAGEN` und `EXTERN_ABSCHALTEN` mit einer echten Platte
-- Neustart mit dem Eintrag in `/etc/fstab` für die interne NTFS-Platte
 - Ausdruck auf Papier. Als PDF nur mit Beispielpasswort geprüft
 - vollständige Wiederherstellung samt Systemteil auf echter Hardware
 - Berichte und Befehle über Telegram
