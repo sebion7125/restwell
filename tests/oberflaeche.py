@@ -215,6 +215,13 @@ os.utime(T + "/anzeige/status-cloud.json", (1, 1))
 f.ueber.neuer_zustand()
 f.ueber.neuer_zustand()
 pruefe(f"neuer Cloud-Zustand nicht gelesen: {gelesen}", gelesen == ["cloud"])
+# Unvollständiges ist gelb und nennt beide Zeiten, veraltet bleibt rot
+alt = (dt.datetime.now() - dt.timedelta(days=9)).isoformat()
+for halb, soll in (({}, "Veraltet"), ({"home": JETZT}, "Unvollständig"), ({"home": alt}, "Veraltet")):
+    k = oberflaeche.Karte("x")
+    f.ueber._stand(k, {"quellen": {"home": alt}, "unvollstaendig": halb, "platz": ""}, ["home"], 2)
+    texte = " ".join(w.text() for w in k.findChildren(oberflaeche.QLabel))
+    pruefe(f"Karte bei {halb}: {texte}", soll in texte and ("danach nur unvollständig" in texte) == bool(halb))
 # Unvollständige Stände und Zwischenstände stehen bei ihrer Quelle, gekennzeichnet und ohne eigenen Eintrag
 z = f.zurueck
 z.offen, z.baum_zeigen = "h", lambda: None

@@ -301,7 +301,8 @@ Nur von Hand gehen die Köderdateien (`KOEDER` in `sicherung.conf`).
 Lassen sich während einer Sicherung einzelne Dateien nicht lesen, etwa weil ein Programm sie gerade löscht, ist der Stand
 unvollständig. Das steht in der Meldung, und in der Liste der Stände erscheint er mit „(unvollständig)“ bzw. dem
 zusätzlichen Tag `unvollstaendig`. Er bleibt nutzbar, verdrängt beim Aufräumen aber keinen vollständigen.
-In der Cloud wird er nur gekennzeichnet, wenn dort eine Aufbewahrung eingestellt ist.
+In der Cloud wird er nur gekennzeichnet, wenn dort eine Aufbewahrung eingestellt ist. Übersicht und Bericht zeigen, wann zuletzt
+vollständig gesichert wurde und ob es danach nur unvollständige Stände gab. Zwischenstände bleiben so lange stehen.
 
 **Abgebrochene Läufe:** Ist viel Neues zu sichern, entsteht unterwegs immer wieder ein Zwischenstand, auf Platten etwa alle
 20 GiB, in der Cloud alle 5 GiB. Bricht der Lauf ab, kommst du an alles bis dahin heran: in der Oberfläche bei

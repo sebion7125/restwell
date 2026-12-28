@@ -111,7 +111,11 @@ def main(args):
         if input("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ").strip().lower() not in ("j", "ja"):
             print("Nichts geändert.")
             return 0
-        return subprocess.run(["bash", p + "/install.sh"], check=False).returncode
+        rc = subprocess.run(["bash", p + "/install.sh"], check=False).returncode
+        if rc:
+            print("\nDas Update ist nicht fertig geworden, der Grund steht oben. Danach noch einmal starten: sicherung.sh update\n"
+                  "Einstellungen und Archive sind davon nicht betroffen.")
+        return rc
 
 
 if __name__ == "__main__":

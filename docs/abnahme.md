@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 15. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 16. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Auf einem echten
 Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 
@@ -9,6 +9,7 @@ Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 - Sicherung auf eine interne NTFS-Platte mit eigenen Dateien, Wiederherstellung davon
 - Upload nach Google Drive über rclone, mit sehr wenigen Daten
 - Handy-Hotspot erkannt, der Upload wartet
+- Update von Testversion 13 auf 14 über den Knopf in der Oberfläche, direkt von GitHub
 - Neustart mit Testversion 13: läuft danach ohne Eingriff weiter
 - Stichproben aus allen eingerichteten Sicherungen zurückgeholt und alle Archive vollständig geprüft (Angabe des Benutzers,
   mit welcher Testversion ist nicht festgehalten)
@@ -27,7 +28,7 @@ Mit Testversion 12, im laufenden Dienst:
 - Abbruch mitten in einem großen Lauf (Grenze für den Test auf 60 MB verkleinert), auf die interne Platte und in die Cloud:
   Der Zwischenstand enthält die Dateien bis dahin, der nächste Lauf wird vollständig, danach sind die Zwischenstände weg
 
-Nur einzeln mit restic geprüft (`tests/staende.sh`): mehrere Rechner in einem Archiv, Austausch des Systemteils während einer
+Nur einzeln mit restic geprüft (`tests/staende.sh`): Anzeige und Umgang mit unvollständigen Ständen (Testversion 16), mehrere Rechner in einem Archiv, Austausch des Systemteils während einer
 Sicherung, Auswahl der passenden Stände in `wiederherstellen.sh`
 
 Mit Testversion 11, im laufenden Dienst (Zusagen aus `docs/schnittstellen.md`):
@@ -63,7 +64,6 @@ Mit früheren Testversionen, seitdem nicht wiederholt:
 - Wiederherstellung des Home auf einem zweiten System
 
 ## Nicht getestet
-- Update direkt von GitHub, und das Terminal, das die Oberfläche dafür öffnet
 - Trojaner-Alarm beim echten Update eines Programms mit großem Zwischenspeicher
 - neue Ausschlüsse für Zwischenspeicher in einer frisch eingerichteten Liste, nur einzeln mit restic geprüft (`tests/alarm.sh`)
 - frischer freier Platz bei einem Archiv auf der Systemplatte, nur mit Attrappen geprüft (`tests/platz.sh`). Bei einer Platte,

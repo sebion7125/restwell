@@ -24,7 +24,7 @@ soll "alle Änderungen dazwischen" "$a" vierzehn; nicht "nicht die schon install
 soll "Meldung vor dem Download" "$(u <<< n | head -n 1)" "Lade die neueste Fassung"
 soll "Ablehnen" "$(u <<< n)" "Nichts geändert"
 [ ! -e "$T/gelaufen" ] || { echo "FEHLER trotz Nein installiert"; rc=1; }
-u <<< j >/dev/null; r=$?
+a="$(u <<< j)"; r=$?; soll "Hinweis nach gescheiterter Installation" "$a" "nicht fertig geworden"
 if [ "$r" = 7 ] && [ -e "$T/gelaufen" ]; then echo "ok installiert, Rückgabe kommt durch"; else echo "FEHLER Installation: $r"; rc=1; fi
 head -c 300 "$T/neu.tar.gz" > "$T/halb"; mv "$T/halb" "$T/neu.tar.gz"
 soll "halber Download" "$(u suchen)" "beschädigt"

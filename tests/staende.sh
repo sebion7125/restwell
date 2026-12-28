@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch vorab rechner wiederherstellen systemteil; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -16,7 +16,7 @@ export RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$T/cache"
 soll() { [ "$2" = "$3" ] || { echo "FEHLER: $1: \"$2\" statt \"$3\""; exit 1; }; echo "ok: $1"; }
 funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
 # shellcheck source=/dev/null
-source <(funktion dienst.sh sichern unvollstaendig in_der_cloud letzter_stand vergleichen aufraeumen lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
+source <(funktion dienst.sh sichern unvollstaendig in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
 log() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 alarm_ausloesen() { echo x >> "$T/alarme"; }
 hostname() { echo "$RECHNER"; }
@@ -30,7 +30,7 @@ restic() {
   fi
   command restic "$@"
 }
-neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; FALL=gut; }
+neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; UNVOLL=""; FALL=gut; }
 zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
 RECHNER=eins; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
@@ -75,6 +75,22 @@ else
   soll "Fortsetzen: nur noch das Fehlende in Teilen" "$lauf" 2
   soll "fertig: alles da, Zwischenstände weg" "$(hat "$(letzter_stand home)" '/f$') $(zahl --tag home-teil)" "8 0"
 fi
+elif [ "$1" = halb ]; then
+# Endet ein großer Lauf unvollständig, bleiben die Zwischenstände, und Bericht und Zustand sagen es
+KONF_DIR="$T"; LIB="$PAKET"; TMP="$T"; ZIELNAME=platte; ETAPPE_PLATTE=1000000; : > "$T/ausschluss.txt"; : > "$T/container"; : > "$T/fuse"
+neu halb; normal home "$Q"; voll="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["time"])')"
+zeiten() { command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys
+d=json.load(sys.stdin); print(d["quellen"].get("home")==sys.argv[1], sorted(d["quellen"]), sorted(d["unvollstaendig"]))' "$voll"; }
+flock() { return 1; }; bericht() { archiv_bericht x 2 "" 1% home | grep home; }
+soll "vollständig" "$(zeiten) $(bericht | cut -d: -f1)" "True ['home'] [] ✅ home"
+sleep 1.1; mkdir "$Q/neu"; for n in 1 2 3 4; do head -c 700000 /dev/urandom > "$Q/neu/$n"; done
+FALL=teilweise; normal home "$Q"; soll "unvollständiges Ende: Zwischenstand bleibt" "${#FEHLER[@]} $(zahl --tag home-teil)" "0 1"
+soll "Zustand: vollständig ist weiter der alte" "$(zeiten)" "True ['home'] ['home']"
+soll "Bericht warnt" "$(bericht | grep -c '^⚠️ home: vollständig .*danach nur unvollständig')" 1
+FALL=gut; UNVOLL=""; normal home "$Q"; soll "nach vollständigem Lauf weg" "$(zahl --tag home-teil) $(bericht | cut -d: -f1)" "0 ✅ home"
+neu wolke; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; voll="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["time"])')"
+sleep 1.1; FALL=teilweise; sichern home "$Q"; soll "Cloud: ohne Kennzeichen im Archiv trotzdem erkannt" "$(zahl --tag unvollstaendig) $(zeiten)" "0 True ['home'] ['home']"
+CLOUD_ARCHIV=""
 elif [ "$1" = vorab ]; then
 # Vor der externen Platte: Was intern nicht verglichen wurde, muss extern verglichen werden
 I_NAME=intern; I_QUELLEN="home D"; INNEN="$T/innen"; TMP="$T"; ANZEIGE="$T"; LAUFZEIT="$T"; ARCHIV_NAME=archiv; EXTERN_ORT="$T/extern"
@@ -115,6 +131,8 @@ restic() { echo "${liste%,}]"; }
 QUELLE=home; waehle() { STAND="$1"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
 soll "alter Stand: Systemteil und Ausnahmen von damals" "$(waehle e2)" "e2h e2s e2a"
 soll "leer = neuester" "$(waehle "")" "e4h e4s e4a"
+alles="$liste"; liste+="$(stand e6h 5T10:00:00 eins 'home","unvollstaendig')"
+soll "leer = neuester vollständiger, auch wenn ein unvollständiger neuer ist" "$(waehle "")" "e4h e4s e4a"; liste="$alles"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
 soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
 soll "Ausnahmen gab es damals noch nicht: die ersten danach" "$(waehle e1)" "e1h e1s e2a"

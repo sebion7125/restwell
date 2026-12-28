@@ -1,5 +1,10 @@
 # Änderungen
 
+## Fassung 19 (Testversion 16)
+- Zwischenstände bleiben, bis wirklich ein vollständiger Stand da ist
+- Übersicht und Bericht zählen unvollständige Stände nicht mehr als vollständige Sicherung, sondern zeigen sie gelb an
+- Die Wiederherstellung nimmt ohne Angabe den neuesten vollständigen Stand und nennt einen neueren unvollständigen
+
 ## Fassung 19 (Testversion 15)
 - Beim Update steht jetzt da, worauf gerade gewartet wird: Download, Systemteil, Zustand der Sicherungen
 

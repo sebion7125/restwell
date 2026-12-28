@@ -43,7 +43,7 @@ if ! grep -q '"id"' <<< "$(restic snapshots --tag home --tag home-teil --json)";
 [ "$QUELLE" = home ] || echo "Cloud-Archiv: enthält nur die Auswahl aus cloud.txt, nicht das ganze Home."
 restic snapshots --tag "$QUELLE" --tag "$QUELLE-teil" --compact || exit 1
 echo "\"$QUELLE-teil\" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollständig. Dafür die Kennung eingeben."
-read -rp "Kennung (ID) des Home-Standes, leer = neuester: " STAND
+read -rp "Kennung (ID) des Home-Standes, leer = neuester vollständiger: " STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
 passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,sys
@@ -54,12 +54,14 @@ for s in alle:
 alle.sort(key=lambda s: s["z"])
 von = lambda tag: [s for s in alle if tag in (s.get("tags") or [])]
 treffer = [s for s in von(quelle) + von(quelle + "-teil") if s["id"].startswith(wahl)] if wahl \
-    else (von(quelle) or von(quelle + "-teil"))[-1:]
+    else ([s for s in von(quelle) if "unvollstaendig" not in s["tags"]] or von(quelle) or von(quelle + "-teil"))[-1:]
 if len(treffer) != 1:
     sys.exit("Diesen Stand gibt es nicht, oder die Kennung ist zu kurz.")
 s = treffer[0]
 zeit = lambda x: x["z"].astimezone().strftime("%d.%m.%Y_%H:%M")
 print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if {"unvollstaendig", quelle + "-teil"} & set(s["tags"]) else "")
+if not wahl and von(quelle) and von(quelle)[-1] is not s:
+    print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
 # Zum selben Lauf gehört alles bis zum nächsten Stand derselben Quelle auf demselben Rechner
 ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
 for tag in ("system", "ausnahmen"):
@@ -73,6 +75,7 @@ while read -r was id zeit rechner zusatz; do
   case "$was" in
     home) STAND="$id"; echo "Home:       ${zeit/_/ } von $rechner"
       [ -z "$zusatz" ] || echo "  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen." ;;
+    neuer) echo "  Es gibt einen neueren, aber unvollständigen Stand: $id vom ${zeit/_/ }. Dafür neu starten und die Kennung eingeben." ;;
     system) SYSTEM_ID="$id"; echo "Systemteil: ${zeit/_/ }" ;;
     ausnahmen) AUSNAHMEN_ID="$id"; echo "Ausnahmen:  ${zeit/_/ }" ;;
   esac

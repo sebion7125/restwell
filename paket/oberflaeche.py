@@ -822,7 +822,7 @@ class Uebersicht(QWidget):
         elif not s["erreichbar"]:
             self.h.setze(ROT, "Nicht erreichbar", "Die Platte ist nicht eingehängt oder das Archiv nicht lesbar.")
         else:
-            self._stand(self.h, s, i["quellen"] + [x for x in ("system", "container") if x in s["quellen"]], 2)
+            self._stand(self.h, s, i["quellen"] + [x for x in ("system", "container") if x in self._gesichert(s)], 2)
         gesehen = set()
         for e in s["externe"]:
             gesehen.add(e["name"])
@@ -841,8 +841,11 @@ class Uebersicht(QWidget):
             if e["platz"] and len(e["platz"]) == 2:
                 text += f"\nFrei: {groesse(e['platz'][1])} von {groesse(e['platz'][0])} (beim letzten Mal)"
             k.partuuid = e["partuuid"]
-            k.setze(ROT if not t else GELB if alt else GRUEN,
-                    "Noch nie gesichert" if not t else "Bitte einstecken" if alt else "In Ordnung", text)
+            halb = e.get("unvollstaendig") or []
+            if t and halb:
+                text += "\nBeim letzten Mal unvollständig: " + ", ".join(QUELLEN.get(q, q) for q in halb)
+            k.setze(ROT if not t else GELB if alt or halb else GRUEN,
+                    "Noch nie gesichert" if not t else "Bitte einstecken" if alt else "Unvollständig" if halb else "In Ordnung", text)
         for n in set(self.externe) - gesehen:
             self.externe.pop(n).deleteLater()
         self.lagen()
@@ -879,19 +882,27 @@ class Uebersicht(QWidget):
                 self.cloud.setze(GELB, "Erster Upload", "Noch nicht vollständig." + (f"\n{s['platz']}" if s["platz"] else ""))
                 self.f.ampel()
                 return
-            self._stand(self.cloud, s, [x for x in ("cloud", "system", "container") if x == "cloud" or x in s["quellen"]], 3)
+            self._stand(self.cloud, s, [x for x in ("cloud", "system", "container") if x == "cloud" or x in self._gesichert(s)], 3)
         self.f.ampel()
+
+    @staticmethod
+    def _gesichert(s):
+        return {*s["quellen"], *s.get("unvollstaendig", {})}
 
     def _stand(self, karte, s, namen, tage):
         zeiten = {q: zeit(s["quellen"].get(q)) for q in namen}
-        alt = [q for q, t in zeiten.items() if not t or (dt.datetime.now() - t).total_seconds() > tage * 86400]
-        text = "\n".join(f"{QUELLEN.get(q, q)}: {zeit_kurz(t)}" for q, t in zeiten.items())
+        # Neuere Stände, denen Dateien fehlen. Sie zählen nicht als vollständig, aber auch nicht als ausgefallen.
+        halb = {q: t for q in namen if (t := zeit(s.get("unvollstaendig", {}).get(q)))}
+        alt = [q for q in namen if not (t := halb.get(q) or zeiten[q]) or (dt.datetime.now() - t).total_seconds() > tage * 86400]
+        text = "\n".join(f"{QUELLEN.get(q, q)}: " + (f"vollständig {zeit_kurz(t)}, danach nur unvollständig: {zeit_kurz(halb[q])}"
+                                                     if q in halb else zeit_kurz(t)) for q, t in zeiten.items())
         if s["platz"]:
             text += "\n" + s["platz"]
-        nie = not any(zeiten.values())
+        nie = not any(zeiten.values()) and not halb
         eng = "WENIG" in s["platz"]
-        karte.setze(ROT if alt else GELB if eng else GRUEN,
-                    "Noch keine Sicherung" if nie else "Veraltet" if alt else "Wenig Platz" if eng else "In Ordnung", text)
+        karte.setze(ROT if alt else GELB if eng or halb else GRUEN,
+                    "Noch keine Sicherung" if nie else "Veraltet" if alt else "Wenig Platz" if eng else "Unvollständig" if halb
+                    else "In Ordnung", text)
 
     # --- Fortschritt ---
     def lagen(self):

@@ -31,6 +31,7 @@ TMP="$(mktemp -d)"
 PROBE=""
 SCHON_GEPRUEFT=""
 VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
+UNVOLL=""      # Quellen, deren Stand in diesem Lauf unvollständig blieb
 UNMARKIERT=""  # gesetzt, wenn sich ein unvollständiger Stand nicht kennzeichnen ließ
 FEHLER=()
 HINWEISE=()
@@ -172,16 +173,16 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   case $rc in
     0) ;;
     3) HINWEISE+=("$name: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen")
-      [ -n "${TAG:-}" ] || unvollstaendig "$name" ;;
+      if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
     *) FEHLER+=("$name: restic-Fehler $rc") ;;
   esac
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
   local id
-  # In der Cloud wird ohne eingestellte Aufbewahrung nie etwas entfernt, auch kein ersetzter Eintrag
-  if in_der_cloud && [ ${#CLOUD_BEHALTEN[@]} -eq 0 ]; then return 0; fi
   id="$(letzter_stand "$1")"
+  # In der Cloud wird ohne eingestellte Aufbewahrung nie etwas entfernt, auch kein ersetzter Eintrag. Dann hier merken.
+  if in_der_cloud && [ ${#CLOUD_BEHALTEN[@]} -eq 0 ]; then echo "$id" >> "$STATUS_DIR/unvollstaendig-cloud"; return 0; fi
   if [ -z "$id" ] || ! restic tag --quiet --retry-lock 10m --add unvollstaendig "$id" >/dev/null; then
     UNMARKIERT=1; log "$1: Der unvollständige Stand ließ sich nicht kennzeichnen."
   fi
@@ -285,10 +286,12 @@ print(datetime.datetime.fromisoformat(json.load(sys.stdin)[0]["time"]).timestamp
 }
 
 zwischenstaende_weg() {   # Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
+  # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
   local ids
   unset FORTSCHRITT_TEIL
   [ ! -e "$ALARM" ] || return 0        # bei offenem Alarm wird nichts entfernt
   rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$1"
+  if [[ "$UNVOLL" == *" $1 "* ]]; then return 0; fi
   mapfile -t ids < <(restic snapshots --json --no-lock --host "$(hostname)" --tag "$1-teil" 2>/dev/null \
     | python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null | grep .)
   if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "Zwischenstände bleiben vorerst stehen."; fi
@@ -373,6 +376,7 @@ abschluss() {   # abschluss NAME
     melden fehler "$text"; return 1
   fi
   date '+%F %T' > "$STATUS_DIR/zuletzt-$2"
+  if [ -n "$UNVOLL" ]; then echo "$UNVOLL" > "$STATUS_DIR/teilweise-$2"; else rm -f "$STATUS_DIR/teilweise-$2"; fi
   if [[ "$2" == extern-* ]]; then rm -f "$STATUS_DIR/erinnert"; fi
   text="$1 fertig."
   [ ${#HINWEISE[@]} -gt 0 ] && text+=$'\n'"$(printf '%s\n' "${HINWEISE[@]}")"
@@ -489,6 +493,20 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   fi
 }
 
+staende_zeiten() {   # liest Stände als JSON, gibt {"quellen": {NAME: neuester vollständiger}, "unvollstaendig": {NAME: neuerer unvollständiger}} aus
+  python3 -Ic 'import json,sys
+merk = set(open(sys.argv[1]).read().split()) if sys.argv[1] else set()
+voll, halb = {}, {}
+for s in json.load(sys.stdin) or []:
+    tags = s.get("tags") or []
+    ziel = halb if "unvollstaendig" in tags or s["id"] in merk else voll
+    for k in tags:
+        if k != "unvollstaendig" and not k.endswith("-teil"):
+            ziel[k] = max(ziel.get(k, ""), s["time"])
+json.dump({"quellen": voll, "unvollstaendig": {k: t for k, t in halb.items() if t > voll.get(k, "")}}, sys.stdout)' \
+    "$(if [ -e "$STATUS_DIR/unvollstaendig-cloud" ]; then echo "$STATUS_DIR/unvollstaendig-cloud"; fi)"
+}
+
 alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
   local t tage
   if [ -z "$1" ] || ! t="$(date -d "$1" +%s 2>/dev/null)"; then ZEICHEN="❌"; ALTER="noch nie"; return; fi
@@ -499,17 +517,22 @@ alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
 }
 
 archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
-  local titel="$1" max="$2" sperre="$3" menge="$4" q z json eigene=(); shift 4
+  local titel="$1" max="$2" sperre="$3" menge="$4" q z halb json zeiten eigene=(); shift 4
   echo; echo "$titel"
   if in_der_cloud; then eigene=(--host "$(hostname)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
   if ! json="$(restic snapshots --retry-lock 5m --json "${eigene[@]}" 2>"$TMP/fehler")"; then
     echo "❌ Archiv lässt sich nicht lesen"; return
   fi
+  zeiten="$(staende_zeiten <<< "$json")"
   for q in "$@"; do   # aus dem Archiv selbst gelesen, nicht aus eigenen Notizen
-    z="$(python3 -c 'import json,sys
-t=[x["time"] for x in json.load(sys.stdin) or [] if sys.argv[1] in (x.get("tags") or [])]
-print(max(t) if t else "")' "$q" <<< "$json")"
-    alter "$z" "$max"; echo "$ZEICHEN $q: $ALTER"
+    { read -r z; read -r halb; } < <(python3 -Ic 'import json,sys
+d=json.loads(sys.argv[2])
+print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""), sep="\n")' "$q" "$zeiten")
+    alter "$z" "$max"
+    if [ -n "$halb" ]; then   # Frisch, aber lückenhaft: weder in Ordnung noch ausgefallen
+      z="$ALTER"; alter "$halb" "$max"; if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
+      echo "$ZEICHEN $q: vollständig $z, danach nur unvollständig ($ALTER)"
+    else echo "$ZEICHEN $q: $ALTER"; fi
   done
   exec 8> "$STATUS_DIR/sperre$sperre"
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then echo "⏳ Sicherung läuft gerade, Prüfung entfällt"
@@ -535,7 +558,12 @@ bericht_text() {
   for e in "${EXTERNE[@]}"; do
     name="${e%%|*}"
     z="$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)"
-    alter "$z" "${ERINNERN_TAGE:-14}"; echo "$ZEICHEN $name: $ALTER"
+    alter "$z" "${ERINNERN_TAGE:-14}"
+    if [ -e "$STATUS_DIR/teilweise-extern-$name" ]; then
+      if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
+      ALTER+=", unvollständig:$(tr -s ' ' < "$STATUS_DIR/teilweise-extern-$name")"
+    fi
+    echo "$ZEICHEN $name: $ALTER"
   done
   if [ -n "${CLOUD_ARCHIV:-}" ]; then
     [ "$CLOUD_CONTAINER" = ja ] || container=()
@@ -776,10 +804,12 @@ status() {   # status [cloud]
   # ob eine Platte gerade steckt, ergänzt sicherung.sh; der Dienst sieht keine Geräte
   printf '%s\n' "${QUELLEN[@]}" > "$TMP/quellen"
   : > "$TMP/externe"
+  staende_zeiten < "$TMP/snap" > "$TMP/zeiten" 2>/dev/null || echo '{"quellen": {}, "unvollstaendig": {}}' > "$TMP/zeiten"
   for e in "${EXTERNE[@]}"; do
     name="${e%%|*}"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
-      "$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" >> "$TMP/externe"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
+      "$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" \
+      "$(cat "$STATUS_DIR/teilweise-extern-$name" 2>/dev/null)" >> "$TMP/externe"
   done
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
   awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" > "$TMP/zugang" 2>/dev/null
@@ -788,17 +818,14 @@ import json, os, sys
 t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen = sys.argv[1:]
 lies = lambda p: open(p, encoding="utf-8", errors="replace").read() if os.path.exists(p) else ""
 snap = json.loads(lies(t + "/snap") or "null")
-quellen = {}
-for s in snap if isinstance(snap, list) else []:
-    for k in s.get("tags") or []:
-        if k != "unvollstaendig" and not k.endswith("-teil"):
-            quellen[k] = max(quellen.get(k, ""), s["time"])
+zeiten = json.loads(lies(t + "/zeiten"))
 ext = []
 for z in lies(t + "/externe").splitlines():
-    name, uuid, q, da, zuletzt, platz = (z.split("\t") + [""] * 6)[:6]
+    name, uuid, q, da, zuletzt, platz, halb = (z.split("\t") + [""] * 7)[:7]
     ext.append({"name": name, "partuuid": uuid, "quellen": q.split(), "angesteckt": bool(da), "zuletzt": zuletzt,
+                "unvollstaendig": halb.split(),
                 "platz": [int(x) for x in platz.split()] if platz.strip() else None})
-json.dump({"erreichbar": snap is not None, "eingerichtet": snap != "aus", "quellen": quellen,
+json.dump({"erreichbar": snap is not None, "eingerichtet": snap != "aus", **zeiten,
            "platz": lies(t + "/platz").strip(), "externe": ext, "erinnern_tage": int(tage),
            "moeglich": [z.split("|")[:2] for z in lies(t + "/quellen").splitlines() if "|" in z],
            "intern": {"name": i_name, "art": i_art, "wo": i_wo, "quellen": i_quellen.split()} if i_name else None,

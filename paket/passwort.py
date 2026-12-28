@@ -120,6 +120,7 @@ def _inhalt(ziele):
             "2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung.",
             "3. Stände anzeigen:  sudo restic -r /PFAD/restic-archiv snapshots",
             "4. Zurückholen:  sudo restic -r /PFAD/restic-archiv restore latest --tag home --target /tmp/zurueck",
+            "    Steht beim neuesten Stand \"unvollstaendig\", statt latest die Kennung des vorigen nehmen und --tag home weglassen.",
             "Aus der Cloud: zusätzlich rclone installieren und dort anmelden, dann -r rclone:google:restic-archiv und --tag cloud.",
             "Den ganzen Rechner: wiederherstellen.sh, liegt auf der externen Platte neben dem Archiv."])]
 

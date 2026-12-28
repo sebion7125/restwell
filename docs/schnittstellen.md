@@ -37,7 +37,7 @@ braucht dieses Laufwerk dort `gid=` mit der Nummer der Gruppe `sicherung` und `u
 Die Quellnamen bleiben. Neu seit Testversion 12: Unvollständige Stände tragen zusätzlich `unvollstaendig`. Wer nach dem Quellnamen
 filtert, findet sie wie bisher. Wer alle Tags auflistet, muss dieses eine auslassen, es ist keine Quelle.
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
-eigenes Tag, damit `latest --tag home` nie einen unvollständigen Stand liefert.
+eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 
 ## Wiederherstellung
 Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` sichert `sammeln.sh` nicht,
