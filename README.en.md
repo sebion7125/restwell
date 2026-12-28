@@ -5,6 +5,10 @@
 "Set up and forget" backups for Linux, based on [restic](https://restic.net/). With an app and terminal
 commands, its own service user, an alarm for ransomware-like changes, and a restore of the whole system.
 
+<img src="docs/bilder/uebersicht.en.png" width="860" alt="Restwell overview: internal drive, external drive and cloud, all three OK, each with the time of the last backup and the free space">
+
+*The overview with example data.*
+
 **Status: open beta.** Version 19 is still a test version. **On real computers it has only been tried with Kubuntu 26.04 so far.**
 Please do not use it as your only backup, and try restoring files yourself. Test details:
 [docs/abnahme.md](docs/abnahme.md) (German).

@@ -12,5 +12,6 @@
   alte und neue Dateien nebeneinander, bis man sie noch einmal startet
 - Andere Distributionen als Ubuntu auf echten Rechnern, dort besonders externe Platten, VeraCrypt und die Oberfläche von Hand
 - Snap- und Flatpak-Programme mit echten Paketen zurückholen
+- Oberfläche auf Englisch bei deutschem System: Monatsnamen kommen vom System („25 Dez 2026“)
 - Monatliche automatische Probe-Wiederherstellung
 - Berichte auf Wunsch an einen Helfer

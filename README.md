@@ -6,6 +6,10 @@ Datensicherung für Linux nach dem Prinzip „einrichten und vergessen“, auf B
 [restic](https://restic.net/). Mit Oberfläche und Befehlen fürs Terminal, eigenem Dienstbenutzer,
 Trojaner-Alarm und Wiederherstellung des ganzen Systems.
 
+<img src="docs/bilder/uebersicht.de.png" width="860" alt="Übersicht von Restwell: interne Platte, externe Platte und Cloud, alle drei in Ordnung, jeweils mit Zeit der letzten Sicherung und freiem Platz">
+
+*Die Übersicht mit Beispieldaten.*
+
 **Stand: offene Beta.** Fassung 19 ist noch eine Testversion. **Auf echten Rechnern ist sie bisher nur mit Kubuntu 26.04 erprobt.**
 Bitte nicht als einzige Sicherung benutzen und das Zurückholen selbst ausprobieren. Einzelheiten zum Test:
 [docs/abnahme.md](docs/abnahme.md).
