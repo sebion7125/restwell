@@ -4,15 +4,19 @@ Das Passwort bleibt im Arbeitsspeicher: keine Befehlszeile, eine Datei nur bei �
 können aber eine Kopie des Blatts behalten."""
 import datetime
 import html
+import os
 import platform
 import secrets
 import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt  # noqa: E402
+
 # Kurze Wörter ohne Umlaute, ohne y und z: Damit klappt das Eintippen auch, wenn im Notfall eine andere
 # Tastaturbelegung eingestellt ist. Der Punkt als Trenner liegt auf deutschen und englischen Tastaturen gleich.
-WOERTER = """
+WOERTER = ("""
 abdruck abend abfahrt abflug abgas abgrund abhang abitur ablauf abrede abreise absage abschied absicht absprung abstand
 abstieg abteil abwehr abwurf achse acker adel ader adler adresse affe agent ahnung ahorn akku akte aktion alarm album algen
 allee alltag alpen altar altbau alter ameise ampel amsel anbau anblick andrang anfang angebot angel angler angst anker anlage
@@ -100,9 +104,9 @@ waage wabe wache wachs wachtel wade waffel wagen wahl wald walnuss walross wand 
 watte webstuhl wecker wehr weide weiler wein weisheit weite welle welpe welt wende werbung werk werkstatt wert wespe weste
 westen wette wetter wicht widder wiege wiese wiesel wild wille wimper wind winkel winter wipfel wirbel wirt wissen witterung
 woche woge wohnung wolf wolke wolle wonne wort wrack wucht wunder wunsch wurf wurm wurst
-""".split()
+""").split()
 ANZAHL = 6      # 1637 Wörter: knapp 11 Bit je Wort, zusammen 64
-DRUCK_HINWEIS = "Am besten an einem Drucker mit Kabel drucken. Netzwerkdrucker und der Druckdienst können eine Kopie behalten."
+DRUCK_HINWEIS = txt("Am besten an einem Drucker mit Kabel drucken. Netzwerkdrucker und der Druckdienst können eine Kopie behalten.")
 
 
 def vorschlag():
@@ -112,34 +116,35 @@ def vorschlag():
 def _inhalt(ziele):
     """Alles außer dem Passwort: [(Überschrift, [Zeilen])]. ziele: wo die Archive liegen, in Worten"""
     return [
-        ("Wo die Sicherungen liegen", list(ziele) or ["noch nicht eingetragen: ______________________________"]),
-        ("Was ist das?", ["Dieses Passwort öffnet die verschlüsselten Sicherungen. Ohne es sind sie verloren, niemand kann es zurücksetzen.",
-                          "Bitte außerhalb des Rechners aufbewahren, nicht zusammen mit der Sicherungsplatte."]),
-        ("Dateien zurückholen, auch ohne dieses Programm", [
-            "1. Auf einem Linux-Rechner das freie Programm restic installieren:  sudo apt install restic",
-            "2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung.",
-            "3. Stände anzeigen:  sudo restic -r /PFAD/restic-archiv snapshots",
-            "4. Zurückholen:  sudo restic -r /PFAD/restic-archiv restore latest --tag home --target /tmp/zurueck",
-            "    Steht beim neuesten Stand \"unvollstaendig\", statt latest die Kennung des vorigen nehmen und --tag home weglassen.",
-            "Aus der Cloud: zusätzlich rclone installieren und dort anmelden, dann -r rclone:google:restic-archiv und --tag cloud.",
-            "Den ganzen Rechner: wiederherstellen.sh, liegt auf der externen Platte neben dem Archiv."])]
+        (txt("Wo die Sicherungen liegen"), list(ziele) or [txt("noch nicht eingetragen: ______________________________")]),
+        (txt("Was ist das?"), [txt("Dieses Passwort öffnet die verschlüsselten Sicherungen. Ohne es sind sie verloren, niemand kann es zurücksetzen."),
+                          txt("Bitte außerhalb des Rechners aufbewahren, nicht zusammen mit der Sicherungsplatte.")]),
+        (txt("Dateien zurückholen, auch ohne dieses Programm"), [
+            txt("1. Auf einem Linux-Rechner das freie Programm restic installieren:  sudo apt install restic"),
+            txt("2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung."),
+            txt("3. Stände anzeigen:  sudo restic -r /PFAD/restic-archiv snapshots"),
+            txt("4. Zurückholen:  sudo restic -r /PFAD/restic-archiv restore latest --tag home --target /tmp/zurueck"),
+            txt("    Steht beim neuesten Stand \"unvollstaendig\", statt latest die Kennung des vorigen nehmen und --tag home weglassen."),
+            txt("Aus der Cloud: zusätzlich rclone installieren und dort anmelden, dann -r rclone:google:restic-archiv und --tag cloud."),
+            txt("    Steht dort bei einem Stand \"unbestaetigt\", ist er nur vollständig, wenn es dazu einen Eintrag vollstaendig-KENNUNG gibt."),
+            txt("Den ganzen Rechner: wiederherstellen.sh, liegt auf der externen Platte neben dem Archiv.")])]
 
 
 def _kopf():
-    return f"Rechner: {platform.node()}    Datum: {datetime.date.today():%d.%m.%Y}"
+    return txt("Rechner: {0}    Datum: {1:%d.%m.%Y}").format(platform.node(), datetime.date.today())
 
 
 def blatt_html(passwort, ziele):
     e = html.escape
     teile = "".join(f"<h3>{e(t)}</h3><p>" + "<br>".join(e(z) for z in zeilen) + "</p>" for t, zeilen in _inhalt(ziele))
-    return (f"<h1>Notfallblatt Restwell (Datensicherung)</h1><p>{e(_kopf())}</p><h3>Passwort der Sicherungen</h3>"
-            f"<p style='font-family:monospace; font-size:18pt'><b>{e(passwort)}</b></p>"
-            f"<p>Genau so eintippen, mit den Punkten und allen Zeichen.</p>{teile}")
+    return (txt("<h1>Notfallblatt Restwell (Datensicherung)</h1><p>{0}</p><h3>Passwort der Sicherungen</h3><p "
+                "style='font-family:monospace; font-size:18pt'><b>{1}</b></p><p>Genau so eintippen, mit den "
+                "Punkten und allen Zeichen.</p>{2}").format(e(_kopf()), e(passwort), teile))
 
 
 def blatt_text(passwort, ziele):
-    z = ["NOTFALLBLATT DATENSICHERUNG", _kopf(), "", "Passwort der Sicherungen:", "", "    " + passwort, "",
-         "Genau so eintippen, mit den Punkten und allen Zeichen.", ""]
+    z = ["NOTFALLBLATT DATENSICHERUNG", _kopf(), "", txt("Passwort der Sicherungen:"), "", "    " + passwort, "",
+         txt("Genau so eintippen, mit den Punkten und allen Zeichen."), ""]
     for t, zeilen in _inhalt(ziele):
         z += [t, *("  " + x for x in zeilen), ""]
     return "\n".join(z)
@@ -155,7 +160,7 @@ def drucker_da():
 
 def drucken(passwort, ziele):
     """Aus dem Terminal, über stdin"""
-    p = subprocess.run(["lp", "-t", "Notfallblatt", "-o", "cpi=13"], input=blatt_text(passwort, ziele), text=True, check=False, capture_output=True)
+    p = subprocess.run(["lp", "-t", txt("Notfallblatt"), "-o", "cpi=13"], input=blatt_text(passwort, ziele), text=True, check=False, capture_output=True)
     return p.returncode == 0
 
 
@@ -168,12 +173,12 @@ def main():
     if not passwort:
         return 1
     if not drucker_da():
-        print("Kein Standarddrucker eingerichtet. Hier zum Abschreiben:\n\n" + blatt_text(passwort, sys.argv[2:]))
+        print(txt("Kein Standarddrucker eingerichtet. Hier zum Abschreiben:\n\n") + blatt_text(passwort, sys.argv[2:]))
         return 0
     if drucken(passwort, sys.argv[2:]):
-        print("Notfallblatt an den Drucker geschickt. " + DRUCK_HINWEIS)
+        print(txt("Notfallblatt an den Drucker geschickt. ") + DRUCK_HINWEIS)
         return 0
-    print("Drucken hat nicht geklappt.", file=sys.stderr)
+    print(txt("Drucken hat nicht geklappt."), file=sys.stderr)
     return 1
 
 

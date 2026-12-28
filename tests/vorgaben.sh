@@ -6,7 +6,8 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
 sed -n '/^for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do$/,/^done$/p' einrichten.sh > "$T/teil.sh"
 grep -q 'angelegt' "$T/teil.sh" || { echo "Abschnitt in einrichten.sh nicht gefunden"; exit 1; }
-lauf() { KONF="$1" HEIM=/heim/test WER=test bash -euo pipefail "$T/teil.sh"; }
+sed -i "1i source $PWD/texte.sh; source $PWD/gemeinsam.sh" "$T/teil.sh"
+lauf() { KONF="$1" HEIM="${2:-/heim/test}" WER=test bash -euo pipefail "$T/teil.sh"; }
 
 mkdir -p "$T/neu/.paket"; lauf "$T/neu" >/dev/null
 for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do [ -e "$T/neu/$f" ]; done
@@ -20,4 +21,20 @@ lauf "$T/alt" >/dev/null; lauf "$T/alt" >/dev/null
 [ "$(cat "$T/alt/cloud.txt")" = /mnt/Platte/Eigenes ] || { echo "cloud.txt wurde ersetzt"; exit 1; }
 grep -qx 'CLOUD_LIMIT=123' "$T/alt/sicherung.conf" || { echo "eigene Einstellung verloren"; exit 1; }
 [ "$(grep -c '^CLOUD_ARCHIV=' "$T/alt/sicherung.conf")" = 1 ] || { echo "neue Einstellung nicht genau einmal ergänzt"; exit 1; }
+# Englisches System: die Ordner heißen anders
+mkdir -p "$T/heim/.config" "$T/en/.paket"
+# shellcheck disable=SC2016
+printf 'XDG_DESKTOP_DIR="$HOME/Desktop"\nXDG_DOCUMENTS_DIR="$HOME/Documents"\nXDG_PICTURES_DIR="$HOME/Pictures"\n' > "$T/heim/.config/user-dirs.dirs"
+lauf "$T/en" "$T/heim" >/dev/null
+[ "$(grep -v '^#' "$T/en/cloud.txt" | sed 's|.*/||' | xargs)" = "Documents Pictures Desktop" ] || { echo "Ordnernamen nicht übernommen"; exit 1; }
+grep -qxF "  \"$T/heim/Documents/!Koeder_nicht_anfassen.txt\"" "$T/en/sicherung.conf" || { echo "Köder liegt im falschen Ordner"; exit 1; }
+grep -qxF '  "/heim/test/Dokumente/!Koeder_nicht_anfassen.txt"' "$T/neu/sicherung.conf" || { echo "deutscher Köder fehlt"; exit 1; }
+# Was in user-dirs.dirs steht, darf in der von root gelesenen sicherung.conf nichts ausführen
+mkdir -p "$T/boese/.config" "$T/bk/.paket"
+# shellcheck disable=SC2016
+printf 'XDG_DOCUMENTS_DIR="$HOME/$(touch %s/ausgefuehrt)"\n' "$T" > "$T/boese/.config/user-dirs.dirs"
+lauf "$T/bk" "$T/boese" >/dev/null
+bash -c 'source "$1"' - "$T/bk/sicherung.conf"
+[ ! -e "$T/ausgefuehrt" ] || { echo "Ordnername wurde ausgeführt"; exit 1; }
+grep -qx '/heim/test/Dokumente' "$T/neu/cloud.txt" || { echo "deutsche Ordnernamen fehlen"; exit 1; }
 echo "bestanden"

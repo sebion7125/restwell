@@ -6,7 +6,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; rc=0
 soll() { if [[ "$2" == *"$3"* ]]; then echo "ok $1"; else echo "FEHLER $1: erwartet \"$3\", bekommen: $2"; rc=1; fi; }
 nicht() { if [[ "$2" != *"$3"* ]]; then echo "ok $1"; else echo "FEHLER $1: \"$3\" kommt vor"; rc=1; fi; }
 mkdir -p "$T/lib/paket" "$T/web/x-main/paket"
-cp paket/update.py "$T/lib/"
+cp paket/update.py paket/sprache.py "$T/lib/"
 echo "Fassung 19 (Testversion 13), Stand 1.1.2027" > "$T/lib/paket/fassung"
 P="$T/web/x-main/paket"; touch "$P/einrichten.sh"
 echo "touch '$T/gelaufen'; exit 7" > "$P/install.sh"
@@ -15,13 +15,14 @@ export UPDATE_QUELLE="file://$T/neu.tar.gz"
 packen() { echo "$1, Stand 2.1.2027" > "$P/fassung"; tar czf "$T/neu.tar.gz" -C "$T/web" x-main; }
 u() { python3 -I "$T/lib/update.py" "$@" 2>&1; }
 
-soll "Fassung" "$(u fassung)" "Testversion 13"
+soll "Fassung" "$(u fassung)" "Restwell 19 (Testversion 13)"
 packen "Fassung 19 (Testversion 13)"; soll "gleich" "$(u < /dev/null)" "nichts Neueres"
 packen "Fassung 19 (Testversion 9)"; soll "älter" "$(u < /dev/null)" "nichts Neueres"
 packen "Fassung 19"; a="$(u suchen)"
 soll "fertige Fassung ist neuer als ihre Testversion" "$a" '"vorhanden": true'
 soll "alle Änderungen dazwischen" "$a" vierzehn; nicht "nicht die schon installierten" "$a" dreizehn
-soll "Meldung vor dem Download" "$(u <<< n | head -n 1)" "Lade die neueste Fassung"
+a="$(u <<< n)"; soll "Schritte beim Laden" "$a" "Schritt 1 von 3"; soll "Menge" "$a" "KiB"; soll "Vergleich" "$a" "Schritt 3 von 3"
+soll "Schritte stören das JSON nicht" "$(python3 -I "$T/lib/update.py" suchen 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["neu"])')" "Restwell 19, Stand"
 soll "Ablehnen" "$(u <<< n)" "Nichts geändert"
 [ ! -e "$T/gelaufen" ] || { echo "FEHLER trotz Nein installiert"; rc=1; }
 a="$(u <<< j)"; r=$?; soll "Hinweis nach gescheiterter Installation" "$a" "nicht fertig geworden"

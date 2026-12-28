@@ -14,6 +14,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import konfig  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt     # noqa: E402
+
 KONF = os.environ.get("SICHERUNG_TESTKONF", "/etc/sicherung") if os.getuid() else "/etc/sicherung"
 UHR = r"([01]\d|2[0-3]):[0-5]\d"
 JANEIN = r"ja|nein"
@@ -35,15 +38,15 @@ ZUGANG = {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "B2_ACCOUNT_ID", "B2_ACC
 
 
 def raus(text):
-    sys.exit("Nichts geändert: " + text)
+    sys.exit(txt("Nichts geändert: ") + text)
 
 
 def pruefen(teil, erlaubt):
     if not isinstance(teil, dict):
-        raus("unerwartete Daten")
+        raus(txt("unerwartete Daten"))
     for k, w in teil.items():
         if k not in erlaubt or not isinstance(w, str) or not re.fullmatch(erlaubt[k], w, re.A):
-            raus(f"ungültiger Wert für {k}")
+            raus(txt("ungültiger Wert für {0}").format(k))
 
 
 def lesen(name):
@@ -69,19 +72,19 @@ def main():
     try:
         neu = json.loads(sys.stdin.read(2_000_000))
     except ValueError:
-        raus("unlesbare Daten")
+        raus(txt("unlesbare Daten"))
     if not isinstance(neu, dict) or not set(neu) <= {"conf", "grenzen", "listen", "zeitplan", "zugang"}:
-        raus("unerwartete Daten")
+        raus(txt("unerwartete Daten"))
     pruefen(neu.get("conf", {}), CONF)
     pruefen(neu.get("zeitplan", {}), ZEITPLAN)
     pruefen(neu.get("zugang", {}), dict.fromkeys(ZUGANG, r"[A-Za-z0-9+/=_.-]{1,200}"))
     grenzen = neu.get("grenzen", {})
     if not isinstance(grenzen, dict) or not all(isinstance(w, str) and re.fullmatch(ZAHL, w, re.A) for w in grenzen.values()):
-        raus("ungültige Alarmgrenze")
+        raus(txt("ungültige Alarmgrenze"))
     listen = neu.get("listen", {})
     if not isinstance(listen, dict) or not set(listen) <= LISTEN \
             or not all(isinstance(t, str) and len(t) < 500_000 and "\0" not in t for t in listen.values()):
-        raus("ungültige Liste")
+        raus(txt("ungültige Liste"))
 
     if neu.get("conf") or grenzen:
         zeilen = lesen("sicherung.conf").split("\n")
@@ -98,7 +101,7 @@ def main():
                 zeilen.append(f"{k}={wert}")
         text = "\n".join(zeilen)
         if subprocess.run(["bash", "-n"], input=text, text=True, check=False, stderr=subprocess.DEVNULL).returncode:
-            raus("sicherung.conf wäre fehlerhaft")
+            raus(txt("sicherung.conf wäre fehlerhaft"))
         schreiben("sicherung.conf", text)
     for name, text in listen.items():
         schreiben(name, text.rstrip("\n") + "\n")

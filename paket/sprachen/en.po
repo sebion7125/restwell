@@ -1,0 +1,4913 @@
+# English translation of Restwell. To add another language, copy this file to KÜRZEL.po (fr.po, nl.po ...),
+# change X-Name and Language and translate every msgstr. Placeholders like {0} or %s must stay.
+msgid ""
+msgstr ""
+"Project-Id-Version: Restwell\n"
+"Language: en\n"
+"X-Name: English\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: assistent.py
+msgid "keine Partition ist groß genug oder eindeutig zu erkennen"
+msgstr "no partition is large enough or can be identified clearly"
+
+#: assistent.py
+msgid "Alles eingerichtet."
+msgstr "Everything is set up."
+
+#: assistent.py
+msgid "LUKS-Verschlüsselung"
+msgstr "LUKS encryption"
+
+#: assistent.py
+msgid "Restwell einrichten. Es wird nichts geändert, bevor du am Ende zustimmst.\n"
+msgstr "Setting up Restwell. Nothing is changed until you agree at the end.\n"
+
+#: assistent.py
+msgid "1. Was sichern?\nDein Home-Ordner ist immer dabei, ebenso Systemeinstellungen und Paketlisten."
+msgstr "1. What to back up?\nYour home folder is always included, and so are system settings and package lists."
+
+#: assistent.py
+msgid "Noch einen Ordner außerhalb davon sichern?"
+msgstr "Back up another folder outside of it?"
+
+#: assistent.py
+msgid "\n2. Wohin? Du kannst mehreres kombinieren, eins genügt. Am sichersten sind zwei verschiedene."
+msgstr "\n2. Where to? You can combine several, one is enough. Two different ones are safest."
+
+#: assistent.py
+msgid "\nZusammenfassung"
+msgstr "\nSummary"
+
+#: assistent.py
+msgid "Abgebrochen: "
+msgstr "Cancelled: "
+
+#: assistent.py
+msgid "ungültiger Name des Zugangs"
+msgstr "invalid name for the remote"
+
+#: assistent.py
+msgid "Der rclone-Zugang startet eigene Programme, das ist hier nicht erlaubt"
+msgstr "The rclone remote starts programs of its own, which is not allowed here"
+
+#: assistent.py
+msgid "keine Partition zu erkennen: leer, oder ganz mit VeraCrypt verschlüsselt"
+msgstr "no partition found: empty, or encrypted as a whole with VeraCrypt"
+
+#: assistent.py
+msgid " wird nicht unterstützt, möglich sind ext4, xfs, btrfs, NTFS, exFAT und FAT32"
+msgstr " is not supported, possible are ext4, xfs, btrfs, NTFS, exFAT and FAT32"
+
+#: assistent.py
+msgid ","
+msgstr "."
+
+#: assistent.py
+msgid "j"
+msgstr "y"
+
+#: assistent.py
+msgid "Kurzer Name dafür"
+msgstr "Short name for it"
+
+#: assistent.py
+msgid "Welche?"
+msgstr "Which one?"
+
+#: assistent.py
+msgid "Auf eine externe Platte sichern? Schützt auch bei Defekt und Trojanern, wenn sie danach ausgesteckt ist."
+msgstr "Back up to an external drive? Also protects against hardware failure and ransomware if you unplug it afterwards."
+
+#: assistent.py
+msgid "Täglich auf eine interne Platte sichern? Damit kommst du an frühere Fassungen deiner Dateien und\nwirst jeden Tag vor Trojanern gewarnt. Ersetzt keine externe Sicherung."
+msgstr "Back up daily to an internal drive? This gives you earlier versions of your files and\na daily ransomware warning. It does not replace an external backup."
+
+#: assistent.py
+msgid "\nDein Gerät hat einen Akku: Es wird nicht zum Sichern geweckt. Verpasstes wird beim nächsten Start nachgeholt."
+msgstr "\nYour device has a battery: it is not woken up for backups. Anything missed is made up for at the next start."
+
+#: assistent.py
+msgid "\n3. Passwort\nDamit werden alle Sicherungen verschlüsselt. OHNE dieses Passwort sind sie verloren, niemand kann\nes zurücksetzen. Schreib es auf und bewahre es außerhalb dieses Rechners auf."
+msgstr "\n3. Password\nIt encrypts all backups. WITHOUT this password they are lost, nobody can\nreset it. Write it down and keep it somewhere other than this computer."
+
+#: assistent.py
+msgid "Soll ich dir ein sicheres Passwort vorschlagen?"
+msgstr "Shall I suggest a secure password?"
+
+#: assistent.py
+msgid "  Gesichert werden: "
+msgstr "  Backed up: "
+
+#: assistent.py
+msgid "Externe Platte"
+msgstr "External drive"
+
+#: assistent.py
+msgid "Interne Platte"
+msgstr "Internal drive"
+
+#: assistent.py
+msgid "So einrichten?"
+msgstr "Set it up like this?"
+
+#: assistent.py
+msgid "nichts geändert"
+msgstr "nothing changed"
+
+#: assistent.py
+msgid "Der rclone-Zugang sieht unerwartet aus"
+msgstr "The rclone remote looks unexpected"
+
+#: assistent.py
+msgid "unlesbarer Plan"
+msgstr "unreadable plan"
+
+#: assistent.py
+msgid "Bitte nur Buchstaben und Ziffern, und keinen Namen doppelt."
+msgstr "Letters and digits only, please, and no name twice."
+
+#: assistent.py
+msgid "Den Ordner gibt es nicht."
+msgstr "This folder does not exist."
+
+#: assistent.py
+msgid "Keine passende Platte gefunden. Bitte anstecken und noch einmal versuchen."
+msgstr "No suitable drive found. Please connect one and try again."
+
+#: assistent.py
+msgid "Es wird nichts gelöscht. Liegen dort eigene Dateien, findest du sie danach unter /mnt, nur der Archivordner ist gesperrt."
+msgstr "Nothing is deleted. If there are files of yours on it, you will find them under /mnt afterwards. Only the archive folder is locked."
+
+#: assistent.py
+msgid "Name für die Platte"
+msgstr "Name for the drive"
+
+#: assistent.py
+msgid "Mindestens ein Ziel ist nötig."
+msgstr "At least one destination is needed."
+
+#: assistent.py
+msgid "\nNachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?"
+msgstr "\nWake up from standby at night to back up and go back to sleep afterwards?"
+
+#: assistent.py
+msgid "Passwort: "
+msgstr "Password: "
+
+#: assistent.py
+msgid "  Cloud: "
+msgstr "  Cloud: "
+
+#: assistent.py
+msgid "Einen rclone-Zugang namens {0} gibt es nicht (oder rclone.conf ist mit einem Passwort verschlüsselt)"
+msgstr "There is no rclone remote called {0} (or rclone.conf is encrypted with a password)"
+
+#: assistent.py
+msgid "Ein Zugang der Art „{0}“ geht nicht direkt. Bitte den eigentlichen Zugang dahinter nehmen"
+msgstr "A remote of type “{0}” cannot be used directly. Please use the actual remote behind it"
+
+#: assistent.py
+msgid "restic-Passwort"
+msgstr "restic password"
+
+#: assistent.py
+msgid "Zugang zur Cloud"
+msgstr "Cloud access"
+
+#: assistent.py
+msgid "Einstellungen"
+msgstr "Settings"
+
+#: assistent.py
+msgid "das Dateisystem ({0}) liegt ohne Partition direkt auf der Platte"
+msgstr "the file system ({0}) is directly on the drive, without a partition"
+
+#: assistent.py
+msgid "keine Eingabe"
+msgstr "no input"
+
+#: assistent.py
+msgid " (Nummer, leer = zurück)"
+msgstr " (number, empty = back)"
+
+#: assistent.py
+msgid "Ordner"
+msgstr "Folder"
+
+#: assistent.py
+msgid "auf der Systemplatte selbst (hilft gegen Versehen, nicht gegen einen Plattendefekt)"
+msgstr "on the system drive itself (helps against mistakes, not against a drive failure)"
+
+#: assistent.py
+msgid "ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,\ngenauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"
+msgstr "WARNING: No file system can be recognised on this drive. It may be empty,\nbut a drive full of data encrypted with VeraCrypt looks exactly the same!"
+
+#: assistent.py
+msgid "Stimmt nicht überein, die Platte bleibt, wie sie ist."
+msgstr "Does not match, the drive stays as it is."
+
+#: assistent.py
+msgid "In die Cloud sichern? Gefunden: "
+msgstr "Back up to the cloud? Found: "
+
+#: assistent.py
+msgid "Welcher Zugang?"
+msgstr "Which remote?"
+
+#: assistent.py
+msgid "Das ganze Home hochladen? Sonst nur Dokumente und Bilder, später änderbar"
+msgstr "Upload the whole home folder? Otherwise only documents and pictures, can be changed later"
+
+#: assistent.py
+msgid "Cloud: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\" (Google Drive)."
+msgstr "Cloud: You can do this later in the app or with \"sicherung.sh rclone-neu\" (Google Drive)."
+
+#: assistent.py
+msgid "Auch im Akkubetrieb in die Cloud hochladen?"
+msgstr "Upload to the cloud on battery as well?"
+
+#: assistent.py
+msgid "Auch in getakteten Netzen, zum Beispiel über das Handy?"
+msgstr "Also on metered networks, for example via your phone?"
+
+#: assistent.py
+msgid "Zur Kontrolle vom Zettel abtippen (leer = doch ein eigenes): "
+msgstr "To check, type it in from your note (empty = use your own instead): "
+
+#: assistent.py
+msgid "Leer oder nicht gleich, bitte noch einmal."
+msgstr "Empty or not the same, please try again."
+
+#: assistent.py
+msgid "{0}: Das hat nicht geklappt. Alles davor ist erledigt, der Rest noch nicht."
+msgstr "{0}: This did not work. Everything before it is done, the rest is not."
+
+#: assistent.py
+msgid "kein Dateisystem zu erkennen, vielleicht VeraCrypt"
+msgstr "no file system recognised, maybe VeraCrypt"
+
+#: assistent.py
+msgid "\n    {0}\n\nSchreib es ab, mit den Punkten."
+msgstr "\n    {0}\n\nWrite it down, including the dots."
+
+#: assistent.py
+msgid "Zusätzlich ein Notfallblatt drucken? "
+msgstr "Print an emergency sheet as well? "
+
+#: assistent.py
+msgid "An den Drucker geschickt."
+msgstr "Sent to the printer."
+
+#: assistent.py
+msgid "Das hat nicht geklappt, bitte abschreiben."
+msgstr "This did not work, please write it down."
+
+#: assistent.py
+msgid "Das stimmt nicht überein. Bitte den Zettel mit dem Passwort oben vergleichen."
+msgstr "This does not match. Please compare your note with the password above."
+
+#: assistent.py
+msgid "Wiederholen: "
+msgstr "Repeat: "
+
+#: assistent.py
+msgid " (wird jetzt formatiert)"
+msgstr " (will be formatted now)"
+
+#: assistent.py
+msgid "Ordner {0}"
+msgstr "Folder {0}"
+
+#: assistent.py
+msgid "{0}, {1}: lässt sich nicht so benutzen, wie sie ist ({2})."
+msgstr "{0}, {1}: cannot be used as it is ({2})."
+
+#: assistent.py
+msgid "ALLES auf {0} wird unwiderruflich gelöscht. Zur Bestätigung die Seriennummer eintippen"
+msgstr "EVERYTHING on {0} will be deleted for good. Type the serial number to confirm"
+
+#: assistent.py
+msgid "Ordner in der Cloud"
+msgstr "Folder in the cloud"
+
+#: assistent.py
+msgid "{0} „{1}“, Ordner restic-archiv"
+msgstr "{0} “{1}”, folder restic-archiv"
+
+#: assistent.py
+msgid "{0} Platte {1}"
+msgstr "{0} drive {1}"
+
+#: assistent.py
+msgid "Interne"
+msgstr "Internal"
+
+#: assistent.py
+msgid "Externe"
+msgstr "External"
+
+#: assistent.py
+msgid " (j/n)"
+msgstr " (y/n)"
+
+#: assistent.py
+msgid "n"
+msgstr "n"
+
+#: assistent.py
+msgid "{0}, {1}, Seriennummer {2}: ganz neu formatieren, LÖSCHT ALLES DARAUF"
+msgstr "{0}, {1}, serial number {2}: format from scratch, DELETES EVERYTHING ON IT"
+
+#: assistent.py
+msgid "Laufwerk unter {0}, {1} frei (auch VeraCrypt)"
+msgstr "Volume at {0}, {1} free (VeraCrypt works too)"
+
+#: assistent.py
+msgid "Cloud: {0}. Konto: ______________________________"
+msgstr "Cloud: {0}. Account: ______________________________"
+
+#: assistent.py
+msgid "{0}, Partition {1} {2} ({3}): so benutzen, wie sie ist"
+msgstr "{0}, partition {1} {2} ({3}): use it as it is"
+
+#: auffaellig.py
+msgid "{0}: Vergleich mit dem letzten Stand war nicht möglich."
+msgstr "{0}: Comparison with the last snapshot was not possible."
+
+#: auffaellig.py
+msgid "{0}: {1} neu, {2} geändert, {3} verschwunden"
+msgstr "{0}: {1} new, {2} changed, {3} gone"
+
+#: auffaellig.py
+msgid "  ALARM: {0}"
+msgstr "  ALARM: {0}"
+
+#: auffaellig.py
+msgid "    z. B. {0}"
+msgstr "    e.g. {0}"
+
+#: auffaellig.py
+msgid " (dazu {0} in Zwischenspeichern von Programmen, zählen nicht)"
+msgstr " (plus {0} in program caches, not counted)"
+
+#: auffaellig.py
+msgid "ungewöhnlich viele Dateien geändert oder verschwunden ({0}, Grenze {1})"
+msgstr "unusually many files changed or gone ({0}, limit {1})"
+
+#: auffaellig.py
+msgid "{0} Dateien, deren Inhalt nicht zur Endung passt (möglicherweise verschlüsselt)"
+msgstr "{0} files whose content does not match their extension (possibly encrypted)"
+
+#: auffaellig.py
+msgid "{0} Dateien haben eine zusätzliche Endung bekommen"
+msgstr "{0} files got an additional extension"
+
+#: auffaellig.py
+msgid "    {0}x in {1}"
+msgstr "    {0}x in {1}"
+
+#: botschaft.py
+msgid "bericht"
+msgstr "report"
+
+#: botschaft.py
+msgid "Bericht erstellen und schicken"
+msgstr "Create and send the report"
+
+#: botschaft.py
+msgid "Jetzt auf die interne Platte sichern"
+msgstr "Back up to the internal drive now"
+
+#: botschaft.py
+msgid "Jetzt in die Cloud sichern"
+msgstr "Back up to the cloud now"
+
+#: botschaft.py
+msgid "Ich verstehe nur das:\n"
+msgstr "I only understand this:\n"
+
+#: botschaft.py
+msgid "Bericht kommt gleich."
+msgstr "The report is on its way."
+
+#: botschaft.py
+msgid "Sicherung auf die interne Platte gestartet."
+msgstr "Backup to the internal drive started."
+
+#: botschaft.py
+msgid "Sicherung in die Cloud gestartet."
+msgstr "Backup to the cloud started."
+
+#: botschaft.py
+msgid "auf die interne Platte"
+msgstr "to the internal drive"
+
+#: botschaft.py
+msgid "in die Cloud"
+msgstr "to the cloud"
+
+#: botschaft.py
+msgid "sichern"
+msgstr "backup"
+
+#: botschaft.py
+msgid "Antwort ließ sich nicht schicken."
+msgstr "The reply could not be sent."
+
+#: botschaft.py
+msgid "Läuft schon."
+msgstr "Already running."
+
+#: botschaft.py
+msgid "Gerade läuft eine Sicherung auf eine externe Platte. Dabei wird auch auf die interne Platte gesichert."
+msgstr "A backup to an external drive is running right now. It also backs up to the internal drive."
+
+#: botschaft.py
+msgid "Die Zugangsdaten für Telegram sind unvollständig."
+msgstr "The Telegram credentials are incomplete."
+
+#: botschaft.py
+msgid "Auftrag per Telegram: {0}"
+msgstr "Job via Telegram: {0}"
+
+#: botschaft.py
+msgid "Das ließ sich nicht starten. Bitte am Rechner nachsehen."
+msgstr "That could not be started. Please check on the computer."
+
+#: botschaft.py
+msgid "⚠️ Der Bericht hat nicht geklappt. Bitte am Rechner nachsehen."
+msgstr "⚠️ The report failed. Please check on the computer."
+
+#: botschaft.py
+msgid "Der Upload ist pausiert oder wartet auf Netzteil oder ein normales Netz. Fortsetzen geht nur am Rechner."
+msgstr "The upload is paused or waiting for mains power or a normal network. It can only be resumed on the computer."
+
+#: botschaft.py
+msgid "Telegram ist wieder erreichbar."
+msgstr "Telegram is reachable again."
+
+#: botschaft.py
+msgid "Der Upload in die Cloud wurde angehalten."
+msgstr "The upload to the cloud was stopped."
+
+#: botschaft.py
+msgid "Telegram nicht erreichbar, ich versuche es weiter."
+msgstr "Telegram not reachable, I will keep trying."
+
+#: botschaft.py
+msgid "Telegram antwortet mit Fehler {0}."
+msgstr "Telegram answers with error {0}."
+
+#: botschaft.py
+msgid "⚠️ Die Sicherung {0} hat nicht geklappt oder wurde unterbrochen."
+msgstr "⚠️ The backup {0} failed or was interrupted."
+
+#: botschaft.py
+msgid "✅ Sicherung {0} fertig."
+msgstr "✅ Backup {0} finished."
+
+#: eingabe.py
+msgid "Zum Sichern geweckt, achte auf Eingaben."
+msgstr "Woken up for the backup, watching for input."
+
+#: eingabe.py
+msgid "zwischendurch geschlafen"
+msgstr "slept in between"
+
+#: eingabe.py
+msgid "Nicht vom Sicherungswecker geweckt."
+msgstr "Not woken up by the backup timer."
+
+#: eingabe.py
+msgid "Rechner bleibt an:"
+msgstr "Computer stays on:"
+
+#: eingabe.py
+msgid "Eingabe"
+msgstr "input"
+
+#: einrichtung.py
+msgid "<b>Achtung:</b> Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein. Genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"
+msgstr "<b>Warning:</b> No file system can be recognised on this drive. It may be empty. But a drive full of data encrypted with VeraCrypt looks exactly the same!"
+
+#: einrichtung.py
+msgid "Es geht auch ohne. Mit einer eigenen Client-ID ist der Upload aber zuverlässiger, weil du Googles Grenzen nicht mit allen anderen rclone-Benutzern teilst. Einmalig etwa zehn Minuten:<ol><li><a href='https://console.cloud.google.com/projectcreate'>Neues Projekt anlegen</a>, Name beliebig</li><li><a href='https://console.cloud.google.com/apis/library/drive.googleapis.com'>Google Drive API</a> öffnen, „Aktivieren“</li><li><a href='https://console.cloud.google.com/auth/overview'>Zustimmungsbildschirm</a> einrichten: App-Name und deine E-Mail-Adresse, Zielgruppe „Extern“. Danach unter „Zielgruppe“ auf „App veröffentlichen“, sonst läuft der Zugang nach einer Woche ab</li><li><a href='https://console.cloud.google.com/auth/clients'>Client erstellen</a>, Anwendungstyp „Desktop-App“</li><li>Client-ID und Clientschlüssel hier eintragen</li></ol>Google warnt bei der Anmeldung, die App sei nicht überprüft. Das ist deine eigene: „Erweitert“, dann weiter."
+msgstr "It works without one. But with a client ID of your own, uploading is more reliable because you do not share Google's limits with all other rclone users. About ten minutes, once:<ol><li><a href='https://console.cloud.google.com/projectcreate'>Create a new project</a>, any name</li><li>Open the <a href='https://console.cloud.google.com/apis/library/drive.googleapis.com'>Google Drive API</a>, “Enable”</li><li>Set up the <a href='https://console.cloud.google.com/auth/overview'>consent screen</a>: app name and your email address, audience “External”. Then click “Publish app” under “Audience”, otherwise access expires after a week</li><li><a href='https://console.cloud.google.com/auth/clients'>Create a client</a>, application type “Desktop app”</li><li>Enter client ID and client secret here</li></ol>When you sign in, Google warns that the app is not verified. This is your own app: “Advanced”, then continue."
+
+#: einrichtung.py
+msgid "Notfallblatt"
+msgstr "Emergency sheet"
+
+#: einrichtung.py
+msgid "Notfallblatt drucken"
+msgstr "Print emergency sheet"
+
+#: einrichtung.py
+msgid "Neu suchen"
+msgstr "Search again"
+
+#: einrichtung.py
+msgid "Name:"
+msgstr "Name:"
+
+#: einrichtung.py
+msgid "Zur Bestätigung LÖSCHEN eintippen"
+msgstr "Type DELETE to confirm"
+
+#: einrichtung.py
+msgid "Bestätigung:"
+msgstr "Confirmation:"
+
+#: einrichtung.py
+msgid "Bitte eine Platte auswählen."
+msgstr "Please select a drive."
+
+#: einrichtung.py
+msgid "Der Name darf nur aus Buchstaben und Ziffern bestehen und nicht schon vergeben sein."
+msgstr "The name may only contain letters and digits and must not be in use already."
+
+#: einrichtung.py
+msgid "Zum Löschen bitte das Wort LÖSCHEN eintippen."
+msgstr "To delete, please type the word DELETE."
+
+#: einrichtung.py
+msgid "Neu bei Google Drive anmelden"
+msgstr "New sign-in to Google Drive"
+
+#: einrichtung.py
+msgid "Zugang:"
+msgstr "Access:"
+
+#: einrichtung.py
+msgid "leer = die eingebaute von rclone"
+msgstr "empty = the one built into rclone"
+
+#: einrichtung.py
+msgid "Client-ID:"
+msgstr "Client ID:"
+
+#: einrichtung.py
+msgid "Clientschlüssel:"
+msgstr "Client secret:"
+
+#: einrichtung.py
+msgid "Im Browser anmelden ..."
+msgstr "Sign in with the browser ..."
+
+#: einrichtung.py
+msgid "Ordner in der Cloud:"
+msgstr "Folder in the cloud:"
+
+#: einrichtung.py
+msgid "Der Browser öffnet sich. Bitte dort anmelden und zustimmen ..."
+msgstr "The browser opens. Please sign in there and agree ..."
+
+#: einrichtung.py
+msgid "Anmeldung abbrechen"
+msgstr "Cancel sign-in"
+
+#: einrichtung.py
+msgid "Dafür fehlt das Programm rclone. Im Terminal installieren mit: sudo apt install rclone"
+msgstr "This needs the program rclone. Install it in a terminal with: sudo apt install rclone"
+
+#: einrichtung.py
+msgid "Bitte zuerst im Browser anmelden."
+msgstr "Please sign in with the browser first."
+
+#: einrichtung.py
+msgid "Bitte einen einfachen Ordnernamen eingeben."
+msgstr "Please enter a simple folder name."
+
+#: einrichtung.py
+msgid "Abbrechen"
+msgstr "Cancel"
+
+#: einrichtung.py
+msgid "Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ..."
+msgstr "Please enter your Linux password when asked for it ..."
+
+#: einrichtung.py
+msgid "Interne Platte einrichten"
+msgstr "Set up internal drive"
+
+#: einrichtung.py
+msgid "Einrichten"
+msgstr "Set up"
+
+#: einrichtung.py
+msgid "Google Drive einrichten"
+msgstr "Set up Google Drive"
+
+#: einrichtung.py
+msgid "Übernehmen"
+msgstr "Apply"
+
+#: einrichtung.py
+msgid "Was sichern?"
+msgstr "What to back up?"
+
+#: einrichtung.py
+msgid "Dein Home-Ordner ist immer dabei: Dokumente, Bilder und die Einstellungen deiner Programme. Systemeinstellungen und die Liste deiner Programme kommen von selbst mit."
+msgstr "Your home folder is always included: documents, pictures and the settings of your programs. System settings and the list of your programs are added automatically."
+
+#: einrichtung.py
+msgid "Wohin sichern?"
+msgstr "Where to?"
+
+#: einrichtung.py
+msgid "Eins genügt, zwei verschiedene sind am sichersten. Alles davon lässt sich später hinzufügen oder wieder entfernen."
+msgstr "One is enough, two different ones are safest. You can add or remove any of this later."
+
+#: einrichtung.py
+msgid "Bitte mindestens ein Ziel ankreuzen."
+msgstr "Please tick at least one destination."
+
+#: einrichtung.py
+msgid "Cloud"
+msgstr "Cloud"
+
+#: einrichtung.py
+msgid "Der Anbieter sieht nur verschlüsselte Daten."
+msgstr "The provider only sees encrypted data."
+
+#: einrichtung.py
+msgid "Dokumente, Bilder und Schreibtisch"
+msgstr "Documents, pictures and desktop"
+
+#: einrichtung.py
+msgid "das ganze Home (kann lange dauern und viel Platz brauchen)"
+msgstr "the whole home folder (can take long and need a lot of space)"
+
+#: einrichtung.py
+msgid "auch im Akkubetrieb hochladen"
+msgstr "upload on battery as well"
+
+#: einrichtung.py
+msgid "auch in getakteten Netzen hochladen, zum Beispiel über das Handy"
+msgstr "also upload on metered networks, for example via your phone"
+
+#: einrichtung.py
+msgid "Wann sichern?"
+msgstr "When to back up?"
+
+#: einrichtung.py
+msgid "eine externe Platte beim Einstecken sofort sichern"
+msgstr "back up an external drive as soon as it is connected"
+
+#: einrichtung.py
+msgid "nachts dafür aus dem Standby aufwachen und danach wieder schlafen"
+msgstr "wake up from standby for this at night and go back to sleep afterwards"
+
+#: einrichtung.py
+msgid "Drucken"
+msgstr "Print"
+
+#: einrichtung.py
+msgid "Das hat nicht geklappt. Bitte schreib das Passwort ab."
+msgstr "This did not work. Please write the password down."
+
+#: einrichtung.py
+msgid "Passwort für die Sicherungen"
+msgstr "Password for the backups"
+
+#: einrichtung.py
+msgid "Sicheres Passwort vorschlagen"
+msgstr "Suggest a secure password"
+
+#: einrichtung.py
+msgid "Notfallblatt drucken ..."
+msgstr "Print emergency sheet ..."
+
+#: einrichtung.py
+msgid "anzeigen"
+msgstr "show"
+
+#: einrichtung.py
+msgid "Ich habe es außerhalb dieses Rechners notiert"
+msgstr "I have noted it somewhere other than this computer"
+
+#: einrichtung.py
+msgid "Bitte mindestens acht Zeichen, besser vier zufällige Wörter."
+msgstr "At least eight characters, please. Four random words are better."
+
+#: einrichtung.py
+msgid "Die beiden Eingaben sind nicht gleich."
+msgstr "The two entries are not the same."
+
+#: einrichtung.py
+msgid "Bitte notiere das Passwort zuerst."
+msgstr "Please note the password first."
+
+#: einrichtung.py
+msgid "Zusammenfassung"
+msgstr "Summary"
+
+#: einrichtung.py
+msgid "Bis hierhin ist noch nichts geändert."
+msgstr "Nothing has been changed up to this point."
+
+#: einrichtung.py
+msgid "Jetzt einrichten"
+msgstr "Set up now"
+
+#: einrichtung.py
+msgid "Mit „Jetzt einrichten“ geht es los. Dein Linux-Passwort wird einmal gebraucht."
+msgstr "“Set up now” starts it. Your Linux password is needed once."
+
+#: einrichtung.py
+msgid "Eingerichtet. Jetzt ausprobieren?"
+msgstr "All set up. Try it now?"
+
+#: einrichtung.py
+msgid "Eine Sicherung ist erst dann eine, wenn das Zurückholen geklappt hat. Beides geht hier gleich."
+msgstr "A backup only counts once restoring has worked. You can do both right here."
+
+#: einrichtung.py
+msgid "1. Jetzt zum ersten Mal sichern"
+msgstr "1. Back up for the first time now"
+
+#: einrichtung.py
+msgid "2. Probeweise zurückholen und vergleichen"
+msgstr "2. Restore as a test and compare"
+
+#: einrichtung.py
+msgid "Das erste Mal dauert länger, je nach Datenmenge auch Stunden. Du kannst das Fenster schließen, die Sicherung läuft weiter. In der Übersicht siehst du, wie weit sie ist."
+msgstr "The first time takes longer, even hours depending on the amount of data. You can close this window, the backup keeps running. The overview shows how far it is."
+
+#: einrichtung.py
+msgid "Läuft ..."
+msgstr "Running ..."
+
+#: einrichtung.py
+msgid "Restwell einrichten"
+msgstr "Set up Restwell"
+
+#: einrichtung.py
+msgid "Auf der Systemplatte selbst\nOhne zweite Platte. Hilft, wenn du etwas versehentlich löschst oder überschreibst, aber nicht, wenn die Platte ausfällt."
+msgstr "On the system drive itself\nNo second drive. Helps if you delete or overwrite something by mistake, but not if the drive fails."
+
+#: einrichtung.py
+msgid "Keine passende Platte gefunden. Bitte einstecken und „Neu suchen“. Platten, auf denen gerade etwas geöffnet oder fest eingehängt ist, werden nicht angeboten."
+msgstr "No suitable drive found. Please connect one and click “Search again”. Drives with open files or fixed mounts are not offered."
+
+#: einrichtung.py
+msgid "LÖSCHEN"
+msgstr "DELETE"
+
+#: einrichtung.py
+msgid "Es wird eine Kopie des Zugangs gemacht. Eine neue Anmeldung bei Google ist nicht nötig."
+msgstr "A copy of the access is made. You do not need to sign in to Google again."
+
+#: einrichtung.py
+msgid "Der neue Zugang sieht nur, was er selbst angelegt hat, nicht den Rest deines Google Drive."
+msgstr "The new access only sees what it created itself, not the rest of your Google Drive."
+
+#: einrichtung.py
+msgid "Jeden Tag ein Stand auf eine Platte in diesem Rechner. Frühere Fassungen deiner Dateien bleiben erhalten, wie bei einer Zeitmaschine. Das ist mehr als eine Spiegelung, die auch jeden Fehler mitmacht. Außerdem wird jeden Tag mit dem Vortag verglichen und bei Spuren eines Trojaners gewarnt.<br><b>Ersetzt keine externe Platte und keine Cloud:</b> Bei Diebstahl, Brand oder Defekt des Rechners ist auch die interne Platte weg."
+msgstr "Every day a snapshot goes to a drive in this computer. Earlier versions of your files are kept, like in a time machine. This is more than a mirror, which would copy every mistake as well. Each day is also compared with the day before, and you are warned about signs of ransomware.<br><b>Replaces neither an external drive nor the cloud:</b> If the computer is stolen, burns or breaks, the internal drive is gone too."
+
+#: einrichtung.py
+msgid "Was kommt darauf?"
+msgstr "What goes on it?"
+
+#: einrichtung.py
+msgid "Bitte mindestens eine Quelle ankreuzen."
+msgstr "Please tick at least one source."
+
+#: einrichtung.py
+msgid "Weitere Ordner außerhalb davon, zum Beispiel auf einem zweiten Laufwerk:"
+msgstr "More folders outside of it, for example on a second drive:"
+
+#: einrichtung.py
+msgid "Ordner hinzufügen ..."
+msgstr "Add folder ..."
+
+#: einrichtung.py
+msgid "Entfernen"
+msgstr "Remove"
+
+#: einrichtung.py
+msgid "Welcher Ordner soll gesichert werden?"
+msgstr "Which folder should be backed up?"
+
+#: einrichtung.py
+msgid "Schon dabei"
+msgstr "Already included"
+
+#: einrichtung.py
+msgid "Dieser Ordner liegt in deinem Home und wird ohnehin gesichert."
+msgstr "This folder is inside your home folder and is backed up anyway."
+
+#: einrichtung.py
+msgid "Eine USB-Platte, die du ab und zu ansteckst. Schützt auch bei Defekt und Diebstahl des Rechners und vor Trojanern, wenn sie danach wieder abgezogen wird."
+msgstr "A USB drive you connect now and then. Also protects if the computer breaks or is stolen, and against ransomware if you unplug it afterwards."
+
+#: einrichtung.py
+msgid "Zum Beispiel Google Drive. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf diesem Rechner verschlüsselt."
+msgstr "For example Google Drive. Runs on its own and also protects against fire and theft. Everything is encrypted on this computer first."
+
+#: einrichtung.py
+msgid "Eine zweite Platte in diesem Rechner. Jeden Tag ein Stand, wie eine Zeitmaschine, und täglich eine Warnung vor Trojanern. Nur zusammen mit einem der beiden anderen richtig sicher."
+msgstr "A second drive in this computer. A snapshot every day, like a time machine, and a daily ransomware warning. Only really safe together with one of the other two."
+
+#: einrichtung.py
+msgid "Welche Platte in diesem Rechner?"
+msgstr "Which drive in this computer?"
+
+#: einrichtung.py
+msgid "Bitte die Platte jetzt einstecken und auswählen."
+msgstr "Please connect the drive now and select it."
+
+#: einrichtung.py
+msgid "Was hochladen? Genauer geht es später unter „Einstellungen“, „Cloud-Auswahl“."
+msgstr "What to upload? You can be more precise later under “Settings”, “Cloud selection”."
+
+#: einrichtung.py
+msgid "Hetzner Storage Box, eigener Server (SFTP), S3 oder B2: hier zurück, ohne Cloud weiter, und danach unter „Einstellungen“, „Cloud“ einrichten."
+msgstr "Hetzner Storage Box, your own server (SFTP), S3 or B2: go back here, continue without the cloud and set it up afterwards under “Settings”, “Cloud”."
+
+#: einrichtung.py
+msgid "Jeden Tag um"
+msgstr "Every day at"
+
+#: einrichtung.py
+msgid "Uhr"
+msgstr "o'clock"
+
+#: einrichtung.py
+msgid "War der Rechner da aus oder im Standby, wird die Sicherung nachgeholt, sobald er wieder läuft. Auch eine unterbrochene Sicherung geht von selbst weiter."
+msgstr "If the computer is off or in standby then, the backup is made up for as soon as it runs again. An interrupted backup also continues on its own."
+
+#: einrichtung.py
+msgid "Drucken geht auf diesem System nicht. Bitte schreib das Passwort ab."
+msgstr "Printing does not work on this system. Please write the password down."
+
+#: einrichtung.py
+msgid "<b>Ohne dieses Passwort sind alle Sicherungen verloren.</b> Niemand kann es zurücksetzen. Schreib es auf und bewahre es <b>außerhalb dieses Rechners</b> auf, zum Beispiel bei deinen wichtigen Papieren. Im Alltag brauchst du es nicht."
+msgstr "<b>Without this password all backups are lost.</b> Nobody can reset it. Write it down and keep it <b>somewhere other than this computer</b>, for example with your important papers. You do not need it in everyday use."
+
+#: einrichtung.py
+msgid "Schreib es ab oder drucke es aus. Tippe es dann unten <b>vom Zettel</b> ein, so fällt ein Schreibfehler sofort auf. Beim Tippen verschwindet es hier. "
+msgstr "Write it down or print it. Then type it in below <b>from your note</b>, so a mistake shows up right away. It disappears here while you type. "
+
+#: einrichtung.py
+msgid "Passwort:"
+msgstr "Password:"
+
+#: einrichtung.py
+msgid "Wiederholen:"
+msgstr "Repeat:"
+
+#: einrichtung.py
+msgid "Weiter"
+msgstr "Next"
+
+#: einrichtung.py
+msgid "Zurück"
+msgstr "Back"
+
+#: einrichtung.py
+msgid "Fertig"
+msgstr "Done"
+
+#: einrichtung.py
+msgid "Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________"
+msgstr "Cloud: Google Drive, folder restic-archiv. Account: ______________________________"
+
+#: einrichtung.py
+msgid "Gesichert werden: "
+msgstr "Backed up: "
+
+#: einrichtung.py
+msgid "kein Dateisystem zu erkennen, zum Beispiel VeraCrypt"
+msgstr "no file system recognised, for example VeraCrypt"
+
+#: einrichtung.py
+msgid "Es wird nichts gelöscht. Eigene Dateien darauf bleiben für dich erreichbar, danach unter /mnt. Gesperrt ist nur der Ordner mit dem Archiv."
+msgstr "Nothing is deleted. Your own files on it stay available to you, afterwards under /mnt. Only the archive folder is locked."
+
+#: einrichtung.py
+msgid "✅ Angemeldet."
+msgstr "✅ Signed in."
+
+#: einrichtung.py
+msgid "Hat nicht geklappt"
+msgstr "Did not work"
+
+#: einrichtung.py
+msgid "Dein Gerät hat einen Akku. Es wird deshalb nicht zum Sichern geweckt, es könnte ja in der Tasche stecken."
+msgstr "Your device has a battery. It is therefore not woken up for backups, as it might be in your bag."
+
+#: einrichtung.py
+msgid "Gespeichert: {0}\n\nIn dieser Datei steht dein Passwort lesbar. Druck sie aus oder leg sie auf einen USB-Stick, und lösche sie danach von diesem Rechner. Sie hilft dir nicht, wenn der Rechner kaputt ist."
+msgstr "Saved: {0}\n\nThis file contains your password in readable form. Print it or put it on a USB stick, then delete it from this computer. It is of no use to you if the computer breaks."
+
+#: einrichtung.py
+msgid "Hat nicht geklappt."
+msgstr "Did not work."
+
+#: einrichtung.py
+msgid "Gesichert."
+msgstr "Backed up."
+
+#: einrichtung.py
+msgid "Das Zurückholen klappt."
+msgstr "Restoring works."
+
+#: einrichtung.py
+msgid "❌ Das hat nicht geklappt. Bitte die Ausgabe ansehen."
+msgstr "❌ This did not work. Please look at the output."
+
+#: einrichtung.py
+msgid "Jeden Tag um {0} Uhr"
+msgstr "Every day at {0}"
+
+#: einrichtung.py
+msgid "Vorhandener Zugang „{0}“ ({1})"
+msgstr "Existing remote “{0}” ({1})"
+
+#: einrichtung.py
+msgid "Google Drive"
+msgstr "Google Drive"
+
+#: einrichtung.py
+msgid "Abgebrochen."
+msgstr "Cancelled."
+
+#: einrichtung.py
+msgid "Externe Platte „{0}“, Ordner restic-archiv"
+msgstr "External drive “{0}”, folder restic-archiv"
+
+#: einrichtung.py
+msgid "Interne Platte „{0}“ in diesem Rechner, Ordner restic-archiv"
+msgstr "Internal drive “{0}” in this computer, folder restic-archiv"
+
+#: einrichtung.py
+msgid "Cloud: Ordner „{0}“, {1}"
+msgstr "Cloud: folder “{0}”, {1}"
+
+#: einrichtung.py
+msgid "das ganze Home"
+msgstr "the whole home folder"
+
+#: einrichtung.py
+msgid "{0}, Partition mit {1} {2} ({3})\nSo verwenden, wie sie ist. Nichts wird gelöscht."
+msgstr "{0}, partition with {1} {2} ({3})\nUse it as it is. Nothing is deleted."
+
+#: einrichtung.py
+msgid "{0}, {1}\nNicht so verwendbar, wie sie ist: {2}."
+msgstr "{0}, {1}\nCannot be used as it is: {2}."
+
+#: einrichtung.py
+msgid "{0}, {1}, Nr. {2}\nLeer machen und neu einrichten. ALLES darauf wird gelöscht."
+msgstr "{0}, {1}, no. {2}\nErase and set up from scratch. EVERYTHING on it is deleted."
+
+#: einrichtung.py
+msgid "Laufwerk unter {0}, {1} frei\nSo verwenden (auch für VeraCrypt)."
+msgstr "Volume at {0}, {1} free\nUse it as it is (works for VeraCrypt too)."
+
+#: einrichtung.py
+msgid "Darauf ist jetzt: {0}"
+msgstr "On it now: {0}"
+
+#: einrichtung.py
+msgid "Die Anmeldung hat nicht geklappt. {0}"
+msgstr "Signing in did not work. {0}"
+
+#: einrichtung.py
+msgid "{0} „{1}“: "
+msgstr "{0} “{1}”: "
+
+#: einrichtung.py
+msgid "auf der Systemplatte"
+msgstr "on the system drive"
+
+#: einrichtung.py
+msgid "<b>{0}, Nr. {1}, wird jetzt formatiert, alles darauf geht verloren</b>"
+msgstr "<b>{0}, no. {1}, will be formatted now, everything on it is lost</b>"
+
+#: einrichtung.py
+msgid "nicht erkennbar"
+msgstr "not recognised"
+
+#: einstellen.py
+msgid "Nichts geändert: "
+msgstr "Nothing changed: "
+
+#: einstellen.py
+msgid "unerwartete Daten"
+msgstr "unexpected data"
+
+#: einstellen.py
+msgid "ungültige Alarmgrenze"
+msgstr "invalid alarm limit"
+
+#: einstellen.py
+msgid "ungültige Liste"
+msgstr "invalid list"
+
+#: einstellen.py
+msgid "unlesbare Daten"
+msgstr "unreadable data"
+
+#: einstellen.py
+msgid "sicherung.conf wäre fehlerhaft"
+msgstr "sicherung.conf would be broken"
+
+#: einstellen.py
+msgid "ungültiger Wert für {0}"
+msgstr "invalid value for {0}"
+
+#: fortschritt.py
+msgid "etwa"
+msgstr "about"
+
+#: fortschritt.py
+msgid "mindestens"
+msgstr "at least"
+
+#: fortschritt.py
+msgid "Nach der Unterbrechung zählt zunächst nur der sichere Stand. Was davon schon verzeichnet war, wird beim Einlesen wieder angerechnet, höchstens die letzten Minuten gehen noch einmal hoch."
+msgstr "After the interruption only the safe progress counts at first. Whatever was already recorded is credited again while reading, at most the last few minutes are uploaded once more."
+
+#: fortschritt.py
+msgid "unbekannt, solange nichts hochgeht"
+msgstr "unknown while nothing is being uploaded"
+
+#: fortschritt.py
+msgid "Sichere {0}"
+msgstr "Backing up {0}"
+
+#: fortschritt.py
+msgid "nur aus früheren Etappen geschätzt"
+msgstr "only estimated from earlier stages"
+
+#: fortschritt.py
+msgid "{0}: {1} {2:.2f} %, {3} von {4}"
+msgstr "{0}: {1} {2:.2f} %, {3} of {4}"
+
+#: fortschritt.py
+msgid "wird ermittelt"
+msgstr "being determined"
+
+#: fortschritt.py
+msgid "Etappe {0} von {1}"
+msgstr "stage {0} of {1}"
+
+#: fortschritt.py
+msgid "in diesem Lauf hochgeladen: {0}"
+msgstr "uploaded in this run: {0}"
+
+#: fortschritt.py
+msgid "liest schon Gesichertes ein"
+msgstr "reading what is already backed up"
+
+#: fortschritt.py
+msgid "Upload nicht messbar"
+msgstr "upload cannot be measured"
+
+#: fortschritt.py
+msgid "Fehler:"
+msgstr "Error:"
+
+#: fortschritt.py
+msgid "Die Schätzung war um {0} zu hoch und wurde korrigiert."
+msgstr "The estimate was {0} too high and has been corrected."
+
+#: fortschritt.py
+msgid "Tempo {0}/s"
+msgstr "speed {0}/s"
+
+#: fortschritt.py
+msgid "noch etwa {0}"
+msgstr "about {0} left"
+
+#: fortschritt.py
+msgid "Restzeit {0}"
+msgstr "time left: {0}"
+
+#: fortschritt.py
+msgid "Genaue Fortschrittsanzeige nicht möglich: {0!r}"
+msgstr "Detailed progress display not possible: {0!r}"
+
+#: fortschritt.py
+msgid "Genaue Fortschrittsanzeige ausgefallen: {0!r}"
+msgstr "Detailed progress display failed: {0!r}"
+
+#: fortschritt.py
+msgid "seit {0} Uhr geht nichts hoch"
+msgstr "nothing uploaded since {0}"
+
+#: fortschritt.py
+msgid "{0}: {1:.0f} %, {2} von {3}"
+msgstr "{0}: {1:.0f} %, {2} of {3}"
+
+#: fortschritt.py
+msgid "Dateien: {0} neu, {1} geändert, {2} unverändert"
+msgstr "Files: {0} new, {1} changed, {2} unmodified"
+
+#: fortschritt.py
+msgid "Dazugekommen: {0} ({1} gepackt)"
+msgstr "Added: {0} ({1} compressed)"
+
+#: fortschritt.py
+msgid "Verarbeitet: {0} Dateien, {1} in {2:.1f} min, Stand {3}"
+msgstr "Processed: {0} files, {1} in {2:.1f} min, snapshot {3}"
+
+#: fortschritt.py
+msgid "jetzt im Schnitt {0}/s, um {1} Uhr wechselt das Tempolimit"
+msgstr "now {0}/s on average, the speed limit changes at {1}"
+
+#: fortschritt.py
+msgid ", noch etwa {0}"
+msgstr ", about {0} left"
+
+#: konfig.py
+msgid "Das Format ist schon aktuell."
+msgstr "The format is already up to date."
+
+#: konfig.py
+msgid "Eine Quelle ist doppelt eingetragen"
+msgstr "A source is listed twice"
+
+#: konfig.py
+msgid "Ein Pfad enthält ein Zeichen, das hier nicht vorkommen darf"
+msgstr "A path contains a character that is not allowed here"
+
+#: konfig.py
+msgid "Der Name darf nur Buchstaben und Ziffern enthalten."
+msgstr "The name may only contain letters and digits."
+
+#: konfig.py
+msgid "Die geänderte Datei wäre fehlerhaft, nichts geändert."
+msgstr "The changed file would be broken, nothing changed."
+
+#: konfig.py
+msgid "Die bisherige sicherung.conf ließ sich nicht lesen: "
+msgstr "The existing sicherung.conf could not be read: "
+
+#: konfig.py
+msgid "In sicherung.conf fehlt "
+msgstr "Missing in sicherung.conf: "
+
+#: konfig.py
+msgid "Die Übernahme der Einstellungen ging nicht auf bei: "
+msgstr "The settings could not be carried over exactly, differences in: "
+
+#: konfig.py
+msgid "Übernommene Quellen: "
+msgstr "Sources carried over: "
+
+#: konfig.py
+msgid "QUELLEN fehlt in "
+msgstr "QUELLEN is missing in "
+
+#: konfig.py
+msgid "Mindestens eine Quelle ist nötig."
+msgstr "At least one source is required."
+
+#: konfig.py
+msgid "EXTERNE fehlt in "
+msgstr "EXTERNE is missing in "
+
+#: konfig.py
+msgid "Diesen Ordner kann ich nicht als Quelle nehmen."
+msgstr "This folder cannot be used as a source."
+
+#: konfig.py
+msgid "Das ist ein Ordner aus dem Netz oder aus einer Cloud. Der lässt sich nicht als Quelle nehmen."
+msgstr "This is a folder from the network or from a cloud. It cannot be used as a source."
+
+#: konfig.py
+msgid "Bei {0} fehlt die schließende Klammer"
+msgstr "The closing parenthesis is missing for {0}"
+
+#: konfig.py
+msgid "Unbekannte Quelle: {0}"
+msgstr "Unknown source: {0}"
+
+#: konfig.py
+msgid ". Interne Platte: {0}"
+msgstr ". Internal drive: {0}"
+
+#: konfig.py
+msgid "{0} bitte auf mehrere Zeilen verteilen"
+msgstr "Please spread {0} over several lines"
+
+#: konfig.py
+msgid "Bei der Platte {0} steht eine unbekannte Quelle: {1}"
+msgstr "Drive {0} lists an unknown source: {1}"
+
+#: konfig.py
+msgid "Den Namen {0} gibt es schon."
+msgstr "The name {0} already exists."
+
+#: konfig.py
+msgid "Eine eigene Quelle namens {0} gibt es nicht."
+msgstr "There is no custom source named {0}."
+
+#: konfig.py
+msgid "{0} wird noch gesichert auf: {1}"
+msgstr "{0} is still backed up to: {1}"
+
+#: konfig.py
+msgid "Diese interne Platte kann ich nicht eintragen."
+msgstr "This internal drive cannot be added."
+
+#: konfig.py
+msgid "Diese Platte ist schon als externe eingetragen."
+msgstr "This drive is already registered as an external one."
+
+#: konfig.py
+msgid "ungültige PARTUUID"
+msgstr "invalid PARTUUID"
+
+#: konfig.py
+msgid "Diese Platte ist schon eingetragen."
+msgstr "This drive is already registered."
+
+#: konfig.py
+msgid "Eine Platte namens {0} gibt es nicht."
+msgstr "There is no drive named {0}."
+
+#: konfig.py
+msgid "unbekannter Befehl "
+msgstr "unknown command "
+
+#: mount_anpassen.py
+msgid "Das Skript sieht anders aus als erwartet, nichts geändert."
+msgstr "The script looks different than expected, nothing changed."
+
+#: mount_anpassen.py
+msgid "Keine Laufwerke in VOLUMES gefunden."
+msgstr "No drives found in VOLUMES."
+
+#: oberflaeche.py
+msgid "Home"
+msgstr "Home"
+
+#: oberflaeche.py
+msgid "Auswahl für die Cloud"
+msgstr "Cloud selection"
+
+#: oberflaeche.py
+msgid "Systemteil"
+msgstr "System part"
+
+#: oberflaeche.py
+msgid "VeraCrypt-Container"
+msgstr "VeraCrypt containers"
+
+#: oberflaeche.py
+msgid "Ausnahmen"
+msgstr "Exceptions"
+
+#: oberflaeche.py
+msgid "eingehängt für die Sicherung, nicht abziehen"
+msgstr "mounted for the backup, do not unplug"
+
+#: oberflaeche.py
+msgid "noch nie"
+msgstr "never"
+
+#: oberflaeche.py
+msgid "1 Minute"
+msgstr "1 minute"
+
+#: oberflaeche.py
+msgid "ausgehängt, aber noch eingeschaltet"
+msgstr "unmounted, but still powered on"
+
+#: oberflaeche.py
+msgid "Bestanden, alles in Ordnung."
+msgstr "Passed, everything is fine."
+
+#: oberflaeche.py
+msgid "Nicht bestanden. Bitte die Ausgabe ansehen."
+msgstr "Failed. Please look at the output."
+
+#: oberflaeche.py
+msgid "%d.%m.%Y"
+msgstr "%d %b %Y"
+
+#: oberflaeche.py
+msgid "ausgehängt und abgeschaltet, kann heraus"
+msgstr "unmounted and powered off, safe to remove"
+
+#: oberflaeche.py
+msgid "Jetzt sichern"
+msgstr "Back up now"
+
+#: oberflaeche.py
+msgid "Mehr"
+msgstr "More"
+
+#: oberflaeche.py
+msgid "Wird geladen ..."
+msgstr "Loading ..."
+
+#: oberflaeche.py
+msgid "Schließen"
+msgstr "Close"
+
+#: oberflaeche.py
+msgid "liegt auf der Systemplatte, hilft nicht bei einem Plattendefekt"
+msgstr "is on the system drive, does not help if the drive fails"
+
+#: oberflaeche.py
+msgid "nicht gefunden"
+msgstr "not found"
+
+#: oberflaeche.py
+msgid "eingehängt"
+msgstr "mounted"
+
+#: oberflaeche.py
+msgid "wird zum Sichern von selbst eingehängt"
+msgstr "is mounted automatically for backups"
+
+#: oberflaeche.py
+msgid "Eigenen Ordner hinzufügen ..."
+msgstr "Add a folder of your own ..."
+
+#: oberflaeche.py
+msgid "Systemteil, VeraCrypt-Container und Ausnahmen kommen immer mit."
+msgstr "System part, VeraCrypt containers and exceptions are always included."
+
+#: oberflaeche.py
+msgid "Wählst du etwas ab, wird es ab jetzt nicht mehr gesichert. Frühere Stände bleiben auf der Platte."
+msgstr "Anything you deselect is no longer backed up from now on. Earlier snapshots stay on the drive."
+
+#: oberflaeche.py
+msgid "Speichern"
+msgstr "Save"
+
+#: oberflaeche.py
+msgid "Platte hinzufügen"
+msgstr "Add drive"
+
+#: oberflaeche.py
+msgid "Platte:"
+msgstr "Drive:"
+
+#: oberflaeche.py
+msgid "z. B. klein2 (nur Buchstaben und Ziffern)"
+msgstr "e.g. small2 (letters and digits only)"
+
+#: oberflaeche.py
+msgid "Leer machen und neu einrichten (alles darauf wird gelöscht)"
+msgstr "Erase and set up from scratch (everything on it is deleted)"
+
+#: oberflaeche.py
+msgid "So verwenden, wie sie ist (nichts wird gelöscht)"
+msgstr "Use it as it is (nothing is deleted)"
+
+#: oberflaeche.py
+msgid "Vorgehen:"
+msgstr "How:"
+
+#: oberflaeche.py
+msgid "Partition:"
+msgstr "Partition:"
+
+#: oberflaeche.py
+msgid "Sichern:"
+msgstr "Back up:"
+
+#: oberflaeche.py
+msgid "Hinzufügen"
+msgstr "Add"
+
+#: oberflaeche.py
+msgid "Bitte eine Platte einstecken und neu suchen."
+msgstr "Please connect a drive and search again."
+
+#: oberflaeche.py
+msgid "<b>Auffällige Änderungen an deinen Dateien.</b><br>Keine externe Platte einstecken, bevor du das geprüft hast."
+msgstr "<b>Suspicious changes to your files.</b><br>Do not connect an external drive before you have checked this."
+
+#: oberflaeche.py
+msgid "Ansehen"
+msgstr "View"
+
+#: oberflaeche.py
+msgid "Einrichten ..."
+msgstr "Set up ..."
+
+#: oberflaeche.py
+msgid "Platte hinzufügen ..."
+msgstr "Add drive ..."
+
+#: oberflaeche.py
+msgid "Interne Platte einrichten ..."
+msgstr "Set up internal drive ..."
+
+#: oberflaeche.py
+msgid "Freiwillig: jeden Tag ein Stand auf eine Platte in diesem Rechner, mit täglicher Warnung vor Trojanern"
+msgstr "Optional: a snapshot every day on a drive in this computer, with a daily ransomware warning"
+
+#: oberflaeche.py
+msgid "Bericht jetzt erstellen"
+msgstr "Create report now"
+
+#: oberflaeche.py
+msgid "Prüft dabei 5 GiB des Archivs auf der internen Platte und dauert deshalb einen Moment"
+msgstr "Also checks 5 GiB of the archive on the internal drive, so it takes a moment"
+
+#: oberflaeche.py
+msgid "<b>Noch wird nichts gesichert.</b><br>Der Assistent führt dich durch: Was, wohin, Passwort, fertig."
+msgstr "<b>Nothing is backed up yet.</b><br>The assistant guides you: what, where to, password, done."
+
+#: oberflaeche.py
+msgid "Dateien zurückholen ..."
+msgstr "Restore files ..."
+
+#: oberflaeche.py
+msgid "Test-Wiederherstellung (Dokumente)"
+msgstr "Test restore (documents)"
+
+#: oberflaeche.py
+msgid "Test-Wiederherstellung (Ordner wählen) ..."
+msgstr "Test restore (choose folder) ..."
+
+#: oberflaeche.py
+msgid "Stichprobe prüfen"
+msgstr "Check a sample"
+
+#: oberflaeche.py
+msgid "Ganzes Archiv prüfen (dauert Stunden)"
+msgstr "Check the whole archive (takes hours)"
+
+#: oberflaeche.py
+msgid "Passwörter verwalten ..."
+msgstr "Manage passwords ..."
+
+#: oberflaeche.py
+msgid "Welcher Ordner soll testweise zurückgeholt werden?"
+msgstr "Which folder should be restored as a test?"
+
+#: oberflaeche.py
+msgid "Auffällige Änderungen"
+msgstr "Suspicious changes"
+
+#: oberflaeche.py
+msgid "Kannst du dir diese Änderungen erklären, etwa weil du viel verschoben oder gelöscht hast?"
+msgstr "Can you explain these changes, for example because you moved or deleted a lot?"
+
+#: oberflaeche.py
+msgid "Ja, Alarm aufheben"
+msgstr "Yes, clear the alarm"
+
+#: oberflaeche.py
+msgid "Nein, Alarm behalten"
+msgstr "No, keep the alarm"
+
+#: oberflaeche.py
+msgid "Öffnen"
+msgstr "Open"
+
+#: oberflaeche.py
+msgid "Wähle, aus welcher Sicherung du etwas zurückholen möchtest, und klicke auf Öffnen."
+msgstr "Choose the backup you want to restore from and click Open."
+
+#: oberflaeche.py
+msgid "Ausgewähltes zurückholen ..."
+msgstr "Restore selected ..."
+
+#: oberflaeche.py
+msgid "Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt."
+msgstr "One moment. You will be asked for your Linux password."
+
+#: oberflaeche.py
+msgid "Lade die Liste der Stände ..."
+msgstr "Loading the list of snapshots ..."
+
+#: oberflaeche.py
+msgid "Dateien oder Ordner markieren, mehrere mit gedrückter Strg-Taste."
+msgstr "Select files or folders, several with the Ctrl key held down."
+
+#: oberflaeche.py
+msgid "Wiederhergestellt"
+msgstr "Restored"
+
+#: oberflaeche.py
+msgid "Wohin soll es zurückgeholt werden?"
+msgstr "Where should it be restored to?"
+
+#: oberflaeche.py
+msgid "Ermittle, wie viel es ist ..."
+msgstr "Working out how much it is ..."
+
+#: oberflaeche.py
+msgid "Aktualisieren"
+msgstr "Refresh"
+
+#: oberflaeche.py
+msgid "Jedes dieser Passwörter öffnet das ganze Archiv. Die Passwörter selbst kann niemand anzeigen, nur ihre Bezeichnung."
+msgstr "Each of these passwords opens the whole archive. Nobody can display the passwords themselves, only their labels."
+
+#: oberflaeche.py
+msgid "Passwort eintippen und sehen, zu welchem Eintrag es gehört"
+msgstr "Type a password and see which entry it belongs to"
+
+#: oberflaeche.py
+msgid "Gleich wirst du nach deinem Linux-Passwort gefragt ..."
+msgstr "You will be asked for your Linux password ..."
+
+#: oberflaeche.py
+msgid "Die Platte wird eingeschaltet. Steckt sie nicht, bitte jetzt einstecken. Es wird dabei nichts gesichert."
+msgstr "The drive is being powered on. If it is not connected, please connect it now. Nothing is backed up while doing so."
+
+#: oberflaeche.py
+msgid "Einen Moment ..."
+msgstr "One moment ..."
+
+#: oberflaeche.py
+msgid "Welches ist es?"
+msgstr "Which one is it?"
+
+#: oberflaeche.py
+msgid "\n\nDanach bleibt nur noch das Passwort des Dienstes. Hast du es außerhalb dieses Rechners aufbewahrt? Ohne ein gültiges Passwort ist das Archiv verloren."
+msgstr "\n\nAfter that only the password of the service is left. Have you kept it somewhere other than this computer? Without a valid password the archive is lost."
+
+#: oberflaeche.py
+msgid "Das Archiv wird gerade benutzt, wahrscheinlich läuft eine Sicherung. Bitte danach noch einmal versuchen."
+msgstr "The archive is in use, probably by a running backup. Please try again afterwards."
+
+#: oberflaeche.py
+msgid "Hat nicht geklappt: "
+msgstr "Did not work: "
+
+#: oberflaeche.py
+msgid "Passwort hinzufügen"
+msgstr "Add password"
+
+#: oberflaeche.py
+msgid "nur zum Wiedererkennen, für jeden mit Zugang lesbar"
+msgstr "only to recognise it, readable for everyone with access"
+
+#: oberflaeche.py
+msgid "Bezeichnung:"
+msgstr "Label:"
+
+#: oberflaeche.py
+msgid "Bitte eine Bezeichnung aus Buchstaben und Ziffern eingeben."
+msgstr "Please enter a label made of letters and digits."
+
+#: oberflaeche.py
+msgid "Telegram einrichten"
+msgstr "Set up Telegram"
+
+#: oberflaeche.py
+msgid "1. In Telegram den Bot <b>@BotFather</b> öffnen (mit blauem Haken) und <b>/newbot</b> schicken. Er fragt nach einem Namen und antwortet mit einem Schlüssel, dem Token.<br>2. Den Token hier einfügen und auf „Verbinden“ klicken.<br>3. Deinen neuen Bot in Telegram öffnen und ihm „Hallo“ schicken."
+msgstr "1. In Telegram, open the bot <b>@BotFather</b> (with the blue tick) and send <b>/newbot</b>. It asks for a name and answers with a key, the token.<br>2. Paste the token here and click “Connect”.<br>3. Open your new bot in Telegram and send it “Hello”."
+
+#: oberflaeche.py
+msgid "Token"
+msgstr "Token"
+
+#: oberflaeche.py
+msgid "Verbinden"
+msgstr "Connect"
+
+#: oberflaeche.py
+msgid "Jetzt dem Bot in Telegram „Hallo“ schicken. Ich warte bis zu drei Minuten ..."
+msgstr "Now send “Hello” to the bot in Telegram. I will wait up to three minutes ..."
+
+#: oberflaeche.py
+msgid "Zugang zum Speicher einrichten"
+msgstr "Set up access to the storage"
+
+#: oberflaeche.py
+msgid "z. B. u123456.your-storagebox.de"
+msgstr "e.g. u123456.your-storagebox.de"
+
+#: oberflaeche.py
+msgid "Server:"
+msgstr "Server:"
+
+#: oberflaeche.py
+msgid "Benutzer:"
+msgstr "User:"
+
+#: oberflaeche.py
+msgid "Port:"
+msgstr "Port:"
+
+#: oberflaeche.py
+msgid "1. Zugang anlegen"
+msgstr "1. Create access"
+
+#: oberflaeche.py
+msgid "Das Passwort des Anbieters wird hier nicht gebraucht. Die Sicherung meldet sich mit einem eigenen Schlüssel an."
+msgstr "The provider's password is not needed here. The backup signs in with a key of its own."
+
+#: oberflaeche.py
+msgid "2. Fingerabdruck stimmt, Server anerkennen"
+msgstr "2. Fingerprint is correct, accept server"
+
+#: oberflaeche.py
+msgid "Montag"
+msgstr "Monday"
+
+#: oberflaeche.py
+msgid "Dienstag"
+msgstr "Tuesday"
+
+#: oberflaeche.py
+msgid "Mittwoch"
+msgstr "Wednesday"
+
+#: oberflaeche.py
+msgid "Donnerstag"
+msgstr "Thursday"
+
+#: oberflaeche.py
+msgid "Freitag"
+msgstr "Friday"
+
+#: oberflaeche.py
+msgid "Samstag"
+msgstr "Saturday"
+
+#: oberflaeche.py
+msgid "Sonntag"
+msgstr "Sunday"
+
+#: oberflaeche.py
+msgid "Verwerfen"
+msgstr "Discard"
+
+#: oberflaeche.py
+msgid "Gilt für Oberfläche, Terminal und Berichte. Zum Umstellen wird dein Linux-Passwort gebraucht."
+msgstr "Applies to the app, the terminal and reports. Changing it needs your Linux password."
+
+#: oberflaeche.py
+msgid "Nach Update suchen"
+msgstr "Check for update"
+
+#: oberflaeche.py
+msgid "Installieren ..."
+msgstr "Install ..."
+
+#: oberflaeche.py
+msgid "Gesucht wird nur, wenn du es anstößt. Einstellungen, Listen und Archive bleiben, ein laufender Upload in die Cloud läuft weiter. Zum Installieren öffnet sich ein Terminal und fragt nach deinem Linux-Passwort."
+msgstr "It only checks when you ask for it. Settings, lists and archives stay, and a running upload to the cloud continues. A terminal opens for the installation and asks for your Linux password."
+
+#: oberflaeche.py
+msgid "Suche ..."
+msgstr "Checking ..."
+
+#: oberflaeche.py
+msgid "Installieren"
+msgstr "Install"
+
+#: oberflaeche.py
+msgid "Bitte in einem Terminal ausführen:\n\nsicherung.sh update"
+msgstr "Please run this in a terminal:\n\nsicherung.sh update"
+
+#: oberflaeche.py
+msgid "dafür aus dem Standby aufwachen und danach wieder schlafen"
+msgstr "wake up from standby for this and go back to sleep afterwards"
+
+#: oberflaeche.py
+msgid "externe Platten beim Einstecken automatisch sichern"
+msgstr "back up external drives automatically when they are connected"
+
+#: oberflaeche.py
+msgid "vorher fragen, wenn ich die Platte gerade geöffnet habe"
+msgstr "ask first if I have the drive open"
+
+#: oberflaeche.py
+msgid "externe Platten nach der Sicherung abschalten (empfohlen)"
+msgstr "power off external drives after the backup (recommended)"
+
+#: oberflaeche.py
+msgid "Abgeschaltet kommt auch ein Trojaner nicht an die Sicherung. Ohne Haken bleibt die Platte angeschlossen und\nwird wieder für dich eingehängt, wenn sie es vorher war. Vor dem Abziehen dann selbst auswerfen."
+msgstr "Once powered off, ransomware cannot reach the backup either. Without the tick the drive stays connected and\nis mounted for you again if it was before. In that case, eject it yourself before unplugging."
+
+#: oberflaeche.py
+msgid "Während der Sicherung gehört eine externe Platte allein dem Programm, in Dolphin ist sie solange weg. Ist darauf noch eine Datei geöffnet, wird nicht gesichert, und du bekommst eine Meldung."
+msgstr "During the backup an external drive belongs to this program alone and disappears from Dolphin. If a file on it is still open, nothing is backed up and you get a message."
+
+#: oberflaeche.py
+msgid "Hat der Rechner zur eingestellten Zeit geschlafen oder war aus, wird die Sicherung nachgeholt, sobald er läuft und du angemeldet bist. Die tägliche Sicherung schreibt auf die interne Platte. Gibt es keine, prüft sie nur die Köder und erinnert dich an die externe Platte. Steht die Cloud später als die tägliche Sicherung, wartet sie, bis diese fertig ist."
+msgstr "If the computer was asleep or off at the set time, the backup is made up for as soon as it runs and you are logged in. The daily backup writes to the internal drive. If there is none, it only checks the decoy files and reminds you of the external drive. If the cloud is set later than the daily backup, it waits until that is done."
+
+#: oberflaeche.py
+msgid "Speicher:"
+msgstr "Storage:"
+
+#: oberflaeche.py
+msgid "Zugang einrichten ..."
+msgstr "Set up access ..."
+
+#: oberflaeche.py
+msgid "Ordner:"
+msgstr "Folder:"
+
+#: oberflaeche.py
+msgid "Schlüssel-ID:"
+msgstr "Key ID:"
+
+#: oberflaeche.py
+msgid "Geheimer Schlüssel:"
+msgstr "Secret key:"
+
+#: oberflaeche.py
+msgid "unbegrenzt"
+msgstr "unlimited"
+
+#: oberflaeche.py
+msgid "Höchstens hochladen:"
+msgstr "Upload at most:"
+
+#: oberflaeche.py
+msgid "Zu anderer Zeit:"
+msgstr "At another time:"
+
+#: oberflaeche.py
+msgid "auch die VeraCrypt-Container"
+msgstr "include the VeraCrypt containers"
+
+#: oberflaeche.py
+msgid "Inhalt:"
+msgstr "Content:"
+
+#: oberflaeche.py
+msgid "auch im Akkubetrieb"
+msgstr "on battery as well"
+
+#: oberflaeche.py
+msgid "auch in getakteten Netzen, zum Beispiel über das Handy"
+msgstr "on metered networks as well, for example via your phone"
+
+#: oberflaeche.py
+msgid "Hochladen:"
+msgstr "Upload:"
+
+#: oberflaeche.py
+msgid "Verbindung testen"
+msgstr "Test connection"
+
+#: oberflaeche.py
+msgid "Alles wird schon auf diesem Rechner verschlüsselt. Der Anbieter sieht nur unlesbare Daten. In der Cloud wird nie etwas gelöscht, außer du stellst es unter „Aufbewahrung“ ein. Was hochgeladen wird, steht unter „Cloud-Auswahl“, wann unter „Zeitplan“."
+msgstr "Everything is encrypted on this computer first. The provider only sees unreadable data. Nothing is ever deleted in the cloud unless you set it under “Retention”. What is uploaded is set under “Cloud selection”, when under “Schedule”."
+
+#: oberflaeche.py
+msgid "Diese Ordner und Dateien gehen in die Cloud. Ohne Haken bleibt der Eintrag stehen, wird aber nicht hochgeladen. Der Systemteil kommt immer mit."
+msgstr "These folders and files go to the cloud. Without a tick the entry stays in the list but is not uploaded. The system part is always included."
+
+#: oberflaeche.py
+msgid "Gesamtgröße berechnen (gespeicherter Stand)"
+msgstr "Calculate total size (as saved)"
+
+#: oberflaeche.py
+msgid " Tage"
+msgstr " days"
+
+#: oberflaeche.py
+msgid "Interne Platte, jeden Tag behalten:"
+msgstr "Internal drive, keep every day for:"
+
+#: oberflaeche.py
+msgid "Danach einen Stand pro Monat:"
+msgstr "Then one snapshot per month for:"
+
+#: oberflaeche.py
+msgid "Freien Platz zurückgewinnen alle:"
+msgstr "Reclaim free space every:"
+
+#: oberflaeche.py
+msgid "Verkürzt du die Zeiten, löscht der nächste Lauf ältere Stände auf der internen Platte endgültig. Auf externen Platten bleibt jeder Tag für immer erhalten."
+msgstr "If you shorten these times, the next run deletes older snapshots on the internal drive for good. On external drives every day is kept forever."
+
+#: oberflaeche.py
+msgid "In der Cloud alte Stände löschen"
+msgstr "Delete old snapshots in the cloud"
+
+#: oberflaeche.py
+msgid "In der Cloud jeden Tag behalten:"
+msgstr "In the cloud, keep every day for:"
+
+#: oberflaeche.py
+msgid "Ohne Haken bleibt in der Cloud alles für immer erhalten, und der Platzbedarf wächst. Das ist die sicherste Einstellung. Bei offenem Trojaner-Alarm wird nirgends etwas gelöscht."
+msgstr "Without the tick everything in the cloud is kept forever and the space needed grows. This is the safest setting. While a ransomware alarm is open, nothing is deleted anywhere."
+
+#: oberflaeche.py
+msgid "Telegram:"
+msgstr "Telegram:"
+
+#: oberflaeche.py
+msgid "Befehle „Bericht“, „Sichern“ und „Cloud“ annehmen"
+msgstr "Accept the commands for report, backup and cloud"
+
+#: oberflaeche.py
+msgid "Schick deinem Bot /bericht, /sichern (interne Platte) oder /cloud. Er reagiert nur auf deinen Chat und kann sonst nichts. Im Standby antwortet der Rechner erst nach dem Aufwachen."
+msgstr "Send your bot /bericht (report), /sichern (back up to the internal drive) or /cloud. It only reacts to your chat and can do nothing else. In standby the computer answers only after waking up."
+
+#: oberflaeche.py
+msgid " Tagen"
+msgstr " days"
+
+#: oberflaeche.py
+msgid "An externe Platte erinnern nach:"
+msgstr "Remind me of the external drive after:"
+
+#: oberflaeche.py
+msgid " Dateien"
+msgstr " files"
+
+#: oberflaeche.py
+msgid "Alarm bei unlesbar gewordenen ab:"
+msgstr "Alarm for files that became unreadable, from:"
+
+#: oberflaeche.py
+msgid "Gezählt werden Dateien, die seit dem letzten Stand geändert wurden oder verschwunden sind. „Unlesbar geworden“ sind Dateien, deren Inhalt nicht mehr zu ihrer Endung passt, wie nach einem Verschlüsselungstrojaner."
+msgstr "This counts files that were changed or disappeared since the last snapshot. “Became unreadable” means files whose content no longer matches their extension, as after an attack by ransomware."
+
+#: oberflaeche.py
+msgid "Was nie gesichert wird: ein Muster pro Zeile, # leitet einen Kommentar ein. Ein Stern steht für beliebige Zeichen, zwei Sterne für beliebig viele Ordner. Beispiel: *.gguf"
+msgstr "What is never backed up: one pattern per line, # starts a comment. One asterisk stands for any characters, two for any number of folders. Example: *.gguf"
+
+#: oberflaeche.py
+msgid "Aus dem Systemteil weglassen: ein vollständiger Pfad pro Zeile, zum Beispiel /etc/firma"
+msgstr "Leave out of the system part: one full path per line, for example /etc/company"
+
+#: oberflaeche.py
+msgid "Trotzdem sichern: Dateien, die sonst durch die Ausschlüsse fallen würden."
+msgstr "Back up anyway: files that would otherwise be left out by the exclusions."
+
+#: oberflaeche.py
+msgid "VeraCrypt-Container und Ordner damit. Sie werden jedes Mal ganz gelesen, weil Datum und Größe bei ihnen nichts über Änderungen aussagen."
+msgstr "VeraCrypt containers and folders with them. They are read completely each time because their date and size say nothing about changes."
+
+#: oberflaeche.py
+msgid "Prüft, ob Skripte, Passwörter und Archive vor deinen eigenen Programmen geschützt sind."
+msgstr "Checks whether scripts, passwords and archives are protected from your own programs."
+
+#: oberflaeche.py
+msgid "Schutz prüfen"
+msgstr "Check protection"
+
+#: oberflaeche.py
+msgid "Notfallblatt: Passwort, Orte der Sicherungen und Anleitung zum Zurückholen auf einer Seite, für deine wichtigen Papiere."
+msgstr "Emergency sheet: password, locations of the backups and restore instructions on one page, for your important papers."
+
+#: oberflaeche.py
+msgid "Dein eingerichtetes Passwort kommt automatisch darauf, dafür wird dein Linux-Passwort gebraucht. Netzwerkdrucker und der Druckdienst können eine Kopie behalten."
+msgstr "The password you set up is added automatically, which needs your Linux password. Network printers and the print service may keep a copy."
+
+#: oberflaeche.py
+msgid "Die Einstellungen sind gespeichert, aber der Zeitplan ließ sich nicht ganz umstellen."
+msgstr "The settings are saved, but the schedule could not be changed completely."
+
+#: oberflaeche.py
+msgid "Sicherung läuft"
+msgstr "Backup running"
+
+#: oberflaeche.py
+msgid "Die Oberfläche startet sich mit der neuen Fassung neu."
+msgstr "The app restarts with the new version."
+
+#: oberflaeche.py
+msgid "heute"
+msgstr "today"
+
+#: oberflaeche.py
+msgid "gestern"
+msgstr "yesterday"
+
+#: oberflaeche.py
+msgid "{0}, {1:%H:%M} Uhr"
+msgstr "{0}, {1:%H:%M}"
+
+#: oberflaeche.py
+msgid "{0}:{1:02d} Stunden"
+msgstr "{0}:{1:02d} hours"
+
+#: oberflaeche.py
+msgid "{0} Minuten"
+msgstr "{0} minutes"
+
+#: oberflaeche.py
+msgid "Läuft ... Du kannst das Fenster offen lassen und weiterarbeiten."
+msgstr "Running ... You can leave this window open and keep working."
+
+#: oberflaeche.py
+msgid "nicht eingehängt"
+msgstr "not mounted"
+
+#: oberflaeche.py
+msgid "Keine freie Platte gefunden. Angeboten werden nur Platten, auf denen nichts eingehängt ist und die noch nicht eingetragen sind."
+msgstr "No free drive found. Only drives with nothing mounted that are not registered yet are offered."
+
+#: oberflaeche.py
+msgid "Bitte einen Namen aus Buchstaben und Ziffern eingeben."
+msgstr "Please enter a name made of letters and digits."
+
+#: oberflaeche.py
+msgid "Nicht eingerichtet"
+msgstr "Not set up"
+
+#: oberflaeche.py
+msgid "Einrichten unter „Einstellungen“, „Cloud“: Speicher auswählen und speichern."
+msgstr "Set it up under “Settings”, “Cloud”: choose the storage and save."
+
+#: oberflaeche.py
+msgid "Noch keine Sicherung"
+msgstr "No backup yet"
+
+#: oberflaeche.py
+msgid "Fortsetzen"
+msgstr "Resume"
+
+#: oberflaeche.py
+msgid "1 Stunde"
+msgstr "1 hour"
+
+#: oberflaeche.py
+msgid "3 Stunden"
+msgstr "3 hours"
+
+#: oberflaeche.py
+msgid "Bis 22 Uhr"
+msgstr "Until 22:00"
+
+#: oberflaeche.py
+msgid "Bis morgen früh (6 Uhr)"
+msgstr "Until tomorrow morning (6:00)"
+
+#: oberflaeche.py
+msgid "Bis ich fortsetze"
+msgstr "Until I resume"
+
+#: oberflaeche.py
+msgid "Tägliche Prüfung"
+msgstr "Daily check"
+
+#: oberflaeche.py
+msgid "Bericht"
+msgstr "Report"
+
+#: oberflaeche.py
+msgid "Als Ordner im Dateimanager öffnen"
+msgstr "Open as a folder in the file manager"
+
+#: oberflaeche.py
+msgid "Was wird gesichert? ..."
+msgstr "What is backed up? ..."
+
+#: oberflaeche.py
+msgid "Zum Aushängen freigeben"
+msgstr "Release for unmounting"
+
+#: oberflaeche.py
+msgid "Interne Platte austragen ..."
+msgstr "Unregister internal drive ..."
+
+#: oberflaeche.py
+msgid "Interne Platte austragen?"
+msgstr "Unregister internal drive?"
+
+#: oberflaeche.py
+msgid "Danach gibt es keine täglichen Stände mehr auf dieser Platte und keine tägliche Warnung vor Trojanern. Das vorhandene Archiv bleibt erhalten. Austragen?"
+msgstr "After that there are no more daily snapshots on this drive and no daily ransomware warning. The existing archive is kept. Unregister?"
+
+#: oberflaeche.py
+msgid "Platte austragen?"
+msgstr "Unregister drive?"
+
+#: oberflaeche.py
+msgid "Aus:"
+msgstr "From:"
+
+#: oberflaeche.py
+msgid "Was:"
+msgstr "What:"
+
+#: oberflaeche.py
+msgid "Stand vom:"
+msgstr "Snapshot from:"
+
+#: oberflaeche.py
+msgid "Name"
+msgstr "Name"
+
+#: oberflaeche.py
+msgid "Größe"
+msgstr "Size"
+
+#: oberflaeche.py
+msgid "Geändert"
+msgstr "Modified"
+
+#: oberflaeche.py
+msgid "Deine jetzigen Dateien werden nie überschrieben, alles landet in einem neuen Ordner."
+msgstr "Your current files are never overwritten, everything goes to a new folder."
+
+#: oberflaeche.py
+msgid "In dieser Sicherung gibt es noch keinen fertigen Stand."
+msgstr "There is no finished snapshot in this backup yet."
+
+#: oberflaeche.py
+msgid "Stand {0:%Y-%m-%d %H.%M}"
+msgstr "Snapshot {0:%Y-%m-%d %H.%M}"
+
+#: oberflaeche.py
+msgid "Wird geschlossen. Eine externe Platte bitte erst herausnehmen, wenn die Meldung „kann heraus“ kommt."
+msgstr "Closing. Please do not remove an external drive before the message “safe to remove” appears."
+
+#: oberflaeche.py
+msgid "Geschlossen."
+msgstr "Closed."
+
+#: oberflaeche.py
+msgid "Alle"
+msgstr "All"
+
+#: oberflaeche.py
+msgid "Tägliche Sicherung"
+msgstr "Daily backup"
+
+#: oberflaeche.py
+msgid "Externe Platten"
+msgstr "External drives"
+
+#: oberflaeche.py
+msgid "Noch keine Einträge."
+msgstr "No entries yet."
+
+#: oberflaeche.py
+msgid "Bezeichnung"
+msgstr "Label"
+
+#: oberflaeche.py
+msgid "Angelegt"
+msgstr "Created"
+
+#: oberflaeche.py
+msgid "Kennung"
+msgstr "ID"
+
+#: oberflaeche.py
+msgid "Hinzufügen ..."
+msgstr "Add ..."
+
+#: oberflaeche.py
+msgid "Welches ist es? ..."
+msgstr "Which one is it? ..."
+
+#: oberflaeche.py
+msgid "Entfernen ..."
+msgstr "Remove ..."
+
+#: oberflaeche.py
+msgid "Geschlossen. "
+msgstr "Closed. "
+
+#: oberflaeche.py
+msgid "„{0}“ vom {1} entfernen? Dieses Passwort öffnet das Archiv dann nicht mehr."
+msgstr "Remove “{0}” from {1}? This password will then no longer open the archive."
+
+#: oberflaeche.py
+msgid "Passwort entfernen?"
+msgstr "Remove password?"
+
+#: oberflaeche.py
+msgid "Es öffnet das Archiv zusätzlich, die anderen bleiben gültig. Gespeichert wird es nirgends."
+msgstr "It opens the archive in addition, the others stay valid. It is not stored anywhere."
+
+#: oberflaeche.py
+msgid "Neues Passwort:"
+msgstr "New password:"
+
+#: oberflaeche.py
+msgid "Diese Bezeichnung gibt es schon."
+msgstr "This label already exists."
+
+#: oberflaeche.py
+msgid "Bitte prüfen"
+msgstr "Please check"
+
+#: oberflaeche.py
+msgid "Server oder Benutzer sehen nicht richtig aus."
+msgstr "Server or user do not look right."
+
+#: oberflaeche.py
+msgid "Ordner auswählen"
+msgstr "Choose folder"
+
+#: oberflaeche.py
+msgid "Zeitplan"
+msgstr "Schedule"
+
+#: oberflaeche.py
+msgid "Cloud-Auswahl"
+msgstr "Cloud selection"
+
+#: oberflaeche.py
+msgid "Aufbewahrung"
+msgstr "Retention"
+
+#: oberflaeche.py
+msgid "Warnungen"
+msgstr "Warnings"
+
+#: oberflaeche.py
+msgid "Ausschlüsse"
+msgstr "Exclusions"
+
+#: oberflaeche.py
+msgid "Zusätzlich sichern"
+msgstr "Extra items"
+
+#: oberflaeche.py
+msgid "Sicherheit"
+msgstr "Security"
+
+#: oberflaeche.py
+msgid "Sprache / Language"
+msgstr "Sprache / Language"
+
+#: oberflaeche.py
+msgid "Update"
+msgstr "Update"
+
+#: oberflaeche.py
+msgid "Sprache:"
+msgstr "Language:"
+
+#: oberflaeche.py
+msgid "Sprache"
+msgstr "Language"
+
+#: oberflaeche.py
+msgid "Die Sprache ist umgestellt. Bitte die Oberfläche einmal beenden (Symbol in der Leiste) und neu öffnen."
+msgstr "The language has been changed. Please quit the app once (icon in the panel) and open it again."
+
+#: oberflaeche.py
+msgid "unbekannt"
+msgstr "unknown"
+
+#: oberflaeche.py
+msgid "tägliche Sicherung um"
+msgstr "daily backup at"
+
+#: oberflaeche.py
+msgid "jeden Tag in die Cloud sichern, um"
+msgstr "back up to the cloud every day at"
+
+#: oberflaeche.py
+msgid "Wochenbericht erstellen am"
+msgstr "create a weekly report on"
+
+#: oberflaeche.py
+msgid "Keine Cloud"
+msgstr "No cloud"
+
+#: oberflaeche.py
+msgid "Hetzner Storage Box oder eigener Server (SFTP)"
+msgstr "Hetzner Storage Box or your own server (SFTP)"
+
+#: oberflaeche.py
+msgid "S3-Speicher"
+msgstr "S3 storage"
+
+#: oberflaeche.py
+msgid "Backblaze B2"
+msgstr "Backblaze B2"
+
+#: oberflaeche.py
+msgid "Google Drive (über rclone)"
+msgstr "Google Drive (via rclone)"
+
+#: oberflaeche.py
+msgid "leer lassen = unverändert"
+msgstr "leave empty = unchanged"
+
+#: oberflaeche.py
+msgid "von"
+msgstr "from"
+
+#: oberflaeche.py
+msgid "bis"
+msgstr "to"
+
+#: oberflaeche.py
+msgid "stattdessen"
+msgstr "instead"
+
+#: oberflaeche.py
+msgid " Monate"
+msgstr " months"
+
+#: oberflaeche.py
+msgid "eingerichtet"
+msgstr "set up"
+
+#: oberflaeche.py
+msgid "nicht eingerichtet"
+msgstr "not set up"
+
+#: oberflaeche.py
+msgid ". Gilt auch für einen laufenden Upload."
+msgstr ". Also applies to a running upload."
+
+#: oberflaeche.py
+msgid "Nicht gespeicherte Änderungen"
+msgstr "Unsaved changes"
+
+#: oberflaeche.py
+msgid "Zeitfenster"
+msgstr "Time window"
+
+#: oberflaeche.py
+msgid "Anfang und Ende des Zeitfensters sind gleich."
+msgstr "Start and end of the time window are the same."
+
+#: oberflaeche.py
+msgid "Zugang fehlt"
+msgstr "Access missing"
+
+#: oberflaeche.py
+msgid "Bitte zuerst unter „Cloud“ den Zugang einrichten."
+msgstr "Please set up access under “Cloud” first."
+
+#: oberflaeche.py
+msgid "Gespeichert."
+msgstr "Saved."
+
+#: oberflaeche.py
+msgid "Übersicht"
+msgstr "Overview"
+
+#: oberflaeche.py
+msgid "Zurückholen"
+msgstr "Restore"
+
+#: oberflaeche.py
+msgid "Protokoll"
+msgstr "Log"
+
+#: oberflaeche.py
+msgid "Beim Anmelden starten"
+msgstr "Start at login"
+
+#: oberflaeche.py
+msgid "Beenden"
+msgstr "Quit"
+
+#: oberflaeche.py
+msgid "Die Oberfläche ist gerade beschäftigt (offener Dialog oder Zurückholen). Bitte danach beenden und neu öffnen."
+msgstr "The app is busy right now (open dialog or restore). Please quit it afterwards and open it again."
+
+#: oberflaeche.py
+msgid "Die Oberfläche läuft noch in der alten Fassung. Bitte einmal beenden (Symbol in der Leiste) und neu öffnen."
+msgstr "The app is still running in the old version. Please quit it once (icon in the panel) and open it again."
+
+#: oberflaeche.py
+msgid " (vor {0} Tagen)"
+msgstr " ({0} days ago)"
+
+#: oberflaeche.py
+msgid "Die Verbindung wurde beendet."
+msgstr "The connection was closed."
+
+#: oberflaeche.py
+msgid "tar-Fehler"
+msgstr "tar error"
+
+#: oberflaeche.py
+msgid "eingehängt unter {0}, nicht abziehen"
+msgstr "mounted at {0}, do not unplug"
+
+#: oberflaeche.py
+msgid "Abbrechen?"
+msgstr "Cancel?"
+
+#: oberflaeche.py
+msgid "Den laufenden Vorgang abbrechen?"
+msgstr "Cancel the running operation?"
+
+#: oberflaeche.py
+msgid "Nicht möglich"
+msgstr "Not possible"
+
+#: oberflaeche.py
+msgid "Was kommt auf „{0}“?"
+msgstr "What goes on “{0}”?"
+
+#: oberflaeche.py
+msgid "Nicht gespeichert"
+msgstr "Not saved"
+
+#: oberflaeche.py
+msgid "kein erkennbares Dateisystem, eventuell verschlüsselt"
+msgstr "no recognisable file system, possibly encrypted"
+
+#: oberflaeche.py
+msgid "Pause"
+msgstr "Pause"
+
+#: oberflaeche.py
+msgid "Status nicht lesbar"
+msgstr "Status not readable"
+
+#: oberflaeche.py
+msgid "Nicht erreichbar"
+msgstr "Not reachable"
+
+#: oberflaeche.py
+msgid "Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."
+msgstr "The drive is not mounted or the archive is not readable."
+
+#: oberflaeche.py
+msgid "Platte austragen ..."
+msgstr "Unregister drive ..."
+
+#: oberflaeche.py
+msgid "\nBeim letzten Mal unvollständig: "
+msgstr "\nIncomplete last time: "
+
+#: oberflaeche.py
+msgid "Noch nie gesichert"
+msgstr "Never backed up"
+
+#: oberflaeche.py
+msgid "Telegram ist eingerichtet."
+msgstr "Telegram is set up."
+
+#: oberflaeche.py
+msgid "Telegram ist nicht eingerichtet."
+msgstr "Telegram is not set up."
+
+#: oberflaeche.py
+msgid "Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud“."
+msgstr "No connection to the storage. Test it under “Settings”, “Cloud”."
+
+#: oberflaeche.py
+msgid "Veraltet"
+msgstr "Outdated"
+
+#: oberflaeche.py
+msgid "Startet ..."
+msgstr "Starting ..."
+
+#: oberflaeche.py
+msgid "Steckt die Platte noch, wird sie hiermit wieder eingeschaltet und gesichert."
+msgstr "If the drive is still connected, this powers it on again and backs up."
+
+#: oberflaeche.py
+msgid "Upload pausiert, "
+msgstr "Upload paused, "
+
+#: oberflaeche.py
+msgid "Lädt hoch"
+msgstr "Uploading"
+
+#: oberflaeche.py
+msgid "Bereitet vor"
+msgstr "Preparing"
+
+#: oberflaeche.py
+msgid "Schließt ab"
+msgstr "Finishing"
+
+#: oberflaeche.py
+msgid "Liest Dateien ein, gerade gibt es nichts hochzuladen"
+msgstr "Reading files, nothing to upload right now"
+
+#: oberflaeche.py
+msgid "Vereinfachte Anzeige: Ob gerade etwas hochgeht, lässt sich nicht messen"
+msgstr "Simplified display: it cannot be measured whether something is being uploaded"
+
+#: oberflaeche.py
+msgid "Seit {0:%H:%M} Uhr geht nichts hoch"
+msgstr "Nothing uploaded since {0:%H:%M}"
+
+#: oberflaeche.py
+msgid ", in diesem Lauf {0}"
+msgstr ", {0} in this run"
+
+#: oberflaeche.py
+msgid "Sicherung abbrechen?"
+msgstr "Cancel backup?"
+
+#: oberflaeche.py
+msgid "Alles herunterladen?"
+msgstr "Download everything?"
+
+#: oberflaeche.py
+msgid "Dafür wird das ganze Cloud-Archiv heruntergeladen. Fortfahren?"
+msgstr "This downloads the whole cloud archive. Continue?"
+
+#: oberflaeche.py
+msgid "Start fehlgeschlagen"
+msgstr "Start failed"
+
+#: oberflaeche.py
+msgid "Sicherung nicht gestartet"
+msgstr "Backup not started"
+
+#: oberflaeche.py
+msgid "Bitte die Platte jetzt einstecken. Falls sie verschlüsselt ist, erscheint gleich die Passwortabfrage."
+msgstr "Please connect the drive now. If it is encrypted, you will be asked for the password."
+
+#: oberflaeche.py
+msgid " (unvollständig)"
+msgstr " (incomplete)"
+
+#: oberflaeche.py
+msgid "0 von {0}"
+msgstr "0 of {0}"
+
+#: oberflaeche.py
+msgid ", gleich fertig"
+msgstr ", almost done"
+
+#: oberflaeche.py
+msgid "Nicht alles hat geklappt."
+msgstr "Not everything worked."
+
+#: oberflaeche.py
+msgid "Nicht alles hat geklappt"
+msgstr "Not everything worked"
+
+#: oberflaeche.py
+msgid "Nicht geöffnet. "
+msgstr "Not opened. "
+
+#: oberflaeche.py
+msgid "Passwörter: {0}"
+msgstr "Passwords: {0}"
+
+#: oberflaeche.py
+msgid "Hinzugefügt. Es gilt ab sofort zusätzlich."
+msgstr "Added. It is valid in addition from now on."
+
+#: oberflaeche.py
+msgid "Entfernt."
+msgstr "Removed."
+
+#: oberflaeche.py
+msgid "\n\nDas Cloud-Archiv liegt bei einem fremden Anbieter. Nimm hier kein Passwort, mit dem du auch deine Festplatten verschlüsselst."
+msgstr "\n\nThe cloud archive is stored with a third party. Do not use a password here that also encrypts your drives."
+
+#: oberflaeche.py
+msgid "Mindestens 12 Zeichen."
+msgstr "At least 12 characters."
+
+#: oberflaeche.py
+msgid "Bist du das?"
+msgstr "Is this you?"
+
+#: oberflaeche.py
+msgid "Nicht eingerichtet."
+msgstr "Not set up."
+
+#: oberflaeche.py
+msgid "Datei hinzufügen ..."
+msgstr "Add file ..."
+
+#: oberflaeche.py
+msgid "Datei auswählen"
+msgstr "Choose file"
+
+#: oberflaeche.py
+msgid "Die Suche ist fehlgeschlagen."
+msgstr "The check failed."
+
+#: oberflaeche.py
+msgid "Es gibt nichts Neueres."
+msgstr "There is nothing newer."
+
+#: oberflaeche.py
+msgid "noch keiner"
+msgstr "none yet"
+
+#: oberflaeche.py
+msgid "Cloudziel ersetzen?"
+msgstr "Replace cloud destination?"
+
+#: oberflaeche.py
+msgid "Bisher ist von Hand ein anderes Ziel eingetragen. Ersetzen?"
+msgstr "A different destination was entered by hand. Replace it?"
+
+#: oberflaeche.py
+msgid "In der Cloud löschen?"
+msgstr "Delete in the cloud?"
+
+#: oberflaeche.py
+msgid "Ab jetzt löscht jeder Upload Stände, die älter sind, endgültig aus der Cloud. Das lässt sich nicht rückgängig machen. Fortfahren?"
+msgstr "From now on every upload deletes older snapshots from the cloud for good. This cannot be undone. Continue?"
+
+#: oberflaeche.py
+msgid "Bitte nachsehen"
+msgstr "Please check"
+
+#: oberflaeche.py
+msgid "Hinweis vorhanden"
+msgstr "There is a notice"
+
+#: oberflaeche.py
+msgid "Alles in Ordnung"
+msgstr "Everything is fine"
+
+#: oberflaeche.py
+msgid "Darauf ist jetzt:<br>"
+msgstr "On it now:<br>"
+
+#: oberflaeche.py
+msgid "Letzte Sicherung: {0}\nGesichert werden: "
+msgstr "Last backup: {0}\nBacked up: "
+
+#: oberflaeche.py
+msgid "\nFrei: {0} von {1} (beim letzten Mal)"
+msgstr "\nFree: {0} of {1} (last time)"
+
+#: oberflaeche.py
+msgid "Bitte einstecken"
+msgstr "Please connect"
+
+#: oberflaeche.py
+msgid "Systemeinstellungen eingesammelt: {0}.  "
+msgstr "System settings collected: {0}.  "
+
+#: oberflaeche.py
+msgid "Erster Upload"
+msgstr "First upload"
+
+#: oberflaeche.py
+msgid "Wenig Platz"
+msgstr "Low space"
+
+#: oberflaeche.py
+msgid "Einschalten und sichern"
+msgstr "Power on and back up"
+
+#: oberflaeche.py
+msgid "bis du ihn fortsetzt"
+msgstr "until you resume it"
+
+#: oberflaeche.py
+msgid "Upload läuft"
+msgstr "Uploading"
+
+#: oberflaeche.py
+msgid "Externe Platte „{0}“"
+msgstr "External drive “{0}”"
+
+#: oberflaeche.py
+msgid "{0} {1} von {2}"
+msgstr "{0} {1} of {2}"
+
+#: oberflaeche.py
+msgid "sicher abgeschlossen: {0}"
+msgstr "safely completed: {0}"
+
+#: oberflaeche.py
+msgid " mit {0}"
+msgstr " at {0}"
+
+#: oberflaeche.py
+msgid "  ({0} von {1} MiB gelesen)"
+msgstr "  ({0} of {1} MiB read)"
+
+#: oberflaeche.py
+msgid "Die laufende Sicherung abbrechen? Frühere Stände bleiben erhalten, und beim nächsten Mal wird das schon Übertragene nicht noch einmal geschrieben."
+msgstr "Cancel the running backup? Earlier snapshots are kept, and what has already been transferred is not written again next time."
+
+#: oberflaeche.py
+msgid "„{0}“ wird beim Einstecken dann nicht mehr erkannt. Das Archiv auf der Platte bleibt erhalten. Austragen?"
+msgstr "“{0}” will then no longer be recognised when connected. The archive on the drive is kept. Unregister?"
+
+#: oberflaeche.py
+msgid "Unbekannter Fehler."
+msgstr "Unknown error."
+
+#: oberflaeche.py
+msgid "Die Stände ließen sich nicht lesen: "
+msgstr "The snapshots could not be read: "
+
+#: oberflaeche.py
+msgid " (abgebrochen, unvollständig)"
+msgstr " (cancelled, incomplete)"
+
+#: oberflaeche.py
+msgid "%d.%m.%Y %H:%M"
+msgstr "%d %b %Y %H:%M"
+
+#: oberflaeche.py
+msgid "{0} von {1}"
+msgstr "{0} of {1}"
+
+#: oberflaeche.py
+msgid "Dieses Passwort gehört nicht zum Archiv."
+msgstr "This password does not belong to the archive."
+
+#: oberflaeche.py
+msgid "Die beiden Eingaben sind verschieden."
+msgstr "The two entries are different."
+
+#: oberflaeche.py
+msgid "Die Testnachricht müsste angekommen sein."
+msgstr "The test message should have arrived."
+
+#: oberflaeche.py
+msgid "Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter in seiner Anleitung nennt.\n\nIst der Schlüssel der Sicherung dort noch nicht hinterlegt, führe einmal diesen Befehl im Terminal aus. Er fragt nach dem Passwort des Anbieters. (Gilt für Hetzner. Bei einem eigenen Server den Schlüssel in ~/.ssh/authorized_keys eintragen.)"
+msgstr "The server identifies itself with the fingerprint\n{0}\nCompare it with the one your provider gives in its instructions.\n\nIf the backup's key is not stored there yet, run this command once in a terminal. It asks for the provider's password. (Applies to Hetzner. On your own server, add the key to ~/.ssh/authorized_keys.)"
+
+#: oberflaeche.py
+msgid "Installiert: {0}"
+msgstr "Installed: {0}"
+
+#: oberflaeche.py
+msgid "Alarm bei „{0}“ ab:"
+msgstr "Alarm for “{0}” from:"
+
+#: oberflaeche.py
+msgid "{0}@{1}, Port {2}"
+msgstr "{0}@{1}, port {2}"
+
+#: oberflaeche.py
+msgid "Adresse:"
+msgstr "Address:"
+
+#: oberflaeche.py
+msgid "Bucket und Ordner:"
+msgstr "Bucket and folder:"
+
+#: oberflaeche.py
+msgid "https://s3.anbieter.de/bucket"
+msgstr "https://s3.provider.com/bucket"
+
+#: oberflaeche.py
+msgid "bucket:ordner"
+msgstr "bucket:folder"
+
+#: oberflaeche.py
+msgid "Ältere Stände löschen?"
+msgstr "Delete older snapshots?"
+
+#: oberflaeche.py
+msgid "Mit den kürzeren Zeiten löscht der nächste Lauf ältere Stände auf der internen Platte. Das lässt sich nicht rückgängig machen. Fortfahren?"
+msgstr "With the shorter times, the next run deletes older snapshots on the internal drive. This cannot be undone. Continue?"
+
+#: oberflaeche.py
+msgid "Bitte ansehen"
+msgstr "Please check"
+
+#: oberflaeche.py
+msgid "Restwell: {0}"
+msgstr "Restwell: {0}"
+
+#: oberflaeche.py
+msgid "keine Partition"
+msgstr "no partition"
+
+#: oberflaeche.py
+msgid "Auf dieser Platte gibt es keine brauchbare Partition."
+msgstr "There is no usable partition on this drive."
+
+#: oberflaeche.py
+msgid "Unvollständig"
+msgstr "Incomplete"
+
+#: oberflaeche.py
+msgid "In Ordnung"
+msgstr "OK"
+
+#: oberflaeche.py
+msgid "Noch nicht vollständig."
+msgstr "Not complete yet."
+
+#: oberflaeche.py
+msgid "Upload unterbrochen, wird automatisch fortgesetzt"
+msgstr "Upload interrupted, continues automatically"
+
+#: oberflaeche.py
+msgid "beim Schnitt der letzten Viertelstunde, {0}"
+msgstr "at the average of the last quarter of an hour, {0}"
+
+#: oberflaeche.py
+msgid "Noch etwa {0}"
+msgstr "About {0} left"
+
+#: oberflaeche.py
+msgid "Restzeit: {0}"
+msgstr "Time left: {0}"
+
+#: oberflaeche.py
+msgid " Weiter geht es zur nächsten geplanten Zeit. Zum kurzen Anhalten gibt es „Pause“."
+msgstr " It continues at the next scheduled time. For a short break, use “Pause”."
+
+#: oberflaeche.py
+msgid "Vollprüfung: {0}"
+msgstr "Full check: {0}"
+
+#: oberflaeche.py
+msgid "%d.%m.%Y, %H:%M Uhr"
+msgstr "%d %b %Y, %H:%M"
+
+#: oberflaeche.py
+msgid "Hole zurück ({0} von {1}): {2}"
+msgstr "Restoring ({0} of {1}): {2}"
+
+#: oberflaeche.py
+msgid "Fertig: {0} in {1}"
+msgstr "Done: {0} in {1}"
+
+#: oberflaeche.py
+msgid "benutzt der Dienst"
+msgstr "used by the service"
+
+#: oberflaeche.py
+msgid "Nachricht von „{0}“ erhalten. Bist du das?"
+msgstr "Received a message from “{0}”. Is this you?"
+
+#: oberflaeche.py
+msgid "**Neu: {0}**\n\n{1}"
+msgstr "**New: {0}**\n\n{1}"
+
+#: oberflaeche.py
+msgid "Verbindung zur Cloud"
+msgstr "Cloud connection"
+
+#: oberflaeche.py
+msgid "Größe der Cloud-Auswahl"
+msgstr "Size of the cloud selection"
+
+#: oberflaeche.py
+msgid "Das Passwort ließ sich nicht lesen. "
+msgstr "The password could not be read. "
+
+#: oberflaeche.py
+msgid "rclone-Zugang „{0}“"
+msgstr "rclone remote “{0}”"
+
+#: oberflaeche.py
+msgid "entspricht {0}"
+msgstr "equals {0}"
+
+#: oberflaeche.py
+msgid "Fehler {0}"
+msgstr "Error {0}"
+
+#: oberflaeche.py
+msgid "vollständig {0}, danach nur unvollständig: {1}"
+msgstr "complete {0}, since then only incomplete: {1}"
+
+#: oberflaeche.py
+msgid "Upload steht seit {0:%H:%M} Uhr"
+msgstr "Upload stalled since {0:%H:%M}"
+
+#: oberflaeche.py
+msgid "Wartet: {0}. Geht danach von selbst weiter."
+msgstr "Waiting: {0}. Continues on its own afterwards."
+
+#: oberflaeche.py
+msgid "Sichere "
+msgstr "Backing up "
+
+#: oberflaeche.py
+msgid "{0} von {1} dieser Quelle{2}\n{3}"
+msgstr "{0} of {1} of this source{2}\n{3}"
+
+#: oberflaeche.py
+msgid "Interne Platte freigeben"
+msgstr "Release internal drive"
+
+#: oberflaeche.py
+msgid "Test-Wiederherstellung: {0}"
+msgstr "Test restore: {0}"
+
+#: oberflaeche.py
+msgid "Nicht lesbar: "
+msgstr "Not readable: "
+
+#: oberflaeche.py
+msgid "Es ist „{0}“ vom {1}, oben markiert."
+msgstr "It is “{0}” from {1}, selected above."
+
+#: oberflaeche.py
+msgid "In Ordnung."
+msgstr "OK."
+
+#: oberflaeche.py
+msgid "Fertig."
+msgstr "Done."
+
+#: oberflaeche.py
+msgid "Fertig. Einzelne Einträge waren nicht lesbar."
+msgstr "Done. Some entries could not be read."
+
+#: oberflaeche.py
+msgid "Alles geschützt."
+msgstr "Everything is protected."
+
+#: oberflaeche.py
+msgid "Mindestens ein Punkt ist offen. Bitte die Zeilen mit ❌ ansehen."
+msgstr "At least one point is open. Please look at the lines with ❌."
+
+#: oberflaeche.py
+msgid "{0:.1f} Mbit/s"
+msgstr "{0:.1f} Mbit/s"
+
+#: oberflaeche.py
+msgid ", im Zeitfenster {0}"
+msgstr ", {0} in the time window"
+
+#: oberflaeche.py
+msgid "Platte"
+msgstr "Drive"
+
+#: oberflaeche.py
+msgid "„{0}“"
+msgstr "“{0}”"
+
+#: oberflaeche.py
+msgid " „{0}“"
+msgstr " “{0}”"
+
+#: oberflaeche.py
+msgid "geht weiter um {0:%H:%M} Uhr"
+msgstr "continues at {0:%H:%M}"
+
+#: oberflaeche.py
+msgid "geht weiter am {0:%d.%m. um %H:%M} Uhr"
+msgstr "continues on {0:%d %b at %H:%M}"
+
+#: oberflaeche.py
+msgid "Stichprobe: {0}"
+msgstr "Sample: {0}"
+
+#: oberflaeche.py
+msgid "Die Stände erscheinen gleich im Dateimanager, nach Datum benannt. Zum Beenden dieses Fenster schließen."
+msgstr "The snapshots will appear in the file manager, named by date. Close this window to finish."
+
+#: oberflaeche.py
+msgid "Hat nicht geklappt. Bitte die Ausgabe ansehen."
+msgstr "Did not work. Please look at the output."
+
+#: oberflaeche.py
+msgid "Freigegeben."
+msgstr "Released."
+
+#: oberflaeche.py
+msgid "Stände als Ordner: {0}"
+msgstr "Snapshots as folders: {0}"
+
+#: passwort.py
+msgid "Am besten an einem Drucker mit Kabel drucken. Netzwerkdrucker und der Druckdienst können eine Kopie behalten."
+msgstr "It is best to use a printer connected by cable. Network printers and the print service may keep a copy."
+
+#: passwort.py
+msgid "Passwort der Sicherungen:"
+msgstr "Password of the backups:"
+
+#: passwort.py
+msgid "Genau so eintippen, mit den Punkten und allen Zeichen."
+msgstr "Type it exactly like this, with the dots and all characters."
+
+#: passwort.py
+msgid "Drucken hat nicht geklappt."
+msgstr "Printing did not work."
+
+#: passwort.py
+msgid "Wo die Sicherungen liegen"
+msgstr "Where the backups are"
+
+#: passwort.py
+msgid "Was ist das?"
+msgstr "What is this?"
+
+#: passwort.py
+msgid "Dateien zurückholen, auch ohne dieses Programm"
+msgstr "Restoring files, even without this program"
+
+#: passwort.py
+msgid "Rechner: {0}    Datum: {1:%d.%m.%Y}"
+msgstr "Computer: {0}    Date: {1:%d %b %Y}"
+
+#: passwort.py
+msgid "<h1>Notfallblatt Restwell (Datensicherung)</h1><p>{0}</p><h3>Passwort der Sicherungen</h3><p style='font-family:monospace; font-size:18pt'><b>{1}</b></p><p>Genau so eintippen, mit den Punkten und allen Zeichen.</p>{2}"
+msgstr "<h1>Restwell emergency sheet (backup)</h1><p>{0}</p><h3>Password of the backups</h3><p style='font-family:monospace; font-size:18pt'><b>{1}</b></p><p>Type it exactly like this, with the dots and all characters.</p>{2}"
+
+#: passwort.py
+msgid "Dieses Passwort öffnet die verschlüsselten Sicherungen. Ohne es sind sie verloren, niemand kann es zurücksetzen."
+msgstr "This password opens the encrypted backups. Without it they are lost, nobody can reset it."
+
+#: passwort.py
+msgid "Bitte außerhalb des Rechners aufbewahren, nicht zusammen mit der Sicherungsplatte."
+msgstr "Please keep it away from the computer and not together with the backup drive."
+
+#: passwort.py
+msgid "1. Auf einem Linux-Rechner das freie Programm restic installieren:  sudo apt install restic"
+msgstr "1. On a Linux computer, install the free program restic:  sudo apt install restic"
+
+#: passwort.py
+msgid "2. Platte anstecken. Der Ordner restic-archiv darauf ist die Sicherung."
+msgstr "2. Connect the drive. The folder restic-archiv on it is the backup."
+
+#: passwort.py
+msgid "3. Stände anzeigen:  sudo restic -r /PFAD/restic-archiv snapshots"
+msgstr "3. List the snapshots:  sudo restic -r /PATH/restic-archiv snapshots"
+
+#: passwort.py
+msgid "4. Zurückholen:  sudo restic -r /PFAD/restic-archiv restore latest --tag home --target /tmp/zurueck"
+msgstr "4. Restore:  sudo restic -r /PATH/restic-archiv restore latest --tag home --target /tmp/restored"
+
+#: passwort.py
+msgid "    Steht beim neuesten Stand \"unvollstaendig\", statt latest die Kennung des vorigen nehmen und --tag home weglassen."
+msgstr "    If the newest snapshot says \"unvollstaendig\" (incomplete), use the ID of the one before instead of latest and omit --tag home."
+
+#: passwort.py
+msgid "Aus der Cloud: zusätzlich rclone installieren und dort anmelden, dann -r rclone:google:restic-archiv und --tag cloud."
+msgstr "From the cloud: also install rclone and sign in there, then use -r rclone:google:restic-archiv and --tag cloud."
+
+#: passwort.py
+msgid "    Steht dort bei einem Stand \"unbestaetigt\", ist er nur vollständig, wenn es dazu einen Eintrag vollstaendig-KENNUNG gibt."
+msgstr "    If a snapshot there says \"unbestaetigt\" (unconfirmed), it is only complete if there is an entry vollstaendig-ID for it."
+
+#: passwort.py
+msgid "Den ganzen Rechner: wiederherstellen.sh, liegt auf der externen Platte neben dem Archiv."
+msgstr "The whole computer: wiederherstellen.sh, it is on the external drive next to the archive."
+
+#: passwort.py
+msgid "Kein Standarddrucker eingerichtet. Hier zum Abschreiben:\n\n"
+msgstr "No default printer set up. To write down:\n\n"
+
+#: passwort.py
+msgid "Notfallblatt an den Drucker geschickt. "
+msgstr "Emergency sheet sent to the printer. "
+
+#: passwort.py
+msgid "noch nicht eingetragen: ______________________________"
+msgstr "not entered yet: ______________________________"
+
+#: sprache.py
+msgid "(Testversion {0})"
+msgstr "(test version {0})"
+
+#: sprache.py
+msgid ", Stand {0}"
+msgstr ", as of {0}"
+
+#: update.py
+msgid "Die installierte Fassung ist nicht zu erkennen."
+msgstr "The installed version cannot be determined."
+
+#: update.py
+msgid "Der Download enthält kein vollständiges Paket."
+msgstr "The download does not contain a complete package."
+
+#: update.py
+msgid "Schritt 3 von 3: Entpacke und vergleiche"
+msgstr "Step 3 of 3: Unpacking and comparing"
+
+#: update.py
+msgid "Schritt 1 von 3: Verbinde mit GitHub ..."
+msgstr "Step 1 of 3: Connecting to GitHub ..."
+
+#: update.py
+msgid "Der Download ist unerwartet groß und wurde verworfen."
+msgstr "The download is unexpectedly large and was discarded."
+
+#: update.py
+msgid "Der Download ist beschädigt. Bitte noch einmal versuchen."
+msgstr "The download is damaged. Please try again."
+
+#: update.py
+msgid "ja"
+msgstr "yes"
+
+#: update.py
+msgid "Nichts geändert."
+msgstr "Nothing changed."
+
+#: update.py
+msgid "\nDas Update ist nicht fertig geworden, der Grund steht oben. Danach noch einmal starten: sicherung.sh update\nEinstellungen und Archive sind davon nicht betroffen."
+msgstr "\nThe update did not finish, the reason is shown above. Then start it again: sicherung.sh update\nSettings and archives are not affected."
+
+#: update.py
+msgid "\nAbgebrochen."
+msgstr "\nCancelled."
+
+#: update.py
+msgid "Unbekannte Angabe zur Fassung: {0}"
+msgstr "Unknown version information: {0}"
+
+#: update.py
+msgid "Die Adresse für Updates antwortet mit Fehler {0}. Später noch einmal versuchen."
+msgstr "The update address answers with error {0}. Please try again later."
+
+#: update.py
+msgid "Keine Verbindung zur Adresse für Updates ({0})."
+msgstr "No connection to the update address ({0})."
+
+#: update.py
+msgid "Schritt 2 von 3: Lade herunter, {0} KiB"
+msgstr "Step 2 of 3: Downloading, {0} KiB"
+
+#: update.py
+msgid "Jetzt installieren? Einstellungen und Archive bleiben. [j/N] "
+msgstr "Install now? Settings and archives stay. [y/N] "
+
+#: update.py
+msgid " von {0} KiB ({1} %)"
+msgstr " of {0} KiB ({1} %)"
+
+#: dienst.sh
+msgid "Konfiguration fehlt: %s"
+msgstr "Configuration missing: %s"
+
+#: dienst.sh
+msgid "Nachgereicht:"
+msgstr "Sent late:"
+
+#: dienst.sh
+msgid "Telegram nicht erreichbar, Nachricht wird später nachgereicht."
+msgstr "Telegram not reachable, the message will be sent later."
+
+#: dienst.sh
+msgid "%s ist nicht eingehängt, Sicherung abgebrochen."
+msgstr "%s is not mounted, backup cancelled."
+
+#: dienst.sh
+msgid "Das Archiv auf der internen Platte ist nicht vorbereitet: journalctl -u 'sicherung-*'"
+msgstr "The archive on the internal drive is not prepared: journalctl -u 'sicherung-*'"
+
+#: dienst.sh
+msgid "Die Sicherung darf auf der internen Platte (%s) nicht schreiben. Bitte ab- und wieder anmelden. Hilft das nicht, passen die Rechte beim Einhängen nicht, siehe LIESMICH.md, Interne Platte."
+msgstr "The backup is not allowed to write to the internal drive (%s). Please log out and in again. If that does not help, the permissions used for mounting are wrong, see LIESMICH.md, internal drive."
+
+#: dienst.sh
+msgid "Die interne Platte lässt sich nur lesen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten."
+msgstr "The internal drive is read-only. If it is a Windows drive: shut Windows down completely and turn off fast startup."
+
+#: dienst.sh
+msgid "Die Sicherung darf auf der internen Platte nicht schreiben."
+msgstr "The backup is not allowed to write to the internal drive."
+
+#: dienst.sh
+msgid "die interne Platte \"%s\""
+msgstr "the internal drive \"%s\""
+
+#: dienst.sh
+msgid "%s wartet auf %s und wird dann von selbst nachgeholt."
+msgstr "%s is waiting for %s and will then be made up automatically."
+
+#: dienst.sh
+msgid "Hinweis: %s gibt es nicht (aus %s)"
+msgstr "Note: %s does not exist (from %s)"
+
+#: dienst.sh
+msgid "Passwortdatei fehlt, bitte install.sh ausführen."
+msgstr "Password file missing, please run install.sh."
+
+#: dienst.sh
+msgid "%s ist nicht leer, aber kein restic-Archiv."
+msgstr "%s is not empty, but not a restic archive."
+
+#: dienst.sh
+msgid "Lege neues Archiv an: %s"
+msgstr "Creating a new archive: %s"
+
+#: dienst.sh
+msgid "Archiv konnte nicht angelegt werden."
+msgstr "The archive could not be created."
+
+#: dienst.sh
+msgid "Archiv lässt sich nicht öffnen (Passwort?)."
+msgstr "The archive cannot be opened (password?)."
+
+#: dienst.sh
+msgid "Sichere %s ..."
+msgstr "Backing up %s ..."
+
+#: dienst.sh
+msgid "Sichere %s"
+msgstr "Backing up %s"
+
+#: dienst.sh
+msgid "%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen"
+msgstr "%s: Snapshot is incomplete, some files could not be read or disappeared in the meantime"
+
+#: dienst.sh
+msgid "%s: restic-Fehler %s"
+msgstr "%s: restic error %s"
+
+#: dienst.sh
+msgid "%s: Der unvollständige Stand ließ sich nicht kennzeichnen."
+msgstr "%s: The incomplete snapshot could not be marked."
+
+#: dienst.sh
+msgid "Der Stand in der Cloud wird beim nächsten Upload bestätigt."
+msgstr "The snapshot in the cloud will be confirmed at the next upload."
+
+#: dienst.sh
+msgid "AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:"
+msgstr "SUSPICIOUS CHANGES, please check before you plug in the external drive:"
+
+#: dienst.sh
+msgid "ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht anstecken! Einzelheiten am Rechner: sicherung.sh alarm"
+msgstr "ALARM: Suspicious changes to your files. Do not plug in the external drive! Details on the computer: sicherung.sh alarm"
+
+#: dienst.sh
+msgid "%s: Prüfung auf Auffälligkeiten nicht möglich"
+msgstr "%s: Check for suspicious changes not possible"
+
+#: dienst.sh
+msgid "Köder fehlt noch: %s"
+msgstr "Decoy file still missing: %s"
+
+#: dienst.sh
+msgid "Köderdatei verändert oder verschwunden:"
+msgstr "Decoy file changed or gone:"
+
+#: dienst.sh
+msgid "Prüfe, wie viel neu ist: %s"
+msgstr "Checking how much is new: %s"
+
+#: dienst.sh
+msgid "%s: viel Neues, Zwischenstände unterwegs: %s"
+msgstr "%s: a lot of new data, intermediate snapshots along the way: %s"
+
+#: dienst.sh
+msgid "Teil %s von %s"
+msgstr "Part %s of %s"
+
+#: dienst.sh
+msgid "Zwischenstände bleiben vorerst stehen."
+msgstr "The intermediate snapshots stay for now."
+
+#: dienst.sh
+msgid "Unbekannte Quelle \"%s\""
+msgstr "Unknown source \"%s\""
+
+#: dienst.sh
+msgid "%s: %s ist nicht eingehängt"
+msgstr "%s: %s is not mounted"
+
+#: dienst.sh
+msgid "%s: %s gibt es nicht"
+msgstr "%s: %s does not exist"
+
+#: dienst.sh
+msgid "Der Systemteil wurde während der Sicherung erneuert"
+msgstr "The system part was renewed during the backup"
+
+#: dienst.sh
+msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
+msgstr "An alarm is open: no old snapshots are deleted."
+
+#: dienst.sh
+msgid "Alte Stände bleiben diesmal alle stehen."
+msgstr "This time all old snapshots are kept."
+
+#: dienst.sh
+msgid "Aufräumen alter Stände"
+msgstr "Cleaning up old snapshots"
+
+#: dienst.sh
+msgid "%s FEHLGESCHLAGEN:"
+msgstr "%s FAILED:"
+
+#: dienst.sh
+msgid "%s fertig."
+msgstr "%s finished."
+
+#: dienst.sh
+msgid "Dauer: %s h %s min"
+msgstr "Duration: %s h %s min"
+
+#: dienst.sh
+msgid "Platte \"%s\" ist nicht eingetragen."
+msgstr "Drive \"%s\" is not registered."
+
+#: dienst.sh
+msgid "Platte \"%s\" ist nicht eingehängt."
+msgstr "Drive \"%s\" is not mounted."
+
+#: dienst.sh
+msgid "Kein Cloudspeicher eingerichtet (CLOUD_ARCHIV ist leer)."
+msgstr "No cloud storage set up (CLOUD_ARCHIV is empty)."
+
+#: dienst.sh
+msgid "Noch kein Archiv auf diesem Ziel."
+msgstr "No archive on this destination yet."
+
+#: dienst.sh
+msgid "Es läuft bereits eine andere Sicherung."
+msgstr "Another backup is already running."
+
+#: dienst.sh
+msgid "Auf der Systemplatte sind weniger als 5 GB frei, das Archiv darauf wächst nicht weiter"
+msgstr "Less than 5 GB free on the system drive, the archive on it will not grow any further"
+
+#: dienst.sh
+msgid "Die tägliche Sicherung"
+msgstr "The daily backup"
+
+#: dienst.sh
+msgid "Bereite vor"
+msgstr "Preparing"
+
+#: dienst.sh
+msgid "Tägliche Sicherung auf die interne Platte läuft."
+msgstr "Daily backup to the internal drive is running."
+
+#: dienst.sh
+msgid "Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-system"
+msgstr "The system part is older than 7 days or missing: journalctl -u sicherung-system"
+
+#: dienst.sh
+msgid "Seit über %s Tagen keine externe Sicherung. Bitte eine Platte anstecken."
+msgstr "No external backup for more than %s days. Please plug in a drive."
+
+#: dienst.sh
+msgid "Auf die externe Platte wurde noch nie gesichert. Bitte anstecken."
+msgstr "The external drive has never been backed up to. Please plug it in."
+
+#: dienst.sh
+msgid "%%d.%%m.%%Y %%H:%%M"
+msgstr "%%d %%b %%Y %%H:%%M"
+
+#: dienst.sh
+msgid " (vor 1 Tag)"
+msgstr " (1 day ago)"
+
+#: dienst.sh
+msgid " (vor %s Tagen)"
+msgstr " (%s days ago)"
+
+#: dienst.sh
+msgid "❌ Archiv lässt sich nicht lesen"
+msgstr "❌ Archive cannot be read"
+
+#: dienst.sh
+msgid "%s %s: vollständig %s, danach nur unvollständig (%s)"
+msgstr "%s %s: complete %s, after that only incomplete (%s)"
+
+#: dienst.sh
+msgid "⏳ Sicherung läuft gerade, Prüfung entfällt"
+msgstr "⏳ A backup is running right now, check skipped"
+
+#: dienst.sh
+msgid "✅ Prüfung bestanden (%s gelesen)"
+msgstr "✅ Check passed (%s read)"
+
+#: dienst.sh
+msgid "❌ PRÜFUNG FEHLGESCHLAGEN"
+msgstr "❌ CHECK FAILED"
+
+#: dienst.sh
+msgid "Sicherungsbericht %s"
+msgstr "Backup report %s"
+
+#: dienst.sh
+msgid "%%d.%%m.%%Y"
+msgstr "%%d %%b %%Y"
+
+#: dienst.sh
+msgid "🚨 OFFENER ALARM, bitte am Rechner prüfen"
+msgstr "🚨 OPEN ALARM, please check on the computer"
+
+#: dienst.sh
+msgid "Interne Platte (%s)"
+msgstr "Internal drive (%s)"
+
+#: dienst.sh
+msgid "❌ nicht eingehängt oder noch kein Archiv"
+msgstr "❌ not mounted or no archive yet"
+
+#: dienst.sh
+msgid ", unvollständig:%s"
+msgstr ", incomplete:%s"
+
+#: dienst.sh
+msgid "%s Systemteil: %s"
+msgstr "%s System part: %s"
+
+#: dienst.sh
+msgid "Prüfe eine Stichprobe des Archivs und erstelle den Bericht"
+msgstr "Checking a sample of the archive and creating the report"
+
+#: dienst.sh
+msgid "Telegram ist nicht eingerichtet: sicherung.sh telegram"
+msgstr "Telegram is not set up: sicherung.sh telegram"
+
+#: dienst.sh
+msgid "Prüfe auf Auffälligkeiten"
+msgstr "Checking for suspicious changes"
+
+#: dienst.sh
+msgid "Keine interne Platte: Verglichen wird gleich mit dem letzten Stand auf der externen."
+msgstr "No internal drive: the comparison is made with the last snapshot on the external one."
+
+#: dienst.sh
+msgid "Sicherung auf die interne Platte FEHLGESCHLAGEN:"
+msgstr "Backup to the internal drive FAILED:"
+
+#: dienst.sh
+msgid "Noch kein Stand auf der internen Platte, die Vorabprüfung entfällt."
+msgstr "No snapshot on the internal drive yet, the advance check is skipped."
+
+#: dienst.sh
+msgid "Offener Alarm, nichts auf \"%s\" geschrieben."
+msgstr "Open alarm, nothing written to \"%s\"."
+
+#: dienst.sh
+msgid "Sicherung auf \"%s\" läuft, Platte bitte nicht abziehen."
+msgstr "Backup to \"%s\" is running, please do not unplug the drive."
+
+#: dienst.sh
+msgid "Prüfe die Struktur des Archivs ..."
+msgstr "Checking the structure of the archive ..."
+
+#: dienst.sh
+msgid "Prüfe das Archiv"
+msgstr "Checking the archive"
+
+#: dienst.sh
+msgid "Archivprüfung"
+msgstr "Archive check"
+
+#: dienst.sh
+msgid "Sicherung auf \"%s\""
+msgstr "Backup to \"%s\""
+
+#: dienst.sh
+msgid "%s Wird automatisch fortgesetzt."
+msgstr "%s Will be continued automatically."
+
+#: dienst.sh
+msgid "Die Sicherung in die Cloud kommt seit einem Tag nicht voran: %s"
+msgstr "The backup to the cloud has made no progress for a day: %s"
+
+#: dienst.sh
+msgid "Nach der Entwarnung entfällt der Vergleich dieses Mal."
+msgstr "After the all-clear, the comparison is skipped this time."
+
+#: dienst.sh
+msgid "Alte Vermerke bleiben vorerst stehen."
+msgstr "Old confirmation entries stay for now."
+
+#: dienst.sh
+msgid "Die Cloudsicherung ist pausiert."
+msgstr "The cloud backup is paused."
+
+#: dienst.sh
+msgid "Die Cloudsicherung wartet: %s."
+msgstr "The cloud backup is waiting: %s."
+
+#: dienst.sh
+msgid "Die Sicherung in die Cloud"
+msgstr "The backup to the cloud"
+
+#: dienst.sh
+msgid "Offener Alarm, es wird nichts in die Cloud geladen."
+msgstr "Open alarm, nothing is uploaded to the cloud."
+
+#: dienst.sh
+msgid "cloud.txt enthält keine vorhandenen Pfade."
+msgstr "cloud.txt contains no existing paths."
+
+#: dienst.sh
+msgid "Cloudarchiv nicht erreichbar: %s."
+msgstr "Cloud archive not reachable: %s."
+
+#: dienst.sh
+msgid "Cloudarchiv konnte nicht angelegt werden."
+msgstr "The cloud archive could not be created."
+
+#: dienst.sh
+msgid "Sicherung in die Cloud läuft."
+msgstr "Backup to the cloud is running."
+
+#: dienst.sh
+msgid "Setze die Cloudsicherung fort."
+msgstr "Continuing the cloud backup."
+
+#: dienst.sh
+msgid "Nicht mit in die Cloud, weil selbst aus dem Netz: %s"
+msgstr "Not included in the cloud because it comes from the network itself: %s"
+
+#: dienst.sh
+msgid "Cloudspeicher: %s"
+msgstr "Cloud storage: %s"
+
+#: dienst.sh
+msgid "Cloudsicherung"
+msgstr "Cloud backup"
+
+#: dienst.sh
+msgid "Alarm aufgehoben."
+msgstr "Alarm cleared."
+
+#: dienst.sh
+msgid "Lese das ganze Archiv ein und vergleiche alle Prüfsummen. Das kann Stunden dauern."
+msgstr "Reading the whole archive and comparing all checksums. This can take hours."
+
+#: dienst.sh
+msgid "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt."
+msgstr "PASSED: The whole archive is readable and undamaged."
+
+#: dienst.sh
+msgid "FEHLER im Archiv, bitte nichts Altes löschen!"
+msgstr "ERROR in the archive, please do not delete anything old!"
+
+#: dienst.sh
+msgid "%s gibt es nicht."
+msgstr "%s does not exist."
+
+#: dienst.sh
+msgid "%s wird auf diesem Ziel nicht gesichert."
+msgstr "%s is not backed up to this destination."
+
+#: dienst.sh
+msgid "Für %s ist nicht genug Platz auf der Systemplatte. Bitte einen kleineren Ordner nehmen."
+msgstr "There is not enough space on the system drive for %s. Please choose a smaller folder."
+
+#: dienst.sh
+msgid "Test-Wiederherstellung fehlgeschlagen."
+msgstr "Test restore failed."
+
+#: dienst.sh
+msgid "%s ist in diesem Archiv nicht enthalten."
+msgstr "%s is not contained in this archive."
+
+#: dienst.sh
+msgid "Test bestanden: %s stimmt vollständig überein (%s Dateien)."
+msgstr "Test passed: %s matches completely (%s files)."
+
+#: dienst.sh
+msgid "Es gibt Unterschiede (siehe oben). Normal ist das nur bei Dateien, die seit der"
+msgstr "There are differences (see above). That is only normal for files that were changed"
+
+#: dienst.sh
+msgid "Sicherung geändert wurden oder in ausschluss.txt stehen."
+msgstr "since the backup or are listed in ausschluss.txt."
+
+#: dienst.sh
+msgid "Die Verbindung steht. Dort liegt schon ein Archiv, und das Passwort passt."
+msgstr "The connection works. There is already an archive, and the password is correct."
+
+#: dienst.sh
+msgid "Die Verbindung steht. Dort liegt noch kein Archiv, es wird bei der ersten Sicherung angelegt."
+msgstr "The connection works. There is no archive yet, it will be created with the first backup."
+
+#: dienst.sh
+msgid "Die Verbindung steht, aber das Archiv dort hat ein anderes Passwort."
+msgstr "The connection works, but the archive there has a different password."
+
+#: dienst.sh
+msgid "Keine Verbindung."
+msgstr "No connection."
+
+#: dienst.sh
+msgid "Dienst kann das Home lesen"
+msgstr "Service can read the home folder"
+
+#: dienst.sh
+msgid "Dienst kann in %s nichts ändern"
+msgstr "Service cannot change anything in %s"
+
+#: dienst.sh
+msgid "Dienst kann ins Archiv auf der internen Platte schreiben"
+msgstr "Service can write to the archive on the internal drive"
+
+#: dienst.sh
+msgid "Dienst läuft nicht als root"
+msgstr "Service does not run as root"
+
+#: dienste.sh
+msgid "zeitplan: %s ist keine Uhrzeit"
+msgstr "zeitplan: %s is not a time of day"
+
+#: dienste.sh
+msgid "zeitplan: BERICHTSTAG ungültig"
+msgstr "zeitplan: BERICHTSTAG invalid"
+
+#: dienste.sh
+msgid "Sicherung in die Cloud"
+msgstr "Backup to the cloud"
+
+#: dienste.sh
+msgid "Prüfung vor der Sicherung auf eine externe Platte"
+msgstr "Check before the backup to an external drive"
+
+#: dienste.sh
+msgid "Sicherung auf die externe Platte %%i"
+msgstr "Backup to the external drive %%i"
+
+#: dienste.sh
+msgid "Wochenbericht der Sicherung"
+msgstr "Weekly backup report"
+
+#: dienste.sh
+msgid "Zustand der Sicherung auffrischen"
+msgstr "Refresh the backup status"
+
+#: dienste.sh
+msgid "Zustand der Cloudsicherung auffrischen"
+msgstr "Refresh the cloud backup status"
+
+#: dienste.sh
+msgid "Systemeinstellungen für die Sicherung einsammeln"
+msgstr "Collect system settings for the backup"
+
+#: dienste.sh
+msgid "Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist"
+msgstr "Notices whether someone is at the computer after waking up for the backup"
+
+#: dienste.sh
+msgid "Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten"
+msgstr "Make up interrupted backups, respect the pause and upload limit of the cloud"
+
+#: dienste.sh
+msgid "Takt für unterbrochene Sicherungen"
+msgstr "Schedule for interrupted backups"
+
+#: dienste.sh
+msgid "Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an"
+msgstr "Accepts the commands report, backup and cloud via Telegram"
+
+#: dienste.sh
+msgid "Wartet auf den Auftrag %%i per Telegram"
+msgstr "Waits for the job %%i via Telegram"
+
+#: dienste.sh
+msgid "Startet den Auftrag %%i nach einem Befehl per Telegram"
+msgstr "Starts the job %%i after a command via Telegram"
+
+#: dienste.sh
+msgid "Zeitgeber sicherung-%s startet nicht"
+msgstr "Timer sicherung-%s does not start"
+
+#: dienste.sh
+msgid "Der Empfang per Telegram startet nicht"
+msgstr "Receiving via Telegram does not start"
+
+#: einrichten.sh
+msgid "nur als root"
+msgstr "only as root"
+
+#: einrichten.sh
+msgid "Unbekannter Benutzer: %s"
+msgstr "Unknown user: %s"
+
+#: einrichten.sh
+msgid "Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher."
+msgstr "Nothing was changed, version 18 keeps running as before."
+
+#: einrichten.sh
+msgid "umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)"
+msgstr "converted: sicherung.conf (the old file is kept as sicherung.conf.fassung-18.bak)"
+
+#: einrichten.sh
+msgid "übernommen: sicherung.conf"
+msgstr "carried over: sicherung.conf"
+
+#: einrichten.sh
+msgid "übernommen: %s"
+msgstr "carried over: %s"
+
+#: einrichten.sh
+msgid "angelegt: %s"
+msgstr "created: %s"
+
+#: einrichten.sh
+msgid "behalten: deine %s"
+msgstr "kept: your %s"
+
+#: einrichten.sh
+msgid "ergänzt: %s"
+msgstr "added: %s"
+
+#: einrichten.sh
+msgid "übernommen: restic-Passwort"
+msgstr "carried over: restic password"
+
+#: einrichten.sh
+msgid "In ~/.config/sicherung und /etc/sicherung liegen verschiedene Passwörter. Bitte erst klären."
+msgstr "There are different passwords in ~/.config/sicherung and /etc/sicherung. Please sort this out first."
+
+#: einrichten.sh
+msgid "Noch kein restic-Passwort, das legt der Assistent fest."
+msgstr "No restic password yet, the assistant will set it."
+
+#: einrichten.sh
+msgid "telegram.env sieht unerwartet aus, bitte neu einrichten: sicherung.sh telegram"
+msgstr "telegram.env looks unexpected, please set it up again: sicherung.sh telegram"
+
+#: einrichten.sh
+msgid "übernommen: Telegram"
+msgstr "carried over: Telegram"
+
+#: einrichten.sh
+msgid "übernommen: Zugang zur Storage Box"
+msgstr "carried over: access to the storage box"
+
+#: einrichten.sh
+msgid "Diese Laufwerke darf mount-platten.sh ohne sudo-Passwort einhängen:"
+msgstr "mount-platten.sh may mount these drives without the sudo password:"
+
+#: einrichten.sh
+msgid "sudo-Regel ungültig, abgebrochen"
+msgstr "sudo rule invalid, cancelled"
+
+#: einrichten.sh
+msgid "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."
+msgstr "The schedule could not be set up completely, see above."
+
+#: einrichten.sh
+msgid "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
+msgstr "Collecting the system part, this can take a few minutes ..."
+
+#: einrichten.sh
+msgid "Fehlgeschlagen: journalctl -u sicherung-system"
+msgstr "Failed: journalctl -u sicherung-system"
+
+#: einrichten.sh
+msgid "Lese den Zustand der Sicherungen ..."
+msgstr "Reading the status of the backups ..."
+
+#: einrichten.sh
+msgid "Fehlgeschlagen: journalctl -u sicherung-status"
+msgstr "Failed: journalctl -u sicherung-status"
+
+#: gemeinsam.sh
+msgid "Freier Platz: unbekannt"
+msgstr "Free space: unknown"
+
+#: gemeinsam.sh
+msgid "⚠️ WENIG PLATZ: %s von %s frei (%s belegt)"
+msgstr "⚠️ LOW SPACE: %s of %s free (%s used)"
+
+#: gemeinsam.sh
+msgid "Frei: %s von %s (%s belegt)"
+msgstr "Free: %s of %s (%s used)"
+
+#: gemeinsam.sh
+msgid "Akkubetrieb"
+msgstr "running on battery"
+
+#: gemeinsam.sh
+msgid "Handy-Hotspot oder Netz mit begrenztem Datenvolumen"
+msgstr "phone hotspot or metered network"
+
+#: helfer.sh
+msgid "%s muss root gehören und Rechte 644 haben"
+msgstr "%s must belong to root and have permissions 644"
+
+#: helfer.sh
+msgid "unbekannter Auftrag: %s"
+msgstr "unknown job: %s"
+
+#: helfer.sh
+msgid "Platte \"%s\" ist nicht eingetragen"
+msgstr "Drive \"%s\" is not registered"
+
+#: helfer.sh
+msgid "Platte ist nicht angeschlossen"
+msgstr "Drive is not connected"
+
+#: helfer.sh
+msgid "In dem VeraCrypt-Volume ist kein bekanntes Dateisystem"
+msgstr "There is no known file system in the VeraCrypt volume"
+
+#: helfer.sh
+msgid "%s ist eine Verknüpfung, das ist nicht erlaubt"
+msgstr "%s is a symbolic link, that is not allowed"
+
+#: helfer.sh
+msgid "Übergebe %s an den Sicherungsdienst ..."
+msgstr "Handing %s over to the backup service ..."
+
+#: helfer.sh
+msgid "unbekanntes Dateisystem auf %s"
+msgstr "unknown file system on %s"
+
+#: helfer.sh
+msgid "Auf der Platte \"%s\" ist noch etwas geöffnet (%s). Bitte schließen und noch einmal starten"
+msgstr "Something is still open on the drive \"%s\" (%s). Please close it and start again"
+
+#: helfer.sh
+msgid "Die Platte \"%s\" ist schon unter %s eingehängt. Bitte dort aushängen und noch einmal starten"
+msgstr "The drive \"%s\" is already mounted at %s. Please unmount it there and start again"
+
+#: helfer.sh
+msgid "Interne Platte \"%s\" nicht gefunden"
+msgstr "Internal drive \"%s\" not found"
+
+#: helfer.sh
+msgid "Das Archiv der internen Platte ließ sich nicht bereitstellen"
+msgstr "The archive of the internal drive could not be made available"
+
+#: helfer.sh
+msgid "Das Archiv auf der internen Platte ließ sich nicht richtig abdecken"
+msgstr "The archive on the internal drive could not be covered properly"
+
+#: helfer.sh
+msgid "Eine andere Platte wird gerade eingehängt"
+msgstr "Another drive is being mounted right now"
+
+#: helfer.sh
+msgid "Es ist noch die Platte \"%s\" eingehängt"
+msgstr "The drive \"%s\" is still mounted"
+
+#: helfer.sh
+msgid "Die Platte wurde nicht eingehängt"
+msgstr "The drive was not mounted"
+
+#: helfer.sh
+msgid "Hinweis: %s nicht kopiert"
+msgstr "Note: %s not copied"
+
+#: helfer.sh
+msgid "keine SATA- oder USB-Platte: %s"
+msgstr "not a SATA or USB drive: %s"
+
+#: helfer.sh
+msgid "noch eingehängt"
+msgstr "still mounted"
+
+#: helfer.sh
+msgid "noch in Benutzung"
+msgstr "still in use"
+
+#: helfer.sh
+msgid "Externe Platte ließ sich NICHT aushängen. Noch nicht abziehen!"
+msgstr "The external drive could NOT be unmounted. Do not unplug it yet!"
+
+#: helfer.sh
+msgid "Platte \"%s\" ist fertig und bleibt angeschlossen. Vor dem Abziehen bitte auswerfen."
+msgstr "Drive \"%s\" is finished and stays connected. Please eject it before unplugging."
+
+#: helfer.sh
+msgid "Platte \"%s\" ist abgeschaltet und kann heraus."
+msgstr "Drive \"%s\" is switched off and can be removed."
+
+#: helfer.sh
+msgid "Platte \"%s\" ist ausgehängt, läuft aber noch. Am besten erst nach dem Herunterfahren herausnehmen."
+msgstr "Drive \"%s\" is unmounted but still spinning. It is best removed after shutting down."
+
+#: helfer.sh
+msgid "Das Archiv der internen Platte ließ sich nicht vorbereiten"
+msgstr "The archive of the internal drive could not be prepared"
+
+#: helfer.sh
+msgid "Hole die tägliche Sicherung nach."
+msgstr "Making up the daily backup."
+
+#: helfer.sh
+msgid "Halte die Cloudsicherung an: %s"
+msgstr "Stopping the cloud backup: %s"
+
+#: helfer.sh
+msgid "Neues Upload-Limit: %s KiB/s. Starte die Cloudsicherung dafür kurz neu."
+msgstr "New upload limit: %s KiB/s. Restarting the cloud backup briefly for it."
+
+#: helfer.sh
+msgid "Nicht vom Wecker geweckt oder jemand war am Rechner."
+msgstr "Not woken up by the timer, or someone was at the computer."
+
+#: helfer.sh
+msgid "Jemand ist aus der Ferne angemeldet."
+msgstr "Someone is logged in remotely."
+
+#: helfer.sh
+msgid "Der Bildschirm ist nicht gesperrt."
+msgstr "The screen is not locked."
+
+#: helfer.sh
+msgid "Keine gesperrte Sitzung gefunden."
+msgstr "No locked session found."
+
+#: helfer.sh
+msgid "Danach folgt noch die Cloud."
+msgstr "The cloud follows next."
+
+#: helfer.sh
+msgid "Es läuft noch: %s. Der Rechner bleibt an."
+msgstr "Still running: %s. The computer stays on."
+
+#: helfer.sh
+msgid "Rechner bleibt an."
+msgstr "Computer stays on."
+
+#: helfer.sh
+msgid "Gehe in einer Minute zurück in den Standby, falls niemand etwas eingibt."
+msgstr "Going back to standby in one minute unless someone presses something."
+
+#: helfer.sh
+msgid "nur mit Passwort: sicherung.sh"
+msgstr "only with password: sicherung.sh"
+
+#: helfer.sh
+msgid "Platte \"%s\" ist nicht eingehängt"
+msgstr "Drive \"%s\" is not mounted"
+
+#: helfer.sh
+msgid "cloud-pause MINUTEN (0 = bis auf Weiteres)"
+msgstr "cloud-pause MINUTES (0 = until further notice)"
+
+#: helfer.sh
+msgid "%s steht nicht in /etc/sicherung/laufwerke"
+msgstr "%s is not listed in /etc/sicherung/laufwerke"
+
+#: helfer.sh
+msgid "%s ist schon eingehängt"
+msgstr "%s is already mounted"
+
+#: helfer.sh
+msgid "Hinweis: Das Archiv auf %s ist noch nicht geschützt"
+msgstr "Note: The archive on %s is not protected yet"
+
+#: helfer.sh
+msgid "Es läuft noch ein Auftrag der Sicherung, die Laufwerke bleiben eingehängt"
+msgstr "A backup job is still running, the drives stay mounted"
+
+#: helfer.sh
+msgid "Das Archiv auf der internen Platte wird noch benutzt"
+msgstr "The archive on the internal drive is still in use"
+
+#: helfer.sh
+msgid "Die Platte wird noch benutzt"
+msgstr "The drive is still in use"
+
+#: helfer.sh
+msgid "nur für die Dienste"
+msgstr "only for the services"
+
+#: helfer.sh
+msgid "unbekannter Befehl"
+msgstr "unknown command"
+
+#: install.sh
+msgid "Bitte ohne sudo starten."
+msgstr "Please start without sudo."
+
+#: install.sh
+msgid "Es läuft gerade eine Sicherung. Bitte warten, bis sie fertig ist."
+msgstr "A backup is running right now. Please wait until it has finished."
+
+#: install.sh
+msgid "Zum Einrichten wird dein Benutzerpasswort gebraucht."
+msgstr "Your user password is needed for the setup."
+
+#: install.sh
+msgid "Ohne Passwort geht es nicht. Es wurde nichts geändert."
+msgstr "It does not work without the password. Nothing was changed."
+
+#: install.sh
+msgid "Warte kurz, bis der Zustand der Sicherungen gelesen ist ..."
+msgstr "Waiting briefly until the backup status has been read ..."
+
+#: install.sh
+msgid "In der Oberfläche ist noch ein Archiv zum Zurückholen geöffnet. Bitte dort schließen oder die Oberfläche beenden"
+msgstr "An archive is still open for restoring in the app. Please close it there or quit the app"
+
+#: install.sh
+msgid "(Symbol in der Leiste, \"Beenden\") und noch einmal starten."
+msgstr "(tray icon, \"Quit\") and start again."
+
+#: install.sh
+msgid "Es läuft gerade ein Auftrag der Sicherung (%s). Bitte warten, bis er fertig ist."
+msgstr "A backup job is running right now (%s). Please wait until it has finished."
+
+#: install.sh
+msgid "restic ist zu alt."
+msgstr "restic is too old."
+
+#: install.sh
+msgid "Die Sicherung läuft jetzt unter einem eigenen Benutzer. Damit der auf die"
+msgstr "The backup now runs under its own user. So that it is allowed to write to the"
+
+#: install.sh
+msgid "Sicherungsplatte schreiben darf, muss mount-platten.sh die Laufwerke anders einhängen. Geändert wird nur das hier:"
+msgstr "backup drive, mount-platten.sh has to mount the drives differently. Only this is changed:"
+
+#: install.sh
+msgid "Und passend dazu in unmount-platten.sh:"
+msgstr "And to match, in unmount-platten.sh:"
+
+#: install.sh
+msgid "unmount-platten.sh bitte selbst umstellen. Zum Aushängen dort nur noch aufrufen:"
+msgstr "Please adapt unmount-platten.sh yourself. For unmounting it should only call:"
+
+#: install.sh
+msgid "So ändern (die alten Fassungen bleiben mit der Endung .vor-sicherung-17)?"
+msgstr "Change it this way (the old versions are kept with the ending .vor-sicherung-17)?"
+
+#: install.sh
+msgid "Ohne diese Änderung kann nicht auf die interne Platte gesichert werden. Nichts wurde verändert."
+msgstr "Without this change nothing can be backed up to the internal drive. Nothing was changed."
+
+#: install.sh
+msgid "mount-platten.sh kann ich nicht selbst umstellen. Statt \"sudo veracrypt\" muss es je Laufwerk aufrufen:"
+msgstr "mount-platten.sh cannot be adapted automatically. Instead of \"sudo veracrypt\" it has to call for each drive:"
+
+#: install.sh
+msgid "  sudo -n /usr/local/sbin/sicherung-helfer anmelden EINHÄNGEORT      (VeraCrypt-Passwort über die Standardeingabe)"
+msgstr "  sudo -n /usr/local/sbin/sicherung-helfer anmelden MOUNTPOINT      (VeraCrypt password via standard input)"
+
+#: install.sh
+msgid "Die Laufwerke stehen dafür in /etc/sicherung/laufwerke: PARTUUID|EINHÄNGEORT|VeraCrypt-Optionen|Dateisystem-Optionen"
+msgstr "The drives for this are listed in /etc/sicherung/laufwerke: PARTUUID|MOUNTPOINT|VeraCrypt options|file system options"
+
+#: install.sh
+msgid "Trotzdem weiter?"
+msgstr "Continue anyway?"
+
+#: install.sh
+msgid "Nachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?"
+msgstr "Wake up from standby at night for the backup and go back to sleep afterwards?"
+
+#: install.sh
+msgid "Automatik einschalten (täglich 5 Uhr und beim Einstecken)?"
+msgstr "Turn on automatic backups (daily at 5 am and when a drive is plugged in)?"
+
+#: install.sh
+msgid "Passwort für die restic-Archive festlegen. OHNE dieses Passwort sind alle"
+msgstr "Set the password for the restic archives. WITHOUT this password all backups"
+
+#: install.sh
+msgid "Sicherungen verloren: unbedingt auch außerhalb dieses Rechners aufbewahren."
+msgstr "are lost: be sure to keep it somewhere outside this computer as well."
+
+#: install.sh
+msgid "Hinweis: %s ist noch nicht in known_hosts"
+msgstr "Note: %s is not in known_hosts yet"
+
+#: install.sh
+msgid "Richte ein ..."
+msgstr "Setting up ..."
+
+#: install.sh
+msgid "umgestellt: mount-platten.sh"
+msgstr "converted: mount-platten.sh"
+
+#: install.sh
+msgid "umgestellt: unmount-platten.sh"
+msgstr "converted: unmount-platten.sh"
+
+#: install.sh
+msgid "Alte Einstellungen (ohne Passwörter) liegen in %s und können weg."
+msgstr "Old settings (without passwords) are in %s and can be deleted."
+
+#: install.sh
+msgid "Der Upload in die Cloud ist ohne Unterbrechung weitergelaufen."
+msgstr "The upload to the cloud kept running without interruption."
+
+#: install.sh
+msgid "Installiert: %s"
+msgstr "Installed: %s"
+
+#: install.sh
+msgid "Noch ist nichts eingerichtet. Das macht der Assistent: Was, wohin, Passwort, fertig."
+msgstr "Nothing is set up yet. The assistant does that: what, where to, password, done."
+
+#: install.sh
+msgid "Er öffnet sich jetzt. Später: im Startmenü \"Restwell\"."
+msgstr "It opens now. Later: \"Restwell\" in the start menu."
+
+#: install.sh
+msgid "Hier starten mit:  sicherung.sh einrichten"
+msgstr "Start here with:  sicherung.sh einrichten"
+
+#: install.sh
+msgid "Oberfläche: im Startmenü unter \"Restwell\""
+msgstr "App: \"Restwell\" in the start menu"
+
+#: install.sh
+msgid "WICHTIG: Bitte jetzt neu starten. Erst danach kann wieder auf die interne Platte gesichert werden."
+msgstr "IMPORTANT: Please restart now. Only then can the internal drive be backed up to again."
+
+#: install.sh
+msgid "Anschließend prüfen:  sicherung.sh schutz"
+msgstr "Check afterwards:  sicherung.sh schutz"
+
+#: install.sh
+msgid "Prüfen, ob alles geschützt ist:  sicherung.sh schutz"
+msgstr "Check whether everything is protected:  sicherung.sh schutz"
+
+#: sammeln.sh
+msgid "Kein Home für %s"
+msgstr "No home folder for %s"
+
+#: sammeln.sh
+msgid "Bitte als root starten."
+msgstr "Please start as root."
+
+#: sammeln.sh
+msgid "Schritt %s von 5: %s"
+msgstr "Step %s of 5: %s"
+
+#: sammeln.sh
+msgid "Listen der installierten Programme"
+msgstr "lists of installed programs"
+
+#: sammeln.sh
+msgid "von Hand installierte Pakete"
+msgstr "manually installed packages"
+
+#: sammeln.sh
+msgid "Hinweis: %s ließ sich nicht als .deb sichern"
+msgstr "Note: %s could not be saved as a .deb"
+
+#: sammeln.sh
+msgid "Einstellungen und eigene Programme"
+msgstr "settings and your own programs"
+
+#: sammeln.sh
+msgid "tar-Fehler %s:"
+msgstr "tar error %s:"
+
+#: sammeln.sh
+msgid "Docker, falls vorhanden"
+msgstr "Docker, if present"
+
+#: sammeln.sh
+msgid "Docker-Volumes: tar-Fehler %s"
+msgstr "Docker volumes: tar error %s"
+
+#: sammeln.sh
+msgid "zusammenstellen und ablegen"
+msgstr "assembling and storing"
+
+#: sammeln.sh
+msgid "Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s."
+msgstr "The system part is being backed up right now. The previous one from %s stays in place."
+
+#: sammeln.sh
+msgid "System gesammelt: %s in %s"
+msgstr "System collected: %s in %s"
+
+#: sicherung.sh
+msgid "Noch nicht eingerichtet: install.sh starten"
+msgstr "Not set up yet: run install.sh"
+
+#: sicherung.sh
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+
+#: sicherung.sh
+msgid "Die Platte \"%s\" ist gerade unter %s geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?"
+msgstr "The drive \"%s\" is currently open at %s. It will be unmounted there for the backup. Back up now?"
+
+#: sicherung.sh
+msgid "Sicherung"
+msgstr "Backup"
+
+#: sicherung.sh
+msgid "Nicht jetzt"
+msgstr "Not now"
+
+#: sicherung.sh
+msgid "Die Platte \"%s\" ließ sich nicht wieder einhängen. Bitte in Dolphin anklicken."
+msgstr "The drive \"%s\" could not be mounted again. Please click it in Dolphin."
+
+#: sicherung.sh
+msgid "Passwort für die externe Platte \"%s\":"
+msgstr "Password for the external drive \"%s\":"
+
+#: sicherung.sh
+msgid "Platte \"%s\" ist nicht angeschlossen."
+msgstr "Drive \"%s\" is not connected."
+
+#: sicherung.sh
+msgid "Keine grafische Sitzung für die Passwortabfrage."
+msgstr "No graphical session for the password prompt."
+
+#: sicherung.sh
+msgid "Einhängen von \"%s\" fehlgeschlagen: %s"
+msgstr "Mounting \"%s\" failed: %s"
+
+#: sicherung.sh
+msgid "Falsches Passwort. Bitte noch einmal (%s):"
+msgstr "Wrong password. Please try again (%s):"
+
+#: sicherung.sh
+msgid "Der Auftrag läuft als Dienst weiter, auch wenn du dieses Fenster schließt."
+msgstr "The job keeps running as a service even if you close this window."
+
+#: sicherung.sh
+msgid "Strg+C bricht die Sicherung ab."
+msgstr "Ctrl+C cancels the backup."
+
+#: sicherung.sh
+msgid "Es gibt auffällige Änderungen an deinen Dateien:"
+msgstr "There are suspicious changes to your files:"
+
+#: sicherung.sh
+msgid "Wenn du dir das nicht erklären kannst: Abbrechen und die Platte abziehen."
+msgstr "If you cannot explain this: cancel and unplug the drive."
+
+#: sicherung.sh
+msgid "Trotzdem auf die externe Platte sichern?"
+msgstr "Back up to the external drive anyway?"
+
+#: sicherung.sh
+msgid "Offener Alarm, externe Sicherung gestoppt."
+msgstr "Open alarm, external backup stopped."
+
+#: sicherung.sh
+msgid "Sicherung: ALARM"
+msgstr "Backup: ALARM"
+
+#: sicherung.sh
+msgid "Trotzdem sichern"
+msgstr "Back up anyway"
+
+#: sicherung.sh
+msgid "Externe Sicherung wegen Alarm gestoppt. Bitte die Platte abziehen."
+msgstr "External backup stopped because of an alarm. Please unplug the drive."
+
+#: sicherung.sh
+msgid "Nur zum Durchsehen geöffnet."
+msgstr "Opened for browsing only."
+
+#: sicherung.sh
+msgid "Externe Platte %sist nicht angeschlossen oder nicht eingetragen."
+msgstr "External drive %sis not connected or not registered."
+
+#: sicherung.sh
+msgid "Nicht gesichert, die Platte \"%s\" bleibt offen."
+msgstr "Not backed up, the drive \"%s\" stays open."
+
+#: sicherung.sh
+msgid "Die Prüfung vorab hat nicht geklappt. Weiter mit der externen Platte."
+msgstr "The advance check failed. Continuing with the external drive."
+
+#: sicherung.sh
+msgid "Suche die Platte \"%s\". Falls sie nicht steckt, bitte jetzt einstecken ..."
+msgstr "Looking for the drive \"%s\". If it is not plugged in, please plug it in now ..."
+
+#: sicherung.sh
+msgid "Auf \"%s\" ist noch keine Sicherung. Bitte zuerst sichern (\"Jetzt sichern\")."
+msgstr "There is no backup on \"%s\" yet. Please back up first (\"Back up now\")."
+
+#: sicherung.sh
+msgid "Die Platte \"%s\" wurde nicht gefunden. Bitte herausnehmen, kurz warten und neu einstecken."
+msgstr "The drive \"%s\" was not found. Please unplug it, wait briefly and plug it in again."
+
+#: sicherung.sh
+msgid "Kein offener Alarm."
+msgstr "No open alarm."
+
+#: sicherung.sh
+msgid "Geprüft und harmlos? Alarm aufheben und Köder neu erfassen?"
+msgstr "Checked and harmless? Clear the alarm and record the decoy files again?"
+
+#: sicherung.sh
+msgid "Alarm bleibt bestehen."
+msgstr "The alarm stays open."
+
+#: sicherung.sh
+msgid "Ungültiger Eintrag in EXTERNE: %s"
+msgstr "Invalid entry in EXTERNE: %s"
+
+#: sicherung.sh
+msgid "Abgebrochen: nicht bestätigt."
+msgstr "Cancelled: not confirmed."
+
+#: sicherung.sh
+msgid "ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,"
+msgstr "WARNING: No file system can be recognised on this drive. It may be empty,"
+
+#: sicherung.sh
+msgid "genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"
+msgstr "but a drive encrypted with VeraCrypt and full of data looks exactly the same!"
+
+#: sicherung.sh
+msgid "ALLES auf der Platte mit der Seriennummer %s wird unwiderruflich gelöscht."
+msgstr "EVERYTHING on the drive with the serial number %s will be deleted irrevocably."
+
+#: sicherung.sh
+msgid "Zur Bestätigung die Seriennummer eintippen: "
+msgstr "Type the serial number to confirm: "
+
+#: sicherung.sh
+msgid "Abgebrochen: Seriennummer stimmt nicht überein."
+msgstr "Cancelled: the serial number does not match."
+
+#: sicherung.sh
+msgid "Fertig: \"%s\" ist eingetragen. Erste Sicherung starten:  sicherung.sh extern %s"
+msgstr "Done: \"%s\" is registered. Start the first backup:  sicherung.sh extern %s"
+
+#: sicherung.sh
+msgid "Hinweis: Das liegt auf derselben Platte wie dein System. Es hilft, wenn du etwas versehentlich löschst"
+msgstr "Note: This is on the same drive as your system. It helps if you delete or overwrite something"
+
+#: sicherung.sh
+msgid "oder überschreibst, aber nicht, wenn die Platte ausfällt. Bitte zusätzlich extern oder in die Cloud sichern."
+msgstr "by mistake, but not if the drive fails. Please also back up externally or to the cloud."
+
+#: sicherung.sh
+msgid "Fertig: \"%s\" ist als interne Platte eingetragen. Erste Sicherung starten:  sicherung.sh taeglich"
+msgstr "Done: \"%s\" is registered as the internal drive. Start the first backup:  sicherung.sh taeglich"
+
+#: sicherung.sh
+msgid "Quellen:"
+msgstr "Sources:"
+
+#: sicherung.sh
+msgid "Interne Platte:"
+msgstr "Internal drive:"
+
+#: sicherung.sh
+msgid "  keine eingerichtet"
+msgstr "  none set up"
+
+#: sicherung.sh
+msgid "Externe Platten:"
+msgstr "External drives:"
+
+#: sicherung.sh
+msgid "Cloud:"
+msgstr "Cloud:"
+
+#: sicherung.sh
+msgid "Systemteil, Container und Ausnahmen kommen auf jede Platte mit."
+msgstr "System part, containers and exceptions are included on every drive."
+
+#: sicherung.sh
+msgid "Name oder Ordner enthält Zeichen, die hier nicht gehen."
+msgstr "The name or folder contains characters that do not work here."
+
+#: sicherung.sh
+msgid "Fertig: Gesichert wird in den Ordner \"%s\" bei \"%s\". Prüfen:  sicherung.sh cloud-test"
+msgstr "Done: Backups go to the folder \"%s\" at \"%s\". Check:  sicherung.sh cloud-test"
+
+#: sicherung.sh
+msgid "Die Anmeldung hat nicht geklappt."
+msgstr "The login failed."
+
+#: sicherung.sh
+msgid "Es öffnet sich gleich dein Browser. Dort bei Google anmelden und zustimmen."
+msgstr "Your browser will open in a moment. Log in to Google there and agree."
+
+#: sicherung.sh
+msgid "Mit einer eigenen Client-ID geht es schneller, siehe LIESMICH.md, \"Google Drive\"."
+msgstr "It is faster with your own client ID, see LIESMICH.md, \"Google Drive\"."
+
+#: sicherung.sh
+msgid "Eigene Client-ID (leer = die eingebaute von rclone): "
+msgstr "Your own client ID (empty = the one built into rclone): "
+
+#: sicherung.sh
+msgid "Clientschlüssel (bleibt unsichtbar): "
+msgstr "Client secret (stays invisible): "
+
+#: sicherung.sh
+msgid "Eingerichtet. Prüfen, ob alles geschützt ist:  sicherung.sh schutz"
+msgstr "Set up. Check whether everything is protected:  sicherung.sh schutz"
+
+#: sicherung.sh
+msgid "Größe vor Ausschlüssen und Komprimierung:"
+msgstr "Size before exclusions and compression:"
+
+#: sicherung.sh
+msgid "Das sieht nicht wie ein Token aus."
+msgstr "That does not look like a token."
+
+#: sicherung.sh
+msgid "Telegram nimmt den Token nicht an oder ist nicht erreichbar."
+msgstr "Telegram does not accept the token or is not reachable."
+
+#: sicherung.sh
+msgid "Keine Nachricht angekommen."
+msgstr "No message arrived."
+
+#: sicherung.sh
+msgid "Externe Platte \"%s\", Ordner %s"
+msgstr "External drive \"%s\", folder %s"
+
+#: sicherung.sh
+msgid "Interne Platte \"%s\" in diesem Rechner, Ordner %s"
+msgstr "Internal drive \"%s\" in this computer, folder %s"
+
+#: sicherung.sh
+msgid "Cloud: %s. Konto: ______________________________"
+msgstr "Cloud: %s. Account: ______________________________"
+
+#: sicherung.sh
+msgid "Restwell meldet sich ab jetzt hier."
+msgstr "Restwell will report here from now on."
+
+#: sicherung.sh
+msgid "Gespeichert, aber die Testnachricht ging nicht hinaus."
+msgstr "Saved, but the test message could not be sent."
+
+#: sicherung.sh
+msgid "1. In Telegram den Bot @BotFather öffnen (mit blauem Haken), /newbot schicken"
+msgstr "1. Open the bot @BotFather in Telegram (with the blue tick), send /newbot"
+
+#: sicherung.sh
+msgid "   und einen Namen vergeben. Er antwortet mit einem Schlüssel (Token)."
+msgstr "   and choose a name. It answers with a key (token)."
+
+#: sicherung.sh
+msgid "2. Token hier einfügen (bleibt unsichtbar): "
+msgstr "2. Paste the token here (stays invisible): "
+
+#: sicherung.sh
+msgid "3. Jetzt deinen neuen Bot in Telegram öffnen und ihm \"Hallo\" schicken. Ich warte ..."
+msgstr "3. Now open your new bot in Telegram and send it \"Hello\". I am waiting ..."
+
+#: sicherung.sh
+msgid "Keine Nachricht angekommen. Bitte noch einmal starten."
+msgstr "No message arrived. Please start again."
+
+#: sicherung.sh
+msgid "Nachricht von \"%s\" erhalten. Bist du das?"
+msgstr "Received a message from \"%s\". Is that you?"
+
+#: sicherung.sh
+msgid "Nicht gespeichert."
+msgstr "Not saved."
+
+#: sicherung.sh
+msgid "Testnachricht ging nicht hinaus."
+msgstr "The test message could not be sent."
+
+#: sicherung.sh
+msgid "Fertig, die Testnachricht müsste angekommen sein. Bericht ausprobieren: sicherung.sh bericht"
+msgstr "Done, the test message should have arrived. Try the report: sicherung.sh bericht"
+
+#: sicherung.sh
+msgid "Skripte und Einstellungen"
+msgstr "Scripts and settings"
+
+#: sicherung.sh
+msgid "gehören root, für dich nicht veränderbar"
+msgstr "belong to root, you cannot change them"
+
+#: sicherung.sh
+msgid "veränderbar: %s"
+msgstr "can be changed: %s"
+
+#: sicherung.sh
+msgid "Geheimnisse"
+msgstr "Secrets"
+
+#: sicherung.sh
+msgid "%s ist lesbar"
+msgstr "%s is readable"
+
+#: sicherung.sh
+msgid "%s ist für dich nicht lesbar"
+msgstr "%s is not readable for you"
+
+#: sicherung.sh
+msgid "alte Passwortdatei liegt noch in ~/.config/sicherung"
+msgstr "the old password file is still in ~/.config/sicherung"
+
+#: sicherung.sh
+msgid "interne Ordner sind lesbar"
+msgstr "internal folders are readable"
+
+#: sicherung.sh
+msgid "interne Ordner sind verschlossen"
+msgstr "internal folders are locked"
+
+#: sicherung.sh
+msgid "Archive"
+msgstr "Archives"
+
+#: sicherung.sh
+msgid "Archiv auf der internen Platte ist offen zugänglich"
+msgstr "the archive on the internal drive is openly accessible"
+
+#: sicherung.sh
+msgid "Archiv auf der internen Platte ist verdeckt"
+msgstr "the archive on the internal drive is covered"
+
+#: sicherung.sh
+msgid "  interne Platte ist gerade nicht eingehängt, ihr Archiv lässt sich nicht prüfen"
+msgstr "  the internal drive is not mounted right now, its archive cannot be checked"
+
+#: sicherung.sh
+msgid "Archiv auf der internen Platte wäre zugänglich"
+msgstr "the archive on the internal drive would be accessible"
+
+#: sicherung.sh
+msgid "Archiv auf der internen Platte ist unzugänglich"
+msgstr "the archive on the internal drive is not accessible"
+
+#: sicherung.sh
+msgid "externe Platten wären zugänglich"
+msgstr "external drives would be accessible"
+
+#: sicherung.sh
+msgid "externe Platten sind unzugänglich"
+msgstr "external drives are not accessible"
+
+#: sicherung.sh
+msgid "Umwege zu root ohne Passwort"
+msgstr "Ways to become root without a password"
+
+#: sicherung.sh
+msgid "Du bist in der Gruppe: %s. Damit kann jedes deiner Programme root werden."
+msgstr "You are in the group: %s. With that, any of your programs can become root."
+
+#: sicherung.sh
+msgid "keine gefährliche Gruppe"
+msgstr "no dangerous group"
+
+#: sicherung.sh
+msgid "weitere sudo-Regeln ohne Passwort, bitte ansehen:"
+msgstr "further sudo rules without a password, please have a look:"
+
+#: sicherung.sh
+msgid "keine weiteren sudo-Regeln ohne Passwort"
+msgstr "no further sudo rules without a password"
+
+#: sicherung.sh
+msgid "Dienst (dafür wird dein Passwort gebraucht)"
+msgstr "Service (your password is needed for this)"
+
+#: sicherung.sh
+msgid "Passwort mit der Kennung %s aus \"%s\" entfernen? Es öffnet das Archiv dann nicht mehr."
+msgstr "Remove the password with the ID %s from \"%s\"? It will no longer open the archive."
+
+#: sicherung.sh
+msgid "Die Stände liegen gleich unter /run/sicherung-staende/snapshots, nach Datum benannt."
+msgstr "The snapshots will be under /run/sicherung-staende/snapshots, named by date."
+
+#: sicherung.sh
+msgid "Beenden mit Strg+C in diesem Fenster."
+msgstr "Quit with Ctrl+C in this window."
+
+#: sicherung.sh
+msgid "Gespeichert. Gilt ab der nächsten Sicherung."
+msgstr "Saved. Applies from the next backup on."
+
+#: sicherung.sh
+msgid "\"%s\" ist nicht mehr eingetragen. Das Archiv auf der Platte bleibt erhalten."
+msgstr "\"%s\" is no longer registered. The archive on the drive is kept."
+
+#: sicherung.sh
+msgid "Angelegt: %s"
+msgstr "Created: %s"
+
+#: sicherung.sh
+msgid "Ausgetragen: %s. Vorhandene Stände bleiben erhalten."
+msgstr "Removed: %s. Existing snapshots are kept."
+
+#: sicherung.sh
+msgid "Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten."
+msgstr "The internal drive has been removed. The archive on it is kept."
+
+#: sicherung.sh
+msgid "Fertig. Eingabetaste schließt das Fenster. "
+msgstr "Done. Press Enter to close the window. "
+
+#: texte.sh
+msgid "[j/N]"
+msgstr "[y/N]"
+
+#: verwalten.sh
+msgid "Abgebrochen: %s"
+msgstr "Cancelled: %s"
+
+#: verwalten.sh
+msgid "Es läuft schon eine andere Abfrage"
+msgstr "Another query is already running"
+
+#: verwalten.sh
+msgid "%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert"
+msgstr "%s is not mounted. To be safe, nothing will be formatted now"
+
+#: verwalten.sh
+msgid "Seriennummer fehlt"
+msgstr "Serial number missing"
+
+#: verwalten.sh
+msgid "%s Platten mit Seriennummer %s gefunden"
+msgstr "%s drives found with the serial number %s"
+
+#: verwalten.sh
+msgid "%s ist keine SATA- oder USB-Platte"
+msgstr "%s is not a SATA or USB drive"
+
+#: verwalten.sh
+msgid "auf %s ist noch etwas eingehängt"
+msgstr "something is still mounted on %s"
+
+#: verwalten.sh
+msgid "auf %s ist noch ein verschlüsseltes Volume offen"
+msgstr "an encrypted volume is still open on %s"
+
+#: verwalten.sh
+msgid "das ist schon eine Sicherungsplatte"
+msgstr "this is already a backup drive"
+
+#: verwalten.sh
+msgid "das ist die interne Sicherungsplatte"
+msgstr "this is the internal backup drive"
+
+#: verwalten.sh
+msgid "das ist eins deiner eingetragenen Laufwerke"
+msgstr "this is one of your registered drives"
+
+#: verwalten.sh
+msgid "die Platte steht in /etc/fstab"
+msgstr "the drive is listed in /etc/fstab"
+
+#: verwalten.sh
+msgid "Partition %s fehlt"
+msgstr "Partition %s is missing"
+
+#: verwalten.sh
+msgid "PARTUUID nicht lesbar"
+msgstr "PARTUUID not readable"
+
+#: verwalten.sh
+msgid "Es läuft noch ein Auftrag der Sicherung"
+msgstr "A backup job is still running"
+
+#: verwalten.sh
+msgid "%s lässt sich nicht einhängen"
+msgstr "%s cannot be mounted"
+
+#: verwalten.sh
+msgid "Auf der Platte ist noch etwas geöffnet. Bitte schließen und noch einmal versuchen"
+msgstr "Something is still open on the drive. Please close it and try again"
+
+#: verwalten.sh
+msgid "Die Platte lässt sich nicht einhängen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten"
+msgstr "The drive cannot be mounted. If it is a Windows drive: shut Windows down completely and turn off fast startup"
+
+#: verwalten.sh
+msgid "%s steht schon in /etc/fstab"
+msgstr "%s is already in /etc/fstab"
+
+#: verwalten.sh
+msgid "Die Platte lässt sich nicht mit Schreibrecht einhängen, es wurde nichts geändert. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten"
+msgstr "The drive cannot be mounted with write access, nothing was changed. If it is a Windows drive: shut Windows down completely and turn off fast startup"
+
+#: verwalten.sh
+msgid "Deine Dateien auf dieser Platte findest du ab jetzt unter %s"
+msgstr "From now on you will find your files on this drive at %s"
+
+#: verwalten.sh
+msgid "%s ist kein eingehängtes Laufwerk"
+msgstr "%s is not a mounted drive"
+
+#: verwalten.sh
+msgid "%s ist kein Laufwerk in diesem Rechner (%s)"
+msgstr "%s is not a drive in this computer (%s)"
+
+#: verwalten.sh
+msgid "Partition nicht gefunden"
+msgstr "Partition not found"
+
+#: verwalten.sh
+msgid "Auf der Partition ist kein passendes Dateisystem. Verschlüsselte Laufwerke bitte über ihren Einhängepunkt eintragen"
+msgstr "There is no suitable file system on the partition. Please add encrypted drives by their mount point"
+
+#: verwalten.sh
+msgid "Die Partition ist schon unter %s eingehängt. Bitte diesen Ort eintragen"
+msgstr "The partition is already mounted at %s. Please enter that place"
+
+#: verwalten.sh
+msgid "Das bisherige Archiv wird noch benutzt"
+msgstr "The existing archive is still in use"
+
+#: verwalten.sh
+msgid "Eingetragen, aber der Dienst darf dort noch nicht schreiben. Bitte das Laufwerk einmal neu einhängen (ab- und wieder anmelden)."
+msgstr "Registered, but the service is not allowed to write there yet. Please mount the drive again (log out and in)."
+
+#: verwalten.sh
+msgid "ungültige Kennung"
+msgstr "invalid ID"
+
+#: verwalten.sh
+msgid "unbekannte Abfrage"
+msgstr "unknown query"
+
+#: verwalten.sh
+msgid "Bitte die Oberfläche benutzen, um Dateien aus der Cloud zu holen"
+msgstr "Please use the app to get files back from the cloud"
+
+#: verwalten.sh
+msgid "Es ist schon ein Archiv als Ordner geöffnet"
+msgstr "An archive is already open as a folder"
+
+#: verwalten.sh
+msgid "%s antwortet nicht auf Port %s"
+msgstr "%s does not answer on port %s"
+
+#: verwalten.sh
+msgid "Zuerst den Zugang anlegen"
+msgstr "Create the access first"
+
+#: verwalten.sh
+msgid "Der Fingerabdruck passt nicht"
+msgstr "The fingerprint does not match"
+
+#: verwalten.sh
+msgid "Partition nicht angeschlossen"
+msgstr "Partition not connected"
+
+#: verwalten.sh
+msgid "ungültige Angaben"
+msgstr "invalid input"
+
+#: verwalten.sh
+msgid "Das Archiv wird noch benutzt"
+msgstr "The archive is still in use"
+
+#: verwalten.sh
+msgid "Es gibt noch kein Passwort"
+msgstr "There is no password yet"
+
+#: verwalten.sh
+msgid "Es gibt schon ein restic-Passwort"
+msgstr "There is already a restic password"
+
+#: verwalten.sh
+msgid "leeres Passwort"
+msgstr "empty password"
+
+#: verwalten.sh
+msgid "Diese Sprache gibt es nicht"
+msgstr "This language does not exist"
+
+#: verwalten.sh
+msgid "Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt."
+msgstr "The internal drive can be unmounted now. The archive is protected again the next time it is mounted."
+
+#: wiederherstellen.sh
+msgid "Stellt Ubuntu nach einer Neuinstallation wieder her.\n\nVorher: dieselbe Ubuntu-Version installieren, denselben Benutzernamen anlegen,\nArchiv erreichbar machen (Platte einhängen). Dann:\n  ./wiederherstellen.sh /PFAD/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (vorher: rclone config, Zugang \"google\" anlegen)\nDen Schritt \"Home\" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.\nJeder Schritt fragt nach und lässt sich wiederholen."
+msgstr "Restores Ubuntu after a fresh installation.\n\nBefore that: install the same Ubuntu version, create the same user name,\nmake the archive accessible (mount the drive). Then:\n  ./wiederherstellen.sh /PATH/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (first: rclone config, create the remote \"google\")\nRun the step \"Home\" in a text console (Ctrl+Alt+F3), not in Plasma.\nEvery step asks first and can be repeated."
+
+#: wiederherstellen.sh
+msgid "  OFFEN: %s"
+msgstr "  OPEN: %s"
+
+#: wiederherstellen.sh
+msgid "restic-Passwort: "
+msgstr "restic password: "
+
+#: wiederherstellen.sh
+msgid "Archiv lässt sich nicht öffnen."
+msgstr "The archive cannot be opened."
+
+#: wiederherstellen.sh
+msgid "Stand wählen"
+msgstr "Choose a snapshot"
+
+#: wiederherstellen.sh
+msgid "Cloud-Archiv: enthält nur die Auswahl aus cloud.txt, nicht das ganze Home."
+msgstr "Cloud archive: only contains the selection from cloud.txt, not the whole home folder."
+
+#: wiederherstellen.sh
+msgid "\"%s-teil\" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollständig. Dafür die Kennung eingeben."
+msgstr "\"%s-teil\" are intermediate snapshots of cancelled runs: newer, but incomplete. To use one, enter its ID."
+
+#: wiederherstellen.sh
+msgid "Kennung (ID) des Home-Standes, leer = neuester vollständiger: "
+msgstr "ID of the home snapshot, empty = latest complete one: "
+
+#: wiederherstellen.sh
+msgid "Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben."
+msgstr "There is no complete snapshot. Please start again and enter the ID of a snapshot from the list."
+
+#: wiederherstellen.sh
+msgid "Diesen Stand gibt es nicht, oder die Kennung ist zu kurz."
+msgstr "This snapshot does not exist, or the ID is too short."
+
+#: wiederherstellen.sh
+msgid "Home:       %s von %s"
+msgstr "Home:        %s from %s"
+
+#: wiederherstellen.sh
+msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen."
+msgstr "  This snapshot is incomplete: the run was interrupted, or some files could not be read."
+
+#: wiederherstellen.sh
+msgid "  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben."
+msgstr "  There is a newer but incomplete snapshot: %s from %s. To use it, start again and enter its ID."
+
+#: wiederherstellen.sh
+msgid "Systemteil: %s"
+msgstr "System part: %s"
+
+#: wiederherstellen.sh
+msgid "Ausnahmen:  %s"
+msgstr "Exceptions:  %s"
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand."
+msgstr "  WARNING: There is no older one, this one was made after the chosen snapshot."
+
+#: wiederherstellen.sh
+msgid "Systemteil holen"
+msgstr "Getting the system part"
+
+#: wiederherstellen.sh
+msgid "Fehlgeschlagen."
+msgstr "Failed."
+
+#: wiederherstellen.sh
+msgid "Der Stand enthält keinen Systemteil."
+msgstr "The snapshot contains no system part."
+
+#: wiederherstellen.sh
+msgid "Gesammelt am: %s"
+msgstr "Collected on: %s"
+
+#: wiederherstellen.sh
+msgid "ACHTUNG: Sicherung stammt von Ubuntu %s, hier läuft %s."
+msgstr "WARNING: The backup is from Ubuntu %s, this is %s."
+
+#: wiederherstellen.sh
+msgid "Trotzdem weiter? Pakete und Einstellungen passen dann evtl. nicht."
+msgstr "Continue anyway? Packages and settings may not fit then."
+
+#: wiederherstellen.sh
+msgid "Benutzer muss %s heißen."
+msgstr "The user must be named %s."
+
+#: wiederherstellen.sh
+msgid "Hinweis: Benutzernummer war %s, ist jetzt %s."
+msgstr "Note: The user ID was %s, now it is %s."
+
+#: wiederherstellen.sh
+msgid "1/6 Paketquellen und Pakete"
+msgstr "1/6 Package sources and packages"
+
+#: wiederherstellen.sh
+msgid "Paketquellen übernehmen und %s Pakete installieren?"
+msgstr "Take over the package sources and install %s packages?"
+
+#: wiederherstellen.sh
+msgid "apt update meldete Fehler, Paketquellen prüfen"
+msgstr "apt update reported errors, check the package sources"
+
+#: wiederherstellen.sh
+msgid "Im Ganzen ging es nicht, versuche einzeln ..."
+msgstr "It did not work all at once, trying one by one ..."
+
+#: wiederherstellen.sh
+msgid "Paket nicht installiert: %s"
+msgstr "Package not installed: %s"
+
+#: wiederherstellen.sh
+msgid "Eigene .deb-Pakete prüfen: %s/deb"
+msgstr "Check your own .deb packages: %s/deb"
+
+#: wiederherstellen.sh
+msgid "Paket nicht verfügbar: %s"
+msgstr "Package not available: %s"
+
+#: wiederherstellen.sh
+msgid "2/6 Snap und Flatpak"
+msgstr "2/6 Snap and Flatpak"
+
+#: wiederherstellen.sh
+msgid "Snap- und Flatpak-Programme installieren?"
+msgstr "Install Snap and Flatpak programs?"
+
+#: wiederherstellen.sh
+msgid "Snap: %s"
+msgstr "Snap: %s"
+
+#: wiederherstellen.sh
+msgid "Flatpak: %s"
+msgstr "Flatpak: %s"
+
+#: wiederherstellen.sh
+msgid "3/6 Systemeinstellungen"
+msgstr "3/6 System settings"
+
+#: wiederherstellen.sh
+msgid "Übernommen werden: VPN- und Netzprofile, udev, sudo-Regeln, Drucker, eigene Dienste,"
+msgstr "These are taken over: VPN and network profiles, udev, sudo rules, printers, your own services,"
+
+#: wiederherstellen.sh
+msgid "Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv."
+msgstr "login screen, kernel and real-time limits, /usr/local, /opt and /srv."
+
+#: wiederherstellen.sh
+msgid "Das vollständige alte /etc liegt danach zum Vergleichen in /root/etc-alt."
+msgstr "The complete old /etc will be in /root/etc-alt for comparison."
+
+#: wiederherstellen.sh
+msgid "Systemeinstellungen übernehmen?"
+msgstr "Take over the system settings?"
+
+#: wiederherstellen.sh
+msgid "Einstellung nicht übernommen: /etc/%s"
+msgstr "Setting not taken over: /etc/%s"
+
+#: wiederherstellen.sh
+msgid "sudo-Regeln fehlerhaft, bitte sofort mit visudo prüfen"
+msgstr "sudo rules broken, please check with visudo immediately"
+
+#: wiederherstellen.sh
+msgid "  fstab ergänzt: %s"
+msgstr "  fstab extended: %s"
+
+#: wiederherstellen.sh
+msgid "Gruppe fehlt: %s"
+msgstr "Group missing: %s"
+
+#: wiederherstellen.sh
+msgid "Kernel-Parameter in /etc/default/grub eintragen, dann sudo update-grub. Bisher: %s"
+msgstr "Enter the kernel parameters in /etc/default/grub, then sudo update-grub. Before: %s"
+
+#: wiederherstellen.sh
+msgid "Bei Bedarf vergleichen: /root/etc-alt/crypttab"
+msgstr "Compare if needed: /root/etc-alt/crypttab"
+
+#: wiederherstellen.sh
+msgid "4/6 Docker-Daten"
+msgstr "4/6 Docker data"
+
+#: wiederherstellen.sh
+msgid "Docker-Volumes zurückspielen?"
+msgstr "Restore the Docker volumes?"
+
+#: wiederherstellen.sh
+msgid "Docker-Volumes prüfen"
+msgstr "Check the Docker volumes"
+
+#: wiederherstellen.sh
+msgid "Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json"
+msgstr "Create the Docker containers again. The old start data is in ~/docker-container-alt.json"
+
+#: wiederherstellen.sh
+msgid "Keine Docker-Daten oder Docker nicht installiert."
+msgstr "No Docker data or Docker not installed."
+
+#: wiederherstellen.sh
+msgid "5/6 Home"
+msgstr "5/6 Home"
+
+#: wiederherstellen.sh
+msgid "Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben."
+msgstr "Replaces files with the same name in %s with the backed up version. New files are kept."
+
+#: wiederherstellen.sh
+msgid "ACHTUNG: Du bist grafisch angemeldet, Plasma würde Einstellungen wieder überschreiben."
+msgstr "WARNING: You are logged in graphically, Plasma would overwrite settings again."
+
+#: wiederherstellen.sh
+msgid "Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten."
+msgstr "Better: log out, press Ctrl+Alt+F3, log in there and start this script again."
+
+#: wiederherstellen.sh
+msgid "Home jetzt zurückspielen?"
+msgstr "Restore the home folder now?"
+
+#: wiederherstellen.sh
+msgid "Beim Zurückspielen des Home gab es Fehler"
+msgstr "There were errors while restoring the home folder"
+
+#: wiederherstellen.sh
+msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
+msgstr "Check the exceptions (trotzdem-sichern.txt)"
+
+#: wiederherstellen.sh
+msgid "Daten von weiteren Laufwerken aus der Cloud holen: restic -r %s restore %s --target / --include /mnt"
+msgstr "Get data of other drives from the cloud: restic -r %s restore %s --target / --include /mnt"
+
+#: wiederherstellen.sh
+msgid "Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/install.sh"
+msgstr "Set up Restwell again: bash /usr/local/lib/sicherung/paket/install.sh"
+
+#: wiederherstellen.sh
+msgid "6/6 Dienste"
+msgstr "6/6 Services"
+
+#: wiederherstellen.sh
+msgid "Eigene Systemdienste wieder einschalten?"
+msgstr "Turn your own system services on again?"
+
+#: wiederherstellen.sh
+msgid "Dienst: %s"
+msgstr "Service: %s"
+
+#: wiederherstellen.sh
+msgid "Modelle neu laden, Liste: ~/modelle-neu-laden.txt"
+msgstr "Download the models again, list: ~/modelle-neu-laden.txt"
+
+#: wiederherstellen.sh
+msgid "Python-Umgebungen (.venv) neu anlegen, Paketlisten: ~/python-umgebungen.txt"
+msgstr "Create the Python environments (.venv) again, package lists: ~/python-umgebungen.txt"
+
+#: wiederherstellen.sh
+msgid "Bitte neu starten. Noch offen:"
+msgstr "Please restart now. Still open:"
+
+#: wiederherstellen.sh
+msgid "Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel)."
+msgstr "When everything works, %s can be deleted (contains VPN keys)."

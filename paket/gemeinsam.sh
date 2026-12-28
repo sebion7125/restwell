@@ -45,6 +45,13 @@ platte_lesen() {   # platte_lesen NAME: setzt P_UUID und P_QUELLEN einer externe
   return 1
 }
 
+heimordner() {   # heimordner HOME DOCUMENTS|PICTURES|DESKTOP VORGABE: wie der Ordner auf diesem Rechner heißt
+  local o
+  # shellcheck disable=SC2016
+  o="$(sed -n 's/^XDG_'"$2"'_DIR="\$HOME\/\([^"$`\\]\{1,\}\)"$/\1/p' "$1/.config/user-dirs.dirs" 2>/dev/null | tail -n 1)" || true
+  echo "$1/${o:-$3}"
+}
+
 ist_intern() { [ -n "$I_NAME" ] && { [ "$1" = "$I_NAME" ] || [ "$1" = intern ]; }; }
 
 standard_ziel() {   # das Ziel, wenn keins genannt ist: interne Platte, sonst die erste externe, sonst die Cloud
@@ -84,9 +91,9 @@ laufwerke_da() {   # laufwerke_da AUFTRAG [PLATTE]: ist gerade alles eingehängt
 platz() {   # platz: liest die Ausgabe von "df -h" und warnt ab 85 % Belegung
   local groesse frei prozent
   read -r _ groesse _ frei prozent _ < <(tail -n 1)
-  if ! [[ "${prozent:-}" =~ ^[0-9]+%$ ]]; then echo "Freier Platz: unbekannt"; return; fi
-  if [ "${prozent%\%}" -ge 85 ]; then echo "⚠️ WENIG PLATZ: $frei von $groesse frei ($prozent belegt)"
-  else echo "Frei: $frei von $groesse ($prozent belegt)"; fi
+  if ! [[ "${prozent:-}" =~ ^[0-9]+%$ ]]; then sag 'Freier Platz: unbekannt'; return 1; fi
+  if [ "${prozent%\%}" -ge 85 ]; then sag '⚠️ WENIG PLATZ: %s von %s frei (%s belegt)' "$frei" "$groesse" "$prozent"
+  else sag 'Frei: %s von %s (%s belegt)' "$frei" "$groesse" "$prozent"; fi
 }
 
 platz_intern() {   # freier Platz der internen Platte, wie ihn der Aufrufer sieht; leer = gerade nicht zu ermitteln
@@ -97,8 +104,7 @@ platz_intern() {   # freier Platz der internen Platte, wie ihn der Aufrufer sieh
     *) return 0 ;;
   esac
   aus="$(LC_ALL=C timeout 5 df -h "$I_ORT" 2>/dev/null)" || return 0
-  aus="$(platz <<< "$aus")"
-  case "$aus" in *unbekannt) ;; *) echo "$aus" ;; esac
+  if aus="$(platz <<< "$aus")"; then echo "$aus"; fi
 }
 
 limit_jetzt() {   # Upload-Limit zur aktuellen Uhrzeit; das zweite Zeitfenster darf über Mitternacht gehen
@@ -134,7 +140,7 @@ getaktet() {   # 1 = ja, 3 = vermutlich ja (z. B. Handy-Hotspot); ohne NetworkMa
 
 cloud_wartet() {   # nennt den Grund, warum gerade nicht hochgeladen werden soll; 1 = es spricht nichts dagegen
   if [ -e /var/lib/sicherung/anzeige/cloud-trotzdem ]; then return 1; fi      # von Hand gestartet
-  if [ "${CLOUD_AKKU:-ja}" = nein ] && auf_akku; then echo "Akkubetrieb"; return 0; fi
-  if [ "${CLOUD_GETAKTET:-ja}" = nein ] && getaktet; then echo "Handy-Hotspot oder Netz mit begrenztem Datenvolumen"; return 0; fi
+  if [ "${CLOUD_AKKU:-ja}" = nein ] && auf_akku; then sag 'Akkubetrieb'; return 0; fi
+  if [ "${CLOUD_GETAKTET:-ja}" = nein ] && getaktet; then sag 'Handy-Hotspot oder Netz mit begrenztem Datenvolumen'; return 0; fi
   return 1
 }

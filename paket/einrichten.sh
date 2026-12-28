@@ -1,13 +1,19 @@
 #!/bin/bash -p
-# Root-Teil von install.sh. Aufruf: einrichten.sh BENUTZER WECKEN AUTOMATIK SSH_ORDNER
+# Root-Teil von install.sh. Aufruf: einrichten.sh BENUTZER WECKEN AUTOMATIK SSH_ORDNER SPRACHE
 # (ein neues restic-Passwort kommt über stdin, leer = keins)
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
-WER="$1"; WECKEN="$2"; AUTOMATIK="$3"; SSH="$4"
-[ "$(id -u)" -eq 0 ] || { echo "nur als root"; exit 1; }
+WER="$1"; WECKEN="$2"; AUTOMATIK="$3"; SSH="$4"; SPRACHE="${5:-de}"
+# Auf einem schon eingerichteten Rechner gilt, was dort eingestellt ist
+if [ ! -e /etc/sicherung/sprache ] && [ ! -e /etc/sicherung/sicherung.conf ]; then export RESTWELL_SPRACHE="$SPRACHE"; fi
+# shellcheck source=texte.sh
+source ./texte.sh
+# shellcheck source=gemeinsam.sh
+source ./gemeinsam.sh
+[ "$(id -u)" -eq 0 ] || { sag 'nur als root'; exit 1; }
 HEIM="$(getent passwd "$WER" | cut -d: -f6)"; GRUPPE="$(id -gn "$WER")"
-[ -d "$HEIM" ] && [ "$WER" != root ] || { echo "Unbekannter Benutzer: $WER"; exit 1; }
+[ -d "$HEIM" ] && [ "$WER" != root ] || { sag 'Unbekannter Benutzer: %s' "$WER"; exit 1; }
 KONF=/etc/sicherung; LIB=/usr/local/lib/sicherung; VAR=/var/lib/sicherung; ALT="$HEIM/.config/sicherung"
 STAND="$HEIM/.local/state/sicherung"
 read -r NEUES_PASSWORT || true
@@ -19,7 +25,7 @@ UMGESTELLT=""
 if [ -e "$KONF/sicherung.conf" ] && ! grep -q '^QUELLEN=(' "$KONF/sicherung.conf"; then
   UMGESTELLT="$(mktemp)"
   python3 -I konfig.py "$KONF/sicherung.conf" umstellen "$UMGESTELLT" \
-    || { echo "Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher."; exit 1; }
+    || { sag 'Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher.'; exit 1; }
 fi
 # Der Takt darf nicht mitten im Austausch der Programme loslaufen. dienste.sh schaltet ihn wieder ein.
 systemctl stop sicherung-cloud-takt.timer 2>/dev/null || true
@@ -39,6 +45,12 @@ install -d -o sicherung -g "$GRUPPE" -m 2750 "$VAR/anzeige"
 [ -e "$VAR/anzeige/meldungen" ] || install -o sicherung -g "$GRUPPE" -m 640 /dev/null "$VAR/anzeige/meldungen"
 install -d -o root -g root -m 755 "$KONF"
 install -d -o root -g root -m 700 "$KONF/.paket"
+# Die Sprache gilt für Oberfläche, Terminal und Berichte. Wer schon eingerichtet ist, behält Deutsch, bis er sie umstellt.
+if [ ! -e "$KONF/sprache" ]; then
+  if [ -e "$KONF/sicherung.conf" ] || [ -e "$ALT/sicherung.conf" ]; then SPRACHE=de; fi
+  [[ "$SPRACHE" =~ ^[a-z]{2,3}(_[A-Z]{2})?$ ]] || SPRACHE=de
+  echo "$SPRACHE" > "$KONF/sprache"; chmod 644 "$KONF/sprache"
+fi
 
 # --- Programme: gehören root -------------------------------------------------
 # Erst daneben schreiben, dann umbenennen: Ein laufender Upload arbeitet mit seiner alten
@@ -50,17 +62,19 @@ hinlegen() {   # hinlegen RECHTE DATEI ... ZIEL (ZIEL mit / am Ende = Ordner)
     install -m "$rechte" "$f" "$z.neu"; mv -fT "$z.neu" "$z"
   done
 }
-install -d -o root -g root -m 755 "$LIB" "$LIB/gesperrt" "$LIB/paket" "$LIB/paket/gesperrt"
+install -d -o root -g root -m 755 "$LIB" "$LIB/gesperrt" "$LIB/sprachen" "$LIB/paket" "$LIB/paket/gesperrt" "$LIB/paket/sprachen"
+hinlegen 644 sprachen/*.po "$LIB/sprachen/"; hinlegen 644 sprache.py texte.sh "$LIB/"      # zuerst, die anderen brauchen sie
 hinlegen 755 dienst.sh dienste.sh sammeln.sh wiederherstellen.sh eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$LIB/"
 hinlegen 644 gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py etappen.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$LIB/"
 hinlegen 644 gesperrt/LIESMICH.txt "$LIB/gesperrt/"
 # Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist
 for f in *; do if [ -f "$f" ]; then hinlegen 644 "$f" "$LIB/paket/"; fi; done
 hinlegen 644 gesperrt/LIESMICH.txt "$LIB/paket/gesperrt/"
+hinlegen 644 sprachen/*.po "$LIB/paket/sprachen/"
 if [ -n "$UMGESTELLT" ]; then
   if [ ! -e "$KONF/sicherung.conf.fassung-18.bak" ]; then cp -p "$KONF/sicherung.conf" "$KONF/sicherung.conf.fassung-18.bak"; fi
   hinlegen 644 "$UMGESTELLT" "$KONF/sicherung.conf"; rm -f "$UMGESTELLT"
-  echo "umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)"
+  sag 'umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)'
 fi
 hinlegen 755 helfer.sh /usr/local/sbin/sicherung-helfer
 hinlegen 755 verwalten.sh /usr/local/sbin/sicherung-verwalten
@@ -71,13 +85,14 @@ cat > /usr/local/share/applications/sicherung.desktop <<U
 [Desktop Entry]
 Type=Application
 Name=Restwell
-GenericName=Datensicherung
-Keywords=Datensicherung;Backup;Sicherung;restic;
-Comment=Sicherungen ansehen, starten und Dateien zurückholen
+GenericName=Backup
+GenericName[de]=Datensicherung
+Comment=View and start backups, restore files
+Comment[de]=Sicherungen ansehen, starten und Dateien zurückholen
 Exec=/usr/local/bin/sicherung-oberflaeche
 Icon=drive-harddisk
 Categories=System;Utility;
-Keywords=Backup;Sicherung;restic;Wiederherstellen;
+Keywords=Backup;Datensicherung;Sicherung;restic;Wiederherstellen;Restore;
 U
 
 # --- Einstellungen --------------------------------------------------------------
@@ -103,9 +118,9 @@ if [ ! -e "$KONF/sicherung.conf" ] && [ -e "$ALT/sicherung.conf" ]; then
   printf '\nBENUTZER="%s"\n' "$WER" >> "$t"
   nur_zuweisungen "$t"
   python3 -I konfig.py "$t" umstellen "$t.neu"; if [ -s "$t.neu" ]; then t="$t.neu"; fi
-  install -m 644 "$t" "$KONF/sicherung.conf"; echo "übernommen: sicherung.conf"
+  install -m 644 "$t" "$KONF/sicherung.conf"; sag 'übernommen: sicherung.conf'
   for f in ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt cloud.env; do
-    if [ -f "$ALT/$f" ]; then install -m 640 "$ALT/$f" "$KONF/$f"; echo "übernommen: $f"; fi
+    if [ -f "$ALT/$f" ]; then install -m 640 "$ALT/$f" "$KONF/$f"; sag 'übernommen: %s' "$f"; fi
     if [ -f "$ALT/.paket/$f" ]; then install -m 600 "$ALT/.paket/$f" "$KONF/.paket/$f"; fi
   done
 fi
@@ -115,15 +130,26 @@ fi
 for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do
   neu="$(mktemp)"; sed -e "s|~HOME~|$HEIM|g" -e "s|~BENUTZER~|$WER|g" "$f" > "$neu"
   alt="$KONF/.paket/$f"
+  if [ "$f" = sicherung.conf ]; then   # die Köderdatei gehört in den Ordner, den es hier wirklich gibt
+    # heimordner lässt keine Zeichen durch, die in dieser Datei etwas ausführen könnten
+    ORT="$(heimordner "$HEIM" DOCUMENTS Dokumente)" ALTORT="$HEIM/Dokumente" awk '
+      {i = index($0, "\"" ENVIRON["ALTORT"] "/!Koeder"); if (i) $0 = substr($0, 1, i) ENVIRON["ORT"] substr($0, i + 1 + length(ENVIRON["ALTORT"]))} 1' "$neu" > "$neu.2"
+    mv "$neu.2" "$neu"
+  fi
+  if [ "$f" = cloud.txt ]; then     # auf einem englischen System heißen die Ordner Documents, Pictures und Desktop
+    for o in "DOCUMENTS Dokumente" "PICTURES Bilder" "DESKTOP Schreibtisch"; do
+      ORT="$(heimordner "$HEIM" $o)" ALTORT="$HEIM/${o#* }" awk '$0 == ENVIRON["ALTORT"] {$0 = ENVIRON["ORT"]} 1' "$neu" > "$neu.2"; mv "$neu.2" "$neu"
+    done
+  fi
   # Neu auf einem Gerät mit Akku: Hochladen nur am Netzteil und nicht über das Handy
   if [ "$f" = sicherung.conf ] && [ ! -e "$KONF/$f" ] && grep -qx Battery /sys/class/power_supply/*/type 2>/dev/null; then
     sed -i -e 's/^CLOUD_AKKU="ja"/CLOUD_AKKU="nein"/' -e 's/^CLOUD_GETAKTET="ja"/CLOUD_GETAKTET="nein"/' "$neu"
   fi
-  if [ ! -e "$KONF/$f" ]; then cp "$neu" "$KONF/$f"; echo "angelegt: $KONF/$f"
-  elif ! cmp -s "$neu" "$KONF/$f"; then echo "behalten: deine $f"; fi
+  if [ ! -e "$KONF/$f" ]; then cp "$neu" "$KONF/$f"; sag 'angelegt: %s' "$KONF/$f"
+  elif ! cmp -s "$neu" "$KONF/$f"; then sag 'behalten: deine %s' "$f"; fi
   if [ "$f" = sicherung.conf ]; then   # neue Einstellungen ergänzen, vorhandene nicht anfassen
     while IFS= read -r z; do
-      if ! grep -q "^${z%%=*}=" "$KONF/$f"; then printf '%s\n' "$z" >> "$KONF/$f"; echo "ergänzt: ${z%%=*}"; fi
+      if ! grep -q "^${z%%=*}=" "$KONF/$f"; then printf '%s\n' "$z" >> "$KONF/$f"; sag 'ergänzt: %s' "${z%%=*}"; fi
     done < <(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")
   fi
   cp "$neu" "$alt"
@@ -133,23 +159,23 @@ chown root:root "$KONF"/*.conf "$KONF"/*.txt; chmod 644 "$KONF"/*.conf "$KONF"/*
 
 # --- Geheimnisse: nur für root und den Dienst lesbar -----------------------------
 if [ -s "$ALT/passwort" ] && [ ! -s "$KONF/passwort" ]; then
-  install -o root -g sicherung -m 640 "$ALT/passwort" "$KONF/passwort"; echo "übernommen: restic-Passwort"
+  install -o root -g sicherung -m 640 "$ALT/passwort" "$KONF/passwort"; sag 'übernommen: restic-Passwort'
 elif [ -s "$ALT/passwort" ] && ! cmp -s "$ALT/passwort" "$KONF/passwort"; then
-  echo "In ~/.config/sicherung und /etc/sicherung liegen verschiedene Passwörter. Bitte erst klären."; exit 1
+  sag 'In ~/.config/sicherung und /etc/sicherung liegen verschiedene Passwörter. Bitte erst klären.'; exit 1
 elif [ -n "$NEUES_PASSWORT" ]; then
   ( umask 077; printf '%s\n' "$NEUES_PASSWORT" > "$KONF/passwort" )
 fi
 unset NEUES_PASSWORT
-[ -s "$KONF/passwort" ] || echo "Noch kein restic-Passwort, das legt der Assistent fest."
+[ -s "$KONF/passwort" ] || sag 'Noch kein restic-Passwort, das legt der Assistent fest.'
 if [ -f "$ALT/telegram.env" ] && [ ! -e "$KONF/telegram.env" ]; then
   if grep -qvE '^TELEGRAM_(TOKEN|CHAT)=[A-Za-z0-9:_-]+$' "$ALT/telegram.env"; then
-    echo "telegram.env sieht unerwartet aus, bitte neu einrichten: sicherung.sh telegram"
-  else install -m 640 "$ALT/telegram.env" "$KONF/telegram.env"; echo "übernommen: Telegram"; fi
+    sag 'telegram.env sieht unerwartet aus, bitte neu einrichten: sicherung.sh telegram'
+  else install -m 640 "$ALT/telegram.env" "$KONF/telegram.env"; sag 'übernommen: Telegram'; fi
 fi
 if [ -f "$SSH/config" ] && [ ! -e "$KONF/ssh/config" ]; then
   install -d -o root -g sicherung -m 750 "$KONF/ssh"
   for f in config schluessel known_hosts; do install -o root -g sicherung -m 640 "$SSH/$f" "$KONF/ssh/$f"; done
-  echo "übernommen: Zugang zur Storage Box"
+  sag 'übernommen: Zugang zur Storage Box'
 fi
 for f in passwort telegram.env cloud.env cloud.env.bak rclone.conf; do
   if [ -e "$KONF/$f" ]; then chown root:sicherung "$KONF/$f"; chmod 640 "$KONF/$f"; fi
@@ -174,7 +200,7 @@ H="$(sed -n 's/^INTERN="[^"|]*|\(\/[^"|]*\)|.*/\1/p' "$KONF/sicherung.conf")"   
 if [ -f "$HEIM/.local/bin/mount-platten.sh" ] && [ ! -e "$KONF/laufwerke" ]; then
   if zeilen="$(python3 -I mount_anpassen.py liste "$HEIM/.local/bin/mount-platten.sh" "$H" "$(id -u "$WER")" "$(id -g sicherung)")"; then
     printf '%s\n' "$zeilen" > "$KONF/laufwerke"
-    echo "Diese Laufwerke darf mount-platten.sh ohne sudo-Passwort einhängen:"; cut -d'|' -f1,2 "$KONF/laufwerke" | sed 's/^/  /'
+    sag 'Diese Laufwerke darf mount-platten.sh ohne sudo-Passwort einhängen:'; cut -d'|' -f1,2 "$KONF/laufwerke" | sed 's/^/  /'
   fi
 fi
 if [ -e "$KONF/laufwerke" ]; then
@@ -186,7 +212,7 @@ fi
 # --- sudo-Regel: ohne Passwort nur der Helfer ---------------------------------------
 regel="$(mktemp)"
 echo "$WER ALL=(root) NOPASSWD: /usr/local/sbin/sicherung-helfer" > "$regel"
-visudo -cf "$regel" >/dev/null || { echo "sudo-Regel ungültig, abgebrochen"; exit 1; }
+visudo -cf "$regel" >/dev/null || { sag 'sudo-Regel ungültig, abgebrochen'; exit 1; }
 install -o root -g root -m 440 "$regel" /etc/sudoers.d/sicherung
 
 # --- Dienste ----------------------------------------------------------------------
@@ -197,12 +223,19 @@ if [ -n "$WECKEN" ]; then
     "$AUTOMATIK" "$WECKEN" "$AUTOMATIK" "$AUTOMATIK" > "$KONF/zeitplan"
 fi
 chown root:root "$KONF/zeitplan"; chmod 644 "$KONF/zeitplan"
-"$LIB/dienste.sh" "$WER" || echo "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."
+"$LIB/dienste.sh" "$WER" || sag 'Der Zeitplan ließ sich nicht ganz einrichten, siehe oben.'
 # Reste früherer Fassungen
 trap - EXIT
 rm -f /usr/local/sbin/sicherung-platte.sh /usr/local/sbin/sicherung-neue-platte.sh \
   /usr/local/sbin/sicherung-system.sh /usr/local/sbin/sicherung-eingabe.py /etc/sicherung-platten
-echo "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
-systemctl start sicherung-system.service || echo "Fehlgeschlagen: journalctl -u sicherung-system"
-echo "Lese den Zustand der Sicherungen ..."
-systemctl start sicherung-status.service || echo "Fehlgeschlagen: journalctl -u sicherung-status"
+sag 'Sammle den Systemteil, das kann ein paar Minuten dauern ...'
+rm -f /var/lib/sicherung-system/schritt; alt=""
+systemctl start sicherung-system.service & auftrag=$!
+while kill -0 "$auftrag" 2>/dev/null; do   # zeigt, welcher Schritt gerade läuft
+  neu="$(cat /var/lib/sicherung-system/schritt 2>/dev/null || true)"
+  if [ "$neu" != "$alt" ]; then echo "  $neu"; alt="$neu"; fi
+  sleep 0.3
+done
+wait "$auftrag" || sag 'Fehlgeschlagen: journalctl -u sicherung-system'
+sag 'Lese den Zustand der Sicherungen ...'
+systemctl start sicherung-status.service || sag 'Fehlgeschlagen: journalctl -u sicherung-status'

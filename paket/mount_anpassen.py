@@ -3,8 +3,12 @@
   mount_anpassen.py liste SKRIPT INTERN UID GID   Zeilen für /etc/sicherung/laufwerke ausgeben
   mount_anpassen.py anpassen SKRIPT               geändertes Skript ausgeben (stdout)
 Passt etwas nicht genau auf das erwartete Muster, wird nichts geändert."""
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt     # noqa: E402
 
 ALT = """  printf '%s\\n' "$pass" | sudo veracrypt --text --non-interactive --stdin \\
       --mount "$dev" "$mnt" "${args[@]}" 2>&1
@@ -24,12 +28,12 @@ def main():
             if text.count(alt) == 1 and text.count("veracrypt --text") == 1:
                 sys.stdout.write(text.replace(alt, neu))
                 return
-        sys.exit("Das Skript sieht anders aus als erwartet, nichts geändert.")
+        sys.exit(txt("Das Skript sieht anders aus als erwartet, nichts geändert."))
     innen, uid, gid = sys.argv[3:6]      # Einhängepunkt der internen Sicherungsplatte, leer = keine
     block = re.search(r"^VOLUMES=\(\n(.*?)^\)", text, re.S | re.M)
     zeilen = re.findall(r'^\s*"([0-9a-fA-F-]{8,})\|(/mnt/[\w.-]+)\|([^"]*)"', block[1] if block else "", re.M)
     if not zeilen:
-        sys.exit("Keine Laufwerke in VOLUMES gefunden.")
+        sys.exit(txt("Keine Laufwerke in VOLUMES gefunden."))
     for uuid, ort, zusatz in zeilen:
         m = re.search(r"--mount-options=([\w,]+)", zusatz)
         # Sicherungsplatte: Schreibrecht für dich und den Sicherungsdienst, für sonst niemanden

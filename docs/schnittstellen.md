@@ -12,6 +12,7 @@ vorher ansagen und genau beschreiben, was dort angepasst werden muss.**
 | `stoppen AUFTRAG [NAME]` | beendet jeden Auftrag, auch künftige neue. Neu in Fassung 19: Eine so beendete tägliche Sicherung wird nachgeholt, sobald die Laufwerke wieder da sind (frühestens 15 min nach dem Abbruch, auch nach `systemctl stop`). Einen eigenen Dienst gibt es dafür nicht, `sicherung-cloud-takt` startet dann `sicherung-taeglich`. `stoppen taeglich endgueltig` unterbindet das |
 | `/etc/sicherung/sicherung.conf` | **Kein Teil der Zusage.** Seit Fassung 19 gibt es `HOME_PFAD`, `D_PFAD`, `F_PFAD`, `H_PFAD`, `GRENZE_x` und `WEITERE_QUELLEN` nicht mehr, sie stehen in `QUELLEN`. Wer sie von außen gelesen hat, muss umstellen |
 | `cloud-pause MINUTEN`, `cloud-weiter` | hält den Upload an, danach geht es von selbst weiter |
+| `/etc/sicherung/sprache` | Kürzel der Sprache, zum Beispiel `de` oder `en`. Fehlt die Datei auf einem eingerichteten Rechner, gilt `de`. Ausgaben sind übersetzt: Wer sie auswertet, setzt `RESTWELL_SPRACHE=de` oder nimmt Rückgabewerte |
 | `/etc/sicherung/laufwerke` | Felder durch `\|` getrennt, Einhängeort an zweiter Stelle |
 | `VOLUMES`-Block in `~/.local/bin/mount-platten.sh` | Format nicht ändern |
 | Dienstnamen | jeder laufende `sicherung-*.service` gilt als laufender Auftrag, ausgenommen `sicherung-aufgewacht` und `sicherung-cloud-takt`. Der Zeitgeber `sicherung-cloud-takt` läuft seit Fassung 19 immer, auch ohne Cloud |
@@ -36,6 +37,10 @@ braucht dieses Laufwerk dort `gid=` mit der Nummer der Gruppe `sicherung` und `u
 ## Tags im Archiv
 Die Quellnamen bleiben. Neu seit Testversion 12: Unvollständige Stände tragen zusätzlich `unvollstaendig`. Wer nach dem Quellnamen
 filtert, findet sie wie bisher. Wer alle Tags auflistet, muss dieses eine auslassen, es ist keine Quelle.
+Cloud, seit Testversion 17: Jeder neue Stand trägt zusätzlich `unbestaetigt` und zählt erst als vollständig, wenn er bestätigt ist.
+Ohne Aufbewahrung geschieht das durch einen winzigen zusätzlichen Stand mit dem Tag `vollstaendig-KENNUNG`, denn dort wird kein
+Stand nachträglich verändert. Mit Aufbewahrung wird das Tag entfernt. Ältere Stände ohne `unbestaetigt` gelten wie bisher.
+Auch diese beiden sind keine Quellen.
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
 eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 

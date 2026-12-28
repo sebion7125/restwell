@@ -6,6 +6,8 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
 ANZEIGE="$T"; CLOUD_ARCHIV=""
 # shellcheck source=/dev/null
+source texte.sh
+# shellcheck source=/dev/null
 source <(sed -n '/^laeuft()/p; /^gerade_beendet()/,/^}/p; /^takt()/,/^}/p' helfer.sh)
 systemctl() { case "$*" in *ActiveState*) echo "$zustand" ;; *InactiveEnterTimestamp*) echo "$ende" ;; start*) echo ja > "$T/start" ;; esac; }
 laufwerke_da() { [ "$platten" = da ]; }

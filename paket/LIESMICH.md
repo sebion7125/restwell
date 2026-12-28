@@ -20,6 +20,11 @@ installiert nur auf Wunsch, mit deinem Linux-Passwort. Von selbst wird nie gesuc
 Einstellungen, Listen und Archive bleiben, und ein laufender Upload in die Cloud läuft weiter. Von Hand geht es genauso:
 neues Paket entpacken, wieder `bash install.sh`.
 
+## Sprache
+
+„Einstellungen“, „Sprache / Language“ oder `sicherung.sh sprache en`, zurück mit `sicherung.sh sprache de`. Das gilt für Oberfläche,
+Terminal, Berichte und Telegram. Befehle und Dateien heißen in jeder Sprache gleich. Telegram versteht die deutschen Wörter immer.
+
 ## Was wohin gesichert wird
 
 **Quellen:** immer dein Home, dazu beliebig viele Ordner oder Laufwerke, jeweils mit einem kurzen Namen.

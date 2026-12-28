@@ -15,6 +15,9 @@ import struct
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt     # noqa: E402
+
 MARKE = os.environ.get("MARKE", "/run/sicherung-geweckt")
 GERAETE = os.environ.get("GERAETE", "/dev/input/event*")
 EREIGNIS = struct.Struct("llHHi")
@@ -50,7 +53,7 @@ def warte_auf_eingabe():
                         pass
             naechste = time.monotonic() + 2
         if abs(schlafzeit() - schlaf) > 1:
-            return "zwischendurch geschlafen"
+            return txt("zwischendurch geschlafen")
         bereit, _, _ = select.select(list(offen.values()), [], [], 1)
         for fd in bereit:
             try:
@@ -66,26 +69,26 @@ def warte_auf_eingabe():
             for i in range(0, len(daten) - EREIGNIS.size + 1, EREIGNIS.size):
                 _, _, art, _, wert = EREIGNIS.unpack_from(daten, i)
                 if art == EV_ABS or (art == EV_KEY and wert):
-                    return "Eingabe"
+                    return txt("Eingabe")
                 if art == EV_REL:
                     if time.monotonic() - seit > 1:
                         weg, seit = 0, time.monotonic()
                     weg += abs(wert)
                     if weg >= MAUSWEG:
-                        return "Eingabe"
+                        return txt("Eingabe")
 
 
 def main():
     if os.path.exists(MARKE):
         os.unlink(MARKE)
     if not im_fenster(sys.argv[1]):
-        print("Nicht vom Sicherungswecker geweckt.")
+        print(txt("Nicht vom Sicherungswecker geweckt."))
         return
     with open(MARKE, "w", encoding="ascii") as f:
         f.write(f"{int(time.time())}\n")
-    print("Zum Sichern geweckt, achte auf Eingaben.", flush=True)
+    print(txt("Zum Sichern geweckt, achte auf Eingaben."), flush=True)
     try:
-        print("Rechner bleibt an:", warte_auf_eingabe())
+        print(txt("Rechner bleibt an:"), warte_auf_eingabe())
     finally:
         if os.path.exists(MARKE):
             os.unlink(MARKE)

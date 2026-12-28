@@ -1,6 +1,6 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 16. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 28.12.2026, Testversion 17. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Auf einem echten
 Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 
@@ -17,6 +17,22 @@ Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 ## Nachgestellt
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
 
+Mit Testversion 17 (Zwischenstände davon), im laufenden Dienst:
+- Frisches System mit englischer Spracheinstellung: Installation, Assistent im Terminal über einen fertigen Plan, tägliche
+  Sicherung auf die Systemplatte, Bericht und `sicherung.sh schutz` erscheinen auf Englisch. Umschalten auf Deutsch wirkt auch auf
+  Dienste und Meldungen
+- Neueinrichtung auf diesem System: Cloud-Auswahl und Köderdatei liegen in `Documents`, nicht in `Dokumente`
+- Wechsel von Fassung 18 bei englischer Spracheinstellung: Restwell bleibt Deutsch, danach tägliche Sicherung und externe Platte
+  ohne Alarm, Archivprüfung ohne Fehler
+- Englische Oberfläche und Assistent nur anhand von Bildern mit Beispieldaten durchgesehen
+
+Mit Testversion 16, im laufenden Dienst (interne Platte und Cloud, Rückgabe 3 von restic nachgestellt):
+- Übersicht und Bericht nennen den letzten vollständigen Stand und getrennt davon den neueren unvollständigen. Nach dem nächsten
+  vollständigen Lauf ist alles wieder normal
+- Wechsel von Fassung 18 mitten im ersten großen Upload (160 MB, Ziel SFTP): Der Upload läuft im selben Dienstlauf weiter und wird
+  fertig. In einer zweiten Maschine danach abgebrochen und von Hand fortgesetzt, die Zwischenstände werden weiter benutzt.
+  Einstellungen und Listen unverändert, danach tägliche Sicherung ohne Alarm, Archivprüfung ohne Fehler
+
 Mit Testversion 13:
 - Installation über den entpackten Repo-Ordner und Update mit `sicherung.sh update` samt Passwortabfrage. Einstellungen und
   Listen bleiben bytegleich. Das Repo war dabei eine lokale Datei. Eine Verbindung mit falschem Zertifikat wird abgelehnt
@@ -28,7 +44,7 @@ Mit Testversion 12, im laufenden Dienst:
 - Abbruch mitten in einem großen Lauf (Grenze für den Test auf 60 MB verkleinert), auf die interne Platte und in die Cloud:
   Der Zwischenstand enthält die Dateien bis dahin, der nächste Lauf wird vollständig, danach sind die Zwischenstände weg
 
-Nur einzeln mit restic geprüft (`tests/staende.sh`): Anzeige und Umgang mit unvollständigen Ständen (Testversion 16), mehrere Rechner in einem Archiv, Austausch des Systemteils während einer
+Nur einzeln mit restic geprüft (`tests/staende.sh`): Zwischenstände nach einem unvollständigen Ende (Testversion 16), mehrere Rechner in einem Archiv, Austausch des Systemteils während einer
 Sicherung, Auswahl der passenden Stände in `wiederherstellen.sh`
 
 Mit Testversion 11, im laufenden Dienst (Zusagen aus `docs/schnittstellen.md`):
@@ -75,7 +91,7 @@ Mit früheren Testversionen, seitdem nicht wiederholt:
 - Ausdruck auf Papier. Als PDF nur mit Beispielpasswort geprüft
 - vollständige Wiederherstellung samt Systemteil auf echter Hardware
 - Berichte und Befehle über Telegram
-- andere Cloud-Anbieter (S3, Backblaze), englische Systeme
+- andere Cloud-Anbieter (S3, Backblaze), Bedienung der englischen Oberfläche auf einem echten Rechner
 
 ## Rückweg auf Fassung 18
 Archive bleiben unverändert lesbar. Was seit dem Update eingestellt wurde, geht dabei verloren.

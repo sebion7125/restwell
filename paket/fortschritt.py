@@ -17,6 +17,14 @@ import sys
 import time
 from collections import deque
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    from sprache import txt     # noqa: E402
+except Exception:               # ohne Übersetzung geht es auf Deutsch weiter
+    def txt(text):
+        return text
+
+
 MIB = 2**20
 FENSTER, MINDESTENS = 900, 600      # Sekunden: Glättung des Tempos, vorher "wird ermittelt"
 STILL = 60                          # so lange ohne Upload gilt noch als normal
@@ -232,8 +240,8 @@ class Cloud:
         alt = self.v.get("stand", 0) if self.v.get("ganz") == self.ganz else 0
         if self.ganz and alt - self.oben > 32 * MIB:
             self.uebernommen = alt
-            self.merken("Nach der Unterbrechung zählt zunächst nur der sichere Stand. Was davon schon verzeichnet war, "
-                        "wird beim Einlesen wieder angerechnet, höchstens die letzten Minuten gehen noch einmal hoch.", 1800)
+            self.merken(txt("Nach der Unterbrechung zählt zunächst nur der sichere Stand. Was davon schon verzeichnet war, "
+                        "wird beim Einlesen wieder angerechnet, höchstens die letzten Minuten gehen noch einmal hoch."), 1800)
         self.gesichert_um = 0.0
 
     def merken(self, text, sek):
@@ -339,7 +347,7 @@ class Cloud:
             if self.stand - s <= 16 * MIB:              # Messrauschen
                 s = self.stand
             else:
-                self.merken(f"Die Schätzung war um {gb(self.stand - s)} zu hoch und wurde korrigiert.", 300)
+                self.merken(txt("Die Schätzung war um {0} zu hoch und wurde korrigiert.").format(gb(self.stand - s)), 300)
         self.stand = s
         if self.uebernommen and s >= self.uebernommen:
             self.uebernommen, self.hinweis = 0, ""
@@ -369,13 +377,13 @@ class Cloud:
         spanne = self.proben[-1][0] - self.proben[0][0] if self.proben else 0
         if self.m.zugriff is False:
             if self.ganz and self.tempo_frueher > 0:
-                d["rest"], d["rest_grund"] = offen_bytes / self.tempo_frueher, "nur aus früheren Etappen geschätzt"
+                d["rest"], d["rest_grund"] = offen_bytes / self.tempo_frueher, txt("nur aus früheren Etappen geschätzt")
         elif lage == "steht":
-            d["rest_grund"] = "unbekannt, solange nichts hochgeht"
+            d["rest_grund"] = txt("unbekannt, solange nichts hochgeht")
         elif not self.ganz:         # tägliche Änderungen: das meiste ist bekannt und wird nur abgehakt
             d["rest"] = self.status.get("seconds_remaining")
         elif spanne < MINDESTENS:
-            d["rest_grund"] = "wird ermittelt"
+            d["rest_grund"] = txt("wird ermittelt")
         else:
             v = (self.proben[-1][1] - self.proben[0][1]) / spanne
             if v >= 1024:
@@ -383,9 +391,9 @@ class Cloud:
                                                    os.environ.get("FORTSCHRITT_PLAN", ""))
                 d["schnitt"] = v
                 if wechsel:
-                    d["rest_grund"] = f"jetzt im Schnitt {gb(v)}/s, um {wechsel} Uhr wechselt das Tempolimit"
+                    d["rest_grund"] = txt("jetzt im Schnitt {0}/s, um {1} Uhr wechselt das Tempolimit").format(gb(v), wechsel)
             else:
-                d["rest_grund"] = "wird ermittelt"
+                d["rest_grund"] = txt("wird ermittelt")
         return d
 
     def zusammenfassung(self, m):
@@ -406,19 +414,19 @@ class Cloud:
         if time.time() - self.v.get("journal", 0) < abstand:
             return
         self.v["journal"] = time.time()
-        wie = "etwa" if d["messung"] else "mindestens"
-        z = [f"{quelle}: {wie} {d['prozent']:.2f} %, {gb(d['bytes'])} von {gb(d['gesamt'])}"]
+        wie = txt("etwa") if d["messung"] else txt("mindestens")
+        z = [txt("{0}: {1} {2:.2f} %, {3} von {4}").format(quelle, wie, d['prozent'], gb(d['bytes']), gb(d['gesamt']))]
         if d.get("etappe"):
-            z.append(f"Etappe {d['etappe'][0]} von {d['etappe'][1]}")
+            z.append(txt("Etappe {0} von {1}").format(d['etappe'][0], d['etappe'][1]))
         if "lauf" in d:
-            z.append(f"in diesem Lauf hochgeladen: {gb(d['lauf'])}")
-        z.append({"steht": f"seit {time.strftime('%H:%M', time.localtime(d.get('seit')))} Uhr geht nichts hoch",
-                  "lesen": "liest schon Gesichertes ein", "unbekannt": "Upload nicht messbar"}.get(
-                      d["lage"], f"Tempo {gb(d['tempo'])}/s" if "tempo" in d else ""))
+            z.append(txt("in diesem Lauf hochgeladen: {0}").format(gb(d['lauf'])))
+        z.append({"steht": txt("seit {0} Uhr geht nichts hoch").format(time.strftime('%H:%M', time.localtime(d.get('seit')))),
+                  "lesen": txt("liest schon Gesichertes ein"), "unbekannt": txt("Upload nicht messbar")}.get(
+                      d["lage"], txt("Tempo {0}/s").format(gb(d['tempo'])) if "tempo" in d else ""))
         if d["rest"]:
-            z.append(f"noch etwa {dauer(d['rest'])}" + (f" ({d['rest_grund']})" if d["rest_grund"] else ""))
+            z.append(txt("noch etwa {0}").format(dauer(d['rest'])) + (f" ({d['rest_grund']})" if d["rest_grund"] else ""))
         elif d["rest_grund"]:
-            z.append(f"Restzeit {d['rest_grund']}")
+            z.append(txt("Restzeit {0}").format(d['rest_grund']))
         print(", ".join(x for x in z if x), flush=True)
 
 
@@ -447,7 +455,7 @@ def erstes_bild(cloud):
 
 def main():
     datei, ziel, quelle, pid = sys.argv[1:5]
-    basis = {"ziel": ziel, "quelle": quelle, "text": f"Sichere {quelle}", "pid": int(pid), "beginn": time.time(),
+    basis = {"ziel": ziel, "quelle": quelle, "text": txt("Sichere {0}").format(quelle), "pid": int(pid), "beginn": time.time(),
              "teil": os.environ.get("FORTSCHRITT_TEIL", "")}
     if basis["teil"]:
         quelle += f", {basis['teil']}"
@@ -469,7 +477,7 @@ def main():
         try:
             cloud = Cloud(datei, int(pid))
         except Exception as x:      # die Anzeige darf die Sicherung nie aufhalten
-            print(f"Genaue Fortschrittsanzeige nicht möglich: {x!r}", flush=True)
+            print(txt("Genaue Fortschrittsanzeige nicht möglich: {0!r}").format(x), flush=True)
     # Beim Wechsel der Etappe gleich mit dem erreichten Stand beginnen, sonst fiele der Balken kurz auf 0
     schreiben(**(erstes_bild(cloud) if cloud else {}))
     getaktet = 0.0
@@ -484,7 +492,7 @@ def main():
             schreiben(**d)
             cloud.journal(d, quelle, zahl("JOURNAL_CLOUD") or 1800)
         except Exception as x:
-            print(f"Genaue Fortschrittsanzeige ausgefallen: {x!r}", flush=True)
+            print(txt("Genaue Fortschrittsanzeige ausgefallen: {0!r}").format(x), flush=True)
             cloud = None
 
     for zeile in zeilen(bool(cloud)):
@@ -515,15 +523,14 @@ def main():
             if prozent // 5 > stufe and time.monotonic() - zuletzt >= abstand:
                 zuletzt, stufe = time.monotonic(), prozent // 5
                 rest = m.get("seconds_remaining")
-                print(f"{quelle}: {prozent:.0f} %, {gb(m.get('bytes_done', 0))} von {gb(m.get('total_bytes', 0))}"
-                      + (f", noch etwa {dauer(rest)}" if rest else ""), flush=True)
+                print(txt("{0}: {1:.0f} %, {2} von {3}").format(quelle, prozent, gb(m.get('bytes_done', 0)), gb(m.get('total_bytes', 0)))
+                      + (txt(", noch etwa {0}").format(dauer(rest)) if rest else ""), flush=True)
         elif art == "error":
-            print("Fehler:", m.get("item", ""), (m.get("error") or {}).get("message", ""), flush=True)
+            print(txt("Fehler:"), m.get("item", ""), (m.get("error") or {}).get("message", ""), flush=True)
         elif art == "summary":
-            print(f"Dateien: {m['files_new']} neu, {m['files_changed']} geändert, {m['files_unmodified']} unverändert")
-            print(f"Dazugekommen: {gb(m['data_added'])} ({gb(m.get('data_added_packed', 0))} gepackt)")
-            print(f"Verarbeitet: {m['total_files_processed']} Dateien, {gb(m['total_bytes_processed'])} "
-                  f"in {m['total_duration'] / 60:.1f} min, Stand {m.get('snapshot_id', '')[:8]}", flush=True)
+            print(txt("Dateien: {0} neu, {1} geändert, {2} unverändert").format(m['files_new'], m['files_changed'], m['files_unmodified']))
+            print(txt("Dazugekommen: {0} ({1} gepackt)").format(gb(m['data_added']), gb(m.get('data_added_packed', 0))))
+            print(txt("Verarbeitet: {0} Dateien, {1} in {2:.1f} min, Stand {3}").format(m['total_files_processed'], gb(m['total_bytes_processed']), m['total_duration'] / 60, m.get('snapshot_id', '')[:8]), flush=True)
             if cloud:
                 cloud.zusammenfassung(m)
         elif text and art is None:

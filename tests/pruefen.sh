@@ -3,6 +3,7 @@
 # Braucht shellcheck und pyflakes (pip install shellcheck-py pyflakes).
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+export RESTWELL_SPRACHE=de   # die Tests vergleichen deutsche Texte
 rc=0
 ok() { echo "ok      $1"; }
 schlecht() { echo "FEHLER  $1"; rc=1; }
@@ -22,13 +23,23 @@ if [ -s privat/woerter.txt ]; then
   if aus="$(grep -nFiI -f privat/woerter.txt -- "${dateien[@]}")"; then schlecht "Persönliches gefunden"; echo "$aus"; else ok "keine der eigenen Suchwörter"; fi
 fi
 
-if aus="$(bash tests/vorgaben.sh 2>&1)"; then ok "Update behält eigene Einstellungen"; else schlecht "Update behält eigene Einstellungen"; echo "$aus"; fi
-if aus="$(bash tests/uebernahme.sh 2>&1)"; then ok "Übernahme aus Fassung 18"; else schlecht "Übernahme aus Fassung 18"; echo "$aus"; fi
-if aus="$(bash tests/alarm.sh 2>&1)"; then ok "Trojaner-Alarm ($(tail -n 1 <<< "$aus"))"; else schlecht "Trojaner-Alarm"; echo "$aus"; fi
-if aus="$(bash tests/platz.sh 2>&1)"; then ok "Freier Platz der internen Platte"; else schlecht "Freier Platz der internen Platte"; echo "$aus"; fi
-if aus="$(bash tests/nachholen.sh 2>&1)"; then ok "Nachholen der täglichen Sicherung"; else schlecht "Nachholen der täglichen Sicherung"; echo "$aus"; fi
-if aus="$(bash tests/staende.sh 2>&1)"; then ok "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung"; else schlecht "Stände"; echo "$aus"; fi
-if aus="$(bash tests/update.sh 2>&1)"; then ok "Update suchen und installieren"; else schlecht "Update suchen und installieren"; echo "$aus"; fi
-if aus="$(python3 -I tests/anzeige.py 2>&1)"; then ok "Cloud-Anzeige"; else schlecht "Cloud-Anzeige"; echo "$aus"; fi
-if aus="$(python3 tests/oberflaeche.py 2>&1)"; then ok "Oberfläche ($(tail -n 1 <<< "$aus"))"; else schlecht "Oberfläche"; echo "$aus"; fi
+# Unabhängig voneinander, deshalb nebeneinander. Ausgegeben wird in fester Reihenfolge.
+A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; namen=(); pids=()
+pruefe() {   # pruefe NAME BEFEHL...: hinter dem Namen steht die letzte Zeile der Ausgabe
+  "${@:2}" > "$A/${#namen[@]}" 2>&1 & pids+=("$!"); namen+=("$1")
+}
+pruefe "Übersetzungen" python3 tests/texte.py
+pruefe "Sprachwahl" bash tests/sprache.sh
+pruefe "Update behält eigene Einstellungen" bash tests/vorgaben.sh
+pruefe "Übernahme aus Fassung 18" bash tests/uebernahme.sh
+pruefe "Trojaner-Alarm" bash tests/alarm.sh
+pruefe "Freier Platz der internen Platte" bash tests/platz.sh
+pruefe "Nachholen der täglichen Sicherung" bash tests/nachholen.sh
+pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh
+pruefe "Update suchen und installieren" bash tests/update.sh
+pruefe "Cloud-Anzeige" python3 -I tests/anzeige.py
+pruefe "Oberfläche" python3 tests/oberflaeche.py
+for n in "${!namen[@]}"; do
+  if wait "${pids[$n]}"; then ok "${namen[$n]} ($(tail -n 1 "$A/$n"))"; else schlecht "${namen[$n]}"; cat "$A/$n"; fi
+done
 exit "$rc"

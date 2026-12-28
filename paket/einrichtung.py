@@ -15,14 +15,15 @@ from PyQt6.QtWidgets import (
 
 import assistent as plan_werkzeug
 import passwort as pw
+from sprache import txt
 
 SKRIPT = os.environ.get("SICHERUNG_SKRIPT", "/usr/local/bin/sicherung.sh")
 HEIM = os.path.expanduser("~")
 BELEGT = {"h", "home", "intern", "cloud", "container", "ausnahmen", "system", "bericht"}
-LEER_WARNUNG = ("<b>Achtung:</b> Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein. Genauso sieht aber "
-                "eine mit VeraCrypt verschlüsselte Platte voller Daten aus!")
+LEER_WARNUNG = (txt("<b>Achtung:</b> Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein. Genauso sieht aber "
+                "eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"))
 CLIENT_HILFE = (
-    "Es geht auch ohne. Mit einer eigenen Client-ID ist der Upload aber zuverlässiger, weil du Googles Grenzen nicht mit allen "
+    txt("Es geht auch ohne. Mit einer eigenen Client-ID ist der Upload aber zuverlässiger, weil du Googles Grenzen nicht mit allen "
     "anderen rclone-Benutzern teilst. Einmalig etwa zehn Minuten:<ol>"
     "<li><a href='https://console.cloud.google.com/projectcreate'>Neues Projekt anlegen</a>, Name beliebig</li>"
     "<li><a href='https://console.cloud.google.com/apis/library/drive.googleapis.com'>Google Drive API</a> öffnen, „Aktivieren“</li>"
@@ -31,7 +32,7 @@ CLIENT_HILFE = (
     "Woche ab</li>"
     "<li><a href='https://console.cloud.google.com/auth/clients'>Client erstellen</a>, Anwendungstyp „Desktop-App“</li>"
     "<li>Client-ID und Clientschlüssel hier eintragen</li></ol>"
-    "Google warnt bei der Anmeldung, die App sei nicht überprüft. Das ist deine eigene: „Erweitert“, dann weiter.")
+    "Google warnt bei der Anmeldung, die App sei nicht überprüft. Das ist deine eigene: „Erweitert“, dann weiter."))
 
 
 def text(t, klein=False):
@@ -83,7 +84,7 @@ class PlattenWahl(QWidget):
         self.liste.setMinimumHeight(170)
         self.liste.currentRowChanged.connect(self._gewaehlt)
         v.addWidget(self.liste)
-        k = QPushButton("Neu suchen")
+        k = QPushButton(txt("Neu suchen"))
         k.clicked.connect(lambda: self.suchen())
         v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
         self.hinweis = text("")
@@ -92,11 +93,11 @@ class PlattenWahl(QWidget):
         v.addLayout(f)
         self.name = QLineEdit("intern" if intern else "extern")
         self.name.textChanged.connect(geaendert)
-        f.addRow("Name:", self.name)
+        f.addRow(txt("Name:"), self.name)
         self.sicher = QLineEdit()
-        self.sicher.setPlaceholderText("Zur Bestätigung LÖSCHEN eintippen")
+        self.sicher.setPlaceholderText(txt("Zur Bestätigung LÖSCHEN eintippen"))
         self.sicher.textChanged.connect(geaendert)
-        f.addRow("Bestätigung:", self.sicher)
+        f.addRow(txt("Bestätigung:"), self.sicher)
         self.f = f
         self.vergeben, self.andere = set(), None
 
@@ -115,23 +116,22 @@ class PlattenWahl(QWidget):
                     continue
                 if any(not o.startswith(("/run/media/", "/media/")) for o in t["orte"]):
                     continue        # fest eingehängt: für intern steht sie unten mit ihrem Ort
-                was = t["art"] or "kein Dateisystem zu erkennen, zum Beispiel VeraCrypt"
-                self._dazu(f"{d['name']}, Partition mit {menge(t['groesse'])} {t['name']} ({was})\nSo verwenden, wie sie ist. Nichts wird "
-                           "gelöscht.", ("setzen" if self.intern else "aufnehmen", t["partuuid"], d))
+                was = t["art"] or txt("kein Dateisystem zu erkennen, zum Beispiel VeraCrypt")
+                self._dazu(txt("{0}, Partition mit {1} {2} ({3})\nSo verwenden, wie sie ist. Nichts wird gelöscht.").format(d['name'], menge(t['groesse']), t['name'], was), ("setzen" if self.intern else "aufnehmen", t["partuuid"], d))
             grund = plan_werkzeug.warum_nicht(d) if self.intern or einsteckbar else ""
             if grund:
-                self._dazu(f"{d['name']}, {menge(d['groesse'])}\nNicht so verwendbar, wie sie ist: {grund}.", None)
+                self._dazu(txt("{0}, {1}\nNicht so verwendbar, wie sie ist: {2}.").format(d['name'], menge(d['groesse']), grund), None)
             if d["serie"] and not d["benutzt"] and (self.intern or einsteckbar):
-                self._dazu(f"{d['name']}, {menge(d['groesse'])}, Nr. {d['serie']}\nLeer machen und neu einrichten. ALLES darauf wird gelöscht.",
+                self._dazu(txt("{0}, {1}, Nr. {2}\nLeer machen und neu einrichten. ALLES darauf wird gelöscht.").format(d['name'], menge(d['groesse']), d['serie']),
                            ("neu", d["serie"], d))
         if self.intern:
             for m in plan_werkzeug.eigene_laufwerke():
-                self._dazu(f"Laufwerk unter {m['target']}, {menge(m['avail'])} frei\nSo verwenden (auch für VeraCrypt).", ("setzen", m["target"], None))
-            self._dazu("Auf der Systemplatte selbst\nOhne zweite Platte. Hilft, wenn du etwas versehentlich löschst oder überschreibst, "
-                       "aber nicht, wenn die Platte ausfällt.", ("setzen", "system", None))
+                self._dazu(txt("Laufwerk unter {0}, {1} frei\nSo verwenden (auch für VeraCrypt).").format(m['target'], menge(m['avail'])), ("setzen", m["target"], None))
+            self._dazu(txt("Auf der Systemplatte selbst\nOhne zweite Platte. Hilft, wenn du etwas versehentlich löschst oder überschreibst, "
+                       "aber nicht, wenn die Platte ausfällt."), ("setzen", "system", None))
         if not self.liste.count():
-            self.hinweis.setText("Keine passende Platte gefunden. Bitte einstecken und „Neu suchen“. Platten, auf denen gerade etwas "
-                                 "geöffnet oder fest eingehängt ist, werden nicht angeboten.")
+            self.hinweis.setText(txt("Keine passende Platte gefunden. Bitte einstecken und „Neu suchen“. Platten, auf denen gerade etwas "
+                                 "geöffnet oder fest eingehängt ist, werden nicht angeboten."))
         self._gewaehlt()
 
     def _dazu(self, t, daten):
@@ -153,21 +153,21 @@ class PlattenWahl(QWidget):
         self.sicher.clear()
         if d:
             teile = d[2]["teile"] if d[2] else []
-            inhalt = ", ".join(f"{plan_werkzeug.menge(t['groesse'])} {t['art'] or 'nicht erkennbar'} {t['name']}".strip() for t in teile)
-            self.hinweis.setText("" if d[0] != "neu" else (LEER_WARNUNG if d[2]["leer"] else f"Darauf ist jetzt: {inhalt}"))
+            inhalt = ", ".join(f"{plan_werkzeug.menge(t['groesse'])} {t['art'] or txt('nicht erkennbar')} {t['name']}".strip() for t in teile)
+            self.hinweis.setText("" if d[0] != "neu" else (LEER_WARNUNG if d[2]["leer"] else txt("Darauf ist jetzt: {0}").format(inhalt)))
             if self.intern and d[0] == "setzen" and d[2]:
-                self.hinweis.setText("Es wird nichts gelöscht. Eigene Dateien darauf bleiben für dich erreichbar, danach unter /mnt. "
-                                     "Gesperrt ist nur der Ordner mit dem Archiv.")
+                self.hinweis.setText(txt("Es wird nichts gelöscht. Eigene Dateien darauf bleiben für dich erreichbar, danach unter /mnt. "
+                                     "Gesperrt ist nur der Ordner mit dem Archiv."))
         self.geaendert()
 
     def fehlt(self, namen=()):
         d = self.daten()
         if not d:
-            return "Bitte eine Platte auswählen."
+            return txt("Bitte eine Platte auswählen.")
         if not re.fullmatch(r"[A-Za-z0-9]+", self.name.text()) or self.name.text() in (BELEGT - {"intern"} if self.intern else BELEGT) | set(namen):
-            return "Der Name darf nur aus Buchstaben und Ziffern bestehen und nicht schon vergeben sein."
-        if d[0] == "neu" and self.sicher.text() != "LÖSCHEN":
-            return "Zum Löschen bitte das Wort LÖSCHEN eintippen."
+            return txt("Der Name darf nur aus Buchstaben und Ziffern bestehen und nicht schon vergeben sein.")
+        if d[0] == "neu" and self.sicher.text() != txt("LÖSCHEN"):
+            return txt("Zum Löschen bitte das Wort LÖSCHEN eintippen.")
         return ""
 
     def plan(self, quellen):
@@ -187,15 +187,15 @@ class GoogleZugang(QWidget):
         v.addLayout(f)
         self.wahl = QComboBox()
         for n, art in plan_werkzeug.rclone_zugaenge():
-            self.wahl.addItem(f"Vorhandener Zugang „{n}“ ({'Google Drive' if art == 'drive' else art})", n)
-        self.wahl.addItem("Neu bei Google Drive anmelden", "")
-        f.addRow("Zugang:", self.wahl)
+            self.wahl.addItem(txt("Vorhandener Zugang „{0}“ ({1})").format(n, txt('Google Drive') if art == 'drive' else art), n)
+        self.wahl.addItem(txt("Neu bei Google Drive anmelden"), "")
+        f.addRow(txt("Zugang:"), self.wahl)
         self.id, self.geheim = QLineEdit(), QLineEdit()
-        self.id.setPlaceholderText("leer = die eingebaute von rclone")
+        self.id.setPlaceholderText(txt("leer = die eingebaute von rclone"))
         self.geheim.setEchoMode(QLineEdit.EchoMode.Password)
-        f.addRow("Client-ID:", self.id)
-        f.addRow("Clientschlüssel:", self.geheim)
-        self.knopf = QPushButton("Im Browser anmelden ...")
+        f.addRow(txt("Client-ID:"), self.id)
+        f.addRow(txt("Clientschlüssel:"), self.geheim)
+        self.knopf = QPushButton(txt("Im Browser anmelden ..."))
         self.knopf.clicked.connect(self.anmelden)
         f.addRow("", self.knopf)
         self.hilfe = text(CLIENT_HILFE, True)
@@ -203,7 +203,7 @@ class GoogleZugang(QWidget):
         v.addWidget(self.stand)
         v.addWidget(self.hilfe)
         self.ordner = QLineEdit("restic-archiv")
-        f.addRow("Ordner in der Cloud:", self.ordner)
+        f.addRow(txt("Ordner in der Cloud:"), self.ordner)
         self.wahl.currentIndexChanged.connect(self._zeigen)
         self.ordner.textChanged.connect(geaendert)
         self._zeigen()
@@ -213,8 +213,8 @@ class GoogleZugang(QWidget):
         for w in (self.id, self.geheim, self.knopf):
             self.f.setRowVisible(w, neu)
         self.hilfe.setVisible(neu)
-        self.stand.setText("Es wird eine Kopie des Zugangs gemacht. Eine neue Anmeldung bei Google ist nicht nötig." if not neu else
-                           "Der neue Zugang sieht nur, was er selbst angelegt hat, nicht den Rest deines Google Drive.")
+        self.stand.setText(txt("Es wird eine Kopie des Zugangs gemacht. Eine neue Anmeldung bei Google ist nicht nötig.") if not neu else
+                           txt("Der neue Zugang sieht nur, was er selbst angelegt hat, nicht den Rest deines Google Drive."))
         self.geaendert()
 
     def anmelden(self):
@@ -223,32 +223,32 @@ class GoogleZugang(QWidget):
             return
         self.ordner_tmp = tempfile.mkdtemp(prefix="sicherung-")
         datei = os.path.join(self.ordner_tmp, "rclone.conf")
-        self.stand.setText("Der Browser öffnet sich. Bitte dort anmelden und zustimmen ...")
-        self.knopf.setText("Anmeldung abbrechen")
+        self.stand.setText(txt("Der Browser öffnet sich. Bitte dort anmelden und zustimmen ..."))
+        self.knopf.setText(txt("Anmeldung abbrechen"))
 
         def fertig(rc, aus):
             self.lauf = None
-            self.knopf.setText("Im Browser anmelden ...")
+            self.knopf.setText(txt("Im Browser anmelden ..."))
             try:
                 if rc:
                     raise OSError(aus.strip()[-400:])
                 with open(datei, encoding="utf-8") as f:
                     self.neu_text = f.read()
-                self.stand.setText("✅ Angemeldet.")
+                self.stand.setText(txt("✅ Angemeldet."))
             except OSError as x:
                 self.neu_text = ""
-                self.stand.setText(f"Die Anmeldung hat nicht geklappt. {x}")
+                self.stand.setText(txt("Die Anmeldung hat nicht geklappt. {0}").format(x))
             shutil.rmtree(self.ordner_tmp, ignore_errors=True)
             self.geaendert()
         self.lauf = starten(self, ["rclone-anmelden", datei], fertig, f"{self.id.text().strip()}\n{self.geheim.text().strip()}\n")
 
     def fehlt(self):
         if not shutil.which("rclone"):
-            return "Dafür fehlt das Programm rclone. Im Terminal installieren mit: sudo apt install rclone"
+            return txt("Dafür fehlt das Programm rclone. Im Terminal installieren mit: sudo apt install rclone")
         if not self.wahl.currentData() and not self.neu_text:
-            return "Bitte zuerst im Browser anmelden."
+            return txt("Bitte zuerst im Browser anmelden.")
         if not re.fullmatch(r"[\w./ -]+", self.ordner.text(), re.A):
-            return "Bitte einen einfachen Ordnernamen eingeben."
+            return txt("Bitte einen einfachen Ordnernamen eingeben.")
         return ""
 
     def plan(self):
@@ -272,7 +272,7 @@ class KleinerDialog(QDialog):
         k = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok = k.button(QDialogButtonBox.StandardButton.Ok)
         self.ok.setText(knopf)
-        k.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
+        k.button(QDialogButtonBox.StandardButton.Cancel).setText(txt("Abbrechen"))
         k.accepted.connect(self.los)
         k.rejected.connect(self.reject)
         self.fuss = k
@@ -289,13 +289,13 @@ class KleinerDialog(QDialog):
 
     def los(self):
         self.setEnabled(False)
-        self.meldung.setText("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ...")
+        self.meldung.setText(txt("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ..."))
 
         def fertig(rc, aus):
             self.setEnabled(True)
             if rc:
                 self.pruefen()
-                QMessageBox.warning(self, "Hat nicht geklappt", aus.strip()[-800:] or "Abgebrochen.")
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), aus.strip()[-800:] or txt("Abgebrochen."))
             else:
                 self.accept()
         starten(self, ["assistent"], fertig, json.dumps(self.plan()))
@@ -303,17 +303,17 @@ class KleinerDialog(QDialog):
 
 class InternNeu(KleinerDialog):
     def __init__(self, eltern, quellen, namen, vergeben):
-        super().__init__(eltern, "Interne Platte einrichten", "Einrichten")
+        super().__init__(eltern, txt("Interne Platte einrichten"), txt("Einrichten"))
         self.namen = namen
         self.v.addWidget(text(
-            "Jeden Tag ein Stand auf eine Platte in diesem Rechner. Frühere Fassungen deiner Dateien bleiben erhalten, wie bei einer "
+            txt("Jeden Tag ein Stand auf eine Platte in diesem Rechner. Frühere Fassungen deiner Dateien bleiben erhalten, wie bei einer "
             "Zeitmaschine. Das ist mehr als eine Spiegelung, die auch jeden Fehler mitmacht. Außerdem wird jeden Tag mit dem Vortag "
             "verglichen und bei Spuren eines Trojaners gewarnt.<br><b>Ersetzt keine externe Platte und keine Cloud:</b> Bei Diebstahl, "
-            "Brand oder Defekt des Rechners ist auch die interne Platte weg."))
+            "Brand oder Defekt des Rechners ist auch die interne Platte weg.")))
         self.wahl = PlattenWahl(True, self.pruefen)
         self.v.addWidget(self.wahl)
         self.haken = {}
-        self.v.addWidget(text("Was kommt darauf?"))
+        self.v.addWidget(text(txt("Was kommt darauf?")))
         for n, pfad in quellen:
             h = self.haken[n] = QCheckBox(f"{n}   ({pfad})")
             h.setChecked(n == "home")
@@ -326,7 +326,7 @@ class InternNeu(KleinerDialog):
         return [n for n, h in self.haken.items() if h.isChecked()]
 
     def fehlt(self):
-        return self.wahl.fehlt(self.namen) or ("" if self._quellen() else "Bitte mindestens eine Quelle ankreuzen.")
+        return self.wahl.fehlt(self.namen) or ("" if self._quellen() else txt("Bitte mindestens eine Quelle ankreuzen."))
 
     def plan(self):
         return {"intern": self.wahl.plan(self._quellen())}
@@ -334,7 +334,7 @@ class InternNeu(KleinerDialog):
 
 class RcloneZugang(KleinerDialog):
     def __init__(self, eltern):
-        super().__init__(eltern, "Google Drive einrichten", "Übernehmen")
+        super().__init__(eltern, txt("Google Drive einrichten"), txt("Übernehmen"))
         self.zugang = GoogleZugang(self.pruefen)
         self.v.addWidget(self.zugang)
         self.fertigbauen()
@@ -371,13 +371,13 @@ class Seite(QWizardPage):
 
 class Was(Seite):
     def __init__(self, a):
-        super().__init__(a, "Was sichern?", "Dein Home-Ordner ist immer dabei: Dokumente, Bilder und die Einstellungen deiner Programme. "
-                         "Systemeinstellungen und die Liste deiner Programme kommen von selbst mit.")
-        self.v.addWidget(text("Weitere Ordner außerhalb davon, zum Beispiel auf einem zweiten Laufwerk:"))
+        super().__init__(a, txt("Was sichern?"), txt("Dein Home-Ordner ist immer dabei: Dokumente, Bilder und die Einstellungen deiner Programme. "
+                         "Systemeinstellungen und die Liste deiner Programme kommen von selbst mit."))
+        self.v.addWidget(text(txt("Weitere Ordner außerhalb davon, zum Beispiel auf einem zweiten Laufwerk:")))
         self.liste = QListWidget()
         self.v.addWidget(self.liste)
         z = QHBoxLayout()
-        for t, was in (("Ordner hinzufügen ...", self.dazu), ("Entfernen", lambda: self.liste.takeItem(self.liste.currentRow()))):
+        for t, was in ((txt("Ordner hinzufügen ..."), self.dazu), (txt("Entfernen"), lambda: self.liste.takeItem(self.liste.currentRow()))):
             k = QPushButton(t)
             k.clicked.connect(lambda _, w=was: w())
             z.addWidget(k)
@@ -385,15 +385,15 @@ class Was(Seite):
         self.v.addLayout(z)
 
     def dazu(self, pfad=None):
-        pfad = pfad or QFileDialog.getExistingDirectory(self, "Welcher Ordner soll gesichert werden?", "/mnt" if os.path.isdir("/mnt") else HEIM)
+        pfad = pfad or QFileDialog.getExistingDirectory(self, txt("Welcher Ordner soll gesichert werden?"), "/mnt" if os.path.isdir("/mnt") else HEIM)
         if not pfad:
             return
         pfad = os.path.realpath(pfad)
         if (pfad + "/").startswith(HEIM + "/"):
-            QMessageBox.information(self, "Schon dabei", "Dieser Ordner liegt in deinem Home und wird ohnehin gesichert.")
+            QMessageBox.information(self, txt("Schon dabei"), txt("Dieser Ordner liegt in deinem Home und wird ohnehin gesichert."))
             return
         um = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
-        basis = re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad).translate(um)) or "Ordner"
+        basis = re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad).translate(um)) or txt("Ordner")
         vergeben = BELEGT | {n for n, _ in self.a.vorhanden} | {q["name"] for q in self.ordner()}
         name, i = basis, 2
         while name in vergeben:
@@ -408,16 +408,16 @@ class Was(Seite):
 
 class Wohin(Seite):
     def __init__(self, a):
-        super().__init__(a, "Wohin sichern?", "Eins genügt, zwei verschiedene sind am sichersten. Alles davon lässt sich später "
-                         "hinzufügen oder wieder entfernen.")
+        super().__init__(a, txt("Wohin sichern?"), txt("Eins genügt, zwei verschiedene sind am sichersten. Alles davon lässt sich später "
+                         "hinzufügen oder wieder entfernen."))
         self.haken = {}
         for k, t, u in (
-                ("extern", "Externe Platte", "Eine USB-Platte, die du ab und zu ansteckst. Schützt auch bei Defekt und Diebstahl des Rechners "
-                                             "und vor Trojanern, wenn sie danach wieder abgezogen wird."),
-                ("cloud", "Cloud", "Zum Beispiel Google Drive. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf "
-                                   "diesem Rechner verschlüsselt."),
-                ("intern", "Interne Platte", "Eine zweite Platte in diesem Rechner. Jeden Tag ein Stand, wie eine Zeitmaschine, und täglich eine "
-                                             "Warnung vor Trojanern. Nur zusammen mit einem der beiden anderen richtig sicher.")):
+                ("extern", txt("Externe Platte"), txt("Eine USB-Platte, die du ab und zu ansteckst. Schützt auch bei Defekt und Diebstahl des Rechners "
+                                             "und vor Trojanern, wenn sie danach wieder abgezogen wird.")),
+                ("cloud", txt("Cloud"), txt("Zum Beispiel Google Drive. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf "
+                                   "diesem Rechner verschlüsselt.")),
+                ("intern", txt("Interne Platte"), txt("Eine zweite Platte in diesem Rechner. Jeden Tag ein Stand, wie eine Zeitmaschine, und täglich eine "
+                                             "Warnung vor Trojanern. Nur zusammen mit einem der beiden anderen richtig sicher."))):
             h = self.haken[k] = QCheckBox(t)
             h.setStyleSheet("font-weight:600")
             h.toggled.connect(self.geaendert)
@@ -428,13 +428,13 @@ class Wohin(Seite):
         self.v.addWidget(self.warum)
 
     def fehlt(self):
-        return "" if any(h.isChecked() for h in self.haken.values()) or self.a.hat_ziel else "Bitte mindestens ein Ziel ankreuzen."
+        return "" if any(h.isChecked() for h in self.haken.values()) or self.a.hat_ziel else txt("Bitte mindestens ein Ziel ankreuzen.")
 
 
 class Platte(Seite):
     def __init__(self, a, intern):
-        super().__init__(a, "Interne Platte" if intern else "Externe Platte",
-                         "Welche Platte in diesem Rechner?" if intern else "Bitte die Platte jetzt einstecken und auswählen.")
+        super().__init__(a, txt("Interne Platte") if intern else txt("Externe Platte"),
+                         txt("Welche Platte in diesem Rechner?") if intern else txt("Bitte die Platte jetzt einstecken und auswählen."))
         self.intern = intern
         self.wahl = PlattenWahl(intern, self.geaendert)
         self.v.addWidget(self.wahl)
@@ -457,25 +457,25 @@ class Platte(Seite):
 
 class Cloud(Seite):
     def __init__(self, a):
-        super().__init__(a, "Cloud", "Der Anbieter sieht nur verschlüsselte Daten.")
+        super().__init__(a, txt("Cloud"), txt("Der Anbieter sieht nur verschlüsselte Daten."))
         self.google = GoogleZugang(self.geaendert)
         self.v.addWidget(self.google)
-        self.v.addWidget(text("Was hochladen? Genauer geht es später unter „Einstellungen“, „Cloud-Auswahl“.", True))
-        self.auswahl = QRadioButton("Dokumente, Bilder und Schreibtisch")
-        self.alles = QRadioButton("das ganze Home (kann lange dauern und viel Platz brauchen)")
+        self.v.addWidget(text(txt("Was hochladen? Genauer geht es später unter „Einstellungen“, „Cloud-Auswahl“."), True))
+        self.auswahl = QRadioButton(txt("Dokumente, Bilder und Schreibtisch"))
+        self.alles = QRadioButton(txt("das ganze Home (kann lange dauern und viel Platz brauchen)"))
         self.auswahl.setChecked(True)
         g = QButtonGroup(self)
         for w in (self.auswahl, self.alles):
             g.addButton(w)
             self.v.addWidget(w)
-        self.akku = QCheckBox("auch im Akkubetrieb hochladen")
+        self.akku = QCheckBox(txt("auch im Akkubetrieb hochladen"))
         self.akku.setVisible(a.akku)
-        self.getaktet = QCheckBox("auch in getakteten Netzen hochladen, zum Beispiel über das Handy")
+        self.getaktet = QCheckBox(txt("auch in getakteten Netzen hochladen, zum Beispiel über das Handy"))
         self.getaktet.setChecked(not a.akku)
         self.v.addWidget(self.akku)
         self.v.addWidget(self.getaktet)
-        self.v.addWidget(text("Hetzner Storage Box, eigener Server (SFTP), S3 oder B2: hier zurück, ohne Cloud weiter, und danach unter "
-                              "„Einstellungen“, „Cloud“ einrichten.", True))
+        self.v.addWidget(text(txt("Hetzner Storage Box, eigener Server (SFTP), S3 oder B2: hier zurück, ohne Cloud weiter, und danach unter "
+                              "„Einstellungen“, „Cloud“ einrichten."), True))
         self.v.addWidget(self.warum)
         self.geaendert()
 
@@ -485,25 +485,25 @@ class Cloud(Seite):
 
 class Wann(Seite):
     def __init__(self, a):
-        super().__init__(a, "Wann sichern?")
+        super().__init__(a, txt("Wann sichern?"))
         z = QHBoxLayout()
         self.zeit = QTimeEdit(QTime(12, 0) if a.akku else QTime(5, 0))
         self.zeit.setDisplayFormat("HH:mm")
-        z.addWidget(QLabel("Jeden Tag um"))
+        z.addWidget(QLabel(txt("Jeden Tag um")))
         z.addWidget(self.zeit)
-        z.addWidget(QLabel("Uhr"))
+        z.addWidget(QLabel(txt("Uhr")))
         z.addStretch()
         self.v.addLayout(z)
-        self.v.addWidget(text("War der Rechner da aus oder im Standby, wird die Sicherung nachgeholt, sobald er wieder läuft. Auch eine "
-                              "unterbrochene Sicherung geht von selbst weiter."))
-        self.einstecken = QCheckBox("eine externe Platte beim Einstecken sofort sichern")
+        self.v.addWidget(text(txt("War der Rechner da aus oder im Standby, wird die Sicherung nachgeholt, sobald er wieder läuft. Auch eine "
+                              "unterbrochene Sicherung geht von selbst weiter.")))
+        self.einstecken = QCheckBox(txt("eine externe Platte beim Einstecken sofort sichern"))
         self.einstecken.setChecked(True)
         self.v.addWidget(self.einstecken)
-        self.wecken = QCheckBox("nachts dafür aus dem Standby aufwachen und danach wieder schlafen")
+        self.wecken = QCheckBox(txt("nachts dafür aus dem Standby aufwachen und danach wieder schlafen"))
         self.wecken.setVisible(not a.akku)
         self.v.addWidget(self.wecken)
         if a.akku:
-            self.v.addWidget(text("Dein Gerät hat einen Akku. Es wird deshalb nicht zum Sichern geweckt, es könnte ja in der Tasche stecken.", True))
+            self.v.addWidget(text(txt("Dein Gerät hat einen Akku. Es wird deshalb nicht zum Sichern geweckt, es könnte ja in der Tasche stecken."), True))
         self.v.addStretch()
 
 
@@ -513,12 +513,12 @@ def blatt_drucken(eltern, passwort, ziele):
         from PyQt6.QtGui import QTextDocument
         from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
     except ImportError:
-        QMessageBox.warning(eltern, "Drucken", "Drucken geht auf diesem System nicht. Bitte schreib das Passwort ab.")
+        QMessageBox.warning(eltern, txt("Drucken"), txt("Drucken geht auf diesem System nicht. Bitte schreib das Passwort ab."))
         return False
     drucker = QPrinter(QPrinter.PrinterMode.HighResolution)
-    drucker.setDocName("Notfallblatt")
+    drucker.setDocName(txt("Notfallblatt"))
     d = QPrintDialog(drucker, eltern)
-    d.setWindowTitle("Notfallblatt drucken")
+    d.setWindowTitle(txt("Notfallblatt drucken"))
     d.setOption(QPrintDialog.PrintDialogOption.PrintToFile, True)        # sonst ginge es ohne Drucker gar nicht
     if d.exec() != QPrintDialog.DialogCode.Accepted:
         return False
@@ -526,25 +526,26 @@ def blatt_drucken(eltern, passwort, ziele):
     t.setHtml(pw.blatt_html(passwort, ziele))
     t.print(drucker)
     if drucker.printerState() == QPrinter.PrinterState.Error:
-        QMessageBox.warning(eltern, "Drucken", "Das hat nicht geklappt. Bitte schreib das Passwort ab.")
+        QMessageBox.warning(eltern, txt("Drucken"), txt("Das hat nicht geklappt. Bitte schreib das Passwort ab."))
         return False
     datei = drucker.outputFileName()
     if datei and os.path.exists(datei):
         os.chmod(datei, 0o600)
-        QMessageBox.information(eltern, "Notfallblatt", f"Gespeichert: {datei}\n\nIn dieser Datei steht dein Passwort lesbar. Druck sie aus oder "
-                                "leg sie auf einen USB-Stick, und lösche sie danach von diesem Rechner. Sie hilft dir nicht, wenn der Rechner kaputt ist.")
+        QMessageBox.information(eltern, txt("Notfallblatt"), txt("Gespeichert: {0}\n\nIn dieser Datei steht dein Passwort lesbar. Druck sie aus oder leg sie auf "
+                                                            "einen USB-Stick, und lösche sie danach von diesem Rechner. Sie hilft dir nicht, wenn der "
+                                                            "Rechner kaputt ist.").format(datei))
     return True
 
 
 class Passwort(Seite):
     def __init__(self, a):
-        super().__init__(a, "Passwort für die Sicherungen")
-        self.v.addWidget(text("<b>Ohne dieses Passwort sind alle Sicherungen verloren.</b> Niemand kann es zurücksetzen. Schreib es auf und bewahre "
-                              "es <b>außerhalb dieses Rechners</b> auf, zum Beispiel bei deinen wichtigen Papieren. Im Alltag brauchst du es nicht."))
+        super().__init__(a, txt("Passwort für die Sicherungen"))
+        self.v.addWidget(text(txt("<b>Ohne dieses Passwort sind alle Sicherungen verloren.</b> Niemand kann es zurücksetzen. Schreib es auf und bewahre "
+                              "es <b>außerhalb dieses Rechners</b> auf, zum Beispiel bei deinen wichtigen Papieren. Im Alltag brauchst du es nicht.")))
         z = QHBoxLayout()
-        self.vorschlag_k = QPushButton("Sicheres Passwort vorschlagen")
+        self.vorschlag_k = QPushButton(txt("Sicheres Passwort vorschlagen"))
         self.vorschlag_k.clicked.connect(self.vorschlagen)
-        self.drucken_k = QPushButton("Notfallblatt drucken ...")
+        self.drucken_k = QPushButton(txt("Notfallblatt drucken ..."))
         self.drucken_k.setToolTip(pw.DRUCK_HINWEIS)
         self.drucken_k.clicked.connect(lambda: blatt_drucken(self, self.eins.text(), self.a.ziele()))
         z.addWidget(self.vorschlag_k)
@@ -556,21 +557,21 @@ class Passwort(Seite):
         self.gross.setStyleSheet("font-family:monospace; font-size:17pt; padding:8px")
         self.gross.hide()
         self.v.addWidget(self.gross)
-        self.tipp = text("Schreib es ab oder drucke es aus. Tippe es dann unten <b>vom Zettel</b> ein, so fällt ein Schreibfehler sofort auf. "
-                         "Beim Tippen verschwindet es hier. " + pw.DRUCK_HINWEIS, True)
+        self.tipp = text(txt("Schreib es ab oder drucke es aus. Tippe es dann unten <b>vom Zettel</b> ein, so fällt ein Schreibfehler sofort auf. "
+                         "Beim Tippen verschwindet es hier. ") + pw.DRUCK_HINWEIS, True)
         self.tipp.hide()
         self.v.addWidget(self.tipp)
         f = QFormLayout()
         self.v.addLayout(f)
         self.eins, self.zwei = QLineEdit(), QLineEdit()
-        for w, t in ((self.eins, "Passwort:"), (self.zwei, "Wiederholen:")):
+        for w, t in ((self.eins, txt("Passwort:")), (self.zwei, txt("Wiederholen:"))):
             w.setEchoMode(QLineEdit.EchoMode.Password)
             w.textChanged.connect(self.geaendert)
             f.addRow(t, w)
-        zeigen = QCheckBox("anzeigen")
+        zeigen = QCheckBox(txt("anzeigen"))
         zeigen.toggled.connect(lambda an: [w.setEchoMode(QLineEdit.EchoMode.Normal if an else QLineEdit.EchoMode.Password) for w in (self.eins, self.zwei)])
         f.addRow("", zeigen)
-        self.notiert = QCheckBox("Ich habe es außerhalb dieses Rechners notiert")
+        self.notiert = QCheckBox(txt("Ich habe es außerhalb dieses Rechners notiert"))
         self.notiert.toggled.connect(self.geaendert)
         self.v.addWidget(self.notiert)
         self.v.addStretch()
@@ -596,18 +597,18 @@ class Passwort(Seite):
 
     def fehlt(self):
         if len(self.eins.text()) < 8:
-            return "Bitte mindestens acht Zeichen, besser vier zufällige Wörter."
+            return txt("Bitte mindestens acht Zeichen, besser vier zufällige Wörter.")
         if self.eins.text() != self.zwei.text():
-            return "Die beiden Eingaben sind nicht gleich."
-        return "" if self.notiert.isChecked() else "Bitte notiere das Passwort zuerst."
+            return txt("Die beiden Eingaben sind nicht gleich.")
+        return "" if self.notiert.isChecked() else txt("Bitte notiere das Passwort zuerst.")
 
 
 class Los(Seite):
     def __init__(self, a):
-        super().__init__(a, "Zusammenfassung", "Bis hierhin ist noch nichts geändert.")
+        super().__init__(a, txt("Zusammenfassung"), txt("Bis hierhin ist noch nichts geändert."))
         self.inhalt = text("")
         self.v.addWidget(self.inhalt)
-        self.knopf = QPushButton("Jetzt einrichten")
+        self.knopf = QPushButton(txt("Jetzt einrichten"))
         self.knopf.clicked.connect(self.los)
         self.v.addWidget(self.knopf, alignment=Qt.AlignmentFlag.AlignLeft)
         self.aus = QPlainTextEdit(readOnly=True)
@@ -621,7 +622,7 @@ class Los(Seite):
         self.inhalt.setText("<ul>" + "".join(f"<li>{z}</li>" for z in self.a.zusammenfassung()) + "</ul>")
 
     def fehlt(self):
-        return "" if getattr(self, "fertig", False) else "Mit „Jetzt einrichten“ geht es los. Dein Linux-Passwort wird einmal gebraucht."
+        return "" if getattr(self, "fertig", False) else txt("Mit „Jetzt einrichten“ geht es los. Dein Linux-Passwort wird einmal gebraucht.")
 
     def los(self):
         self.knopf.setEnabled(False)
@@ -634,7 +635,7 @@ class Los(Seite):
             self.knopf.setEnabled(rc != 0)
             self.a.button(QWizard.WizardButton.BackButton).setEnabled(rc != 0)
             if rc:
-                self.aus.appendPlainText("Hat nicht geklappt.")
+                self.aus.appendPlainText(txt("Hat nicht geklappt."))
                 self.a.stand_lesen()       # was schon erledigt ist, beim nächsten Versuch auslassen
             elif self.a.will("extern") and not self.a.s_wann.einstecken.isChecked():
                 starten(self, ["dienste", "aus"], lambda *_: None)
@@ -647,17 +648,17 @@ class Los(Seite):
 
 class Probe(Seite):
     def __init__(self, a):
-        super().__init__(a, "Eingerichtet. Jetzt ausprobieren?",
-                         "Eine Sicherung ist erst dann eine, wenn das Zurückholen geklappt hat. Beides geht hier gleich.")
-        self.eins = QPushButton("1. Jetzt zum ersten Mal sichern")
-        self.eins.clicked.connect(lambda: self.lauf([*self.a.erster_auftrag()], self.zwei, "Gesichert."))
-        self.zwei = QPushButton("2. Probeweise zurückholen und vergleichen")
-        self.zwei.clicked.connect(lambda: self.lauf(["probe", self.a.erstes_ziel(), self.a.probe_ordner()], None, "Das Zurückholen klappt."))
+        super().__init__(a, txt("Eingerichtet. Jetzt ausprobieren?"),
+                         txt("Eine Sicherung ist erst dann eine, wenn das Zurückholen geklappt hat. Beides geht hier gleich."))
+        self.eins = QPushButton(txt("1. Jetzt zum ersten Mal sichern"))
+        self.eins.clicked.connect(lambda: self.lauf([*self.a.erster_auftrag()], self.zwei, txt("Gesichert.")))
+        self.zwei = QPushButton(txt("2. Probeweise zurückholen und vergleichen"))
+        self.zwei.clicked.connect(lambda: self.lauf(["probe", self.a.erstes_ziel(), self.a.probe_ordner()], None, txt("Das Zurückholen klappt.")))
         self.zwei.setEnabled(False)
         self.v.addWidget(self.eins, alignment=Qt.AlignmentFlag.AlignLeft)
         self.v.addWidget(self.zwei, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.stand = text("Das erste Mal dauert länger, je nach Datenmenge auch Stunden. Du kannst das Fenster schließen, die Sicherung läuft "
-                          "weiter. In der Übersicht siehst du, wie weit sie ist.")
+        self.stand = text(txt("Das erste Mal dauert länger, je nach Datenmenge auch Stunden. Du kannst das Fenster schließen, die Sicherung läuft "
+                          "weiter. In der Übersicht siehst du, wie weit sie ist."))
         self.v.addWidget(self.stand)
         self.aus = QPlainTextEdit(readOnly=True)
         self.v.addWidget(self.aus, 1)
@@ -665,10 +666,10 @@ class Probe(Seite):
     def lauf(self, args, danach, gut):
         self.eins.setEnabled(False)
         self.zwei.setEnabled(False)
-        self.stand.setText("Läuft ...")
+        self.stand.setText(txt("Läuft ..."))
 
         def ende(rc, _):
-            self.stand.setText(f"✅ {gut}" if rc == 0 else "❌ Das hat nicht geklappt. Bitte die Ausgabe ansehen.")
+            self.stand.setText(f"✅ {gut}" if rc == 0 else txt("❌ Das hat nicht geklappt. Bitte die Ausgabe ansehen."))
             self.eins.setEnabled(rc != 0)
             if danach and rc == 0:
                 danach.setEnabled(True)
@@ -681,13 +682,13 @@ class Assistent(QWizard):
 
     def __init__(self, eltern, status):
         super().__init__(eltern)
-        self.setWindowTitle("Restwell einrichten")
+        self.setWindowTitle(txt("Restwell einrichten"))
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
         self.setOption(QWizard.WizardOption.NoBackButtonOnLastPage)
         self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)
         self.setMinimumSize(760, 620)
-        for k, t in ((QWizard.WizardButton.NextButton, "Weiter"), (QWizard.WizardButton.BackButton, "Zurück"),
-                     (QWizard.WizardButton.CancelButton, "Abbrechen"), (QWizard.WizardButton.FinishButton, "Fertig")):
+        for k, t in ((QWizard.WizardButton.NextButton, txt("Weiter")), (QWizard.WizardButton.BackButton, txt("Zurück")),
+                     (QWizard.WizardButton.CancelButton, txt("Abbrechen")), (QWizard.WizardButton.FinishButton, txt("Fertig"))):
             self.setButtonText(k, t)
         self.akku = plan_werkzeug.hat_akku()
         self.eingerichtet = False
@@ -735,11 +736,11 @@ class Assistent(QWizard):
         """Wo die Archive liegen werden, fürs Notfallblatt"""
         z = []
         if self.will("extern"):
-            z.append(f"Externe Platte „{self.s_extern.wahl.name.text()}“, Ordner restic-archiv")
+            z.append(txt("Externe Platte „{0}“, Ordner restic-archiv").format(self.s_extern.wahl.name.text()))
         if self.will("intern"):
-            z.append(f"Interne Platte „{self.s_intern.wahl.name.text()}“ in diesem Rechner, Ordner restic-archiv")
+            z.append(txt("Interne Platte „{0}“ in diesem Rechner, Ordner restic-archiv").format(self.s_intern.wahl.name.text()))
         if self.will("cloud"):
-            z.append("Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________")
+            z.append(txt("Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________"))
         return z
 
     def quellen(self):
@@ -774,15 +775,15 @@ class Assistent(QWizard):
         return p
 
     def zusammenfassung(self):
-        z = ["Gesichert werden: " + ", ".join(pfad for _, pfad in self.quellen())]
-        for k, s, t in (("extern", self.s_extern, "Externe Platte"), ("intern", self.s_intern, "Interne Platte")):
+        z = [txt("Gesichert werden: ") + ", ".join(pfad for _, pfad in self.quellen())]
+        for k, s, t in (("extern", self.s_extern, txt("Externe Platte")), ("intern", self.s_intern, txt("Interne Platte"))):
             if self.will(k):
                 art, wo, d = s.wahl.daten()
-                z.append(f"{t} „{s.wahl.name.text()}“: " + (f"<b>{d['name']}, Nr. {wo}, wird jetzt formatiert, alles darauf geht verloren</b>" if art == "neu" else
-                         "auf der Systemplatte" if wo == "system" else d["name"] if d else wo))
+                z.append(txt("{0} „{1}“: ").format(t, s.wahl.name.text()) + (txt("<b>{0}, Nr. {1}, wird jetzt formatiert, alles darauf geht verloren</b>").format(d['name'], wo) if art == "neu" else
+                         txt("auf der Systemplatte") if wo == "system" else d["name"] if d else wo))
         if self.will("cloud"):
-            z.append("Cloud: Ordner „" + self.s_cloud.google.ordner.text() + "“, " + ("das ganze Home" if self.s_cloud.alles.isChecked() else "Dokumente, Bilder und Schreibtisch"))
-        z.append(f"Jeden Tag um {self.s_wann.zeit.time().toString('HH:mm')} Uhr")
+            z.append(txt("Cloud: Ordner „{0}“, {1}").format(self.s_cloud.google.ordner.text(), txt("das ganze Home") if self.s_cloud.alles.isChecked() else txt("Dokumente, Bilder und Schreibtisch")))
+        z.append(txt("Jeden Tag um {0} Uhr").format(self.s_wann.zeit.time().toString('HH:mm')))
         return z
 
     def erstes_ziel(self):

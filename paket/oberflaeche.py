@@ -27,17 +27,18 @@ from PyQt6.QtWidgets import (
     QRadioButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTabWidget, QTimeEdit, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from einrichtung import LEER_WARNUNG, Assistent, InternNeu, RcloneZugang, blatt_drucken
+from sprache import fassung as fassung_name, SPRACHE, namen, txt
 
 HEIM = os.path.expanduser("~")
 SKRIPT = os.environ.get("SICHERUNG_SKRIPT", "/usr/local/bin/sicherung.sh")
 STATUS = os.environ.get("SICHERUNG_ANZEIGE", "/var/lib/sicherung/anzeige")
 KONF = os.environ.get("SICHERUNG_KONF", "/etc/sicherung")
 AUTOSTART = os.path.join(os.environ.get("XDG_CONFIG_HOME", HEIM + "/.config"), "autostart", "sicherung.desktop")
-QUELLEN = {"home": "Home", "cloud": "Auswahl für die Cloud",
-           "system": "Systemteil", "container": "VeraCrypt-Container", "ausnahmen": "Ausnahmen"}
+QUELLEN = {"home": txt("Home"), "cloud": txt("Auswahl für die Cloud"),
+           "system": txt("Systemteil"), "container": txt("VeraCrypt-Container"), "ausnahmen": txt("Ausnahmen")}
 GRUEN, GELB, ROT, GRAU, BLAU = "#2e9e5b", "#d99a1c", "#d64545", "#8a9199", "#3b82c4"
 EXTERN_ORT = "/run/sicherung/extern"
-LAGE_SICHERUNG = (BLAU, "eingehängt für die Sicherung, nicht abziehen", True)
+LAGE_SICHERUNG = (BLAU, txt("eingehängt für die Sicherung, nicht abziehen"), True)
 
 
 def zeit(text):
@@ -54,32 +55,33 @@ def zeit(text):
 
 def zeit_kurz(t):
     if not t:
-        return "noch nie"
+        return txt("noch nie")
     tage = (dt.date.today() - t.date()).days
-    tag = {0: "heute", 1: "gestern"}.get(tage, t.strftime("%d.%m.%Y"))
-    return f"{tag}, {t:%H:%M} Uhr" + (f" (vor {tage} Tagen)" if tage > 1 else "")
+    tag = {0: txt("heute"), 1: txt("gestern")}.get(tage, t.strftime(txt("%d.%m.%Y")))
+    return txt("{0}, {1:%H:%M} Uhr").format(tag, t) + (txt(" (vor {0} Tagen)").format(tage) if tage > 1 else "")
 
 
 def groesse(n):
     n = float(n or 0)
     for e in ("B", "KB", "MB", "GB"):
         if n < 1000:
-            return f"{n:.0f} {e}" if e in ("B", "KB") else f"{n:.1f} {e}".replace(".", ",")
+            return f"{n:.0f} {e}" if e in ("B", "KB") else f"{n:.1f} {e}".replace(".", txt(","))
         n /= 1000
-    return f"{n:.2f} TB".replace(".", ",")
+    return f"{n:.2f} TB".replace(".", txt(","))
 
 
 def dauer(sek):
     m = int((sek or 0) // 60)
     if m >= 60:
-        return f"{m // 60}:{m % 60:02d} Stunden"
-    return f"{m} Minuten" if m > 1 else "1 Minute"
+        return txt("{0}:{1:02d} Stunden").format(m // 60, m % 60)
+    return txt("{0} Minuten").format(m) if m > 1 else txt("1 Minute")
 
 
 class Befehl(QObject):
     """Startet ein Programm im Hintergrund, das Fenster bleibt bedienbar."""
     fertig = pyqtSignal(int, str, str)
     zeile = pyqtSignal(str)
+    nebenbei = pyqtSignal(str)      # was auf stderr kommt
 
     def __init__(self, eltern, programm, *args, zusammen=False, umgebung=None, eingabe=None):
         super().__init__(eltern)
@@ -109,7 +111,10 @@ class Befehl(QObject):
 
     def _fehler(self):
         if self.p.processChannelMode() != QProcess.ProcessChannelMode.MergedChannels:
-            self.fehler += bytes(self.p.readAllStandardError())
+            d = bytes(self.p.readAllStandardError())
+            self.fehler += d
+            if d:
+                self.nebenbei.emit(d.decode("utf-8", "replace"))
 
     def _startfehler(self, art):
         if art == QProcess.ProcessError.FailedToStart:
@@ -206,7 +211,7 @@ class Sitzung(QObject):
         self.leser.join(5)
         text = self.fehler.decode("utf-8", "replace").strip()
         while offen is not None:      # nichts unbeantwortet lassen
-            self.antwort.emit(offen[1], rc or 1, b"", text or "Die Verbindung wurde beendet.")
+            self.antwort.emit(offen[1], rc or 1, b"", text or txt("Die Verbindung wurde beendet."))
             try:
                 offen = self.auftraege.get_nowait()
             except queue.Empty:
@@ -262,7 +267,7 @@ class Sitzung(QObject):
         if tar:
             text = tar.stderr.read().decode("utf-8", "replace")
             if tar.wait():
-                ablage = text or ablage or "tar-Fehler"
+                ablage = text or ablage or txt("tar-Fehler")
         if ablage:
             rc, fehler = rc or 1, fehler + ablage.encode()
         self.antwort.emit(danach, rc, b"".join(aus), fehler.decode("utf-8", "replace"))
@@ -315,13 +320,13 @@ def lage(partuuid, orte):
     für den Rechner gleich aus."""
     geraet = f"/dev/disk/by-partuuid/{partuuid.lower()}"
     if not os.path.exists(geraet):
-        return GRAU, "ausgehängt und abgeschaltet, kann heraus", False
+        return GRAU, txt("ausgehängt und abgeschaltet, kann heraus"), False
     ort = orte.get(os.path.basename(os.path.realpath(geraet)))
     if ort == EXTERN_ORT:
         return LAGE_SICHERUNG
     if ort:
-        return GELB, f"eingehängt unter {ort}, nicht abziehen", True
-    return GELB, "ausgehängt, aber noch eingeschaltet", True
+        return GELB, txt("eingehängt unter {0}, nicht abziehen").format(ort), True
+    return GELB, txt("ausgehängt, aber noch eingeschaltet"), True
 
 
 def symbol(farbe):
@@ -366,9 +371,9 @@ class Karte(QFrame):
         self.text = QLabel()
         self.text.setWordWrap(True)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.knopf = QPushButton("Jetzt sichern")
+        self.knopf = QPushButton(txt("Jetzt sichern"))
         self.mehr = QToolButton()
-        self.mehr.setText("Mehr")
+        self.mehr.setText(txt("Mehr"))
         self.mehr.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menue = QMenu(self)
         self.mehr.setMenu(self.menue)
@@ -388,7 +393,7 @@ class Karte(QFrame):
         rechts.addWidget(self.knopf)
         rechts.addWidget(self.mehr)
         g.addLayout(rechts, 0, 2, 3, 1, Qt.AlignmentFlag.AlignVCenter)
-        self.setze(GRAU, "", "Wird geladen ...")
+        self.setze(GRAU, "", txt("Wird geladen ..."))
 
     def setze_lage(self, farbe, text):
         neu = f"<span style='color:{farbe}'>●</span> {html.escape(text)}"
@@ -407,19 +412,19 @@ class Karte(QFrame):
 class Ausgabe(QDialog):
     """Zeigt, was ein länger laufender Befehl meldet."""
 
-    def __init__(self, eltern, titel, *args, stopp="abfrage", kopf="", gut="Bestanden, alles in Ordnung.",
-                 schlecht="Nicht bestanden. Bitte die Ausgabe ansehen."):
+    def __init__(self, eltern, titel, *args, stopp="abfrage", kopf="", gut=txt("Bestanden, alles in Ordnung."),
+                 schlecht=txt("Nicht bestanden. Bitte die Ausgabe ansehen.")):
         super().__init__(eltern)
         self.stopp, self.gut, self.schlecht = stopp, gut, schlecht
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle(titel)
         self.resize(720, 420)
         v = QVBoxLayout(self)
-        self.kopf = QLabel(kopf or "Läuft ... Du kannst das Fenster offen lassen und weiterarbeiten.")
+        self.kopf = QLabel(kopf or txt("Läuft ... Du kannst das Fenster offen lassen und weiterarbeiten."))
         self.kopf.setWordWrap(True)
         self.feld = QPlainTextEdit(readOnly=True)
         self.feld.setFont(QFont("monospace"))
-        self.knopf = QPushButton("Abbrechen")
+        self.knopf = QPushButton(txt("Abbrechen"))
         self.knopf.clicked.connect(self.close)
         v.addWidget(self.kopf)
         v.addWidget(self.feld)
@@ -436,11 +441,11 @@ class Ausgabe(QDialog):
         self.laeuft = False
         self.kopf.setText(self.gut if rc == 0 else self.schlecht)
         self.kopf.setStyleSheet(f"font-weight:600;color:{GRUEN if rc == 0 else ROT}")
-        self.knopf.setText("Schließen")
+        self.knopf.setText(txt("Schließen"))
 
     def closeEvent(self, e):
         if self.laeuft:
-            if QMessageBox.question(self, "Abbrechen?", "Den laufenden Vorgang abbrechen?") \
+            if QMessageBox.question(self, txt("Abbrechen?"), txt("Den laufenden Vorgang abbrechen?")) \
                     != QMessageBox.StandardButton.Yes:
                 e.ignore()
                 return
@@ -451,14 +456,14 @@ class Ausgabe(QDialog):
 def interne_lage(i, orte):
     """(Farbe, Text) für die interne Platte. orte wie von einhaengungen()"""
     if i["art"] == "system":
-        return GELB, "liegt auf der Systemplatte, hilft nicht bei einem Plattendefekt"
+        return GELB, txt("liegt auf der Systemplatte, hilft nicht bei einem Plattendefekt")
     if i["art"] == "ort":
-        return (GRUEN, "eingehängt") if os.path.ismount(i["wo"]) else (ROT, "nicht eingehängt")
+        return (GRUEN, txt("eingehängt")) if os.path.ismount(i["wo"]) else (ROT, txt("nicht eingehängt"))
     geraet = f"/dev/disk/by-partuuid/{i['wo'].lower()}"
     if not os.path.exists(geraet):
-        return ROT, "nicht gefunden"
+        return ROT, txt("nicht gefunden")
     ort = orte.get(os.path.basename(os.path.realpath(geraet)))
-    return (GRUEN, "eingehängt") if ort else (GRAU, "wird zum Sichern von selbst eingehängt")
+    return (GRUEN, txt("eingehängt")) if ort else (GRAU, txt("wird zum Sichern von selbst eingehängt"))
 
 
 class Auswahl(QWidget):
@@ -472,10 +477,10 @@ class Auswahl(QWidget):
         self.haken = {}
         for name, pfad in moeglich:
             self.dazu(name, pfad, name in gewaehlt)
-        k = QPushButton("Eigenen Ordner hinzufügen ...")
+        k = QPushButton(txt("Eigenen Ordner hinzufügen ..."))
         k.clicked.connect(self.ordner)
         self.v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
-        t = QLabel("Systemteil, VeraCrypt-Container und Ausnahmen kommen immer mit.")
+        t = QLabel(txt("Systemteil, VeraCrypt-Container und Ausnahmen kommen immer mit."))
         t.setStyleSheet(f"color:{GRAU}")
         self.v.addWidget(t)
 
@@ -487,18 +492,18 @@ class Auswahl(QWidget):
         self.v.insertWidget(len(self.haken) - 1, h)
 
     def ordner(self):
-        pfad = QFileDialog.getExistingDirectory(self, "Welcher Ordner soll gesichert werden?", HEIM)
+        pfad = QFileDialog.getExistingDirectory(self, txt("Welcher Ordner soll gesichert werden?"), HEIM)
         if not pfad:
             return
         um = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
-        basis = re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad).translate(um)) or "Ordner"
+        basis = re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad).translate(um)) or txt("Ordner")
         name, i = basis, 2
         while name in self.haken or name in ("h", "cloud", "container", "ausnahmen", "system"):
             name, i = f"{basis}{i}", i + 1
 
         def fertig(rc, _, fehler):
             if rc:
-                QMessageBox.warning(self, "Nicht möglich", fehler.strip())
+                QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip())
             else:
                 self.dazu(name, pfad, True)
                 self.geaendert.emit()
@@ -512,17 +517,17 @@ class PlatteAendern(Dialog):
     def __init__(self, eltern, name, moeglich, gewaehlt, befehl=None):
         super().__init__(eltern)
         self.befehl = befehl or ("platte-quellen", name)
-        self.setWindowTitle(f"Was kommt auf „{name}“?")
+        self.setWindowTitle(txt("Was kommt auf „{0}“?").format(name))
         v = QVBoxLayout(self)
         self.wahl = Auswahl(moeglich, gewaehlt)
         v.addWidget(self.wahl)
-        t = QLabel("Wählst du etwas ab, wird es ab jetzt nicht mehr gesichert. Frühere Stände bleiben auf der Platte.")
+        t = QLabel(txt("Wählst du etwas ab, wird es ab jetzt nicht mehr gesichert. Frühere Stände bleiben auf der Platte."))
         t.setWordWrap(True)
         v.addWidget(t)
         k = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.ok = k.button(QDialogButtonBox.StandardButton.Save)
-        self.ok.setText("Speichern")
-        k.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
+        self.ok.setText(txt("Speichern"))
+        k.button(QDialogButtonBox.StandardButton.Cancel).setText(txt("Abbrechen"))
         k.accepted.connect(self.speichern)
         k.rejected.connect(self.reject)
         self.wahl.geaendert.connect(lambda: self.ok.setEnabled(bool(self.wahl.namen())))
@@ -531,7 +536,7 @@ class PlatteAendern(Dialog):
     def speichern(self):
         def fertig(rc, _, fehler):
             if rc:
-                QMessageBox.warning(self, "Nicht gespeichert", fehler.strip())
+                QMessageBox.warning(self, txt("Nicht gespeichert"), fehler.strip())
             else:
                 self.accept()
         skript(self, *self.befehl, *self.wahl.namen()).fertig.connect(fertig)
@@ -544,42 +549,42 @@ class PlatteNeu(Dialog):
     def __init__(self, eltern, moeglich, vergeben):
         super().__init__(eltern)
         self.vergeben = vergeben
-        self.setWindowTitle("Platte hinzufügen")
+        self.setWindowTitle(txt("Platte hinzufügen"))
         v = QVBoxLayout(self)
         f = QFormLayout()
         v.addLayout(f)
         z = QHBoxLayout()
         self.platte = QComboBox()
-        neu = QPushButton("Neu suchen")
+        neu = QPushButton(txt("Neu suchen"))
         neu.clicked.connect(self.suchen)
         z.addWidget(self.platte, 1)
         z.addWidget(neu)
-        f.addRow("Platte:", z)
+        f.addRow(txt("Platte:"), z)
         self.inhalt = QLabel()
         self.inhalt.setWordWrap(True)
         f.addRow("", self.inhalt)
         self.name = QLineEdit()
-        self.name.setPlaceholderText("z. B. klein2 (nur Buchstaben und Ziffern)")
-        f.addRow("Name:", self.name)
-        self.leeren = QRadioButton("Leer machen und neu einrichten (alles darauf wird gelöscht)")
-        self.lassen = QRadioButton("So verwenden, wie sie ist (nichts wird gelöscht)")
+        self.name.setPlaceholderText(txt("z. B. klein2 (nur Buchstaben und Ziffern)"))
+        f.addRow(txt("Name:"), self.name)
+        self.leeren = QRadioButton(txt("Leer machen und neu einrichten (alles darauf wird gelöscht)"))
+        self.lassen = QRadioButton(txt("So verwenden, wie sie ist (nichts wird gelöscht)"))
         self.lassen.setChecked(True)
-        f.addRow("Vorgehen:", self.leeren)
+        f.addRow(txt("Vorgehen:"), self.leeren)
         f.addRow("", self.lassen)
         self.teil = QComboBox()
-        f.addRow("Partition:", self.teil)
+        f.addRow(txt("Partition:"), self.teil)
         self.wahl = Auswahl(moeglich, [n for n, _ in moeglich])
-        f.addRow("Sichern:", self.wahl)
+        f.addRow(txt("Sichern:"), self.wahl)
         self.sicher = QLineEdit()
-        self.sicher.setPlaceholderText("Zur Bestätigung LÖSCHEN eintippen")
-        f.addRow("Bestätigung:", self.sicher)
+        self.sicher.setPlaceholderText(txt("Zur Bestätigung LÖSCHEN eintippen"))
+        f.addRow(txt("Bestätigung:"), self.sicher)
         self.meldung = QLabel()
         self.meldung.setWordWrap(True)
         v.addWidget(self.meldung)
         k = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok = k.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok.setText("Hinzufügen")
-        k.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
+        self.ok.setText(txt("Hinzufügen"))
+        k.button(QDialogButtonBox.StandardButton.Cancel).setText(txt("Abbrechen"))
         k.accepted.connect(self.los)
         k.rejected.connect(self.reject)
         v.addWidget(k)
@@ -609,10 +614,10 @@ class PlatteNeu(Dialog):
                 continue
             if any((t.get("partuuid") or "").lower() in self.vergeben for t in d.get("children", [])):
                 continue
-            self.platte.addItem(f"{(d.get('model') or 'Platte').strip()}, {groesse(d['size'])}, Nr. {d['serial']}", d)
+            self.platte.addItem(f"{(d.get('model') or txt('Platte')).strip()}, {groesse(d['size'])}, Nr. {d['serial']}", d)
         if not self.platte.count():
-            self.inhalt.setText("Keine freie Platte gefunden. Angeboten werden nur Platten, auf denen nichts "
-                                "eingehängt ist und die noch nicht eingetragen sind.")
+            self.inhalt.setText(txt("Keine freie Platte gefunden. Angeboten werden nur Platten, auf denen nichts "
+                                "eingehängt ist und die noch nicht eingetragen sind."))
         self.gewechselt()
 
     def gewechselt(self):
@@ -621,13 +626,13 @@ class PlatteNeu(Dialog):
         if d:
             zeilen = []
             for t in d.get("children", []):
-                art = t.get("fstype") or "kein erkennbares Dateisystem, eventuell verschlüsselt"
-                text = f"{t['name']}: {groesse(t['size'])}, {art}" + (f", „{t['label']}“" if t.get("label") else "")
+                art = t.get("fstype") or txt("kein erkennbares Dateisystem, eventuell verschlüsselt")
+                text = f"{t['name']}: {groesse(t['size'])}, {art}" + (", " + txt("„{0}“").format(t["label"]) if t.get("label") else "")
                 zeilen.append(text)
                 if t.get("partuuid") and t["size"] > 1e9:
                     self.teil.addItem(text, t["partuuid"])
             leer = not d.get("fstype") and not any(t.get("fstype") for t in d.get("children", []))
-            self.inhalt.setText("Darauf ist jetzt:<br>" + ("<br>".join(html.escape(z) for z in zeilen) or "keine Partition")
+            self.inhalt.setText(txt("Darauf ist jetzt:<br>") + ("<br>".join(html.escape(z) for z in zeilen) or txt("keine Partition"))
                                 + (f"<br>{LEER_WARNUNG}" if leer else ""))
         self.pruefen()
 
@@ -638,15 +643,15 @@ class PlatteNeu(Dialog):
         n = self.name.text()
         fehlt = ""
         if not self.platte.currentData():
-            fehlt = "Bitte eine Platte einstecken und neu suchen."
+            fehlt = txt("Bitte eine Platte einstecken und neu suchen.")
         elif not re.fullmatch(r"[A-Za-z0-9]+", n):
-            fehlt = "Bitte einen Namen aus Buchstaben und Ziffern eingeben."
+            fehlt = txt("Bitte einen Namen aus Buchstaben und Ziffern eingeben.")
         elif not self.wahl.namen():
-            fehlt = "Bitte mindestens eine Quelle ankreuzen."
-        elif weg and self.sicher.text() != "LÖSCHEN":
-            fehlt = "Zum Löschen bitte das Wort LÖSCHEN eintippen."
+            fehlt = txt("Bitte mindestens eine Quelle ankreuzen.")
+        elif weg and self.sicher.text() != txt("LÖSCHEN"):
+            fehlt = txt("Zum Löschen bitte das Wort LÖSCHEN eintippen.")
         elif not weg and not self.teil.currentData():
-            fehlt = "Auf dieser Platte gibt es keine brauchbare Partition."
+            fehlt = txt("Auf dieser Platte gibt es keine brauchbare Partition.")
         self.meldung.setText(fehlt)
         self.ok.setEnabled(not fehlt)
 
@@ -658,13 +663,13 @@ class PlatteNeu(Dialog):
         else:
             args, umgebung = ("platte-aufnehmen", self.name.text(), self.teil.currentData(), *quellen), None
         self.setEnabled(False)
-        self.meldung.setText("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ...")
+        self.meldung.setText(txt("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ..."))
 
         def fertig(rc, aus, fehler):
             self.setEnabled(True)
             if rc:
                 self.meldung.setText("")
-                QMessageBox.warning(self, "Hat nicht geklappt", (fehler or aus).strip()[-800:])
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), (fehler or aus).strip()[-800:])
             else:
                 self.accept()
         skript(self, *args, umgebung=umgebung).fertig.connect(fertig)
@@ -691,10 +696,10 @@ class Uebersicht(QWidget):
 
         self.alarm = QFrame(objectName="alarm")
         a = QHBoxLayout(self.alarm)
-        self.alarmtext = QLabel("<b>Auffällige Änderungen an deinen Dateien.</b><br>"
-                                "Keine externe Platte einstecken, bevor du das geprüft hast.")
+        self.alarmtext = QLabel(txt("<b>Auffällige Änderungen an deinen Dateien.</b><br>"
+                                "Keine externe Platte einstecken, bevor du das geprüft hast."))
         self.alarmtext.setWordWrap(True)
-        k = QPushButton("Ansehen")
+        k = QPushButton(txt("Ansehen"))
         k.clicked.connect(self.alarm_zeigen)
         a.addWidget(self.alarmtext, 1)
         a.addWidget(k)
@@ -710,13 +715,13 @@ class Uebersicht(QWidget):
             r.kopf.setStyleSheet("font-weight:600")
             r.fein.setTextFormat(Qt.TextFormat.PlainText)
             r.balken = QProgressBar()
-            r.stopp = QPushButton("Abbrechen")
+            r.stopp = QPushButton(txt("Abbrechen"))
             r.stopp.clicked.connect(lambda _, x=art: self.abbrechen(x))
             g.addWidget(r.kopf, 0, 0)
             z = QHBoxLayout()
             if art == "cloud":
                 r.pause = QToolButton()
-                r.pause.setText("Pause")
+                r.pause.setText(txt("Pause"))
                 r.pause.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
                 r.pause.setMenu(self.pausenmenue(r.pause))
                 z.addWidget(r.pause)
@@ -734,35 +739,35 @@ class Uebersicht(QWidget):
         z.setContentsMargins(16, 12, 16, 12)
         self.erst_text = QLabel()
         self.erst_text.setWordWrap(True)
-        self.erst_k = QPushButton("Einrichten ...")
+        self.erst_k = QPushButton(txt("Einrichten ..."))
         self.erst_k.clicked.connect(self.einrichten)
         z.addWidget(self.erst_text, 1)
         z.addWidget(self.erst_k)
         self.erst.hide()
         self.v.addWidget(self.erst)
 
-        self.h = Karte("Interne Platte")
+        self.h = Karte(txt("Interne Platte"))
         self.h.knopf.clicked.connect(lambda: self.starten("taeglich"))
         self.h.hide()
         self.v.addWidget(self.h)
         self.ext_ort = QVBoxLayout()
         self.v.addLayout(self.ext_ort)
-        self.cloud = Karte("Cloud")
+        self.cloud = Karte(txt("Cloud"))
         self.cloud.knopf.clicked.connect(lambda: self.cloud_befehl("cloud-weiter"))
         self.menue(self.cloud, "cloud")
         self.v.addWidget(self.cloud)
-        self.neu = QPushButton("Platte hinzufügen ...")
+        self.neu = QPushButton(txt("Platte hinzufügen ..."))
         self.neu.clicked.connect(self.platte_neu)
         z = QHBoxLayout()
         z.addWidget(self.neu)
-        self.intern_k = QPushButton("Interne Platte einrichten ...")
-        self.intern_k.setToolTip("Freiwillig: jeden Tag ein Stand auf eine Platte in diesem Rechner, mit täglicher Warnung vor Trojanern")
+        self.intern_k = QPushButton(txt("Interne Platte einrichten ..."))
+        self.intern_k.setToolTip(txt("Freiwillig: jeden Tag ein Stand auf eine Platte in diesem Rechner, mit täglicher Warnung vor Trojanern"))
         self.intern_k.clicked.connect(self.intern_neu)
         self.intern_k.hide()
         z.addWidget(self.intern_k)
         self.bericht_an = False
-        self.bericht_k = QPushButton("Bericht jetzt erstellen")
-        self.bericht_k.setToolTip("Prüft dabei 5 GiB des Archivs auf der internen Platte und dauert deshalb einen Moment")
+        self.bericht_k = QPushButton(txt("Bericht jetzt erstellen"))
+        self.bericht_k.setToolTip(txt("Prüft dabei 5 GiB des Archivs auf der internen Platte und dauert deshalb einen Moment"))
         self.bericht_k.clicked.connect(self.bericht)
         z.addWidget(self.bericht_k)
         z.addStretch()
@@ -793,7 +798,7 @@ class Uebersicht(QWidget):
             s = json.loads(aus)
         except ValueError:
             self.h.show()
-            self.h.setze(ROT, "Status nicht lesbar", (fehler or aus).strip()[-300:] or f"Fehler {rc}")
+            self.h.setze(ROT, txt("Status nicht lesbar"), (fehler or aus).strip()[-300:] or txt("Fehler {0}").format(rc))
             self.f.ampel()
             return
         self.h_status = s
@@ -808,19 +813,19 @@ class Uebersicht(QWidget):
             self.intern = i
             self.h.menue.clear()
             if i:
-                self.h.titel.setText("Interne Platte" + ("" if i["name"] in ("h", "intern") else f" „{i['name']}“"))
+                self.h.titel.setText(txt("Interne Platte") + ("" if i["name"] in ("h", "intern") else txt(" „{0}“").format(i["name"])))
                 self.menue(self.h, i["name"])
         self.h.setVisible(bool(i))
         self.intern_k.setVisible(not i)
         fertig = bool(s.get("passwort", True) and (i or s["externe"] or not self.cloud_status or self.cloud_status["eingerichtet"]))
         self.erst.setVisible(not fertig)
-        self.erst_text.setText("<b>Noch wird nichts gesichert.</b><br>Der Assistent führt dich durch: Was, wohin, Passwort, fertig.")
+        self.erst_text.setText(txt("<b>Noch wird nichts gesichert.</b><br>Der Assistent führt dich durch: Was, wohin, Passwort, fertig."))
         for w in (self.neu, self.intern_k):
             w.setEnabled(bool(s.get("passwort", True)))
         if not i:
             pass
         elif not s["erreichbar"]:
-            self.h.setze(ROT, "Nicht erreichbar", "Die Platte ist nicht eingehängt oder das Archiv nicht lesbar.")
+            self.h.setze(ROT, txt("Nicht erreichbar"), txt("Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."))
         else:
             self._stand(self.h, s, i["quellen"] + [x for x in ("system", "container") if x in self._gesichert(s)], 2)
         gesehen = set()
@@ -828,30 +833,30 @@ class Uebersicht(QWidget):
             gesehen.add(e["name"])
             k = self.externe.get(e["name"])
             if not k:
-                k = self.externe[e["name"]] = Karte(f"Externe Platte „{e['name']}“")
+                k = self.externe[e["name"]] = Karte(txt("Externe Platte „{0}“").format(e['name']))
                 k.knopf.clicked.connect(lambda _, n=e["name"]: self.extern_starten(n))
                 self.menue(k, e["name"])
                 k.menue.addSeparator()
-                k.menue.addAction("Was wird gesichert? ...", lambda n=e["name"]: self.platte_aendern(n))
-                k.menue.addAction("Platte austragen ...", lambda n=e["name"]: self.platte_weg(n))
+                k.menue.addAction(txt("Was wird gesichert? ..."), lambda n=e["name"]: self.platte_aendern(n))
+                k.menue.addAction(txt("Platte austragen ..."), lambda n=e["name"]: self.platte_weg(n))
                 self.ext_ort.addWidget(k)
             t = zeit(e["zuletzt"])
             alt = not t or (dt.datetime.now() - t).days >= s["erinnern_tage"]
-            text = f"Letzte Sicherung: {zeit_kurz(t)}\nGesichert werden: " + ", ".join(QUELLEN.get(q, q) for q in e["quellen"])
+            text = txt("Letzte Sicherung: {0}\nGesichert werden: ").format(zeit_kurz(t)) + ", ".join(QUELLEN.get(q, q) for q in e["quellen"])
             if e["platz"] and len(e["platz"]) == 2:
-                text += f"\nFrei: {groesse(e['platz'][1])} von {groesse(e['platz'][0])} (beim letzten Mal)"
+                text += txt("\nFrei: {0} von {1} (beim letzten Mal)").format(groesse(e['platz'][1]), groesse(e['platz'][0]))
             k.partuuid = e["partuuid"]
             halb = e.get("unvollstaendig") or []
             if t and halb:
-                text += "\nBeim letzten Mal unvollständig: " + ", ".join(QUELLEN.get(q, q) for q in halb)
+                text += txt("\nBeim letzten Mal unvollständig: ") + ", ".join(QUELLEN.get(q, q) for q in halb)
             k.setze(ROT if not t else GELB if alt or halb else GRUEN,
-                    "Noch nie gesichert" if not t else "Bitte einstecken" if alt else "Unvollständig" if halb else "In Ordnung", text)
+                    txt("Noch nie gesichert") if not t else txt("Bitte einstecken") if alt else txt("Unvollständig") if halb else txt("In Ordnung"), text)
         for n in set(self.externe) - gesehen:
             self.externe.pop(n).deleteLater()
         self.lagen()
         t = zeit(s["system"])
-        self.fuss.setText(f"Systemeinstellungen eingesammelt: {zeit_kurz(t)}.  "
-                          + ("Telegram ist eingerichtet." if s["telegram"] else "Telegram ist nicht eingerichtet."))
+        self.fuss.setText(txt("Systemeinstellungen eingesammelt: {0}.  ").format(zeit_kurz(t))
+                          + (txt("Telegram ist eingerichtet.") if s["telegram"] else txt("Telegram ist nicht eingerichtet.")))
         self.f.ampel()
         self.f.einst.anzeigen()
         if not s.get("passwort", True) and not self.gefragt and self.f.isVisible():
@@ -874,12 +879,12 @@ class Uebersicht(QWidget):
         self.cloud_status = s
         self.cloud.mehr.setEnabled(s["eingerichtet"])
         if not s["eingerichtet"]:
-            self.cloud.setze(GRAU, "Nicht eingerichtet", "Einrichten unter „Einstellungen“, „Cloud“: Speicher auswählen und speichern.")
+            self.cloud.setze(GRAU, txt("Nicht eingerichtet"), txt("Einrichten unter „Einstellungen“, „Cloud“: Speicher auswählen und speichern."))
         elif not s["erreichbar"]:
-            self.cloud.setze(GELB, "Nicht erreichbar", "Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud“.")
+            self.cloud.setze(GELB, txt("Nicht erreichbar"), txt("Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud“."))
         else:
             if not s["quellen"].get("cloud") and os.path.exists(STATUS + "/cloud-unfertig"):
-                self.cloud.setze(GELB, "Erster Upload", "Noch nicht vollständig." + (f"\n{s['platz']}" if s["platz"] else ""))
+                self.cloud.setze(GELB, txt("Erster Upload"), txt("Noch nicht vollständig.") + (f"\n{s['platz']}" if s["platz"] else ""))
                 self.f.ampel()
                 return
             self._stand(self.cloud, s, [x for x in ("cloud", "system", "container") if x == "cloud" or x in self._gesichert(s)], 3)
@@ -894,15 +899,15 @@ class Uebersicht(QWidget):
         # Neuere Stände, denen Dateien fehlen. Sie zählen nicht als vollständig, aber auch nicht als ausgefallen.
         halb = {q: t for q in namen if (t := zeit(s.get("unvollstaendig", {}).get(q)))}
         alt = [q for q in namen if not (t := halb.get(q) or zeiten[q]) or (dt.datetime.now() - t).total_seconds() > tage * 86400]
-        text = "\n".join(f"{QUELLEN.get(q, q)}: " + (f"vollständig {zeit_kurz(t)}, danach nur unvollständig: {zeit_kurz(halb[q])}"
+        text = "\n".join(f"{QUELLEN.get(q, q)}: " + (txt("vollständig {0}, danach nur unvollständig: {1}").format(zeit_kurz(t), zeit_kurz(halb[q]))
                                                      if q in halb else zeit_kurz(t)) for q, t in zeiten.items())
         if s["platz"]:
             text += "\n" + s["platz"]
         nie = not any(zeiten.values()) and not halb
-        eng = "WENIG" in s["platz"]
+        eng = s["platz"].startswith("⚠️")
         karte.setze(ROT if alt else GELB if eng or halb else GRUEN,
-                    "Noch keine Sicherung" if nie else "Veraltet" if alt else "Wenig Platz" if eng else "Unvollständig" if halb
-                    else "In Ordnung", text)
+                    txt("Noch keine Sicherung") if nie else txt("Veraltet") if alt else txt("Wenig Platz") if eng else txt("Unvollständig") if halb
+                    else txt("In Ordnung"), text)
 
     # --- Fortschritt ---
     def lagen(self):
@@ -917,9 +922,9 @@ class Uebersicht(QWidget):
         for n, k in self.externe.items():
             farbe, text, k.angesteckt = lagen[n]
             k.setze_lage(farbe, text)
-            k.knopf.setText("Startet ..." if n in self.startet else "Jetzt sichern" if k.angesteckt else "Einschalten und sichern")
+            k.knopf.setText(txt("Startet ...") if n in self.startet else txt("Jetzt sichern") if k.angesteckt else txt("Einschalten und sichern"))
             k.knopf.setToolTip("" if k.angesteckt else
-                               "Steckt die Platte noch, wird sie hiermit wieder eingeschaltet und gesichert.")
+                               txt("Steckt die Platte noch, wird sie hiermit wieder eingeschaltet und gesichert."))
 
         # Cloud: Pause und unfertiger Upload, der Dienst legt dafür kleine Dateien ab
         bis = self.cloud_pause()
@@ -927,23 +932,23 @@ class Uebersicht(QWidget):
         laeuft = bool(self.fort.get("cloud"))
         if bis is not None:
             wann = dt.datetime.fromtimestamp(bis) if bis else None
-            self.cloud.setze_lage(GELB, "Upload pausiert, " + (
-                "bis du ihn fortsetzt" if not wann else f"geht weiter um {wann:%H:%M} Uhr" if wann.date() == dt.date.today()
-                else f"geht weiter am {wann:%d.%m. um %H:%M} Uhr"))
+            self.cloud.setze_lage(GELB, txt("Upload pausiert, ") + (
+                txt("bis du ihn fortsetzt") if not wann else txt("geht weiter um {0:%H:%M} Uhr").format(wann) if wann.date() == dt.date.today()
+                else txt("geht weiter am {0:%d.%m. um %H:%M} Uhr").format(wann)))
         elif laeuft:
             fort = self.fort["cloud"]
             if fort.get("lage") == "steht":
-                self.cloud.setze_lage(GELB, f"Upload steht seit {dt.datetime.fromtimestamp(fort['seit']):%H:%M} Uhr")
+                self.cloud.setze_lage(GELB, txt("Upload steht seit {0:%H:%M} Uhr").format(dt.datetime.fromtimestamp(fort['seit'])))
             else:
-                self.cloud.setze_lage(BLAU, "Upload läuft")
+                self.cloud.setze_lage(BLAU, txt("Upload läuft"))
         elif eingerichtet and (grund := self.cloud_wartet()):
-            self.cloud.setze_lage(GELB, f"Wartet: {grund}. Geht danach von selbst weiter.")
+            self.cloud.setze_lage(GELB, txt("Wartet: {0}. Geht danach von selbst weiter.").format(grund))
         elif os.path.exists(STATUS + "/cloud-unfertig"):
-            self.cloud.setze_lage(GELB, "Upload unterbrochen, wird automatisch fortgesetzt")
+            self.cloud.setze_lage(GELB, txt("Upload unterbrochen, wird automatisch fortgesetzt"))
         else:
             self.cloud.lage.clear()
             self.cloud.lage.hide()
-        self.cloud.knopf.setText("Fortsetzen" if bis is not None else "Jetzt sichern")
+        self.cloud.knopf.setText(txt("Fortsetzen") if bis is not None else txt("Jetzt sichern"))
         self.cloud.knopf.setEnabled(eingerichtet and not laeuft)
 
     @staticmethod
@@ -974,15 +979,15 @@ class Uebersicht(QWidget):
             if ziel <= jetzt:
                 ziel += dt.timedelta(days=1)
             return int((ziel - jetzt).total_seconds() // 60) + 1
-        for t, minuten in (("1 Stunde", lambda: 60), ("3 Stunden", lambda: 180), ("Bis 22 Uhr", lambda: bis_uhr(22)),
-                           ("Bis morgen früh (6 Uhr)", lambda: bis_uhr(6)), ("Bis ich fortsetze", lambda: 0)):
+        for t, minuten in ((txt("1 Stunde"), lambda: 60), (txt("3 Stunden"), lambda: 180), (txt("Bis 22 Uhr"), lambda: bis_uhr(22)),
+                           (txt("Bis morgen früh (6 Uhr)"), lambda: bis_uhr(6)), (txt("Bis ich fortsetze"), lambda: 0)):
             m.addAction(t, lambda n=minuten: self.cloud_befehl("cloud-pause", str(n())))
         return m
 
     def cloud_befehl(self, *args):
         def fertig(rc, _, fehler):
             if rc:
-                QMessageBox.warning(self, "Hat nicht geklappt", fehler.strip() or f"Fehler {rc}")
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip() or txt("Fehler {0}").format(rc))
         skript(self, *args).fertig.connect(fertig)
 
     def fortschritt(self):
@@ -1020,22 +1025,22 @@ class Uebersicht(QWidget):
                     (self.cloud_laden if art == "cloud" else self.laden)()
                     self.f.ampel()
                 continue
-            feste = {"h": "Interne Platte", "taeglich": "Tägliche Prüfung", "cloud": "Cloud", "bericht": "Bericht"}
+            feste = {"h": txt("Interne Platte"), "taeglich": txt("Tägliche Prüfung"), "cloud": txt("Cloud"), "bericht": txt("Bericht")}
             if self.intern:
                 feste[self.intern["name"]] = self.h.titel.text()
-            ziel = feste.get(d["ziel"], f"Externe Platte „{d['ziel']}“")
+            ziel = feste.get(d["ziel"], txt("Externe Platte „{0}“").format(d["ziel"]))
             q = QUELLEN.get(d["quelle"], d["quelle"])
-            r.kopf.setText(f"{ziel}: {'Sichere ' + q if q else d['text']}{', ' + d['teil'] if d.get('teil') else ''}")
+            r.kopf.setText(f"{ziel}: {txt('Sichere ') + q if q else d['text']}{', ' + d['teil'] if d.get('teil') else ''}")
             if d.get("cloud"):
                 self.cloud_lauf(r, d)
             elif d.get("gesamt"):
                 r.balken.setRange(0, 1000)
                 r.balken.setValue(int(d["prozent"] * 10))
                 r.balken.setFormat(f"{d['prozent']:.0f} %")
-                rest = f", noch etwa {dauer(d['rest'])}" if d.get("rest") else ""
+                rest = txt(", noch etwa {0}").format(dauer(d['rest'])) if d.get("rest") else ""
                 datei = r.fein.fontMetrics().elidedText(d.get("datei") or "", Qt.TextElideMode.ElideMiddle,
                                                         max(200, r.balken.width()))
-                r.fein.setText(f"{groesse(d['bytes'])} von {groesse(d['gesamt'])} dieser Quelle{rest}\n{datei}")
+                r.fein.setText(txt("{0} von {1} dieser Quelle{2}\n{3}").format(groesse(d['bytes']), groesse(d['gesamt']), rest, datei))
             else:
                 r.balken.setRange(0, 0)
                 r.fein.setText("")
@@ -1047,12 +1052,12 @@ class Uebersicht(QWidget):
 
     @staticmethod
     def cloud_lauf(r, d):
-        """Fortschritt des Uploads. Geschätztes heißt "etwa" oder "mindestens", der Rest ist gemessen."""
-        komma = QLocale(QLocale.Language.German)
+        """Fortschritt des Uploads. Geschätztes heißt „etwa“ oder „mindestens“, der Rest ist gemessen."""
+        komma = QLocale(SPRACHE)
         def mib(n): return komma.toString(n / 2**20, "f", 0 if n >= 100 * 2**20 else 1)
         def gib(n): return komma.toString(n / 2**30, "f", 2) + " GiB" if n >= 2**30 else mib(n) + " MiB"
         def kurz(n): return komma.toString(n / 1024, "f", 0) + " KiB/s"
-        wie = "etwa" if d["messung"] else "mindestens"
+        wie = txt("etwa") if d["messung"] else txt("mindestens")
         if d.get("gesamt"):
             r.balken.setRange(0, 10000)
             r.balken.setValue(int(d["prozent"] * 100))
@@ -1061,32 +1066,32 @@ class Uebersicht(QWidget):
             r.balken.setRange(0, 0)
         teile = []
         if d.get("gesamt"):
-            teile.append(f"{wie} {gib(d['bytes'])} von {gib(d['gesamt'])}")
+            teile.append(txt("{0} {1} von {2}").format(wie, gib(d['bytes']), gib(d['gesamt'])))
         if d["etappen"]:
-            teile.append(f"sicher abgeschlossen: {gib(d['sicher'])}")
+            teile.append(txt("sicher abgeschlossen: {0}").format(gib(d['sicher'])))
         if d.get("etappe"):
-            teile.append(f"Etappe {d['etappe'][0]} von {d['etappe'][1]}")
+            teile.append(txt("Etappe {0} von {1}").format(d['etappe'][0], d['etappe'][1]))
         z = [", ".join(teile)]
-        lage = {"upload": "Lädt hoch", "vorbereitung": "Bereitet vor", "abschluss": "Schließt ab",
-                "lesen": "Liest Dateien ein, gerade gibt es nichts hochzuladen",
-                "unbekannt": "Vereinfachte Anzeige: Ob gerade etwas hochgeht, lässt sich nicht messen"}.get(d["lage"], "")
+        lage = {"upload": txt("Lädt hoch"), "vorbereitung": txt("Bereitet vor"), "abschluss": txt("Schließt ab"),
+                "lesen": txt("Liest Dateien ein, gerade gibt es nichts hochzuladen"),
+                "unbekannt": txt("Vereinfachte Anzeige: Ob gerade etwas hochgeht, lässt sich nicht messen")}.get(d["lage"], "")
         if d["lage"] == "steht":
-            lage = f"Seit {dt.datetime.fromtimestamp(d['seit']):%H:%M} Uhr geht nichts hoch"
+            lage = txt("Seit {0:%H:%M} Uhr geht nichts hoch").format(dt.datetime.fromtimestamp(d['seit']))
         elif d["lage"] == "upload" and "tempo" in d:
-            lage += f" mit {kurz(d['tempo'])}"
+            lage += txt(" mit {0}").format(kurz(d['tempo']))
         if "lauf" in d:
-            lage += f", in diesem Lauf {gib(d['lauf'])}"
+            lage += txt(", in diesem Lauf {0}").format(gib(d['lauf']))
         z.append(lage)
         if d.get("rest"):
-            grund = d["rest_grund"] or (f"beim Schnitt der letzten Viertelstunde, {kurz(d['schnitt'])}" if d.get("schnitt") else "")
-            z.append(f"Noch etwa {dauer(d['rest'])}" + (f" ({grund})" if grund else ""))
+            grund = d["rest_grund"] or (txt("beim Schnitt der letzten Viertelstunde, {0}").format(kurz(d['schnitt'])) if d.get("schnitt") else "")
+            z.append(txt("Noch etwa {0}").format(dauer(d['rest'])) + (f" ({grund})" if grund else ""))
         elif d["rest_grund"]:
-            z.append(f"Restzeit: {d['rest_grund']}")
+            z.append(txt("Restzeit: {0}").format(d['rest_grund']))
         if d.get("hinweis"):
             z.append(d["hinweis"])
         m, breit = r.fein.fontMetrics(), max(300, r.balken.width())
         for o in d["offen"]:
-            menge = f"  ({mib(o['pos'])} von {mib(o['groesse'])} MiB gelesen)" if "pos" in o else ""
+            menge = txt("  ({0} von {1} MiB gelesen)").format(mib(o['pos']), mib(o['groesse'])) if "pos" in o else ""
             z.append(m.elidedText(o["name"], Qt.TextElideMode.ElideMiddle, breit - m.horizontalAdvance(menge)) + menge)
         r.fein.setWordWrap(True)
         r.fein.setText("\n".join(x for x in z if x))
@@ -1097,49 +1102,49 @@ class Uebersicht(QWidget):
             skript(self, "abbrechen", "bericht")
             return
         if not d or QMessageBox.question(
-                self, "Sicherung abbrechen?",
-                "Die laufende Sicherung abbrechen? Frühere Stände bleiben erhalten, und beim nächsten "
-                "Mal wird das schon Übertragene nicht noch einmal geschrieben."
-                + (" Weiter geht es zur nächsten geplanten Zeit. Zum kurzen Anhalten gibt es „Pause“." if art == "cloud" else "")) != QMessageBox.StandardButton.Yes:
+                self, txt("Sicherung abbrechen?"),
+                txt("Die laufende Sicherung abbrechen? Frühere Stände bleiben erhalten, und beim nächsten "
+                "Mal wird das schon Übertragene nicht noch einmal geschrieben.")
+                + (txt(" Weiter geht es zur nächsten geplanten Zeit. Zum kurzen Anhalten gibt es „Pause“.") if art == "cloud" else "")) != QMessageBox.StandardButton.Yes:
             return
         skript(self, "abbrechen", d["ziel"])
 
     # --- Aktionen ---
     def menue(self, karte, ziel):
         m = karte.menue
-        m.addAction("Dateien zurückholen ...", lambda: self.f.zurueck_zu(ziel))
+        m.addAction(txt("Dateien zurückholen ..."), lambda: self.f.zurueck_zu(ziel))
         m.addSeparator()
-        m.addAction("Test-Wiederherstellung (Dokumente)",
-                    lambda: Ausgabe(self, f"Test-Wiederherstellung: {karte.titel.text()}", "probe", ziel).show())
-        m.addAction("Test-Wiederherstellung (Ordner wählen) ...", lambda: self.probe(karte, ziel))
-        m.addAction("Stichprobe prüfen",
-                    lambda: Ausgabe(self, f"Stichprobe: {karte.titel.text()}", "pruefen", ziel).show())
-        m.addAction("Ganzes Archiv prüfen (dauert Stunden)", lambda: self.ganz(karte, ziel))
+        m.addAction(txt("Test-Wiederherstellung (Dokumente)"),
+                    lambda: Ausgabe(self, txt("Test-Wiederherstellung: {0}").format(karte.titel.text()), "probe", ziel).show())
+        m.addAction(txt("Test-Wiederherstellung (Ordner wählen) ..."), lambda: self.probe(karte, ziel))
+        m.addAction(txt("Stichprobe prüfen"),
+                    lambda: Ausgabe(self, txt("Stichprobe: {0}").format(karte.titel.text()), "pruefen", ziel).show())
+        m.addAction(txt("Ganzes Archiv prüfen (dauert Stunden)"), lambda: self.ganz(karte, ziel))
         m.addSeparator()
         if ziel != "cloud":
-            m.addAction("Als Ordner im Dateimanager öffnen", lambda: Ausgabe(
-                self, f"Stände als Ordner: {karte.titel.text()}", "oeffnen", ziel, stopp="staende",
-                kopf="Die Stände erscheinen gleich im Dateimanager, nach Datum benannt. Zum Beenden dieses Fenster schließen.",
-                gut="Geschlossen.", schlecht="Hat nicht geklappt. Bitte die Ausgabe ansehen.").show())
-        m.addAction("Passwörter verwalten ...", lambda: ArchivPasswoerter(self, karte.titel.text(), ziel).exec())
+            m.addAction(txt("Als Ordner im Dateimanager öffnen"), lambda: Ausgabe(
+                self, txt("Stände als Ordner: {0}").format(karte.titel.text()), "oeffnen", ziel, stopp="staende",
+                kopf=txt("Die Stände erscheinen gleich im Dateimanager, nach Datum benannt. Zum Beenden dieses Fenster schließen."),
+                gut=txt("Geschlossen."), schlecht=txt("Hat nicht geklappt. Bitte die Ausgabe ansehen.")).show())
+        m.addAction(txt("Passwörter verwalten ..."), lambda: ArchivPasswoerter(self, karte.titel.text(), ziel).exec())
         if karte is self.h:
             m.addSeparator()
-            m.addAction("Was wird gesichert? ...", self.intern_aendern)
-            m.addAction("Zum Aushängen freigeben", lambda: Ausgabe(
-                self, "Interne Platte freigeben", "intern-loesen", gut="Freigegeben.", schlecht="Hat nicht geklappt. Bitte die Ausgabe ansehen.").show())
-            m.addAction("Interne Platte austragen ...", self.intern_weg)
+            m.addAction(txt("Was wird gesichert? ..."), self.intern_aendern)
+            m.addAction(txt("Zum Aushängen freigeben"), lambda: Ausgabe(
+                self, txt("Interne Platte freigeben"), "intern-loesen", gut=txt("Freigegeben."), schlecht=txt("Hat nicht geklappt. Bitte die Ausgabe ansehen.")).show())
+            m.addAction(txt("Interne Platte austragen ..."), self.intern_weg)
 
     def probe(self, karte, ziel):
-        o = QFileDialog.getExistingDirectory(self, "Welcher Ordner soll testweise zurückgeholt werden?", HEIM)
+        o = QFileDialog.getExistingDirectory(self, txt("Welcher Ordner soll testweise zurückgeholt werden?"), HEIM)
         if o:
-            Ausgabe(self, f"Test-Wiederherstellung: {karte.titel.text()}", "probe", ziel, o).show()
+            Ausgabe(self, txt("Test-Wiederherstellung: {0}").format(karte.titel.text()), "probe", ziel, o).show()
 
     def ganz(self, karte, ziel):
         if ziel == "cloud" and QMessageBox.question(
-                self, "Alles herunterladen?", "Dafür wird das ganze Cloud-Archiv heruntergeladen. Fortfahren?") \
+                self, txt("Alles herunterladen?"), txt("Dafür wird das ganze Cloud-Archiv heruntergeladen. Fortfahren?")) \
                 != QMessageBox.StandardButton.Yes:
             return
-        Ausgabe(self, f"Vollprüfung: {karte.titel.text()}", "pruefen", ziel, "alles").show()
+        Ausgabe(self, txt("Vollprüfung: {0}").format(karte.titel.text()), "pruefen", ziel, "alles").show()
 
     def vergeben(self):
         s = self.h_status
@@ -1163,13 +1168,13 @@ class Uebersicht(QWidget):
 
     def intern_weg(self):
         if QMessageBox.question(
-                self, "Interne Platte austragen?", "Danach gibt es keine täglichen Stände mehr auf dieser Platte und keine tägliche Warnung vor "
-                "Trojanern. Das vorhandene Archiv bleibt erhalten. Austragen?") != QMessageBox.StandardButton.Yes:
+                self, txt("Interne Platte austragen?"), txt("Danach gibt es keine täglichen Stände mehr auf dieser Platte und keine tägliche Warnung vor "
+                "Trojanern. Das vorhandene Archiv bleibt erhalten. Austragen?")) != QMessageBox.StandardButton.Yes:
             return
 
         def fertig(rc, aus, fehler):
             if rc:
-                QMessageBox.warning(self, "Hat nicht geklappt", (fehler or aus).strip()[-500:] or "Abgebrochen.")
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), (fehler or aus).strip()[-500:] or txt("Abgebrochen."))
             self.laden()
         skript(self, "intern-weg").fertig.connect(fertig)
 
@@ -1181,15 +1186,15 @@ class Uebersicht(QWidget):
 
     def platte_weg(self, name):
         if QMessageBox.question(
-                self, "Platte austragen?", f"„{name}“ wird beim Einstecken dann nicht mehr erkannt. "
-                "Das Archiv auf der Platte bleibt erhalten. Austragen?") == QMessageBox.StandardButton.Yes:
+                self, txt("Platte austragen?"), txt("„{0}“ wird beim Einstecken dann nicht mehr erkannt. Das Archiv auf der Platte bleibt erhalten. "
+                                               "Austragen?").format(name)) == QMessageBox.StandardButton.Yes:
             skript(self, "platte-entfernen", name).fertig.connect(lambda *_: self.laden())
 
     def starten(self, *auftrag):
         # Ob ein Lauf klappt, meldet der Dienst selbst. Hier zählt nur, ob er überhaupt startet.
         def fertig(rc, _, fehler):
             if rc and "Job for" not in fehler:
-                QMessageBox.warning(self, "Start fehlgeschlagen", fehler.strip() or f"Fehler {rc}")
+                QMessageBox.warning(self, txt("Start fehlgeschlagen"), fehler.strip() or txt("Fehler {0}").format(rc))
         skript(self, "starten", *auftrag).fertig.connect(fertig)
 
     def bericht(self):
@@ -1199,7 +1204,7 @@ class Uebersicht(QWidget):
         def fertig(rc, _, fehler):
             self.bericht_an = False
             if rc:
-                QMessageBox.warning(self, "Bericht", fehler.strip() or f"Fehler {rc}")
+                QMessageBox.warning(self, txt("Bericht"), fehler.strip() or txt("Fehler {0}").format(rc))
             self.f.proto.wahl.setCurrentIndex(self.f.proto.wahl.findData("bericht"))
             self.f.tabs.setCurrentWidget(self.f.proto)
             self.f.proto.laden()
@@ -1212,19 +1217,19 @@ class Uebersicht(QWidget):
         def fertig(rc, _aus, fehler):
             self.startet.pop(name, None)
             if rc:
-                QMessageBox.warning(self, "Sicherung nicht gestartet", fehler.strip()[-500:] or "Unbekannter Fehler.")
+                QMessageBox.warning(self, txt("Sicherung nicht gestartet"), fehler.strip()[-500:] or txt("Unbekannter Fehler."))
             self.laden()
         skript(self, "jetzt", name).fertig.connect(fertig)
 
     def alarm_zeigen(self):
         k = QMessageBox(self)
         k.setIcon(QMessageBox.Icon.Warning)
-        k.setWindowTitle("Auffällige Änderungen")
+        k.setWindowTitle(txt("Auffällige Änderungen"))
         k.setTextFormat(Qt.TextFormat.PlainText)
-        k.setText("Kannst du dir diese Änderungen erklären, etwa weil du viel verschoben oder gelöscht hast?")
+        k.setText(txt("Kannst du dir diese Änderungen erklären, etwa weil du viel verschoben oder gelöscht hast?"))
         k.setInformativeText((self.h_status or {}).get("alarm", "")[:1500])
-        ja = k.addButton("Ja, Alarm aufheben", QMessageBox.ButtonRole.DestructiveRole)
-        nein = k.addButton("Nein, Alarm behalten", QMessageBox.ButtonRole.RejectRole)
+        ja = k.addButton(txt("Ja, Alarm aufheben"), QMessageBox.ButtonRole.DestructiveRole)
+        nein = k.addButton(txt("Nein, Alarm behalten"), QMessageBox.ButtonRole.RejectRole)
         k.setDefaultButton(nein)
         k.exec()
         if k.clickedButton() is ja:
@@ -1254,24 +1259,24 @@ class Zurueckholen(QWidget):
         v = QVBoxLayout(self)
         z = QHBoxLayout()
         self.ziel = QComboBox()
-        self.oeffnen = QPushButton("Öffnen")
+        self.oeffnen = QPushButton(txt("Öffnen"))
         self.oeffnen.clicked.connect(self.umschalten)
         self.quelle, self.stand = QComboBox(), QComboBox()
         self.stand.setMinimumWidth(230)
         self.quelle.currentIndexChanged.connect(self.staende_zeigen)
         self.stand.currentIndexChanged.connect(self.baum_zeigen)
-        for w in (QLabel("Aus:"), self.ziel, self.oeffnen):
+        for w in (QLabel(txt("Aus:")), self.ziel, self.oeffnen):
             z.addWidget(w)
         z.addSpacing(16)
-        for w in (QLabel("Was:"), self.quelle, QLabel("Stand vom:"), self.stand):
+        for w in (QLabel(txt("Was:")), self.quelle, QLabel(txt("Stand vom:")), self.stand):
             z.addWidget(w)
         z.addStretch()
         v.addLayout(z)
-        self.hinweis = QLabel("Wähle, aus welcher Sicherung du etwas zurückholen möchtest, und klicke auf Öffnen.")
+        self.hinweis = QLabel(txt("Wähle, aus welcher Sicherung du etwas zurückholen möchtest, und klicke auf Öffnen."))
         self.hinweis.setWordWrap(True)
         v.addWidget(self.hinweis)
         self.baum = QTreeWidget()
-        self.baum.setHeaderLabels(["Name", "Größe", "Geändert"])
+        self.baum.setHeaderLabels([txt("Name"), txt("Größe"), txt("Geändert")])
         self.baum.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.baum.setUniformRowHeights(True)
         self.baum.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -1288,9 +1293,9 @@ class Zurueckholen(QWidget):
         self.verlauf.hide()
         v.addWidget(self.verlauf)
         u = QHBoxLayout()
-        u.addWidget(QLabel("Deine jetzigen Dateien werden nie überschrieben, alles landet in einem neuen Ordner."))
+        u.addWidget(QLabel(txt("Deine jetzigen Dateien werden nie überschrieben, alles landet in einem neuen Ordner.")))
         u.addStretch()
-        self.holen = QPushButton("Ausgewähltes zurückholen ...")
+        self.holen = QPushButton(txt("Ausgewähltes zurückholen ..."))
         self.holen.clicked.connect(self.zurueckholen)
         u.addWidget(self.holen)
         v.addLayout(u)
@@ -1299,7 +1304,7 @@ class Zurueckholen(QWidget):
 
     def ziele(self, intern, externe):
         jetzt = self.ziel.currentData()
-        neu = ([("Interne Platte", intern["name"])] if intern else []) + [(f"Externe Platte „{n}“", n) for n in externe] + [("Cloud", "cloud")]
+        neu = ([(txt("Interne Platte"), intern["name"])] if intern else []) + [(txt("Externe Platte „{0}“").format(n), n) for n in externe] + [(txt("Cloud"), "cloud")]
         if [self.ziel.itemData(i) for i in range(self.ziel.count())] == [d for _, d in neu]:
             return
         self.ziel.clear()
@@ -1314,7 +1319,7 @@ class Zurueckholen(QWidget):
         self.baum.setEnabled(not self.holt)
         self.oeffnen.setEnabled(not self.holt)
         self.ziel.setEnabled(not self.halter)
-        self.oeffnen.setText("Schließen" if self.halter else "Öffnen")
+        self.oeffnen.setText(txt("Schließen") if self.halter else txt("Öffnen"))
         self.holen.setEnabled(bool(self.offen and self.baum.selectedItems()) and not self.holt)
 
     def umschalten(self):
@@ -1322,17 +1327,17 @@ class Zurueckholen(QWidget):
             self.schliessen()
             return
         ziel = self.ziel.currentData()
-        self.hinweis.setText("Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt.")
+        self.hinweis.setText(txt("Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt."))
         self.halter = Sitzung(self, ziel)
         self.halter.wartet.connect(lambda: self.hinweis.setText(
-            "Bitte die Platte jetzt einstecken. Falls sie verschlüsselt ist, erscheint gleich die Passwortabfrage."))
+            txt("Bitte die Platte jetzt einstecken. Falls sie verschlüsselt ist, erscheint gleich die Passwortabfrage.")))
         self.halter.bereit.connect(lambda: self._bereit(ziel))
         self.halter.beendet.connect(self._zu)
         self.knoepfe()
 
     def _bereit(self, ziel):
         self.offen = ziel
-        self.hinweis.setText("Lade die Liste der Stände ...")
+        self.hinweis.setText(txt("Lade die Liste der Stände ..."))
         self.halter.fragen(["snapshots", "--json"], self._staende)
         self.knoepfe()
 
@@ -1342,9 +1347,11 @@ class Zurueckholen(QWidget):
         try:
             self.staende = sorted(json.loads(aus) or [], key=lambda s: s["time"], reverse=True)
         except ValueError:
-            self.hinweis.setText("Die Stände ließen sich nicht lesen: " + fehler.strip()[-300:])
+            self.hinweis.setText(txt("Die Stände ließen sich nicht lesen: ") + fehler.strip()[-300:])
             return
-        tags = {t for s in self.staende for t in s.get("tags") or []} - {"unvollstaendig"}   # Kennzeichen, keine Quelle
+        tags = {t for s in self.staende for t in s.get("tags") or []}
+        self.gut = {t[13:] for t in tags if t.startswith("vollstaendig-")}         # Vermerke in der Cloud
+        tags = {t for t in tags if t not in ("unvollstaendig", "unbestaetigt") and not t.startswith("vollstaendig-")}     # Kennzeichen, keine Quelle
         tags = {t.removesuffix("-teil") for t in tags}      # Zwischenstände erscheinen bei ihrer Quelle
         self.quelle.blockSignals(True)
         self.quelle.clear()
@@ -1352,7 +1359,7 @@ class Zurueckholen(QWidget):
             self.quelle.addItem(QUELLEN.get(t, t), t)
         self.quelle.blockSignals(False)
         if not self.quelle.count():
-            self.hinweis.setText("In dieser Sicherung gibt es noch keinen fertigen Stand.")
+            self.hinweis.setText(txt("In dieser Sicherung gibt es noch keinen fertigen Stand."))
         self.staende_zeigen()
 
     def staende_zeigen(self):
@@ -1361,8 +1368,9 @@ class Zurueckholen(QWidget):
         for s in self.staende:
             tags, q = s.get("tags") or [], self.quelle.currentData()
             if q in tags or f"{q}-teil" in tags:
-                teil = " (unvollständig)" if "unvollstaendig" in tags else "" if q in tags else " (abgebrochen, unvollständig)"
-                self.stand.addItem(zeit(s["time"]).strftime("%d.%m.%Y, %H:%M Uhr") + teil, s)
+                halb = "unvollstaendig" in tags or "unbestaetigt" in tags and s["id"] not in self.gut
+                teil = txt(" (unvollständig)") if halb else "" if q in tags else txt(" (abgebrochen, unvollständig)")
+                self.stand.addItem(zeit(s["time"]).strftime(txt("%d.%m.%Y, %H:%M Uhr")) + teil, s)
         self.stand.blockSignals(False)
         self.baum_zeigen()
 
@@ -1372,7 +1380,7 @@ class Zurueckholen(QWidget):
         s = self.stand.currentData()
         if not s:
             return
-        self.hinweis.setText("Dateien oder Ordner markieren, mehrere mit gedrückter Strg-Taste.")
+        self.hinweis.setText(txt("Dateien oder Ordner markieren, mehrere mit gedrückter Strg-Taste."))
         for p in s["paths"]:
             k = self.eintrag(p, p, True)
             self.baum.addTopLevelItem(k)
@@ -1381,7 +1389,7 @@ class Zurueckholen(QWidget):
 
     def eintrag(self, name, pfad, ordner, n=None, geaendert="", rechte=None):
         t = zeit(geaendert)
-        k = QTreeWidgetItem([name, "" if ordner else groesse(n), f"{t:%d.%m.%Y %H:%M}" if t else ""])
+        k = QTreeWidgetItem([name, "" if ordner else groesse(n), t.strftime(txt("%d.%m.%Y %H:%M")) if t else ""])
         k.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         k.setIcon(0, self.style().standardIcon(self.style().StandardPixmap.SP_DirIcon if ordner
                                                else self.style().StandardPixmap.SP_FileIcon))
@@ -1390,7 +1398,7 @@ class Zurueckholen(QWidget):
         k.setData(0, self.META, (self.modus(rechte), t.timestamp() if t else None))
         k.setData(0, self.GROESSE, n)
         if ordner:
-            k.addChild(QTreeWidgetItem(["Wird geladen ..."]))
+            k.addChild(QTreeWidgetItem([txt("Wird geladen ...")]))
         return k
 
     def aufklappen(self, k):
@@ -1413,7 +1421,7 @@ class Zurueckholen(QWidget):
                     eintraege.append(d)
             k.takeChildren()
             if rc:
-                k.addChild(QTreeWidgetItem(["Nicht lesbar: " + fehler.strip()[-150:]]))
+                k.addChild(QTreeWidgetItem([txt("Nicht lesbar: ") + fehler.strip()[-150:]]))
             elif selbst and selbst.get("type") != "dir":   # einzelne Datei als Quelle
                 k.setData(0, self.ORDNER, False)
                 k.setText(1, groesse(selbst.get("size")))
@@ -1435,12 +1443,12 @@ class Zurueckholen(QWidget):
         if not pfade:
             return
         s = self.stand.currentData()
-        basis = os.path.join(HEIM, "Wiederhergestellt")
+        basis = os.path.join(HEIM, txt("Wiederhergestellt"))
         os.makedirs(basis, exist_ok=True)
-        wohin = QFileDialog.getExistingDirectory(self, "Wohin soll es zurückgeholt werden?", basis)
+        wohin = QFileDialog.getExistingDirectory(self, txt("Wohin soll es zurückgeholt werden?"), basis)
         if not wohin:
             return
-        name = f"Stand {zeit(s['time']):%Y-%m-%d %H.%M}"
+        name = txt("Stand {0:%Y-%m-%d %H.%M}").format(zeit(s['time']))
         ziel, i = os.path.join(wohin, name), 2
         while os.path.exists(ziel):
             ziel, i = os.path.join(wohin, f"{name} ({i})"), i + 1
@@ -1451,7 +1459,7 @@ class Zurueckholen(QWidget):
         self.holt = True
         self.knoepfe()
         self.balken.setRange(0, 0)
-        self.verlauf.setText("Ermittle, wie viel es ist ...")
+        self.verlauf.setText(txt("Ermittle, wie viel es ist ..."))
         self.balken.show()
         self.verlauf.show()
         messen, summe = [p for p in pfade if p[1]], [sum(p[4] or 0 for p in pfade if not p[1]), 0]
@@ -1476,18 +1484,18 @@ class Zurueckholen(QWidget):
         halter = self.halter
         self.balken.setRange(0, 1000)
         self.balken.setValue(0)
-        self.verlauf.setText(f"0 von {groesse(menge)}")
+        self.verlauf.setText(txt("0 von {0}").format(groesse(menge)))
 
         def geholt(n):
             nonlocal jetzt
             jetzt = n
             teil = min(1.0, (vorher + n) / gesamt) if gesamt else 0
             self.balken.setValue(int(teil * 1000))
-            sek, text = time.monotonic() - beginn, f"{groesse(teil * menge)} von {groesse(menge)}"
+            sek, text = time.monotonic() - beginn, txt("{0} von {1}").format(groesse(teil * menge), groesse(menge))
             if sek > 5 and teil > 0:
                 text += f", {groesse(teil * menge / sek)}/s"
                 rest = sek * (1 - teil) / teil
-                text += f", noch etwa {dauer(rest)}" if rest >= 60 else ", gleich fertig"
+                text += txt(", noch etwa {0}").format(dauer(rest)) if rest >= 60 else txt(", gleich fertig")
             self.verlauf.setText(text)
         halter.geholt.connect(geholt)
 
@@ -1496,7 +1504,7 @@ class Zurueckholen(QWidget):
             vorher, jetzt = vorher + jetzt, 0
             if pfade:
                 p, ordner, modus, geaendert, n = pfade.pop(0)
-                self.hinweis.setText(f"Hole zurück ({anzahl - len(pfade)} von {anzahl}): {p}")
+                self.hinweis.setText(txt("Hole zurück ({0} von {1}): {2}").format(anzahl - len(pfade), anzahl, p))
                 # gleichnamige Dateien aus verschiedenen Ordnern dürfen sich nicht in die Quere kommen
                 wohin, i = os.path.join(ziel, os.path.basename(p.rstrip("/"))), 2
                 while os.path.lexists(wohin):
@@ -1518,17 +1526,17 @@ class Zurueckholen(QWidget):
             self.verlauf.hide()
             self.knoepfe()
             if fehler:
-                self.hinweis.setText("Nicht alles hat geklappt.")
-                QMessageBox.warning(self, "Nicht alles hat geklappt", "\n\n".join(fehler)[:2000])
+                self.hinweis.setText(txt("Nicht alles hat geklappt."))
+                QMessageBox.warning(self, txt("Nicht alles hat geklappt"), "\n\n".join(fehler)[:2000])
             else:
-                self.hinweis.setText(f"Fertig: {groesse(menge)} in {ziel}")
+                self.hinweis.setText(txt("Fertig: {0} in {1}").format(groesse(menge), ziel))
                 QDesktopServices.openUrl(QUrl.fromLocalFile(ziel))
         naechster()
 
     def schliessen(self):
         if self.halter:
-            self.hinweis.setText("Wird geschlossen. Eine externe Platte bitte erst herausnehmen, "
-                                 "wenn die Meldung „kann heraus“ kommt.")
+            self.hinweis.setText(txt("Wird geschlossen. Eine externe Platte bitte erst herausnehmen, "
+                                 "wenn die Meldung „kann heraus“ kommt."))
             self.halter.schliessen()
 
     def _zu(self, rc, fehler):
@@ -1540,10 +1548,10 @@ class Zurueckholen(QWidget):
             w.blockSignals(False)
         self.baum.clear()
         if war_offen:
-            self.hinweis.setText("Geschlossen.")
+            self.hinweis.setText(txt("Geschlossen."))
         else:
             letzte = re.sub(r"^\S+ \S+  ", "", (fehler.splitlines() or [""])[-1])
-            self.hinweis.setText("Nicht geöffnet. " + letzte)
+            self.hinweis.setText(txt("Nicht geöffnet. ") + letzte)
         self.knoepfe()
 
 
@@ -1553,11 +1561,11 @@ class Protokoll(QWidget):
         v = QVBoxLayout(self)
         z = QHBoxLayout()
         self.wahl = QComboBox()
-        for t, d in (("Alle", "*"), ("Tägliche Sicherung", "taeglich"), ("Externe Platten", "extern@*"),
-                     ("Cloud", "cloud"), ("Bericht", "bericht")):
+        for t, d in ((txt("Alle"), "*"), (txt("Tägliche Sicherung"), "taeglich"), (txt("Externe Platten"), "extern@*"),
+                     (txt("Cloud"), "cloud"), (txt("Bericht"), "bericht")):
             self.wahl.addItem(t, d)
         self.wahl.currentIndexChanged.connect(self.laden)
-        k = QPushButton("Aktualisieren")
+        k = QPushButton(txt("Aktualisieren"))
         k.clicked.connect(self.laden)
         z.addWidget(self.wahl)
         z.addWidget(k)
@@ -1573,7 +1581,7 @@ class Protokoll(QWidget):
                "--no-pager", "-o", "cat").fertig.connect(self._fertig)
 
     def _fertig(self, rc, aus, fehler):
-        self.feld.setPlainText(aus or fehler or "Noch keine Einträge.")
+        self.feld.setPlainText(aus or fehler or txt("Noch keine Einträge."))
         b = self.feld.verticalScrollBar()
         b.setValue(b.maximum())
 
@@ -1586,32 +1594,32 @@ class ArchivPasswoerter(Dialog):
     def __init__(self, eltern, titel, ziel):
         super().__init__(eltern)
         self.ziel, self.offen = ziel, False
-        self.setWindowTitle(f"Passwörter: {titel}")
+        self.setWindowTitle(txt("Passwörter: {0}").format(titel))
         v = QVBoxLayout(self)
-        t = QLabel("Jedes dieser Passwörter öffnet das ganze Archiv. Die Passwörter selbst kann niemand anzeigen, "
-                   "nur ihre Bezeichnung.")
+        t = QLabel(txt("Jedes dieser Passwörter öffnet das ganze Archiv. Die Passwörter selbst kann niemand anzeigen, "
+                   "nur ihre Bezeichnung."))
         t.setWordWrap(True)
         v.addWidget(t)
         self.liste = QTreeWidget()
-        self.liste.setHeaderLabels(["Bezeichnung", "Angelegt", "Kennung", ""])
+        self.liste.setHeaderLabels([txt("Bezeichnung"), txt("Angelegt"), txt("Kennung"), ""])
         self.liste.setRootIsDecorated(False)
         self.liste.setMinimumHeight(150)
         self.liste.itemSelectionChanged.connect(self.knoepfe)
         v.addWidget(self.liste)
         z = QHBoxLayout()
         self.neu_k, self.erkennen_k, self.weg_k = (
-            QPushButton("Hinzufügen ..."), QPushButton("Welches ist es? ..."), QPushButton("Entfernen ..."))
-        self.erkennen_k.setToolTip("Passwort eintippen und sehen, zu welchem Eintrag es gehört")
+            QPushButton(txt("Hinzufügen ...")), QPushButton(txt("Welches ist es? ...")), QPushButton(txt("Entfernen ...")))
+        self.erkennen_k.setToolTip(txt("Passwort eintippen und sehen, zu welchem Eintrag es gehört"))
         for k, was in ((self.neu_k, self.neu), (self.erkennen_k, self.erkennen), (self.weg_k, self.weg)):
             k.clicked.connect(was)
             k.setAutoDefault(False)
             z.addWidget(k)
         z.addStretch()
-        zu = QPushButton("Schließen")
+        zu = QPushButton(txt("Schließen"))
         zu.clicked.connect(self.close)
         z.addWidget(zu)
         v.addLayout(z)
-        self.meldung = QLabel("Gleich wirst du nach deinem Linux-Passwort gefragt ...")
+        self.meldung = QLabel(txt("Gleich wirst du nach deinem Linux-Passwort gefragt ..."))
         self.meldung.setWordWrap(True)
         v.addWidget(self.meldung)
         # gehört dem Hauptfenster, damit das Aushängen auch nach dem Schließen noch zu Ende läuft
@@ -1623,8 +1631,8 @@ class ArchivPasswoerter(Dialog):
         self.knoepfe()
 
     def _wartet(self):
-        self.meldung.setText("Die Platte wird eingeschaltet. Steckt sie nicht, bitte jetzt einstecken. "
-                             "Es wird dabei nichts gesichert.")
+        self.meldung.setText(txt("Die Platte wird eingeschaltet. Steckt sie nicht, bitte jetzt einstecken. "
+                             "Es wird dabei nichts gesichert."))
 
     def _bereit(self):
         self.offen = True
@@ -1633,12 +1641,12 @@ class ArchivPasswoerter(Dialog):
     def _beendet(self, rc, fehler):
         self.offen = False
         self.knoepfe()
-        self.meldung.setText("Geschlossen. " + (fehler.splitlines() or [""])[-1])
+        self.meldung.setText(txt("Geschlossen. ") + (fehler.splitlines() or [""])[-1])
 
     def fragen(self, auftrag, danach):
         self.offen = False
         self.knoepfe()
-        self.meldung.setText("Einen Moment ...")
+        self.meldung.setText(txt("Einen Moment ..."))
 
         def fertig(rc, aus, fehler):
             self.offen = True
@@ -1654,7 +1662,7 @@ class ArchivPasswoerter(Dialog):
                 return
             for k in sorted(json.loads(aus), key=lambda k: k["created"]):
                 e = QTreeWidgetItem(self.liste, [k["userName"], k["created"][:16], k["id"][:8],
-                                                 "benutzt der Dienst" if k["current"] else ""])
+                                                 txt("benutzt der Dienst") if k["current"] else ""])
                 e.setData(0, Qt.ItemDataRole.UserRole, (k["id"], k["current"]))
             for i in range(4):
                 self.liste.resizeColumnToContents(i)
@@ -1678,17 +1686,17 @@ class ArchivPasswoerter(Dialog):
             if rc:
                 self.meldung.setText(self.klartext(fehler))
             else:
-                self.laden("Hinzugefügt. Es gilt ab sofort zusätzlich.")
+                self.laden(txt("Hinzugefügt. Es gilt ab sofort zusätzlich."))
         self.fragen({"was": "neu", "passwort": d.a.text(), "name": d.name.text().strip()}, fertig)
 
     def erkennen(self):
-        pw, ok = QInputDialog.getText(self, "Welches ist es?", "Passwort:", QLineEdit.EchoMode.Password)
+        pw, ok = QInputDialog.getText(self, txt("Welches ist es?"), txt("Passwort:"), QLineEdit.EchoMode.Password)
         if not ok or not pw:
             return
 
         def fertig(rc, aus, fehler):
             if rc:
-                self.meldung.setText("Dieses Passwort gehört nicht zum Archiv." if rc == 12 or "wrong password" in fehler
+                self.meldung.setText(txt("Dieses Passwort gehört nicht zum Archiv.") if rc == 12 or "wrong password" in fehler
                                      else self.klartext(fehler))
                 return
             kennung = next(k["id"] for k in json.loads(aus) if k["current"])
@@ -1696,17 +1704,17 @@ class ArchivPasswoerter(Dialog):
                 e = self.liste.topLevelItem(i)
                 if e.data(0, Qt.ItemDataRole.UserRole)[0] == kennung:
                     self.liste.setCurrentItem(e)
-                    self.meldung.setText(f"Es ist „{e.text(0)}“ vom {e.text(1)}, oben markiert.")
+                    self.meldung.setText(txt("Es ist „{0}“ vom {1}, oben markiert.").format(e.text(0), e.text(1)))
         self.fragen({"was": "erkennen", "passwort": pw}, fertig)
 
     def weg(self):
         e = self.liste.selectedItems()[0]
         letztes = self.liste.topLevelItemCount() == 2
-        text = f"„{e.text(0)}“ vom {e.text(1)} entfernen? Dieses Passwort öffnet das Archiv dann nicht mehr."
+        text = txt("„{0}“ vom {1} entfernen? Dieses Passwort öffnet das Archiv dann nicht mehr.").format(e.text(0), e.text(1))
         if letztes:
-            text += ("\n\nDanach bleibt nur noch das Passwort des Dienstes. Hast du es außerhalb dieses Rechners "
-                     "aufbewahrt? Ohne ein gültiges Passwort ist das Archiv verloren.")
-        if QMessageBox.warning(self, "Passwort entfernen?", text,
+            text += (txt("\n\nDanach bleibt nur noch das Passwort des Dienstes. Hast du es außerhalb dieses Rechners "
+                     "aufbewahrt? Ohne ein gültiges Passwort ist das Archiv verloren."))
+        if QMessageBox.warning(self, txt("Passwort entfernen?"), text,
                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
@@ -1715,34 +1723,34 @@ class ArchivPasswoerter(Dialog):
             if rc:
                 self.meldung.setText(self.klartext(fehler))
             else:
-                self.laden("Entfernt.")
+                self.laden(txt("Entfernt."))
         self.fragen({"was": "weg", "id": e.data(0, Qt.ItemDataRole.UserRole)[0]}, fertig)
 
     @staticmethod
     def klartext(fehler):
         if "already locked" in fehler or "unable to create lock" in fehler:
-            return "Das Archiv wird gerade benutzt, wahrscheinlich läuft eine Sicherung. Bitte danach noch einmal versuchen."
-        return "Hat nicht geklappt: " + fehler.strip()[-300:]
+            return txt("Das Archiv wird gerade benutzt, wahrscheinlich läuft eine Sicherung. Bitte danach noch einmal versuchen.")
+        return txt("Hat nicht geklappt: ") + fehler.strip()[-300:]
 
 
 class NeuesPasswort(Dialog):
     def __init__(self, eltern, cloud, vergeben):
         super().__init__(eltern)
         self.vergeben = vergeben
-        self.setWindowTitle("Passwort hinzufügen")
+        self.setWindowTitle(txt("Passwort hinzufügen"))
         v = QVBoxLayout(self)
-        t = QLabel("Es öffnet das Archiv zusätzlich, die anderen bleiben gültig. Gespeichert wird es nirgends."
-                   + ("\n\nDas Cloud-Archiv liegt bei einem fremden Anbieter. Nimm hier kein Passwort, mit dem du "
-                      "auch deine Festplatten verschlüsselst." if cloud else ""))
+        t = QLabel(txt("Es öffnet das Archiv zusätzlich, die anderen bleiben gültig. Gespeichert wird es nirgends.")
+                   + (txt("\n\nDas Cloud-Archiv liegt bei einem fremden Anbieter. Nimm hier kein Passwort, mit dem du "
+                      "auch deine Festplatten verschlüsselst.") if cloud else ""))
         t.setWordWrap(True)
         v.addWidget(t)
         f = QFormLayout()
         v.addLayout(f)
         self.name, self.a, self.b = QLineEdit(), QLineEdit(), QLineEdit()
-        self.name.setPlaceholderText("nur zum Wiedererkennen, für jeden mit Zugang lesbar")
+        self.name.setPlaceholderText(txt("nur zum Wiedererkennen, für jeden mit Zugang lesbar"))
         self.name.textChanged.connect(self.pruefen)
-        f.addRow("Bezeichnung:", self.name)
-        for w, n in ((self.a, "Neues Passwort:"), (self.b, "Wiederholen:")):
+        f.addRow(txt("Bezeichnung:"), self.name)
+        for w, n in ((self.a, txt("Neues Passwort:")), (self.b, txt("Wiederholen:"))):
             w.setEchoMode(QLineEdit.EchoMode.Password)
             w.textChanged.connect(self.pruefen)
             f.addRow(n, w)
@@ -1751,8 +1759,8 @@ class NeuesPasswort(Dialog):
         v.addWidget(self.meldung)
         k = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok = k.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok.setText("Hinzufügen")
-        k.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
+        self.ok.setText(txt("Hinzufügen"))
+        k.button(QDialogButtonBox.StandardButton.Cancel).setText(txt("Abbrechen"))
         k.accepted.connect(self.accept)
         k.rejected.connect(self.reject)
         v.addWidget(k)
@@ -1760,9 +1768,9 @@ class NeuesPasswort(Dialog):
 
     def pruefen(self):
         n, a, b = self.name.text().strip(), self.a.text(), self.b.text()
-        fehlt = ("Bitte eine Bezeichnung aus Buchstaben und Ziffern eingeben." if not re.fullmatch(r"\w[\w .-]{0,39}", n)
-                 else "Diese Bezeichnung gibt es schon." if n in self.vergeben
-                 else "Mindestens 12 Zeichen." if len(a) < 12 else "Die beiden Eingaben sind verschieden." if a != b else "")
+        fehlt = (txt("Bitte eine Bezeichnung aus Buchstaben und Ziffern eingeben.") if not re.fullmatch(r"\w[\w .-]{0,39}", n)
+                 else txt("Diese Bezeichnung gibt es schon.") if n in self.vergeben
+                 else txt("Mindestens 12 Zeichen.") if len(a) < 12 else txt("Die beiden Eingaben sind verschieden.") if a != b else "")
         self.meldung.setText(fehlt)
         self.ok.setEnabled(not fehlt)
 
@@ -1772,49 +1780,49 @@ class Telegram(Dialog):
 
     def __init__(self, eltern):
         super().__init__(eltern)
-        self.setWindowTitle("Telegram einrichten")
+        self.setWindowTitle(txt("Telegram einrichten"))
         v = QVBoxLayout(self)
-        t = QLabel("1. In Telegram den Bot <b>@BotFather</b> öffnen (mit blauem Haken) und <b>/newbot</b> schicken. "
+        t = QLabel(txt("1. In Telegram den Bot <b>@BotFather</b> öffnen (mit blauem Haken) und <b>/newbot</b> schicken. "
                    "Er fragt nach einem Namen und antwortet mit einem Schlüssel, dem Token.<br>"
                    "2. Den Token hier einfügen und auf „Verbinden“ klicken.<br>"
-                   "3. Deinen neuen Bot in Telegram öffnen und ihm „Hallo“ schicken.")
+                   "3. Deinen neuen Bot in Telegram öffnen und ihm „Hallo“ schicken."))
         t.setWordWrap(True)
         v.addWidget(t)
         self.token = QLineEdit()
         self.token.setEchoMode(QLineEdit.EchoMode.Password)
-        self.token.setPlaceholderText("Token")
+        self.token.setPlaceholderText(txt("Token"))
         v.addWidget(self.token)
         self.meldung = QLabel()
         self.meldung.setWordWrap(True)
         v.addWidget(self.meldung)
-        self.k = QPushButton("Verbinden")
+        self.k = QPushButton(txt("Verbinden"))
         self.k.clicked.connect(self.los)
         v.addWidget(self.k, alignment=Qt.AlignmentFlag.AlignRight)
 
     def fehlschlag(self, text):
         self.k.setEnabled(True)
-        self.meldung.setText(text.strip()[-400:] or "Hat nicht geklappt.")
+        self.meldung.setText(text.strip()[-400:] or txt("Hat nicht geklappt."))
 
     def los(self):
         token = self.token.text().strip()
         self.k.setEnabled(False)
-        self.meldung.setText("Jetzt dem Bot in Telegram „Hallo“ schicken. Ich warte bis zu drei Minuten ...")
+        self.meldung.setText(txt("Jetzt dem Bot in Telegram „Hallo“ schicken. Ich warte bis zu drei Minuten ..."))
 
         def gefunden(rc, aus, fehler):
             if rc or not aus.strip():
                 self.fehlschlag(fehler)
                 return
             chat, _, wer = aus.strip().partition(" ")
-            if QMessageBox.question(self, "Bist du das?", f"Nachricht von „{wer.strip()}“ erhalten. Bist du das?") \
+            if QMessageBox.question(self, txt("Bist du das?"), txt("Nachricht von „{0}“ erhalten. Bist du das?").format(wer.strip())) \
                     != QMessageBox.StandardButton.Yes:
-                self.fehlschlag("Nicht eingerichtet.")
+                self.fehlschlag(txt("Nicht eingerichtet."))
                 return
 
             def gespeichert(rc, _, fehler):
                 if rc:
                     self.fehlschlag(fehler)
                 else:
-                    QMessageBox.information(self, "Fertig", "Die Testnachricht müsste angekommen sein.")
+                    QMessageBox.information(self, txt("Fertig"), txt("Die Testnachricht müsste angekommen sein."))
                     self.accept()
             skript(self, "telegram-speichern", eingabe=f"{token}\n{chat}\n").fertig.connect(gespeichert)
         skript(self, "telegram-suchen", eingabe=token + "\n").fertig.connect(gefunden)
@@ -1825,7 +1833,7 @@ class CloudZugang(Dialog):
 
     def __init__(self, eltern, bisher):
         super().__init__(eltern)
-        self.setWindowTitle("Zugang zum Speicher einrichten")
+        self.setWindowTitle(txt("Zugang zum Speicher einrichten"))
         v = QVBoxLayout(self)
         f = QFormLayout()
         v.addLayout(f)
@@ -1833,16 +1841,16 @@ class CloudZugang(Dialog):
         self.host, self.benutzer, self.port = QLineEdit(host), QLineEdit(benutzer), QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(int(port or 23))
-        self.host.setPlaceholderText("z. B. u123456.your-storagebox.de")
+        self.host.setPlaceholderText(txt("z. B. u123456.your-storagebox.de"))
         self.benutzer.setPlaceholderText("z. B. u123456")
-        f.addRow("Server:", self.host)
-        f.addRow("Benutzer:", self.benutzer)
-        f.addRow("Port:", self.port)
-        self.k1 = QPushButton("1. Zugang anlegen")
+        f.addRow(txt("Server:"), self.host)
+        f.addRow(txt("Benutzer:"), self.benutzer)
+        f.addRow(txt("Port:"), self.port)
+        self.k1 = QPushButton(txt("1. Zugang anlegen"))
         self.k1.clicked.connect(self.anlegen)
         v.addWidget(self.k1, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.text = QLabel("Das Passwort des Anbieters wird hier nicht gebraucht. Die Sicherung meldet sich mit "
-                           "einem eigenen Schlüssel an.")
+        self.text = QLabel(txt("Das Passwort des Anbieters wird hier nicht gebraucht. Die Sicherung meldet sich mit "
+                           "einem eigenen Schlüssel an."))
         self.text.setWordWrap(True)
         v.addWidget(self.text)
         self.befehl = QPlainTextEdit(readOnly=True)
@@ -1850,7 +1858,7 @@ class CloudZugang(Dialog):
         self.befehl.setFixedHeight(90)
         self.befehl.hide()
         v.addWidget(self.befehl)
-        self.k2 = QPushButton("2. Fingerabdruck stimmt, Server anerkennen")
+        self.k2 = QPushButton(txt("2. Fingerabdruck stimmt, Server anerkennen"))
         self.k2.clicked.connect(self.vertrauen)
         self.k2.hide()
         v.addWidget(self.k2, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -1858,21 +1866,21 @@ class CloudZugang(Dialog):
     def anlegen(self):
         host, wer, port = self.host.text().strip(), self.benutzer.text().strip(), str(self.port.value())
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", host) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", wer):
-            QMessageBox.warning(self, "Bitte prüfen", "Server oder Benutzer sehen nicht richtig aus.")
+            QMessageBox.warning(self, txt("Bitte prüfen"), txt("Server oder Benutzer sehen nicht richtig aus."))
             return
 
         def fertig(rc, aus, fehler):
             werte = dict(z.split(" ", 1) for z in aus.splitlines() if " " in z)
             if rc or "FINGERABDRUCK" not in werte:
-                QMessageBox.warning(self, "Hat nicht geklappt", fehler.strip()[-600:] or "Abgebrochen.")
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip()[-600:] or txt("Abgebrochen."))
                 return
             self.finger = werte["FINGERABDRUCK"]
             ziel = f"-p {port} {wer}@{host}"
             self.text.setText(
-                f"Der Server meldet sich mit dem Fingerabdruck\n{self.finger}\nVergleiche ihn mit dem, den dein Anbieter "
-                "in seiner Anleitung nennt.\n\nIst der Schlüssel der Sicherung dort noch nicht hinterlegt, führe einmal "
-                "diesen Befehl im Terminal aus. Er fragt nach dem Passwort des Anbieters. (Gilt für Hetzner. Bei einem "
-                "eigenen Server den Schlüssel in ~/.ssh/authorized_keys eintragen.)")
+                txt("Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter in "
+                    "seiner Anleitung nennt.\n\nIst der Schlüssel der Sicherung dort noch nicht hinterlegt, führe "
+                    "einmal diesen Befehl im Terminal aus. Er fragt nach dem Passwort des Anbieters. (Gilt für "
+                    "Hetzner. Bei einem eigenen Server den Schlüssel in ~/.ssh/authorized_keys eintragen.)").format(self.finger))
             self.befehl.setPlainText(f"echo '{werte['SCHLUESSEL']}' | ssh {ziel} install-ssh-key")
             self.befehl.show()
             self.k2.show()
@@ -1882,7 +1890,7 @@ class CloudZugang(Dialog):
     def vertrauen(self):
         def fertig(rc, _, fehler):
             if rc:
-                QMessageBox.warning(self, "Hat nicht geklappt", fehler.strip()[-600:] or "Abgebrochen.")
+                QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip()[-600:] or txt("Abgebrochen."))
             else:
                 self.accept()
         skript(self, "cloud-vertrauen", self.finger).fertig.connect(fertig)
@@ -1901,10 +1909,10 @@ class Pfadliste(QWidget):
         self.liste.itemChanged.connect(lambda *_: self.geaendert.emit())
         v.addWidget(self.liste)
         z = QHBoxLayout()
-        knoepfe = [("Ordner hinzufügen ...", self.ordner)]
+        knoepfe = [(txt("Ordner hinzufügen ..."), self.ordner)]
         if dateien:
-            knoepfe.append(("Datei hinzufügen ...", self.datei))
-        for t, was in [*knoepfe, ("Entfernen", self.weg)]:
+            knoepfe.append((txt("Datei hinzufügen ..."), self.datei))
+        for t, was in [*knoepfe, (txt("Entfernen"), self.weg)]:
             k = QPushButton(t)
             k.clicked.connect(was)
             z.addWidget(k)
@@ -1939,10 +1947,10 @@ class Pfadliste(QWidget):
         self.geaendert.emit()
 
     def ordner(self):
-        self.dazu(QFileDialog.getExistingDirectory(self, "Ordner auswählen", HEIM))
+        self.dazu(QFileDialog.getExistingDirectory(self, txt("Ordner auswählen"), HEIM))
 
     def datei(self):
-        self.dazu(QFileDialog.getOpenFileName(self, "Datei auswählen", HEIM)[0])
+        self.dazu(QFileDialog.getOpenFileName(self, txt("Datei auswählen"), HEIM)[0])
 
     def weg(self):
         if self.liste.currentRow() >= 0:
@@ -1968,8 +1976,8 @@ class Pfadliste(QWidget):
 class Einstellungen(QWidget):
     """Alles, was sonst in /etc/sicherung von Hand geändert wird. Lesen darf das jeder,
     gespeichert wird in einem Rutsch mit deinem Linux-Passwort."""
-    TAGE = (("Mon", "Montag"), ("Tue", "Dienstag"), ("Wed", "Mittwoch"), ("Thu", "Donnerstag"), ("Fri", "Freitag"),
-            ("Sat", "Samstag"), ("Sun", "Sonntag"))
+    TAGE = (("Mon", txt("Montag")), ("Tue", txt("Dienstag")), ("Wed", txt("Mittwoch")), ("Thu", txt("Donnerstag")), ("Fri", txt("Freitag")),
+            ("Sat", txt("Samstag")), ("Sun", txt("Sonntag")))
 
     def __init__(self, fenster):
         super().__init__()
@@ -1983,10 +1991,10 @@ class Einstellungen(QWidget):
         self.seiten = QStackedWidget()
         mitte.addWidget(self.nav)
         mitte.addWidget(self.seiten, 1)
-        for titel, bauen in (("Zeitplan", self._zeitplan), ("Cloud", self._cloud), ("Cloud-Auswahl", self._cloudliste),
-                             ("Aufbewahrung", self._aufbewahrung), ("Warnungen", self._warnungen),
-                             ("Ausschlüsse", self._ausschluss), ("Zusätzlich sichern", self._zusatz),
-                             ("Sicherheit", self._sicherheit), ("Update", self._update)):
+        for titel, bauen in ((txt("Zeitplan"), self._zeitplan), (txt("Cloud"), self._cloud), (txt("Cloud-Auswahl"), self._cloudliste),
+                             (txt("Aufbewahrung"), self._aufbewahrung), (txt("Warnungen"), self._warnungen),
+                             (txt("Ausschlüsse"), self._ausschluss), (txt("Zusätzlich sichern"), self._zusatz),
+                             (txt("Sicherheit"), self._sicherheit), (txt("Sprache / Language"), self._sprache), (txt("Update"), self._update)):
             seite = QWidget()
             v = QVBoxLayout(seite)
             v.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -2000,9 +2008,9 @@ class Einstellungen(QWidget):
         z = QHBoxLayout()
         self.meldung = QLabel()
         self.meldung.setWordWrap(True)
-        self.verwerfen = QPushButton("Verwerfen")
+        self.verwerfen = QPushButton(txt("Verwerfen"))
         self.verwerfen.clicked.connect(self.laden)
-        self.speichern_k = QPushButton("Speichern")
+        self.speichern_k = QPushButton(txt("Speichern"))
         self.speichern_k.clicked.connect(self.speichern)
         z.addWidget(self.meldung, 1)
         z.addWidget(self.verwerfen)
@@ -2046,32 +2054,67 @@ class Einstellungen(QWidget):
         w.setDisplayFormat("HH:mm")
         return w
 
+    def _sprache(self, v):
+        self.sprache = QComboBox()
+        for k, n in namen().items():
+            self.sprache.addItem(n, k)
+        self.sprache.setCurrentIndex(self.sprache.findData(SPRACHE))
+        self.sprache.activated.connect(self.sprache_stellen)
+        z = QHBoxLayout()
+        z.addWidget(QLabel(txt("Sprache:")))
+        z.addWidget(self.sprache)
+        z.addStretch()
+        v.addLayout(z)
+        self._text(v, txt("Gilt für Oberfläche, Terminal und Berichte. Zum Umstellen wird dein Linux-Passwort gebraucht."))
+
+    def sprache_stellen(self):
+        k = self.sprache.currentData()
+        if k != SPRACHE:
+            self.sprache.setEnabled(False)
+            skript(self, "sprache", k).fertig.connect(self._sprache_da)
+
+    def _sprache_da(self, rc, _aus, fehler):
+        self.sprache.setEnabled(True)
+        if rc:
+            self.sprache.setCurrentIndex(self.sprache.findData(SPRACHE))
+            QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip()[-300:] or txt("Abgebrochen."))
+        else:
+            QMessageBox.information(self, txt("Sprache"), txt("Die Sprache ist umgestellt. Bitte die Oberfläche einmal beenden "
+                                                              "(Symbol in der Leiste) und neu öffnen."))
+
     def _update(self, v):
         try:
             with open("/usr/local/lib/sicherung/paket/fassung", encoding="utf-8") as g:
-                fassung = g.read().strip()
+                fassung = fassung_name(g.read().strip())
         except OSError:
-            fassung = "unbekannt"
-        v.addWidget(QLabel(f"Installiert: {fassung}"))
-        self.update_k = QPushButton("Nach Update suchen")
+            fassung = txt("unbekannt")
+        v.addWidget(QLabel(txt("Installiert: {0}").format(fassung)))
+        self.update_k = QPushButton(txt("Nach Update suchen"))
         self.update_k.clicked.connect(self.update_suchen)
         v.addWidget(self.update_k, alignment=Qt.AlignmentFlag.AlignLeft)
         self.update_text = QLabel()
         self.update_text.setWordWrap(True)
         self.update_text.setTextFormat(Qt.TextFormat.MarkdownText)
         v.addWidget(self.update_text)
-        self.update_los = QPushButton("Installieren ...")
+        self.update_los = QPushButton(txt("Installieren ..."))
         self.update_los.clicked.connect(self.update_installieren)
         self.update_los.hide()
         v.addWidget(self.update_los, alignment=Qt.AlignmentFlag.AlignLeft)
-        self._text(v, "Gesucht wird nur, wenn du es anstößt. Einstellungen, Listen und Archive bleiben, ein laufender Upload in die "
-                      "Cloud läuft weiter. Zum Installieren öffnet sich ein Terminal und fragt nach deinem Linux-Passwort.")
+        self._text(v, txt("Gesucht wird nur, wenn du es anstößt. Einstellungen, Listen und Archive bleiben, ein laufender Upload in die "
+                      "Cloud läuft weiter. Zum Installieren öffnet sich ein Terminal und fragt nach deinem Linux-Passwort."))
 
     def update_suchen(self):
         self.update_k.setEnabled(False)
         self.update_los.hide()
-        self.update_text.setText("Suche ...")
-        skript(self, "update-suchen").fertig.connect(self._update_da)
+        self.update_text.setText(txt("Suche ..."))
+        b = skript(self, "update-suchen")
+        b.nebenbei.connect(self._update_schritt)
+        b.fertig.connect(self._update_da)
+
+    def _update_schritt(self, text):
+        schritte = [z[2:] for z in text.splitlines() if z.startswith("» ")]
+        if schritte:
+            self.update_text.setText(schritte[-1])
 
     def _update_da(self, rc, aus, fehler):
         self.update_k.setEnabled(True)
@@ -2080,11 +2123,11 @@ class Einstellungen(QWidget):
         except ValueError:
             d = None
         if d is None:
-            self.update_text.setText(fehler.strip()[-300:] or "Die Suche ist fehlgeschlagen.")
+            self.update_text.setText("\n".join(z for z in fehler.splitlines() if not z.startswith("» ")).strip()[-300:] or txt("Die Suche ist fehlgeschlagen."))
         elif not d["vorhanden"]:
-            self.update_text.setText("Es gibt nichts Neueres.")
+            self.update_text.setText(txt("Es gibt nichts Neueres."))
         else:
-            self.update_text.setText(f"**Neu: {d['neu']}**\n\n{d['aenderungen']}")
+            self.update_text.setText(txt("**Neu: {0}**\n\n{1}").format(d['neu'], d['aenderungen']))
             self.update_los.show()
 
     def update_installieren(self):
@@ -2094,22 +2137,22 @@ class Einstellungen(QWidget):
                 subprocess.Popen([prog, *vor, "/usr/local/bin/sicherung.sh", "update-fenster"], start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
-        QMessageBox.information(self, "Installieren", "Bitte in einem Terminal ausführen:\n\nsicherung.sh update")
+        QMessageBox.information(self, txt("Installieren"), txt("Bitte in einem Terminal ausführen:\n\nsicherung.sh update"))
 
     def _zeitplan(self, v):
         f = QFormLayout()
         v.addLayout(f)
-        self.taeglich, self.zeit = QCheckBox("tägliche Sicherung um"), self._uhr()
-        self.wecken = QCheckBox("dafür aus dem Standby aufwachen und danach wieder schlafen")
-        self.cloud_an, self.cloudzeit = QCheckBox("jeden Tag in die Cloud sichern, um"), self._uhr()
-        self.bericht, self.berichtstag, self.berichtszeit = QCheckBox("Wochenbericht erstellen am"), QComboBox(), self._uhr()
+        self.taeglich, self.zeit = QCheckBox(txt("tägliche Sicherung um")), self._uhr()
+        self.wecken = QCheckBox(txt("dafür aus dem Standby aufwachen und danach wieder schlafen"))
+        self.cloud_an, self.cloudzeit = QCheckBox(txt("jeden Tag in die Cloud sichern, um")), self._uhr()
+        self.bericht, self.berichtstag, self.berichtszeit = QCheckBox(txt("Wochenbericht erstellen am")), QComboBox(), self._uhr()
         for k, t in self.TAGE:
             self.berichtstag.addItem(t, k)
-        self.einstecken = QCheckBox("externe Platten beim Einstecken automatisch sichern")
-        self.umfrage = QCheckBox("vorher fragen, wenn ich die Platte gerade geöffnet habe")
-        self.abschalten = QCheckBox("externe Platten nach der Sicherung abschalten (empfohlen)")
-        self.abschalten.setToolTip("Abgeschaltet kommt auch ein Trojaner nicht an die Sicherung. Ohne Haken bleibt die Platte angeschlossen und\n"
-                                   "wird wieder für dich eingehängt, wenn sie es vorher war. Vor dem Abziehen dann selbst auswerfen.")
+        self.einstecken = QCheckBox(txt("externe Platten beim Einstecken automatisch sichern"))
+        self.umfrage = QCheckBox(txt("vorher fragen, wenn ich die Platte gerade geöffnet habe"))
+        self.abschalten = QCheckBox(txt("externe Platten nach der Sicherung abschalten (empfohlen)"))
+        self.abschalten.setToolTip(txt("Abgeschaltet kommt auch ein Trojaner nicht an die Sicherung. Ohne Haken bleibt die Platte angeschlossen und\n"
+                                   "wird wieder für dich eingehängt, wenn sie es vorher war. Vor dem Abziehen dann selbst auswerfen."))
         for teile in ((self.taeglich, self.zeit), (self.wecken,), (self.cloud_an, self.cloudzeit),
                       (self.bericht, self.berichtstag, self.berichtszeit), (self.einstecken,), (self.umfrage,), (self.abschalten,)):
             z = QHBoxLayout()
@@ -2117,23 +2160,23 @@ class Einstellungen(QWidget):
                 z.addWidget(w)
             z.addStretch()
             f.addRow(z)
-        self._text(v, "Während der Sicherung gehört eine externe Platte allein dem Programm, in Dolphin ist sie solange weg. Ist darauf "
-                      "noch eine Datei geöffnet, wird nicht gesichert, und du bekommst eine Meldung.")
-        self._text(v, "Hat der Rechner zur eingestellten Zeit geschlafen oder war aus, wird die Sicherung nachgeholt, sobald er "
+        self._text(v, txt("Während der Sicherung gehört eine externe Platte allein dem Programm, in Dolphin ist sie solange weg. Ist darauf "
+                      "noch eine Datei geöffnet, wird nicht gesichert, und du bekommst eine Meldung."))
+        self._text(v, txt("Hat der Rechner zur eingestellten Zeit geschlafen oder war aus, wird die Sicherung nachgeholt, sobald er "
                       "läuft und du angemeldet bist. Die tägliche Sicherung schreibt auf die interne Platte. Gibt es keine, prüft sie "
                       "nur die Köder und erinnert dich an die externe Platte. Steht die Cloud später als die tägliche Sicherung, wartet sie, "
-                      "bis diese fertig ist.")
+                      "bis diese fertig ist."))
 
     def _cloud(self, v):
         f = QFormLayout()
         v.addLayout(f)
         self.art = QComboBox()
-        for t, d in (("Keine Cloud", ""), ("Hetzner Storage Box oder eigener Server (SFTP)", "sftp"),
-                     ("S3-Speicher", "s3"), ("Backblaze B2", "b2"), ("Google Drive (über rclone)", "rclone")):
+        for t, d in ((txt("Keine Cloud"), ""), (txt("Hetzner Storage Box oder eigener Server (SFTP)"), "sftp"),
+                     (txt("S3-Speicher"), "s3"), (txt("Backblaze B2"), "b2"), (txt("Google Drive (über rclone)"), "rclone")):
             self.art.addItem(t, d)
-        f.addRow("Speicher:", self.art)
+        f.addRow(txt("Speicher:"), self.art)
         self.zugang = QLabel()
-        self.zugang_k = QPushButton("Zugang einrichten ...")
+        self.zugang_k = QPushButton(txt("Zugang einrichten ..."))
         self.zugang_k.clicked.connect(self.zugang_neu)
         z = QHBoxLayout()
         z.addWidget(self.zugang, 1)
@@ -2141,144 +2184,144 @@ class Einstellungen(QWidget):
         self.zeile_zugang = QWidget()
         self.zeile_zugang.setLayout(z)
         z.setContentsMargins(0, 0, 0, 0)
-        f.addRow("Zugang:", self.zeile_zugang)
+        f.addRow(txt("Zugang:"), self.zeile_zugang)
         self.ort = QLineEdit()
-        f.addRow("Ordner:", self.ort)
+        f.addRow(txt("Ordner:"), self.ort)
         self.s1, self.s2 = QLineEdit(), QLineEdit()
         self.s2.setEchoMode(QLineEdit.EchoMode.Password)
         for w in (self.s1, self.s2):
-            w.setPlaceholderText("leer lassen = unverändert")
-        f.addRow("Schlüssel-ID:", self.s1)
-        f.addRow("Geheimer Schlüssel:", self.s2)
+            w.setPlaceholderText(txt("leer lassen = unverändert"))
+        f.addRow(txt("Schlüssel-ID:"), self.s1)
+        f.addRow(txt("Geheimer Schlüssel:"), self.s2)
         self.limit = self._zahl(0, 9999999, " KiB/s")
-        self.limit.setSpecialValueText("unbegrenzt")
-        f.addRow("Höchstens hochladen:", self.limit)
-        self.zwei, self.limit2 = QCheckBox("von"), self._zahl(0, 9999999, " KiB/s")
-        self.limit2.setSpecialValueText("unbegrenzt")
+        self.limit.setSpecialValueText(txt("unbegrenzt"))
+        f.addRow(txt("Höchstens hochladen:"), self.limit)
+        self.zwei, self.limit2 = QCheckBox(txt("von")), self._zahl(0, 9999999, " KiB/s")
+        self.limit2.setSpecialValueText(txt("unbegrenzt"))
         self.von, self.bis = self._uhr(), self._uhr()
         z = QHBoxLayout()
         z.setContentsMargins(0, 0, 0, 0)
-        for w in (self.zwei, self.von, QLabel("bis"), self.bis, QLabel("stattdessen"), self.limit2):
+        for w in (self.zwei, self.von, QLabel(txt("bis")), self.bis, QLabel(txt("stattdessen")), self.limit2):
             z.addWidget(w)
         z.addStretch()
         self.zeile_zwei = QWidget()
         self.zeile_zwei.setLayout(z)
-        f.addRow("Zu anderer Zeit:", self.zeile_zwei)
+        f.addRow(txt("Zu anderer Zeit:"), self.zeile_zwei)
         self.umrechnung = QLabel()
         self.umrechnung.setStyleSheet(f"color:{GRAU}")
         f.addRow("", self.umrechnung)
-        self.cloud_container = QCheckBox("auch die VeraCrypt-Container")
-        f.addRow("Inhalt:", self.cloud_container)
-        self.akku = QCheckBox("auch im Akkubetrieb")
-        self.getaktet = QCheckBox("auch in getakteten Netzen, zum Beispiel über das Handy")
-        f.addRow("Hochladen:", self.akku)
+        self.cloud_container = QCheckBox(txt("auch die VeraCrypt-Container"))
+        f.addRow(txt("Inhalt:"), self.cloud_container)
+        self.akku = QCheckBox(txt("auch im Akkubetrieb"))
+        self.getaktet = QCheckBox(txt("auch in getakteten Netzen, zum Beispiel über das Handy"))
+        f.addRow(txt("Hochladen:"), self.akku)
         f.addRow("", self.getaktet)
         self.cform = f
         z = QHBoxLayout()
-        self.test_k = QPushButton("Verbindung testen")
+        self.test_k = QPushButton(txt("Verbindung testen"))
         self.test_k.clicked.connect(lambda: Ausgabe(
-            self, "Verbindung zur Cloud", "cloud-test", gut="In Ordnung.", schlecht="Hat nicht geklappt.").show())
+            self, txt("Verbindung zur Cloud"), "cloud-test", gut=txt("In Ordnung."), schlecht=txt("Hat nicht geklappt.")).show())
         z.addWidget(self.test_k)
         z.addStretch()
         v.addLayout(z)
-        self._text(v, "Alles wird schon auf diesem Rechner verschlüsselt. Der Anbieter sieht nur unlesbare Daten. In der Cloud "
-                      "wird nie etwas gelöscht, außer du stellst es unter „Aufbewahrung“ ein. Was hochgeladen wird, steht unter „Cloud-Auswahl“, wann unter „Zeitplan“.")
+        self._text(v, txt("Alles wird schon auf diesem Rechner verschlüsselt. Der Anbieter sieht nur unlesbare Daten. In der Cloud "
+                      "wird nie etwas gelöscht, außer du stellst es unter „Aufbewahrung“ ein. Was hochgeladen wird, steht unter „Cloud-Auswahl“, wann unter „Zeitplan“."))
 
     def _cloudliste(self, v):
-        self._text(v, "Diese Ordner und Dateien gehen in die Cloud. Ohne Haken bleibt der Eintrag stehen, wird aber "
-                      "nicht hochgeladen. Der Systemteil kommt immer mit.")
+        self._text(v, txt("Diese Ordner und Dateien gehen in die Cloud. Ohne Haken bleibt der Eintrag stehen, wird aber "
+                      "nicht hochgeladen. Der Systemteil kommt immer mit."))
         self.cloudpfade = Pfadliste()
         self.cloudpfade.liste.setMinimumHeight(330)
         v.addWidget(self.cloudpfade, 1)
-        k = QPushButton("Gesamtgröße berechnen (gespeicherter Stand)")
+        k = QPushButton(txt("Gesamtgröße berechnen (gespeicherter Stand)"))
         k.clicked.connect(lambda: Ausgabe(
-            self, "Größe der Cloud-Auswahl", "cloud-groesse", gut="Fertig.", schlecht="Fertig. Einzelne Einträge waren nicht lesbar.").show())
+            self, txt("Größe der Cloud-Auswahl"), "cloud-groesse", gut=txt("Fertig."), schlecht=txt("Fertig. Einzelne Einträge waren nicht lesbar.")).show())
         v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def _aufbewahrung(self, v):
         f = QFormLayout()
         v.addLayout(f)
-        self.tage, self.monate = self._zahl(1, 9999, " Tage"), self._zahl(0, 9999, " Monate")
-        self.monate.setSpecialValueText("unbegrenzt")
-        self.aufraeumen = self._zahl(1, 999, " Tage")
-        f.addRow("Interne Platte, jeden Tag behalten:", self.tage)
-        f.addRow("Danach einen Stand pro Monat:", self.monate)
-        f.addRow("Freien Platz zurückgewinnen alle:", self.aufraeumen)
-        self._text(v, "Verkürzt du die Zeiten, löscht der nächste Lauf ältere Stände auf der internen Platte endgültig. Auf "
-                      "externen Platten bleibt jeder Tag für immer erhalten.")
-        self.wolke_weg = QCheckBox("In der Cloud alte Stände löschen")
-        self.wolke_tage, self.wolke_monate = self._zahl(1, 9999, " Tage"), self._zahl(0, 9999, " Monate")
-        self.wolke_monate.setSpecialValueText("unbegrenzt")
+        self.tage, self.monate = self._zahl(1, 9999, txt(" Tage")), self._zahl(0, 9999, txt(" Monate"))
+        self.monate.setSpecialValueText(txt("unbegrenzt"))
+        self.aufraeumen = self._zahl(1, 999, txt(" Tage"))
+        f.addRow(txt("Interne Platte, jeden Tag behalten:"), self.tage)
+        f.addRow(txt("Danach einen Stand pro Monat:"), self.monate)
+        f.addRow(txt("Freien Platz zurückgewinnen alle:"), self.aufraeumen)
+        self._text(v, txt("Verkürzt du die Zeiten, löscht der nächste Lauf ältere Stände auf der internen Platte endgültig. Auf "
+                      "externen Platten bleibt jeder Tag für immer erhalten."))
+        self.wolke_weg = QCheckBox(txt("In der Cloud alte Stände löschen"))
+        self.wolke_tage, self.wolke_monate = self._zahl(1, 9999, txt(" Tage")), self._zahl(0, 9999, txt(" Monate"))
+        self.wolke_monate.setSpecialValueText(txt("unbegrenzt"))
         f = QFormLayout()
         v.addLayout(f)
         f.addRow(self.wolke_weg)
-        f.addRow("In der Cloud jeden Tag behalten:", self.wolke_tage)
-        f.addRow("Danach einen Stand pro Monat:", self.wolke_monate)
-        self._text(v, "Ohne Haken bleibt in der Cloud alles für immer erhalten, und der Platzbedarf wächst. Das ist die sicherste Einstellung. "
-                      "Bei offenem Trojaner-Alarm wird nirgends etwas gelöscht.")
+        f.addRow(txt("In der Cloud jeden Tag behalten:"), self.wolke_tage)
+        f.addRow(txt("Danach einen Stand pro Monat:"), self.wolke_monate)
+        self._text(v, txt("Ohne Haken bleibt in der Cloud alles für immer erhalten, und der Platzbedarf wächst. Das ist die sicherste Einstellung. "
+                      "Bei offenem Trojaner-Alarm wird nirgends etwas gelöscht."))
 
     def _warnungen(self, v):
         f = QFormLayout()
         v.addLayout(f)
         z = QHBoxLayout()
         self.tg = QLabel()
-        k = QPushButton("Einrichten ...")
+        k = QPushButton(txt("Einrichten ..."))
         k.clicked.connect(self.telegram)
         z.addWidget(self.tg, 1)
         z.addWidget(k)
-        f.addRow("Telegram:", z)
-        self.bot = QCheckBox("Befehle „Bericht“, „Sichern“ und „Cloud“ annehmen")
-        self.bot.setToolTip("Schick deinem Bot /bericht, /sichern (interne Platte) oder /cloud. Er reagiert nur auf deinen Chat und kann "
-                            "sonst nichts. Im Standby antwortet der Rechner erst nach dem Aufwachen.")
+        f.addRow(txt("Telegram:"), z)
+        self.bot = QCheckBox(txt("Befehle „Bericht“, „Sichern“ und „Cloud“ annehmen"))
+        self.bot.setToolTip(txt("Schick deinem Bot /bericht, /sichern (interne Platte) oder /cloud. Er reagiert nur auf deinen Chat und kann "
+                            "sonst nichts. Im Standby antwortet der Rechner erst nach dem Aufwachen."))
         f.addRow("", self.bot)
-        self.erinnern = self._zahl(1, 999, " Tagen")
-        f.addRow("An externe Platte erinnern nach:", self.erinnern)
+        self.erinnern = self._zahl(1, 999, txt(" Tagen"))
+        f.addRow(txt("An externe Platte erinnern nach:"), self.erinnern)
         self.grenzen = {}           # je Quelle, wird beim Laden gefüllt
         self.gform = QFormLayout()
         v.addLayout(self.gform)
-        self.kaputt = self._zahl(1, 9999999, " Dateien")
-        f.addRow("Alarm bei unlesbar gewordenen ab:", self.kaputt)
-        self._text(v, "Gezählt werden Dateien, die seit dem letzten Stand geändert wurden oder verschwunden sind. „Unlesbar "
+        self.kaputt = self._zahl(1, 9999999, txt(" Dateien"))
+        f.addRow(txt("Alarm bei unlesbar gewordenen ab:"), self.kaputt)
+        self._text(v, txt("Gezählt werden Dateien, die seit dem letzten Stand geändert wurden oder verschwunden sind. „Unlesbar "
                       "geworden“ sind Dateien, deren Inhalt nicht mehr zu ihrer Endung passt, wie nach einem "
-                      "Verschlüsselungstrojaner.")
+                      "Verschlüsselungstrojaner."))
 
     def _ausschluss(self, v):
-        self._text(v, "Was nie gesichert wird: ein Muster pro Zeile, # leitet einen Kommentar ein. Ein Stern steht für "
-                      "beliebige Zeichen, zwei Sterne für beliebig viele Ordner. Beispiel: *.gguf")
+        self._text(v, txt("Was nie gesichert wird: ein Muster pro Zeile, # leitet einen Kommentar ein. Ein Stern steht für "
+                      "beliebige Zeichen, zwei Sterne für beliebig viele Ordner. Beispiel: *.gguf"))
         self.ausschluss = QPlainTextEdit()
         self.ausschluss.setFont(QFont("monospace"))
         self.ausschluss.setMinimumHeight(380)
         v.addWidget(self.ausschluss, 1)
 
-        self._text(v, "Aus dem Systemteil weglassen: ein vollständiger Pfad pro Zeile, zum Beispiel /etc/firma")
+        self._text(v, txt("Aus dem Systemteil weglassen: ein vollständiger Pfad pro Zeile, zum Beispiel /etc/firma"))
         self.sysaus = QPlainTextEdit()
         self.sysaus.setFont(QFont("monospace"))
         self.sysaus.setFixedHeight(110)
         v.addWidget(self.sysaus)
 
     def _zusatz(self, v):
-        self._text(v, "Trotzdem sichern: Dateien, die sonst durch die Ausschlüsse fallen würden.")
+        self._text(v, txt("Trotzdem sichern: Dateien, die sonst durch die Ausschlüsse fallen würden."))
         self.trotzdem = Pfadliste()
         self.trotzdem.liste.setMinimumHeight(140)
         v.addWidget(self.trotzdem)
-        self._text(v, "VeraCrypt-Container und Ordner damit. Sie werden jedes Mal ganz gelesen, weil Datum und Größe bei "
-                      "ihnen nichts über Änderungen aussagen.")
+        self._text(v, txt("VeraCrypt-Container und Ordner damit. Sie werden jedes Mal ganz gelesen, weil Datum und Größe bei "
+                      "ihnen nichts über Änderungen aussagen."))
         self.container = Pfadliste()
         self.container.liste.setMinimumHeight(140)
         v.addWidget(self.container)
 
     def _sicherheit(self, v):
-        self._text(v, "Prüft, ob Skripte, Passwörter und Archive vor deinen eigenen Programmen geschützt sind.")
-        k = QPushButton("Schutz prüfen")
-        k.clicked.connect(lambda: Ausgabe(self, "Schutz prüfen", "schutz", gut="Alles geschützt.",
-                                          schlecht="Mindestens ein Punkt ist offen. Bitte die Zeilen mit ❌ ansehen.").show())
+        self._text(v, txt("Prüft, ob Skripte, Passwörter und Archive vor deinen eigenen Programmen geschützt sind."))
+        k = QPushButton(txt("Schutz prüfen"))
+        k.clicked.connect(lambda: Ausgabe(self, txt("Schutz prüfen"), "schutz", gut=txt("Alles geschützt."),
+                                          schlecht=txt("Mindestens ein Punkt ist offen. Bitte die Zeilen mit ❌ ansehen.")).show())
         v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
-        self._text(v, "Notfallblatt: Passwort, Orte der Sicherungen und Anleitung zum Zurückholen auf einer Seite, für deine wichtigen Papiere.")
-        self.blatt_k = QPushButton("Notfallblatt drucken ...")
+        self._text(v, txt("Notfallblatt: Passwort, Orte der Sicherungen und Anleitung zum Zurückholen auf einer Seite, für deine wichtigen Papiere."))
+        self.blatt_k = QPushButton(txt("Notfallblatt drucken ..."))
         self.blatt_k.clicked.connect(self.notfallblatt)
         v.addWidget(self.blatt_k, alignment=Qt.AlignmentFlag.AlignLeft)
-        self._text(v, "Dein eingerichtetes Passwort kommt automatisch darauf, dafür wird dein Linux-Passwort gebraucht. "
-                      "Netzwerkdrucker und der Druckdienst können eine Kopie behalten.")
+        self._text(v, txt("Dein eingerichtetes Passwort kommt automatisch darauf, dafür wird dein Linux-Passwort gebraucht. "
+                      "Netzwerkdrucker und der Druckdienst können eine Kopie behalten."))
 
     def notfallblatt(self):
         self.blatt_k.setEnabled(False)
@@ -2289,16 +2332,16 @@ class Einstellungen(QWidget):
             if rc == 0 and passwort:
                 blatt_drucken(self, passwort, self.ziele())
             elif rc not in (126, 127) or not fehler.strip():       # 126: im Passwortfenster abgebrochen
-                QMessageBox.warning(self, "Notfallblatt", "Das Passwort ließ sich nicht lesen. " + fehler.strip()[-300:])
+                QMessageBox.warning(self, txt("Notfallblatt"), txt("Das Passwort ließ sich nicht lesen. ") + fehler.strip()[-300:])
         skript(self, "passwort-zeigen").fertig.connect(fertig)
 
     def ziele(self):
         s = self.f.ueber.h_status or {}
-        z = [f"Externe Platte „{e['name']}“, Ordner restic-archiv" for e in s.get("externe") or []]
+        z = [txt("Externe Platte „{0}“, Ordner restic-archiv").format(e['name']) for e in s.get("externe") or []]
         if s.get("intern"):
-            z.append(f"Interne Platte „{s['intern']['name']}“ in diesem Rechner, Ordner restic-archiv")
+            z.append(txt("Interne Platte „{0}“ in diesem Rechner, Ordner restic-archiv").format(s['intern']['name']))
         cloud = self.alt["conf"]["CLOUD_ARCHIV"]
-        return z + ([f"Cloud: {cloud}. Konto: ______________________________"] if cloud else [])
+        return z + ([txt("Cloud: {0}. Konto: ______________________________").format(cloud)] if cloud else [])
 
     # --- Lesen ---
     @staticmethod
@@ -2360,10 +2403,10 @@ class Einstellungen(QWidget):
             self.gform.removeRow(0)
         self.grenzen = {}
         for q in quellen:
-            w = self.grenzen[q[0]] = self._zahl(1, 9999999, " Dateien")
+            w = self.grenzen[q[0]] = self._zahl(1, 9999999, txt(" Dateien"))
             w.setValue(zahl(q[3] if len(q) > 3 else "", 2000))
             w.valueChanged.connect(self.anzeigen)
-            self.gform.addRow(f"Alarm bei „{QUELLEN.get(q[0], q[0])}“ ab:", w)
+            self.gform.addRow(txt("Alarm bei „{0}“ ab:").format(QUELLEN.get(q[0], q[0])), w)
         self.cloudpfade.setze(self._datei("cloud.txt"))
         self.trotzdem.setze(self._datei("trotzdem-sichern.txt"))
         self.container.setze(self._datei("container.txt"))
@@ -2420,22 +2463,22 @@ class Einstellungen(QWidget):
         art = self.art.currentData()
         s = (self.f.ueber.h_status if hasattr(self.f, "ueber") else None) or {}
         z = s.get("zugang") or []
-        self.zugang.setText(f"{z[0]}@{z[1]}, Port {z[2]}" if art == "sftp" and len(z) == 3 else
-                            f"rclone-Zugang „{self.rclone_name}“" if art == "rclone" and self.rclone_name else "noch keiner")
-        self.tg.setText("eingerichtet" if s.get("telegram") else "nicht eingerichtet")
+        self.zugang.setText(txt("{0}@{1}, Port {2}").format(z[0], z[1], z[2]) if art == "sftp" and len(z) == 3 else
+                            txt("rclone-Zugang „{0}“").format(self.rclone_name) if art == "rclone" and self.rclone_name else txt("noch keiner"))
+        self.tg.setText(txt("eingerichtet") if s.get("telegram") else txt("nicht eingerichtet"))
         self.bot.setEnabled(bool(s.get("telegram")) or self.bot.isChecked())
         for w, an in ((self.zeile_zugang, art in ("sftp", "rclone")), (self.ort, bool(art)), (self.s1, art in ("s3", "b2")),
                       (self.s2, art in ("s3", "b2")), (self.limit, bool(art)),
                       (self.zeile_zwei, bool(art)), (self.umrechnung, bool(art)), (self.cloud_container, bool(art)),
                       (self.akku, bool(art)), (self.getaktet, bool(art))):
             self.cform.setRowVisible(w, an)
-        self.cform.labelForField(self.ort).setText({"s3": "Adresse:", "b2": "Bucket und Ordner:"}.get(art, "Ordner:"))
-        self.ort.setPlaceholderText({"s3": "https://s3.anbieter.de/bucket", "b2": "bucket:ordner"}.get(art, "restic-archiv"))
+        self.cform.labelForField(self.ort).setText({"s3": txt("Adresse:"), "b2": txt("Bucket und Ordner:")}.get(art, txt("Ordner:")))
+        self.ort.setPlaceholderText({"s3": txt("https://s3.anbieter.de/bucket"), "b2": txt("bucket:ordner")}.get(art, "restic-archiv"))
         for w in (self.von, self.bis, self.limit2):
             w.setEnabled(self.zwei.isChecked())
-        mbit = lambda w: f"{w.value() * 8192 / 1e6:.1f} Mbit/s".replace(".", ",") if w.value() else "unbegrenzt"
-        self.umrechnung.setText(f"entspricht {mbit(self.limit)}" + (f", im Zeitfenster {mbit(self.limit2)}" if self.zwei.isChecked() else "")
-                                + ". Gilt auch für einen laufenden Upload.")
+        mbit = lambda w: txt("{0:.1f} Mbit/s").format(w.value() * 8192 / 1e6).replace(".", txt(",")) if w.value() else txt("unbegrenzt")
+        self.umrechnung.setText(txt("entspricht {0}").format(mbit(self.limit)) + (txt(", im Zeitfenster {0}").format(mbit(self.limit2)) if self.zwei.isChecked() else "")
+                                + txt(". Gilt auch für einen laufenden Upload."))
         for w in (self.wolke_tage, self.wolke_monate):
             w.setEnabled(self.wolke_weg.isChecked() and not self.wolke_eigen)
         self.zeit.setEnabled(self.taeglich.isChecked())
@@ -2450,29 +2493,29 @@ class Einstellungen(QWidget):
         # Getestet wird der gespeicherte Stand
         self.test_k.setEnabled(bool(art) and not neu)
         if neu:
-            self.meldung.setText("Nicht gespeicherte Änderungen")
-        elif self.meldung.text() == "Nicht gespeicherte Änderungen":
+            self.meldung.setText(txt("Nicht gespeicherte Änderungen"))
+        elif self.meldung.text() == txt("Nicht gespeicherte Änderungen"):
             self.meldung.setText("")
 
     def speichern(self):
         d = self.aenderungen()
         conf = d.get("conf", {})
         if self.fremd and "CLOUD_ARCHIV" in conf and QMessageBox.question(
-                self, "Cloudziel ersetzen?", "Bisher ist von Hand ein anderes Ziel eingetragen. Ersetzen?") \
+                self, txt("Cloudziel ersetzen?"), txt("Bisher ist von Hand ein anderes Ziel eingetragen. Ersetzen?")) \
                 != QMessageBox.StandardButton.Yes:
             return
         if self.zwei.isChecked() and self.von.time() == self.bis.time():
-            QMessageBox.information(self, "Zeitfenster", "Anfang und Ende des Zeitfensters sind gleich.")
+            QMessageBox.information(self, txt("Zeitfenster"), txt("Anfang und Ende des Zeitfensters sind gleich."))
             return
         if conf.get("CLOUD_ARCHIV", "").startswith("sftp:") and not (self.f.ueber.h_status or {}).get("zugang"):
-            QMessageBox.information(self, "Zugang fehlt", "Bitte zuerst unter „Cloud“ den Zugang einrichten.")
+            QMessageBox.information(self, txt("Zugang fehlt"), txt("Bitte zuerst unter „Cloud“ den Zugang einrichten."))
             return
         if self.art.currentData() == "rclone" and not self.rclone_name:
-            QMessageBox.information(self, "Zugang fehlt", "Bitte zuerst unter „Cloud“ den Zugang einrichten.")
+            QMessageBox.information(self, txt("Zugang fehlt"), txt("Bitte zuerst unter „Cloud“ den Zugang einrichten."))
             return
         if conf.get("CLOUD_BEHALTEN", "()") != "()" and QMessageBox.warning(
-                self, "In der Cloud löschen?", "Ab jetzt löscht jeder Upload Stände, die älter sind, endgültig aus der Cloud. "
-                "Das lässt sich nicht rückgängig machen. Fortfahren?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                self, txt("In der Cloud löschen?"), txt("Ab jetzt löscht jeder Upload Stände, die älter sind, endgültig aus der Cloud. "
+                "Das lässt sich nicht rückgängig machen. Fortfahren?"), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         if "BEHALTEN_TAEGLICH" in conf:
@@ -2480,8 +2523,8 @@ class Einstellungen(QWidget):
             viel = lambda w: 10 ** 9 if w == "unlimited" else int(w)
             n = re.findall(r"\d+|unlimited", conf["BEHALTEN_TAEGLICH"])
             if any(viel(x) < viel(y) for x, y in zip(n, a)) and QMessageBox.warning(
-                    self, "Ältere Stände löschen?", "Mit den kürzeren Zeiten löscht der nächste Lauf ältere Stände auf der internen Platte. "
-                    "Das lässt sich nicht rückgängig machen. Fortfahren?",
+                    self, txt("Ältere Stände löschen?"), txt("Mit den kürzeren Zeiten löscht der nächste Lauf ältere Stände auf der internen Platte. "
+                    "Das lässt sich nicht rückgängig machen. Fortfahren?"),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
                 return
@@ -2490,22 +2533,23 @@ class Einstellungen(QWidget):
         if not d:
             self.alt = self.werte()
             self.anzeigen()
-            self.meldung.setText("Gespeichert.")
+            self.meldung.setText(txt("Gespeichert."))
             return
         self.setEnabled(False)
-        self.meldung.setText("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ...")
+        self.meldung.setText(txt("Bitte dein Linux-Passwort eingeben, wenn danach gefragt wird ..."))
 
         def fertig(rc, _, fehler):
             self.setEnabled(True)
+            schon = txt("Die Einstellungen sind gespeichert, aber der Zeitplan ließ sich nicht ganz umstellen.")      # aus verwalten.sh
             if rc:
-                if "sind gespeichert" in fehler:
+                if schon in fehler:
                     self.laden()
                 self.anzeigen()
-                QMessageBox.warning(self, "Bitte ansehen" if "sind gespeichert" in fehler else "Nicht gespeichert",
-                                    fehler.strip()[-600:] or "Abgebrochen.")
+                QMessageBox.warning(self, txt("Bitte ansehen") if schon in fehler else txt("Nicht gespeichert"),
+                                    fehler.strip()[-600:] or txt("Abgebrochen."))
                 return
             self.laden()
-            self.meldung.setText("Gespeichert.")
+            self.meldung.setText(txt("Gespeichert."))
             self.f.ueber.laden()
             if "CLOUD_ARCHIV" in conf:
                 self.f.ueber.cloud_laden()
@@ -2558,8 +2602,8 @@ class Fenster(QMainWindow):
         self.proto = Protokoll()
         self.ueber = Uebersicht(self)
         self.einst = Einstellungen(self)
-        for w, t in ((self.ueber, "Übersicht"), (self.zurueck, "Zurückholen"), (self.proto, "Protokoll"),
-                     (self.einst, "Einstellungen")):
+        for w, t in ((self.ueber, txt("Übersicht")), (self.zurueck, txt("Zurückholen")), (self.proto, txt("Protokoll")),
+                     (self.einst, txt("Einstellungen"))):
             self.tabs.addTab(w, t)
         self.tabs.currentChanged.connect(self.gewechselt)
         self.setStyleSheet("#karte{border:1px solid rgba(128,128,128,90);border-radius:8px;}"
@@ -2567,12 +2611,12 @@ class Fenster(QMainWindow):
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.leiste = QSystemTrayIcon(self)
             m = QMenu(self)
-            m.addAction("Öffnen", self.zeigen)
-            self.auto = QAction("Beim Anmelden starten", m, checkable=True, checked=os.path.exists(AUTOSTART))
+            m.addAction(txt("Öffnen"), self.zeigen)
+            self.auto = QAction(txt("Beim Anmelden starten"), m, checkable=True, checked=os.path.exists(AUTOSTART))
             self.auto.toggled.connect(self.autostart)
             m.addAction(self.auto)
             m.addSeparator()
-            m.addAction("Beenden", self.beenden)
+            m.addAction(txt("Beenden"), self.beenden)
             self.leiste.setContextMenu(m)
             self.leiste.activated.connect(
                 lambda g: self.zeigen() if g == QSystemTrayIcon.ActivationReason.Trigger else None)
@@ -2593,13 +2637,13 @@ class Fenster(QMainWindow):
         self.zurueck.ziele(u.intern, list(u.externe))
         farben = [k.farbe for k in (*([u.h] if u.intern else []), u.cloud, *u.externe.values())]
         farbe = ROT if u.h_status and u.h_status.get("alarm") else next((f for f in (ROT, GELB, GRUEN) if f in farben), GRAU)
-        text = {ROT: "Bitte nachsehen", GELB: "Hinweis vorhanden", GRUEN: "Alles in Ordnung"}.get(farbe, "")
+        text = {ROT: txt("Bitte nachsehen"), GELB: txt("Hinweis vorhanden"), GRUEN: txt("Alles in Ordnung")}.get(farbe, "")
         if any(u.fort.values()):
-            text = "Sicherung läuft"
+            text = txt("Sicherung läuft")
         self.setWindowIcon(symbol(farbe))
         if self.leiste:
             self.leiste.setIcon(symbol(farbe))
-            self.leiste.setToolTip(f"Restwell: {text}")
+            self.leiste.setToolTip(txt("Restwell: {0}").format(text))
 
     def autostart(self, an):
         if an:
@@ -2649,11 +2693,11 @@ def neustart_erbitten(name):
     s.waitForBytesWritten(1000)
     antwort = bytes(s.readAll()) if s.waitForReadyRead(5000) else b""
     if antwort == b"ja":
-        print("Die Oberfläche startet sich mit der neuen Fassung neu.")
+        print(txt("Die Oberfläche startet sich mit der neuen Fassung neu."))
     elif antwort == b"spaeter":
-        print("Die Oberfläche ist gerade beschäftigt (offener Dialog oder Zurückholen). Bitte danach beenden und neu öffnen.")
+        print(txt("Die Oberfläche ist gerade beschäftigt (offener Dialog oder Zurückholen). Bitte danach beenden und neu öffnen."))
     else:   # Fassungen vor dieser kennen die Bitte noch nicht
-        print("Die Oberfläche läuft noch in der alten Fassung. Bitte einmal beenden (Symbol in der Leiste) und neu öffnen.")
+        print(txt("Die Oberfläche läuft noch in der alten Fassung. Bitte einmal beenden (Symbol in der Leiste) und neu öffnen."))
     return 0
 
 
@@ -2663,7 +2707,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Restwell")
     deutsch = QTranslator(app)   # Ja/Nein in den Rückfragen
-    if deutsch.load(QLocale("de_DE"), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+    if deutsch.load(QLocale(SPRACHE), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(deutsch)
     app.setDesktopFileName("sicherung")
     app.setQuitOnLastWindowClosed(False)

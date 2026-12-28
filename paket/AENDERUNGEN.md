@@ -1,5 +1,16 @@
 # Änderungen
 
+## Fassung 19 (Testversion 17)
+- Beim Update zeigt jeder Abschnitt, bei welchem Schritt er ist: Verbinden, Laden (mit Menge), Vergleichen, Systemteil sammeln
+- Ein neuer Stand in der Cloud gilt erst als vollständig, wenn das dort bestätigt ist. So wählt auch ein neuer Rechner nie von
+  selbst einen unvollständigen. Ältere Stände gelten wie bisher
+- Gibt es gar keinen vollständigen Stand, wählt die Wiederherstellung nicht mehr von selbst einen unvollständigen
+- Restwell gibt es auch auf Englisch: Oberfläche, Terminal, Berichte und Telegram. Umstellen unter „Einstellungen“,
+  „Sprache / Language“ oder mit `sicherung.sh sprache en`. Wer schon eingerichtet ist, behält Deutsch. Weitere Sprachen sind je
+  eine Datei in `paket/sprachen`
+- Neue Rechner mit anderer Systemsprache: Cloud-Auswahl und Köderdatei benutzen die Ordner, die es dort gibt, etwa `Documents`
+- Die Versionsangabe heißt jetzt „Restwell 19“
+
 ## Fassung 19 (Testversion 16)
 - Zwischenstände bleiben, bis wirklich ein vollständiger Stand da ist
 - Übersicht und Bericht zählen unvollständige Stände nicht mehr als vollständige Sicherung, sondern zeigen sie gelb an

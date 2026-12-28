@@ -11,6 +11,13 @@ import random
 import sys
 from collections import Counter
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    from sprache import txt     # noqa: E402
+except Exception:               # ohne Übersetzung geht es auf Deutsch weiter
+    def txt(text):
+        return text
+
 ZIP = (b"PK\x03\x04", b"PK\x05\x06")
 OLE = (b"\xd0\xcf\x11\xe0",)
 KOPF = {   # Dateiendung -> erlaubte Anfänge
@@ -75,7 +82,7 @@ def main():
         elif "M" in art:
             geaendert.append(d["path"])
     if not fertig:
-        print(f"{quelle}: Vergleich mit dem letzten Stand war nicht möglich.")
+        print(txt("{0}: Vergleich mit dem letzten Stand war nicht möglich.").format(quelle))
         return 2
 
     weg_menge = set(weg)
@@ -86,22 +93,20 @@ def main():
         kandidaten = random.sample(kandidaten, STICHPROBE)
     kaputt = [p for p in kandidaten if kopf_kaputt(p)]
 
-    print(f"{quelle}: {len(neu)} neu, {len(geaendert)} geändert, {len(weg)} verschwunden"
-          + (f" (dazu {speicher} in Zwischenspeichern von Programmen, zählen nicht)" if speicher else ""))
+    print(txt("{0}: {1} neu, {2} geändert, {3} verschwunden").format(quelle, len(neu), len(geaendert), len(weg))
+          + (txt(" (dazu {0} in Zwischenspeichern von Programmen, zählen nicht)").format(speicher) if speicher else ""))
     gruende = []
     if len(geaendert) + len(weg) >= grenze:
-        gruende.append((f"ungewöhnlich viele Dateien geändert oder verschwunden "
-                        f"({len(geaendert) + len(weg)}, Grenze {grenze})", geaendert + weg))
+        gruende.append((txt("ungewöhnlich viele Dateien geändert oder verschwunden ({0}, Grenze {1})").format(len(geaendert) + len(weg), grenze), geaendert + weg))
     if len(kaputt) >= grenze_kaputt:
-        gruende.append((f"{len(kaputt)} Dateien, deren Inhalt nicht zur Endung passt "
-                        "(möglicherweise verschlüsselt)", kaputt))
+        gruende.append((txt("{0} Dateien, deren Inhalt nicht zur Endung passt (möglicherweise verschlüsselt)").format(len(kaputt)), kaputt))
     if len(umbenannt) >= grenze_kaputt:
-        gruende.append((f"{len(umbenannt)} Dateien haben eine zusätzliche Endung bekommen", umbenannt))
+        gruende.append((txt("{0} Dateien haben eine zusätzliche Endung bekommen").format(len(umbenannt)), umbenannt))
     for text, pfade in gruende:
-        print(f"  ALARM: {text}")
+        print(txt("  ALARM: {0}").format(text))
         for ordner, n in Counter(os.path.dirname(p) for p in pfade).most_common(3):
-            print(f"    {n}x in {ordner}")
-        print(f"    z. B. {pfade[0]}")
+            print(txt("    {0}x in {1}").format(n, ordner))
+        print(txt("    z. B. {0}").format(pfade[0]))
     return 10 if gruende else 0
 
 

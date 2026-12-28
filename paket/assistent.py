@@ -15,6 +15,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt  # noqa: E402
+
 VERWALTEN = "/usr/local/sbin/sicherung-verwalten"
 # Diese Arten sind nur Hüllen um andere Zugänge oder kein Speicher im Netz
 KEIN_ZIEL = {"alias", "crypt", "union", "combine", "chunker", "cache", "compress", "hasher", "local", "memory", "archive"}
@@ -23,14 +26,14 @@ PASST = {"ext4", "xfs", "btrfs", "ntfs", "exfat", "vfat"}
 
 
 def raus(text):
-    sys.exit("Abgebrochen: " + text)
+    sys.exit(txt("Abgebrochen: ") + text)
 
 
 # --- Zugänge von rclone -----------------------------------------------------------------------------
 def rclone_pruefen(name, text):
     """Genau ein Abschnitt mit einfachen Zeilen "schlüssel = wert"."""
     if not re.fullmatch(r"[\w.][\w. -]*", name, re.A):
-        raus("ungültiger Name des Zugangs")
+        raus(txt("ungültiger Name des Zugangs"))
     werte, drin = {}, False
     for z in text.splitlines():
         z = z.strip()
@@ -44,14 +47,14 @@ def rclone_pruefen(name, text):
         if not drin:
             continue
         if not trenner or not re.fullmatch(r"[a-z0-9_]+", k):
-            raus("Der rclone-Zugang sieht unerwartet aus")
+            raus(txt("Der rclone-Zugang sieht unerwartet aus"))
         werte[k] = w.strip()
     if "type" not in werte:
-        raus(f"Einen rclone-Zugang namens {name} gibt es nicht (oder rclone.conf ist mit einem Passwort verschlüsselt)")
+        raus(txt("Einen rclone-Zugang namens {0} gibt es nicht (oder rclone.conf ist mit einem Passwort verschlüsselt)").format(name))
     if werte["type"] in KEIN_ZIEL:
-        raus(f"Ein Zugang der Art „{werte['type']}“ geht nicht direkt. Bitte den eigentlichen Zugang dahinter nehmen")
+        raus(txt("Ein Zugang der Art „{0}“ geht nicht direkt. Bitte den eigentlichen Zugang dahinter nehmen").format(werte['type']))
     if VERBOTEN & werte.keys():
-        raus("Der rclone-Zugang startet eigene Programme, das ist hier nicht erlaubt")
+        raus(txt("Der rclone-Zugang startet eigene Programme, das ist hier nicht erlaubt"))
     return f"[{name}]\n" + "".join(f"{k} = {w}\n" for k, w in werte.items())
 
 
@@ -66,29 +69,29 @@ def ausfuehren():
         if plan.get("passwort"):
             if "\n" in plan["passwort"]:
                 raise ValueError
-            schritte.append(("restic-Passwort", ["passwort-setzen"], plan["passwort"] + "\n"))
+            schritte.append((txt("restic-Passwort"), ["passwort-setzen"], plan["passwort"] + "\n"))
         for q in plan.get("quellen") or []:
-            schritte.append((f"Ordner {q['name']}", ["ordner-neu", q["name"], q["pfad"]], ""))
+            schritte.append((txt("Ordner {0}").format(q['name']), ["ordner-neu", q["name"], q["pfad"]], ""))
         for wo, befehle in (("intern", {"neu": "intern-neu", "setzen": "intern-setzen"}),
                             ("extern", {"neu": "platte-neu", "aufnehmen": "platte-aufnehmen"})):
             p = plan.get(wo)
             if p:
-                schritte.append((f"{'Interne' if wo == 'intern' else 'Externe'} Platte {p['name']}",
+                schritte.append((txt("{0} Platte {1}").format(txt('Interne') if wo == 'intern' else txt('Externe'), p['name']),
                                  [befehle[p["art"]], p["name"], p["wo"], *p["quellen"]], ""))
         if plan.get("rclone"):
-            schritte.append(("Zugang zur Cloud", ["rclone-speichern", plan["rclone"]["name"]], plan["rclone"]["text"]))
+            schritte.append((txt("Zugang zur Cloud"), ["rclone-speichern", plan["rclone"]["name"]], plan["rclone"]["text"]))
         if plan.get("einstellen"):
-            schritte.append(("Einstellungen", ["einstellen"], json.dumps(plan["einstellen"])))
+            schritte.append((txt("Einstellungen"), ["einstellen"], json.dumps(plan["einstellen"])))
         if any(not isinstance(a, str) for _, b, _ in schritte for a in b):
             raise ValueError
     except (ValueError, KeyError, TypeError):
-        raus("unlesbarer Plan")
+        raus(txt("unlesbarer Plan"))
     for was, befehl, eingabe in schritte:
         print(f"{was} ...", flush=True)
         p = subprocess.run([VERWALTEN, *befehl], input=eingabe, text=True, check=False)
         if p.returncode:
-            sys.exit(f"{was}: Das hat nicht geklappt. Alles davor ist erledigt, der Rest noch nicht.")
-    print("Alles eingerichtet.")
+            sys.exit(txt("{0}: Das hat nicht geklappt. Alles davor ist erledigt, der Rest noch nicht.").format(was))
+    print(txt("Alles eingerichtet."))
 
 
 # --- Was es gibt (auch für die Oberfläche) -------------------------------------------------------------
@@ -123,13 +126,13 @@ def warum_nicht(d):
     if any(t["partuuid"] and t["groesse"] >= 1e9 and (t["art"] in PASST or not t["art"]) for t in d["teile"]):
         return ""
     if d["art"] or not d["teile"]:
-        return (f"das Dateisystem ({d['art']}) liegt ohne Partition direkt auf der Platte" if d["art"]
-                else "keine Partition zu erkennen: leer, oder ganz mit VeraCrypt verschlüsselt")
+        return (txt("das Dateisystem ({0}) liegt ohne Partition direkt auf der Platte").format(d['art']) if d["art"]
+                else txt("keine Partition zu erkennen: leer, oder ganz mit VeraCrypt verschlüsselt"))
     arten = sorted({t["art"] for t in d["teile"] if t["art"] and t["art"] not in PASST})
-    namen = {"crypto_LUKS": "LUKS-Verschlüsselung"}
+    namen = {"crypto_LUKS": txt("LUKS-Verschlüsselung")}
     if arten:
-        return ", ".join(namen.get(a, a) for a in arten) + " wird nicht unterstützt, möglich sind ext4, xfs, btrfs, NTFS, exFAT und FAT32"
-    return "keine Partition ist groß genug oder eindeutig zu erkennen"
+        return ", ".join(namen.get(a, a) for a in arten) + txt(" wird nicht unterstützt, möglich sind ext4, xfs, btrfs, NTFS, exFAT und FAT32")
+    return txt("keine Partition ist groß genug oder eindeutig zu erkennen")
 
 
 def eigene_laufwerke():
@@ -170,7 +173,7 @@ def rclone_zugaenge():
 
 
 def menge(n):
-    return f"{n / 1000**4:.1f} TB".replace(".", ",") if n >= 1000**4 else f"{n / 1000**3:.0f} GB"
+    return f"{n / 1000**4:.1f} TB".replace(".", txt(",")) if n >= 1000**4 else f"{n / 1000**3:.0f} GB"
 
 
 # --- Fragen im Terminal ---------------------------------------------------------------------------------
@@ -186,18 +189,18 @@ def fragen():
         while not z.endswith(b"\n"):
             b = tty.read(1)
             if not b:
-                raus("keine Eingabe")
+                raus(txt("keine Eingabe"))
             z += b
         return z.decode("utf-8", "replace").strip() or vorgabe
 
     def ja(text, vorgabe="n"):
-        return frage(text + " (j/n)", vorgabe).lower().startswith("j")
+        return frage(text + txt(" (j/n)"), txt("j") if vorgabe == "j" else txt("n")).lower().startswith(txt("j"))
 
     def waehlen(text, liste):
         for i, z in enumerate(liste, 1):
             sagen(f"  {i}) {z}")
         while True:
-            a = frage(text + " (Nummer, leer = zurück)")
+            a = frage(text + txt(" (Nummer, leer = zurück)"))
             if not a:
                 return None
             if a.isdigit() and 1 <= int(a) <= len(liste):
@@ -208,23 +211,23 @@ def fragen():
             n = frage(text, vorgabe)
             if re.fullmatch(r"[A-Za-z0-9]+", n) and n not in belegt:
                 return n
-            sagen("Bitte nur Buchstaben und Ziffern, und keinen Namen doppelt.")
+            sagen(txt("Bitte nur Buchstaben und Ziffern, und keinen Namen doppelt."))
 
     plan, namen = {}, ["home"]
-    sagen("Restwell einrichten. Es wird nichts geändert, bevor du am Ende zustimmst.\n")
-    sagen("1. Was sichern?\nDein Home-Ordner ist immer dabei, ebenso Systemeinstellungen und Paketlisten.")
+    sagen(txt("Restwell einrichten. Es wird nichts geändert, bevor du am Ende zustimmst.\n"))
+    sagen(txt("1. Was sichern?\nDein Home-Ordner ist immer dabei, ebenso Systemeinstellungen und Paketlisten."))
     plan["quellen"] = []
-    while ja("Noch einen Ordner außerhalb davon sichern?"):
-        pfad = os.path.realpath(os.path.expanduser(frage("Ordner")))
+    while ja(txt("Noch einen Ordner außerhalb davon sichern?")):
+        pfad = os.path.realpath(os.path.expanduser(frage(txt("Ordner"))))
         if not os.path.isdir(pfad):
-            sagen("Den Ordner gibt es nicht.")
+            sagen(txt("Den Ordner gibt es nicht."))
             continue
-        n = name("Kurzer Name dafür", re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad)) or "ordner",
+        n = name(txt("Kurzer Name dafür"), re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad)) or "ordner",
                  [*namen, "h", "intern", "cloud", "container", "ausnahmen", "system", "bericht"])
         namen.append(n)
         plan["quellen"].append({"name": n, "pfad": pfad})
 
-    sagen("\n2. Wohin? Du kannst mehreres kombinieren, eins genügt. Am sichersten sind zwei verschiedene.")
+    sagen(txt("\n2. Wohin? Du kannst mehreres kombinieren, eins genügt. Am sichersten sind zwei verschiedene."))
     serien = []
 
     def platte(intern):
@@ -234,111 +237,110 @@ def fragen():
                 continue
             for t in d["teile"] if intern or d["pfad"].startswith("/dev/sd") else []:
                 if t["partuuid"] and (t["art"] in PASST or not t["art"]) and not (intern and not t["art"]):
-                    art = t["art"] or "kein Dateisystem zu erkennen, vielleicht VeraCrypt"
+                    art = t["art"] or txt("kein Dateisystem zu erkennen, vielleicht VeraCrypt")
                     if intern and any(not o.startswith(("/run/media/", "/media/")) for o in t["orte"]):
                         continue
-                    punkte.append((f"{d['name']}, Partition {menge(t['groesse'])} {t['name']} ({art}): so benutzen, wie sie ist",
+                    punkte.append((txt("{0}, Partition {1} {2} ({3}): so benutzen, wie sie ist").format(d['name'], menge(t['groesse']), t['name'], art),
                                    "setzen" if intern else "aufnehmen", t["partuuid"], d))
             if (intern or d["pfad"].startswith("/dev/sd")) and warum_nicht(d):
-                sagen(f"{d['name']}, {menge(d['groesse'])}: lässt sich nicht so benutzen, wie sie ist ({warum_nicht(d)}).")
+                sagen(txt("{0}, {1}: lässt sich nicht so benutzen, wie sie ist ({2}).").format(d['name'], menge(d['groesse']), warum_nicht(d)))
             if d["serie"] and not d["benutzt"] and d["serie"] not in serien and (intern or d["pfad"].startswith("/dev/sd")):
-                punkte.append((f"{d['name']}, {menge(d['groesse'])}, Seriennummer {d['serie']}: ganz neu formatieren, LÖSCHT ALLES DARAUF",
+                punkte.append((txt("{0}, {1}, Seriennummer {2}: ganz neu formatieren, LÖSCHT ALLES DARAUF").format(d['name'], menge(d['groesse']), d['serie']),
                                "neu", d["serie"], d))
         if intern:
             for m in eigene_laufwerke():
-                punkte.append((f"Laufwerk unter {m['target']}, {menge(m['avail'])} frei (auch VeraCrypt)", "setzen", m["target"], None))
-            punkte.append(("auf der Systemplatte selbst (hilft gegen Versehen, nicht gegen einen Plattendefekt)", "setzen", "system", None))
+                punkte.append((txt("Laufwerk unter {0}, {1} frei (auch VeraCrypt)").format(m['target'], menge(m['avail'])), "setzen", m["target"], None))
+            punkte.append((txt("auf der Systemplatte selbst (hilft gegen Versehen, nicht gegen einen Plattendefekt)"), "setzen", "system", None))
         if not punkte:
-            sagen("Keine passende Platte gefunden. Bitte anstecken und noch einmal versuchen.")
+            sagen(txt("Keine passende Platte gefunden. Bitte anstecken und noch einmal versuchen."))
             return None
-        w = waehlen("Welche?", [p[0] for p in punkte])
+        w = waehlen(txt("Welche?"), [p[0] for p in punkte])
         if w is None:
             return None
         _, art, wo, d = punkte[w]
         if intern and art == "setzen" and d:
-            sagen("Es wird nichts gelöscht. Liegen dort eigene Dateien, findest du sie danach unter /mnt, nur der Archivordner ist gesperrt.")
+            sagen(txt("Es wird nichts gelöscht. Liegen dort eigene Dateien, findest du sie danach unter /mnt, nur der Archivordner ist gesperrt."))
         if art == "neu":
             if d["leer"]:
-                sagen("ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,\n"
-                      "genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!")
-            if frage(f"ALLES auf {d['name']} wird unwiderruflich gelöscht. Zur Bestätigung die Seriennummer eintippen") != wo:
-                sagen("Stimmt nicht überein, die Platte bleibt, wie sie ist.")
+                sagen(txt("ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,\n"
+                      "genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"))
+            if frage(txt("ALLES auf {0} wird unwiderruflich gelöscht. Zur Bestätigung die Seriennummer eintippen").format(d['name'])) != wo:
+                sagen(txt("Stimmt nicht überein, die Platte bleibt, wie sie ist."))
                 return None
             serien.append(wo)
         belegt = [*namen, "h", "cloud", "bericht", (plan.get("intern") or {}).get("name", "intern")]
-        n = "intern" if intern else name("Name für die Platte", "extern", belegt)
+        n = "intern" if intern else name(txt("Name für die Platte"), "extern", belegt)
         return {"art": art, "name": n, "wo": wo, "quellen": list(namen)}
 
     conf, zeitplan, listen = {}, {}, {}
     while not (plan.get("extern") or plan.get("intern") or conf.get("CLOUD_ARCHIV")):
-        if ja("Auf eine externe Platte sichern? Schützt auch bei Defekt und Trojanern, wenn sie danach ausgesteckt ist.", "j"):
+        if ja(txt("Auf eine externe Platte sichern? Schützt auch bei Defekt und Trojanern, wenn sie danach ausgesteckt ist."), "j"):
             plan["extern"] = platte(False)
-        if ja("Täglich auf eine interne Platte sichern? Damit kommst du an frühere Fassungen deiner Dateien und\n"
-              "wirst jeden Tag vor Trojanern gewarnt. Ersetzt keine externe Sicherung."):
+        if ja(txt("Täglich auf eine interne Platte sichern? Damit kommst du an frühere Fassungen deiner Dateien und\n"
+              "wirst jeden Tag vor Trojanern gewarnt. Ersetzt keine externe Sicherung.")):
             plan["intern"] = platte(True)
         zugaenge = rclone_zugaenge()
-        if zugaenge and ja("In die Cloud sichern? Gefunden: " + ", ".join(f"{n} ({a})" for n, a in zugaenge)):
-            w = waehlen("Welcher Zugang?", [f"{n} ({a})" for n, a in zugaenge]) if len(zugaenge) > 1 else 0
+        if zugaenge and ja(txt("In die Cloud sichern? Gefunden: ") + ", ".join(f"{n} ({a})" for n, a in zugaenge)):
+            w = waehlen(txt("Welcher Zugang?"), [f"{n} ({a})" for n, a in zugaenge]) if len(zugaenge) > 1 else 0
             if w is not None:
                 n = zugaenge[w][0]
                 text = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False).stdout
                 plan["rclone"] = {"name": n, "text": rclone_pruefen(n, text)}
-                conf["CLOUD_ARCHIV"] = f"rclone:{n}:{frage('Ordner in der Cloud', 'restic-archiv')}"
+                conf["CLOUD_ARCHIV"] = f"rclone:{n}:{frage(txt('Ordner in der Cloud'), 'restic-archiv')}"
                 zeitplan["CLOUD"] = "ja"
-                if ja("Das ganze Home hochladen? Sonst nur Dokumente und Bilder, später änderbar"):
+                if ja(txt("Das ganze Home hochladen? Sonst nur Dokumente und Bilder, später änderbar")):
                     listen["cloud.txt"] = os.path.expanduser("~") + "\n"
         elif not zugaenge:
-            sagen("Cloud: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\" (Google Drive).")
+            sagen(txt("Cloud: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\" (Google Drive)."))
         if not (plan.get("extern") or plan.get("intern") or conf.get("CLOUD_ARCHIV")):
-            sagen("Mindestens ein Ziel ist nötig.")
+            sagen(txt("Mindestens ein Ziel ist nötig."))
 
     akku = hat_akku()
     zeitplan["TAEGLICH"] = "ja"
     if akku:
-        sagen("\nDein Gerät hat einen Akku: Es wird nicht zum Sichern geweckt. Verpasstes wird beim nächsten Start nachgeholt.")
+        sagen(txt("\nDein Gerät hat einen Akku: Es wird nicht zum Sichern geweckt. Verpasstes wird beim nächsten Start nachgeholt."))
         if conf.get("CLOUD_ARCHIV"):
-            conf["CLOUD_AKKU"] = "ja" if ja("Auch im Akkubetrieb in die Cloud hochladen?") else "nein"
-            conf["CLOUD_GETAKTET"] = "ja" if ja("Auch in getakteten Netzen, zum Beispiel über das Handy?") else "nein"
+            conf["CLOUD_AKKU"] = "ja" if ja(txt("Auch im Akkubetrieb in die Cloud hochladen?")) else "nein"
+            conf["CLOUD_GETAKTET"] = "ja" if ja(txt("Auch in getakteten Netzen, zum Beispiel über das Handy?")) else "nein"
     else:
-        zeitplan["WECKEN"] = "ja" if ja("\nNachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?") else "nein"
+        zeitplan["WECKEN"] = "ja" if ja(txt("\nNachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?")) else "nein"
     if not os.path.exists("/etc/sicherung/passwort"):
-        sagen("\n3. Passwort\nDamit werden alle Sicherungen verschlüsselt. OHNE dieses Passwort sind sie verloren, niemand kann\n"
-              "es zurücksetzen. Schreib es auf und bewahre es außerhalb dieses Rechners auf.")
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        sagen(txt("\n3. Passwort\nDamit werden alle Sicherungen verschlüsselt. OHNE dieses Passwort sind sie verloren, niemand kann\n"
+              "es zurücksetzen. Schreib es auf und bewahre es außerhalb dieses Rechners auf."))
         import passwort as pw       # erst hier: ausfuehren() läuft als root und braucht es nicht
         fertig, a = False, ""
-        if ja("Soll ich dir ein sicheres Passwort vorschlagen?", "j"):
+        if ja(txt("Soll ich dir ein sicheres Passwort vorschlagen?"), "j"):
             a = pw.vorschlag()
-            sagen(f"\n    {a}\n\nSchreib es ab, mit den Punkten.")
-            if pw.drucker_da() and ja("Zusätzlich ein Notfallblatt drucken? " + pw.DRUCK_HINWEIS):
-                ziele = [f"{t} „{plan[k]['name']}“, Ordner restic-archiv" for k, t in (("extern", "Externe Platte"), ("intern", "Interne Platte")) if plan.get(k)]
+            sagen(txt("\n    {0}\n\nSchreib es ab, mit den Punkten.").format(a))
+            if pw.drucker_da() and ja(txt("Zusätzlich ein Notfallblatt drucken? ") + pw.DRUCK_HINWEIS):
+                ziele = [txt("{0} „{1}“, Ordner restic-archiv").format(t, plan[k]['name']) for k, t in (("extern", txt("Externe Platte")), ("intern", txt("Interne Platte"))) if plan.get(k)]
                 if conf.get("CLOUD_ARCHIV"):
-                    ziele.append(f"Cloud: {conf['CLOUD_ARCHIV']}. Konto: ______________________________")
-                sagen("An den Drucker geschickt." if pw.drucken(a, ziele) else "Das hat nicht geklappt, bitte abschreiben.")
+                    ziele.append(txt("Cloud: {0}. Konto: ______________________________").format(conf['CLOUD_ARCHIV']))
+                sagen(txt("An den Drucker geschickt.") if pw.drucken(a, ziele) else txt("Das hat nicht geklappt, bitte abschreiben."))
             while not fertig:
-                b = getpass.getpass("Zur Kontrolle vom Zettel abtippen (leer = doch ein eigenes): ")
+                b = getpass.getpass(txt("Zur Kontrolle vom Zettel abtippen (leer = doch ein eigenes): "))
                 if not b:
                     break
                 fertig = a == b
                 if not fertig:
-                    sagen("Das stimmt nicht überein. Bitte den Zettel mit dem Passwort oben vergleichen.")
+                    sagen(txt("Das stimmt nicht überein. Bitte den Zettel mit dem Passwort oben vergleichen."))
         while not fertig:
-            a = getpass.getpass("Passwort: ")
-            fertig = bool(a) and a == getpass.getpass("Wiederholen: ")
+            a = getpass.getpass(txt("Passwort: "))
+            fertig = bool(a) and a == getpass.getpass(txt("Wiederholen: "))
             if not fertig:
-                sagen("Leer oder nicht gleich, bitte noch einmal.")
+                sagen(txt("Leer oder nicht gleich, bitte noch einmal."))
         plan["passwort"] = a
     plan["einstellen"] = {"conf": conf, "zeitplan": zeitplan, "listen": listen}
 
-    sagen("\nZusammenfassung")
-    sagen("  Gesichert werden: " + ", ".join(namen))
-    for k, t in (("extern", "Externe Platte"), ("intern", "Interne Platte")):
+    sagen(txt("\nZusammenfassung"))
+    sagen(txt("  Gesichert werden: ") + ", ".join(namen))
+    for k, t in (("extern", txt("Externe Platte")), ("intern", txt("Interne Platte"))):
         if plan.get(k):
-            sagen(f"  {t}: {plan[k]['name']}" + (" (wird jetzt formatiert)" if plan[k]["art"] == "neu" else ""))
+            sagen(f"  {t}: {plan[k]['name']}" + (txt(" (wird jetzt formatiert)") if plan[k]["art"] == "neu" else ""))
     if conf.get("CLOUD_ARCHIV"):
-        sagen("  Cloud: " + conf["CLOUD_ARCHIV"])
-    if not ja("So einrichten?", "j"):
-        raus("nichts geändert")
+        sagen(txt("  Cloud: ") + conf["CLOUD_ARCHIV"])
+    if not ja(txt("So einrichten?"), "j"):
+        raus(txt("nichts geändert"))
     json.dump({k: w for k, w in plan.items() if w}, sys.stdout, ensure_ascii=False)
 
 

@@ -19,10 +19,14 @@ import tempfile
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import fassung as name, txt  # noqa: E402
+
 REPO = "sebion7125/restwell"
 QUELLE = os.environ.get("UPDATE_QUELLE") or f"https://codeload.github.com/{REPO}/tar.gz/refs/heads/main"
 HIER = os.path.dirname(os.path.realpath(__file__))
 MAX_MB = 20
+MARKE = "» "       # so beginnen Meldungen zum Ablauf, die die Oberfläche von Fehlern unterscheiden muss
 
 
 class Fehler(Exception):
@@ -33,8 +37,16 @@ def nummer(text):
     """Zum Vergleichen: Eine fertige Fassung ist neuer als ihre Testversionen."""
     f = re.match(r"Fassung (\d+)(?:\.(\d+))?(?: \(Testversion (\d+)\))?", text)
     if not f:
-        raise Fehler(f"Unbekannte Angabe zur Fassung: {text[:80]}")
+        raise Fehler(txt("Unbekannte Angabe zur Fassung: {0}").format(text[:80]))
     return int(f[1]), int(f[2] or 0), int(f[3]) if f[3] else 10**6
+
+
+def schritt(text, ueberschreiben=False):
+    """Ablauf auf stderr. Im Terminal überschreibt sich die Zeile beim Laden, sonst kommt jede Meldung einzeln."""
+    if sys.stderr.isatty():
+        print("\r\033[K" + text, end="" if ueberschreiben else "\n", file=sys.stderr, flush=True)
+    else:
+        print(MARKE + text, file=sys.stderr, flush=True)
 
 
 def installiert():
@@ -42,7 +54,7 @@ def installiert():
         if os.path.exists(p):
             with open(p, encoding="utf-8") as g:
                 return g.read().strip()
-    raise Fehler("Die installierte Fassung ist nicht zu erkennen.")
+    raise Fehler(txt("Die installierte Fassung ist nicht zu erkennen."))
 
 
 def aenderungen(text, seit):
@@ -53,14 +65,20 @@ def aenderungen(text, seit):
 
 def laden():
     try:
+        schritt(txt("Schritt 1 von 3: Verbinde mit GitHub ..."), True)
         with urllib.request.urlopen(QUELLE, timeout=30) as a:
-            daten = a.read(MAX_MB * 1024 * 1024 + 1)
+            gesamt = int(a.headers.get("Content-Length") or 0)      # GitHub nennt die Größe nicht immer
+            daten = b""
+            while len(daten) <= MAX_MB * 1024 * 1024 and (stueck := a.read(32768)):
+                daten += stueck
+                schritt(txt("Schritt 2 von 3: Lade herunter, {0} KiB").format(len(daten) // 1024)
+                        + (txt(" von {0} KiB ({1} %)").format(gesamt // 1024, len(daten) * 100 // gesamt) if gesamt else ""), True)
     except urllib.error.HTTPError as e:
-        raise Fehler(f"Die Adresse für Updates antwortet mit Fehler {e.code}. Später noch einmal versuchen.") from e
+        raise Fehler(txt("Die Adresse für Updates antwortet mit Fehler {0}. Später noch einmal versuchen.").format(e.code)) from e
     except (OSError, ValueError) as e:
-        raise Fehler(f"Keine Verbindung zur Adresse für Updates ({getattr(e, 'reason', e)}).") from e
+        raise Fehler(txt("Keine Verbindung zur Adresse für Updates ({0}).").format(getattr(e, 'reason', e))) from e
     if len(daten) > MAX_MB * 1024 * 1024:
-        raise Fehler("Der Download ist unerwartet groß und wurde verworfen.")
+        raise Fehler(txt("Der Download ist unerwartet groß und wurde verworfen."))
     return daten
 
 
@@ -70,18 +88,20 @@ def auspacken(daten, ordner):
         with tarfile.open(fileobj=io.BytesIO(daten), mode="r:gz") as t:
             t.extractall(ordner, [m for m in t.getmembers() if re.match(r"[^/]+/paket(/|$)", m.name)], filter="data")
     except (tarfile.TarError, EOFError, OSError) as e:
-        raise Fehler("Der Download ist beschädigt. Bitte noch einmal versuchen.") from e
-    for name in os.listdir(ordner):
-        p = os.path.join(ordner, name, "paket")
+        raise Fehler(txt("Der Download ist beschädigt. Bitte noch einmal versuchen.")) from e
+    for o in os.listdir(ordner):
+        p = os.path.join(ordner, o, "paket")
         if all(os.path.isfile(os.path.join(p, d)) for d in ("fassung", "install.sh", "einrichten.sh", "AENDERUNGEN.md")):
             return p
-    raise Fehler("Der Download enthält kein vollständiges Paket.")
+    raise Fehler(txt("Der Download enthält kein vollständiges Paket."))
 
 
 def suchen(ordner):
     """Lädt und vergleicht. Gibt (Angaben, Ort des Pakets) zurück."""
     alt = installiert()
-    p = auspacken(laden(), ordner)
+    daten = laden()
+    schritt(txt("Schritt 3 von 3: Entpacke und vergleiche"))
+    p = auspacken(daten, ordner)
     with open(p + "/fassung", encoding="utf-8") as g:
         neu = g.read().strip()
     with open(p + "/AENDERUNGEN.md", encoding="utf-8") as g:
@@ -91,30 +111,28 @@ def suchen(ordner):
 
 def main(args):
     if args == ["fassung"]:
-        print(installiert())
+        print(name(installiert()))
         return 0
     if args not in ([], ["suchen"]):
         print(__doc__)
         return 2
-    if not args:
-        print("Lade die neueste Fassung von GitHub, um sie zu vergleichen. Das kann einen Moment dauern ...", flush=True)
     with tempfile.TemporaryDirectory(prefix="sicherung-update-") as ordner:
         d, p = suchen(ordner)
         if args:
-            print(json.dumps(d, ensure_ascii=False))
+            print(json.dumps({k: name(w) if isinstance(w, str) else w for k, w in d.items()}, ensure_ascii=False))
             return 0
-        print(f"Installiert: {d['installiert']}")
+        print(txt("Installiert: {0}").format(name(d['installiert'])))
         if not d["vorhanden"]:
-            print("Es gibt nichts Neueres.")
+            print(txt("Es gibt nichts Neueres."))
             return 0
-        print(f"Neu:         {d['neu']}\n\n{d['aenderungen']}\n")
-        if input("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ").strip().lower() not in ("j", "ja"):
-            print("Nichts geändert.")
+        print(f"Neu:         {name(d['neu'])}\n\n{name(d['aenderungen'])}\n")
+        if input(txt("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ")).strip().lower() not in ("j", "ja", txt("j"), txt("ja")):
+            print(txt("Nichts geändert."))
             return 0
         rc = subprocess.run(["bash", p + "/install.sh"], check=False).returncode
         if rc:
-            print("\nDas Update ist nicht fertig geworden, der Grund steht oben. Danach noch einmal starten: sicherung.sh update\n"
-                  "Einstellungen und Archive sind davon nicht betroffen.")
+            print(txt("\nDas Update ist nicht fertig geworden, der Grund steht oben. Danach noch einmal starten: sicherung.sh update\n"
+                  "Einstellungen und Archive sind davon nicht betroffen."))
         return rc
 
 
@@ -122,8 +140,8 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except Fehler as f:
-        print(f, file=sys.stderr)
+        print(("\n" if sys.stderr.isatty() else "") + str(f), file=sys.stderr)
         sys.exit(1)
     except (KeyboardInterrupt, EOFError):
-        print("\nAbgebrochen.", file=sys.stderr)
+        print(txt("\nAbgebrochen."), file=sys.stderr)
         sys.exit(1)

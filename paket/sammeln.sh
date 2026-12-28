@@ -5,11 +5,13 @@
 # Aufruf: sammeln.sh BENUTZER
 set -uo pipefail
 export LC_ALL=C.UTF-8
+# shellcheck source=texte.sh
+source "$(dirname "$(readlink -f "$0")")/texte.sh"
 W="${WURZEL:-}"            # nur für Tests
 WER="${1:?Benutzername fehlt}"
 HEIM="$(getent passwd "$WER" | cut -d: -f6)"
-[ -d "$HEIM" ] || { echo "Kein Home für $WER" >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || { echo "Bitte als root starten." >&2; exit 1; }
+[ -d "$HEIM" ] || { sag 'Kein Home für %s' "$WER" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { sag 'Bitte als root starten.' >&2; exit 1; }
 A="$W/var/lib/sicherung-system"
 ZIEL="$A/fertig"
 mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
@@ -23,9 +25,12 @@ ende() {
 trap ende EXIT
 trap 'exit 130' INT TERM
 als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
+# Für die Anzeige beim Installieren (einrichten.sh)
+schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" > "$A/schritt"; }
 hat() { command -v "$1" >/dev/null 2>&1; }
 
 # --- Listen ----------------------------------------------------------------
+schritt 1 "$(txt 'Listen der installierten Programme')"
 L="$T/listen"; mkdir -p "$L"
 cp /etc/os-release "$L/os-release"
 printf '%s\n' "$WER" > "$L/benutzer"
@@ -56,6 +61,7 @@ find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2>/dev/null | w
 done > "$L/python-umgebungen"
 
 # --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
+schritt 2 "$(txt 'von Hand installierte Pakete')"
 P="$A/deb"; mkdir -p "$P"
 if hat dpkg-repack; then
   : > "$T/deb-soll"
@@ -68,7 +74,7 @@ if hat dpkg-repack; then
       mkdir -p "$T/repack"
       if (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1); then
         find "$T/repack" -name '*.deb' -exec mv {} "$P/$n" \; -quit
-      else echo "Hinweis: $p ließ sich nicht als .deb sichern"; fi
+      else sag 'Hinweis: %s ließ sich nicht als .deb sichern' "$p"; fi
     fi
   done < "$L/apt-ohne-quelle"
   for f in "$P"/*.deb; do   # überholte Versionen weg
@@ -78,6 +84,7 @@ fi
 
 # --- Dateien ---------------------------------------------------------------
 # Kennwort-Hashes, Rechnerkennung und Host-Schlüssel gehören nicht auf ein neues System.
+schritt 3 "$(txt 'Einstellungen und eigene Programme')"
 grenze="${MAX_MB:-1000}"
 # eigene Ausnahmen aus system-ausnahmen.txt, ein Pfad pro Zeile, auch mit * (gilt dann über Ordner hinweg)
 EIGENE=()
@@ -103,9 +110,10 @@ with open(t + "/dateien.liste", "wb") as f:
 PY
 tar --create --file "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs \
   --files-from "$T/dateien.liste" 2>"$T/tar.log"
-rc=$?; [ $rc -le 1 ] || { echo "tar-Fehler $rc:"; tail -n 5 "$T/tar.log"; exit 1; }
+rc=$?; [ $rc -le 1 ] || { sag 'tar-Fehler %s:' "$rc"; tail -n 5 "$T/tar.log"; exit 1; }
 
 # --- Docker ----------------------------------------------------------------
+schritt 4 "$(txt 'Docker, falls vorhanden')"
 if hat docker && docker info >/dev/null 2>&1; then
   mapfile -t alle < <(docker ps -aq)
   [ ${#alle[@]} -gt 0 ] && docker inspect "${alle[@]}" > "$L/docker-container.json"
@@ -121,13 +129,14 @@ if hat docker && docker info >/dev/null 2>&1; then
       --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' . 2>>"$T/tar.log"
     rc=$?
     for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
-    [ $rc -le 1 ] || { echo "Docker-Volumes: tar-Fehler $rc"; exit 1; }
+    [ $rc -le 1 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
   fi
 fi
 
 # --- Ablage (nur root und der Sicherungsdienst können sie lesen) -------------
 # Erst alles fertigstellen, dann in einem Zug austauschen. Eine Sicherung, die den Systemteil gerade liest, hält
 # so lange die Sperre, sonst fände sie neue und alte Dateien gemischt vor.
+schritt 5 "$(txt 'zusammenstellen und ablegen')"
 tar --create --file "$T/listen.tar" -C "$L" --sort=name . || exit 1
 tar --create --file "$T/deb.tar" -C "$P" --sort=name . || exit 1
 date '+%F %T' > "$T/stand"
@@ -137,8 +146,8 @@ for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do   # unverä
 done
 exec 7>> "$A/sperre"
 if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
-  echo "Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom $(cat "$ZIEL/stand" 2>/dev/null)."; exit 0
+  sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; exit 0
 fi
 mv "${neu[@]}" "$ZIEL/" || exit 1
 exec 7>&-
-echo "System gesammelt: $(du -sh "$ZIEL" | cut -f1) in $ZIEL"
+sag 'System gesammelt: %s in %s' "$(du -sh "$ZIEL" | cut -f1)" "$ZIEL"

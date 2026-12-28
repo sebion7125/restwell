@@ -1,5 +1,7 @@
 # Restwell
 
+[English](README.en.md)
+
 Datensicherung für Ubuntu und seine Verwandten nach dem Prinzip „einrichten und vergessen“, auf Basis von
 [restic](https://restic.net/). Mit Oberfläche und Befehlen fürs Terminal, eigenem Dienstbenutzer,
 Trojaner-Alarm und Wiederherstellung des ganzen Systems.

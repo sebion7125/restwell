@@ -17,10 +17,11 @@ T = tempfile.mkdtemp()
 os.makedirs(T + "/konf")
 os.makedirs(T + "/anzeige")
 os.makedirs(T + "/bin")
+os.environ.setdefault("RESTWELL_SPRACHE", "de")       # verglichen werden deutsche Texte, für Bilder geht auch en
 os.environ.update(HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_ANZEIGE=T + "/anzeige", SICHERUNG_KONF=T + "/konf",
                   XDG_CONFIG_HOME=T + "/config", QT_QPA_PLATFORM="offscreen", QT_LOGGING_RULES="*.debug=false", PATH=T + "/bin:" + os.environ["PATH"])
 for name, inhalt in (("sicherung.sh", f"""case "$1 ${{2:-}}" in "status cloud") cat {T}/cloud.json ;; "status ") cat {T}/status.json ;;
-  update-suchen*) cat {T}/update.json ;; assistent*|einstellen*) cat > {T}/plan.json; echo fertig ;; esac"""),
+  update-suchen*) echo "» Schritt 2 von 3" >&2; cat {T}/update.json ;; assistent*|einstellen*) cat > {T}/plan.json; echo fertig ;; esac"""),
                      ("rclone", 'printf "[%s]\\ntype = drive\\n" "$3"')):
     with open(f"{T}/bin/{name}", "w", encoding="utf-8") as f:
         f.write("#!/bin/bash\n" + inhalt + "\n")

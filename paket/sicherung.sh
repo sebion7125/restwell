@@ -1,49 +1,5 @@
 #!/usr/bin/env bash
-# Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom
-# Dienst "sicherung" (dienst.sh), dieses Skript gibt ihm nur Aufträge.
-#
-# Ohne Passwort:
-#   sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)
-#   sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist
-#   sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)
-#   sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud
-#   sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter
-#   sicherung.sh cloud-weiter    Upload fortsetzen
-#   sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen
-#   sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)
-#   sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist
-#   sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden
-#   sicherung.sh alarm           offenen Alarm anzeigen
-#   sicherung.sh platten         Platten und mögliche Quellen zeigen
-#   sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind
-#   sicherung.sh fassung         installierte Fassung zeigen
-# Mit deinem Linux-Passwort:
-#   sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen
-#   sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen
-#   sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich
-#   sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen
-#   sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)
-#   sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen
-#   sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen
-#   sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben
-#   sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken
-#   sicherung.sh telegram        Telegram-Bot einrichten
-#   sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren
-#   sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen
-#   sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen
-#   sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt
-#   sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen
-#   sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen
-#   sicherung.sh ordner-weg NAME                Quelle wieder austragen
-#   sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
-#                                WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
-#   sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen
-#   sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen
-#   sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen
-#   sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive
-#   sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen
-#   sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht
-#   ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe
+# Befehle für dich. Gibt nur Aufträge, gesichert wird im Dienst (dienst.sh). Die Übersicht steht in hilfe().
 set -uo pipefail
 
 KONF_DIR=/etc/sicherung
@@ -53,15 +9,65 @@ HELFER=/usr/local/sbin/sicherung-helfer
 VERWALTEN=/usr/local/sbin/sicherung-verwalten
 EIGENES="${XDG_STATE_HOME:-$HOME/.local/state}/sicherung"
 TELEGRAM_API="${TELEGRAM_API:-https://api.telegram.org}"
-[ "$(id -u)" -ne 0 ] || { echo "Bitte ohne sudo starten." >&2; exit 1; }
+# shellcheck source=texte.sh
+source "$LIB/texte.sh"
+[ "$(id -u)" -ne 0 ] || { sag 'Bitte ohne sudo starten.' >&2; exit 1; }
 # shellcheck source=sicherung.conf
-source "$KONF_DIR/sicherung.conf" || { echo "Noch nicht eingerichtet: install.sh starten" >&2; exit 1; }
+source "$KONF_DIR/sicherung.conf" || { sag 'Noch nicht eingerichtet: install.sh starten' >&2; exit 1; }
 # shellcheck source=gemeinsam.sh
 source "$LIB/gemeinsam.sh"
 mkdir -p "$EIGENES"
 
 log() { printf '%s  %s\n' "$(date '+%F %T')" "$*"; }
-hilfe() { sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+hilfe() {
+  sag 'Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom
+Dienst "sicherung" (dienst.sh), dieses Skript gibt ihm nur Aufträge.
+
+Ohne Passwort:
+  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)
+  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist
+  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)
+  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud
+  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter
+  sicherung.sh cloud-weiter    Upload fortsetzen
+  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen
+  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)
+  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist
+  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden
+  sicherung.sh alarm           offenen Alarm anzeigen
+  sicherung.sh platten         Platten und mögliche Quellen zeigen
+  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind
+  sicherung.sh fassung         installierte Fassung zeigen
+Mit deinem Linux-Passwort:
+  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen
+  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen
+  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich
+  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen
+  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)
+  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen
+  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen
+  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben
+  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken
+  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en
+  sicherung.sh telegram        Telegram-Bot einrichten
+  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren
+  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen
+  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen
+  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt
+  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen
+  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen
+  sicherung.sh ordner-weg NAME                Quelle wieder austragen
+  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
+                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
+  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen
+  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen
+  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen
+  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive
+  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen
+  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht
+  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe'
+  exit 2
+}
 helfer() { sudo -n "$HELFER" "$@"; }
 
 grafik() {   # Anzeige-Variablen holen, falls als Dienst gestartet
@@ -75,8 +81,8 @@ grafik() {   # Anzeige-Variablen holen, falls als Dienst gestartet
 
 zeigen() {   # zeigen info|fehler TEXT
   if grafik && command -v notify-send >/dev/null; then
-    if [ "$1" = fehler ]; then notify-send -u critical -a Sicherung "Sicherung" "$2"
-    else notify-send -a Sicherung "Sicherung" "$2"; fi
+    if [ "$1" = fehler ]; then notify-send -u critical -a Restwell Restwell "$2"
+    else notify-send -a Restwell Restwell "$2"; fi
   fi
 }
 abbruch() { log "$1" >&2; if [ ! -t 2 ]; then zeigen fehler "$1"; fi; exit 1; }
@@ -107,9 +113,9 @@ umhaengen_erlaubt() {   # umhaengen_erlaubt NAME: nur auf Wunsch (EXTERN_FRAGEN)
   local ort frage a
   ort="$(selbst_offen "$1")"; WAR_OFFEN="$ort"
   if [ -z "$ort" ] || [ "${EXTERN_FRAGEN:-nein}" != ja ]; then return 0; fi
-  frage="Die Platte \"$1\" ist gerade unter $(printf '%b' "$ort") geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?"
-  if grafik; then kdialog --title "Sicherung" --yes-label "Jetzt sichern" --no-label "Nicht jetzt" --yesno "$frage" </dev/null
-  elif [ -t 0 ]; then read -rp "$frage [j/N] " a; [[ "$a" == [jJ]* ]]
+  frage="$(txt 'Die Platte "%s" ist gerade unter %s geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?' "$1" "$(printf '%b' "$ort")")"
+  if grafik; then kdialog --title "$(txt 'Sicherung')" --yes-label "$(txt 'Jetzt sichern')" --no-label "$(txt 'Nicht jetzt')" --yesno "$frage" </dev/null
+  elif [ -t 0 ]; then ja_sagen "$frage"
   else return 1; fi
 }
 
@@ -120,23 +126,24 @@ zurueckgeben() {   # zurueckgeben NAME: Platte wieder für dich einhängen, wenn
     if udisksctl mount --no-user-interaction -b "/dev/disk/by-partuuid/${P_UUID,,}" >/dev/null 2>&1; then return 0; fi
     sleep 2
   done
-  echo "Die Platte \"$1\" ließ sich nicht wieder einhängen. Bitte in Dolphin anklicken." >&2
+  sag 'Die Platte "%s" ließ sich nicht wieder einhängen. Bitte in Dolphin anklicken.' "$1" >&2
 }
 
 einhaengen() {   # einhaengen NAME: fragt nach dem Passwort, falls die Platte eins braucht
-  local e uuid="" pass="" aus rc frage="Passwort für die externe Platte \"$1\":"
+  local e uuid="" pass="" aus rc frage
+  frage="$(txt 'Passwort für die externe Platte "%s":' "$1")"
   for e in "${EXTERNE[@]}"; do if [ "${e%%|*}" = "$1" ]; then uuid="$(cut -d'|' -f2 <<< "$e")"; fi; done
-  [ -n "$uuid" ] || abbruch "Platte \"$1\" ist nicht eingetragen."
-  angesteckt "$1" || abbruch "Platte \"$1\" ist nicht angeschlossen."
+  [ -n "$uuid" ] || abbruch "$(txt 'Platte "%s" ist nicht eingetragen.' "$1")"
+  angesteckt "$1" || abbruch "$(txt 'Platte "%s" ist nicht angeschlossen.' "$1")"
   while true; do
     if [ -z "$(lsblk -dnro FSTYPE "/dev/disk/by-partuuid/${uuid,,}")" ]; then   # VeraCrypt
-      grafik || abbruch "Keine grafische Sitzung für die Passwortabfrage."
-      pass="$(kdialog --title "Sicherung" --password "$frage" </dev/null)" || { log "Abgebrochen." >&2; exit 0; }
+      grafik || abbruch "$(txt 'Keine grafische Sitzung für die Passwortabfrage.')"
+      pass="$(kdialog --title "Sicherung" --password "$frage" </dev/null)" || { log "$(txt 'Abgebrochen.')" >&2; exit 0; }
     fi
     aus="$(printf '%s\n' "$pass" | helfer einhaengen "$1" 2>&1)"; rc=$?; pass=""
     if [ "$rc" -eq 0 ]; then [[ "$aus" != *NOCH_LEER* ]] || EXTERN_LEER=1; return 0; fi
-    [ "$rc" -eq 3 ] || abbruch "Einhängen von \"$1\" fehlgeschlagen: $aus"
-    frage="Falsches Passwort. Bitte noch einmal ($1):"
+    [ "$rc" -eq 3 ] || abbruch "$(txt 'Einhängen von "%s" fehlgeschlagen: %s' "$1" "$aus")"
+    frage="$(txt 'Falsches Passwort. Bitte noch einmal (%s):' "$1")"
   done
 }
 
@@ -144,8 +151,8 @@ auftrag() {   # auftrag NAME [PLATTE]: starten, im Terminal das Protokoll zeigen
   local unit="sicherung-$1${2:+@$2}.service" pid="" rc
   if [ -t 1 ]; then
     journalctl -f -n 0 -o cat -u "$unit" 2>/dev/null & pid=$!
-    echo "Der Auftrag läuft als Dienst weiter, auch wenn du dieses Fenster schließt."
-    echo "Strg+C bricht die Sicherung ab."
+    sag 'Der Auftrag läuft als Dienst weiter, auch wenn du dieses Fenster schließt.'
+    sag 'Strg+C bricht die Sicherung ab.'
   fi
   trap 'helfer stoppen "$@"' INT TERM
   helfer starten "$@" & wait $!; rc=$?
@@ -157,30 +164,30 @@ auftrag() {   # auftrag NAME [PLATTE]: starten, im Terminal das Protokoll zeigen
 freigabe() {   # bei offenem Alarm nachfragen. Freigeben verlangt zusätzlich dein Passwort.
   [ -e "$ANZEIGE/alarm" ] || return 0
   local frage
-  frage="Es gibt auffällige Änderungen an deinen Dateien:"$'\n\n'"$(head -c 3000 "$ANZEIGE/alarm")"
-  frage+=$'\n'"Wenn du dir das nicht erklären kannst: Abbrechen und die Platte abziehen."
-  frage+=$'\n\n'"Trotzdem auf die externe Platte sichern?"
-  grafik || abbruch "Offener Alarm, externe Sicherung gestoppt."
-  if ! kdialog --title "Sicherung: ALARM" --yes-label "Trotzdem sichern" --no-label "Abbrechen" \
+  frage="$(txt 'Es gibt auffällige Änderungen an deinen Dateien:')"$'\n\n'"$(head -c 3000 "$ANZEIGE/alarm")"
+  frage+=$'\n'"$(txt 'Wenn du dir das nicht erklären kannst: Abbrechen und die Platte abziehen.')"
+  frage+=$'\n\n'"$(txt 'Trotzdem auf die externe Platte sichern?')"
+  grafik || abbruch "$(txt 'Offener Alarm, externe Sicherung gestoppt.')"
+  if ! kdialog --title "$(txt 'Sicherung: ALARM')" --yes-label "$(txt 'Trotzdem sichern')" --no-label "$(txt 'Abbrechen')" \
       --warningyesno "$frage" </dev/null || ! mit_passwort freigabe; then
-    abbruch "Externe Sicherung wegen Alarm gestoppt. Bitte die Platte abziehen."
+    abbruch "$(txt 'Externe Sicherung wegen Alarm gestoppt. Bitte die Platte abziehen.')"
   fi
 }
 
 extern() {
   local name="${1:-}" e vorher=""
   # Die Platte wurde nur zum Durchsehen angesteckt (siehe sitzung)
-  if [ -n "$(find "$EIGENES/nur-oeffnen" -mmin -3 2>/dev/null)" ]; then log "Nur zum Durchsehen geöffnet."; exit 0; fi
+  if [ -n "$(find "$EIGENES/nur-oeffnen" -mmin -3 2>/dev/null)" ]; then log "$(txt 'Nur zum Durchsehen geöffnet.')"; exit 0; fi
   if [ -z "$name" ]; then
     for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then name="${e%%|*}"; break; fi; done
   fi
-  [ -n "$name" ] && angesteckt "$name" || abbruch "Externe Platte ${name:+"$name" }ist nicht angeschlossen oder nicht eingetragen."
-  umhaengen_erlaubt "$name" || { log "Nicht gesichert, die Platte \"$name\" bleibt offen."; exit 0; }
+  [ -n "$name" ] && angesteckt "$name" || abbruch "$(txt 'Externe Platte %sist nicht angeschlossen oder nicht eingetragen.' "${name:+"$name" }")"
+  umhaengen_erlaubt "$name" || { log "$(txt 'Nicht gesichert, die Platte "%s" bleibt offen.' "$name")"; exit 0; }
   # Erst prüfen, dann die externe Platte öffnen: Köder, danach ein frischer Lauf auf die interne
   # Platte (falls eingerichtet), der die Änderungen seit dem letzten Stand zeigt.
   freigabe
   if [ -e "$ANZEIGE/alarm" ]; then vorher="$(cksum < "$ANZEIGE/alarm")"; fi
-  auftrag vorab || log "Die Prüfung vorab hat nicht geklappt. Weiter mit der externen Platte."
+  auftrag vorab || log "$(txt 'Die Prüfung vorab hat nicht geklappt. Weiter mit der externen Platte.')"
   # nur noch einmal fragen, wenn etwas Neues dazugekommen ist
   if [ -e "$ANZEIGE/alarm" ] && [ "$vorher" != "$(cksum < "$ANZEIGE/alarm")" ]; then freigabe; fi
   einhaengen "$name"
@@ -194,14 +201,14 @@ einschalten() {   # einschalten NAME: abgeschaltete Platte wieder anmelden, ohne
   local rc
   if angesteckt "$1"; then return 0; fi
   touch "$EIGENES/nur-oeffnen"      # sagt dem Dienst beim Einstecken: diesmal nicht sichern (siehe extern)
-  echo "Suche die Platte \"$1\". Falls sie nicht steckt, bitte jetzt einstecken ..." >&2
+  sag 'Suche die Platte "%s". Falls sie nicht steckt, bitte jetzt einstecken ...' "$1" >&2
   helfer suchen
   for _ in {1..60}; do
     if angesteckt "$1"; then break; fi
     # Die Oberfläche schließt die Eingabe, wenn das Fenster zugeht. Dann nicht weiter auf die Platte lauern.
     if [ -p /dev/stdin ]; then
       rc=0; read -rt 2 _ || rc=$?
-      if [ "$rc" -le 128 ]; then rm -f "$EIGENES/nur-oeffnen"; echo "Abgebrochen." >&2; exit 0; fi
+      if [ "$rc" -le 128 ]; then rm -f "$EIGENES/nur-oeffnen"; sag 'Abgebrochen.' >&2; exit 0; fi
     else sleep 2; fi
   done
   if ! angesteckt "$1"; then rm -f "$EIGENES/nur-oeffnen"; return 0; fi   # einhaengen meldet dann den Fehler
@@ -218,7 +225,7 @@ mit_ziel() {   # mit_ziel ZIEL BEFEHL...: externe Platte vorher einschalten und 
     einhaengen "$1"
     if [ -n "$EXTERN_LEER" ]; then
       helfer abgeben an >&2      # eingeschaltet lassen, damit gleich gesichert werden kann
-      echo "Auf \"$1\" ist noch keine Sicherung. Bitte zuerst sichern (\"Jetzt sichern\")." >&2; exit 1
+      sag 'Auf "%s" ist noch keine Sicherung. Bitte zuerst sichern ("Jetzt sichern").' "$1" >&2; exit 1
     fi
     trap 'helfer abgeben >&2; rm -f "$EIGENES/nur-oeffnen"; zurueckgeben "$MIT"' EXIT
   fi
@@ -232,7 +239,7 @@ jetzt() {   # jetzt NAME: Platte notfalls wieder einschalten und die Sicherung a
   if ! angesteckt "$1"; then
     helfer suchen
     for _ in {1..15}; do angesteckt "$1" && break; sleep 2; done
-    angesteckt "$1" || { echo "Die Platte \"$1\" wurde nicht gefunden. Bitte herausnehmen, kurz warten und neu einstecken." >&2; exit 1; }
+    angesteckt "$1" || { sag 'Die Platte "%s" wurde nicht gefunden. Bitte herausnehmen, kurz warten und neu einstecken.' "$1" >&2; exit 1; }
     sleep 2
   fi
   # Derselbe Dienst wie beim Einstecken: Läuft er dadurch schon, passiert hier nichts weiter
@@ -298,11 +305,9 @@ koeder() {   # fehlende Köderdateien anlegen. Das darf nur der Benutzer selbst,
 
 entwarnung() {
   local a
-  if [ ! -e "$ANZEIGE/alarm" ]; then echo "Kein offener Alarm."; return 0; fi
+  if [ ! -e "$ANZEIGE/alarm" ]; then sag 'Kein offener Alarm.'; return 0; fi
   cat "$ANZEIGE/alarm"
-  if [ "${1:-}" = ja ]; then a=j
-  else read -rp "Geprüft und harmlos? Alarm aufheben und Köder neu erfassen? [j/N] " a; fi
-  [[ "$a" == [jJ]* ]] || { echo "Alarm bleibt bestehen."; return 1; }
+  [ "${1:-}" = ja ] || ja_sagen "$(txt 'Geprüft und harmlos? Alarm aufheben und Köder neu erfassen?')" || { sag 'Alarm bleibt bestehen.'; return 1; }
   koeder
   mit_passwort entwarnung
 }
@@ -314,7 +319,7 @@ dienste() {   # dienste [an]: für jede Platte den Dienst anlegen, der beim Eins
     IFS='|' read -r name uuid quellen <<< "$e"
     if ! [[ "$name" =~ ^[A-Za-z0-9]+$ && "$uuid" =~ ^[0-9a-fA-F-]+$ && -n "$quellen" ]] \
         || [[ "$name" =~ ^(h|intern|cloud|bericht)$ ]]; then
-      echo "Ungültiger Eintrag in EXTERNE: $e" >&2; return 1
+      sag 'Ungültiger Eintrag in EXTERNE: %s' "$e" >&2; return 1
     fi
     geraet="$(systemd-escape -p --suffix=device "/dev/disk/by-partuuid/${uuid,,}")"
     cat > "$units/sicherung-extern-$name.service" <<U
@@ -364,16 +369,16 @@ U
 loeschen_bestaetigen() {   # loeschen_bestaetigen SERIENNUMMER: vor dem Formatieren, im Terminal
   local a dev
   if [ "${BESTAETIGT:-}" = "$1" ]; then return 0; fi
-  [ -t 0 ] || { echo "Abgebrochen: nicht bestätigt." >&2; return 1; }
+  [ -t 0 ] || { sag 'Abgebrochen: nicht bestätigt.' >&2; return 1; }
   lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL,SERIAL
   dev="$(lsblk -dnpro NAME,SERIAL | awk -v s="$1" '$2==s{print $1; exit}')"
   if [ -n "$dev" ] && [ -z "$(lsblk -nro FSTYPE "$dev" | tr -d '[:space:]')" ]; then
-    echo; echo "ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,"
-    echo "genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!"
+    echo; sag 'ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,'
+    sag 'genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!'
   fi
-  echo; echo "ALLES auf der Platte mit der Seriennummer $1 wird unwiderruflich gelöscht."
-  read -rp "Zur Bestätigung die Seriennummer eintippen: " a
-  [ "$a" = "$1" ] || { echo "Abgebrochen: Seriennummer stimmt nicht überein." >&2; return 1; }
+  echo; sag 'ALLES auf der Platte mit der Seriennummer %s wird unwiderruflich gelöscht.' "$1"
+  read -rp "$(txt 'Zur Bestätigung die Seriennummer eintippen: ')" a
+  [ "$a" = "$1" ] || { sag 'Abgebrochen: Seriennummer stimmt nicht überein.' >&2; return 1; }
 }
 
 neu_lesen() {   # nach einer Änderung an den Zielen
@@ -391,7 +396,7 @@ platte_eintragen() {   # platte_eintragen platte-neu|platte-aufnehmen NAME KENNU
   if [ -t 0 ]; then sudo -k; fi   # hier immer nach dem Passwort fragen
   mit_passwort "$@" || return 1
   neu_lesen || return 1
-  echo "Fertig: \"$2\" ist eingetragen. Erste Sicherung starten:  sicherung.sh extern $2"
+  sag 'Fertig: "%s" ist eingetragen. Erste Sicherung starten:  sicherung.sh extern %s' "$2" "$2"
 }
 
 intern_eintragen() {   # intern_eintragen intern-neu|intern-setzen NAME WO QUELLE...
@@ -402,37 +407,37 @@ intern_eintragen() {   # intern_eintragen intern-neu|intern-setzen NAME WO QUELL
       /*) dev="$(findmnt -no SOURCE -T "$3")" ;; *) dev="$(readlink -e "/dev/disk/by-partuuid/${3,,}")" ;; esac
     sys="$(platte_von "$(findmnt -no SOURCE /)")"
     if [ "$3" = system ] || { [ -n "$sys" ] && [ "$(platte_von "$dev")" = "$sys" ]; }; then
-      echo "Hinweis: Das liegt auf derselben Platte wie dein System. Es hilft, wenn du etwas versehentlich löschst"
-      echo "oder überschreibst, aber nicht, wenn die Platte ausfällt. Bitte zusätzlich extern oder in die Cloud sichern."
+      sag 'Hinweis: Das liegt auf derselben Platte wie dein System. Es hilft, wenn du etwas versehentlich löschst'
+      sag 'oder überschreibst, aber nicht, wenn die Platte ausfällt. Bitte zusätzlich extern oder in die Cloud sichern.'
     fi
   fi
   if [ "$1" = intern-neu ] && [ -t 0 ]; then sudo -k; fi
   mit_passwort "$@" || return 1
   neu_lesen || return 1
-  echo "Fertig: \"$2\" ist als interne Platte eingetragen. Erste Sicherung starten:  sicherung.sh taeglich"
+  sag 'Fertig: "%s" ist als interne Platte eingetragen. Erste Sicherung starten:  sicherung.sh taeglich' "$2"
 }
 
 platte_von() { lsblk -nsro NAME,TYPE "${1%%[*}" 2>/dev/null | awk '$2=="disk"{print $1; exit}'; }
 
 platten() {
   local e name quellen
-  echo "Quellen:"
+  sag 'Quellen:'
   for e in "${QUELLEN[@]}"; do quelle_lesen "${e%%|*}"; echo "  ${e%%|*}: $Q_PFAD"; done
-  echo "Interne Platte:"
-  if [ -n "$I_NAME" ]; then echo "  $I_NAME ($I_WO): $I_QUELLEN"; else echo "  keine eingerichtet"; fi
-  echo "Externe Platten:"
+  sag 'Interne Platte:'
+  if [ -n "$I_NAME" ]; then echo "  $I_NAME ($I_WO): $I_QUELLEN"; else sag '  keine eingerichtet'; fi
+  sag 'Externe Platten:'
   for e in "${EXTERNE[@]}"; do IFS='|' read -r name _ quellen <<< "$e"; echo "  $name: $quellen"; done
-  [ ${#EXTERNE[@]} -gt 0 ] || echo "  keine eingerichtet"
-  echo "Cloud:"; echo "  ${CLOUD_ARCHIV:-nicht eingerichtet}"
-  echo "Systemteil, Container und Ausnahmen kommen auf jede Platte mit."
+  [ ${#EXTERNE[@]} -gt 0 ] || sag '  keine eingerichtet'
+  sag 'Cloud:'; echo "  ${CLOUD_ARCHIV:-$(txt 'nicht eingerichtet')}"
+  sag 'Systemteil, Container und Ausnahmen kommen auf jede Platte mit.'
 }
 
 rclone_uebernehmen() {   # rclone_uebernehmen NAME [ORDNER] [rclone-Optionen]
   local ordner="${2:-restic-archiv}"
-  [[ "$1" =~ ^[A-Za-z0-9_.][A-Za-z0-9_.\ -]*$ && "$ordner" =~ ^[A-Za-z0-9_./\ -]+$ ]] || { echo "Name oder Ordner enthält Zeichen, die hier nicht gehen." >&2; return 1; }
+  [[ "$1" =~ ^[A-Za-z0-9_.][A-Za-z0-9_.\ -]*$ && "$ordner" =~ ^[A-Za-z0-9_./\ -]+$ ]] || { sag 'Name oder Ordner enthält Zeichen, die hier nicht gehen.' >&2; return 1; }
   rclone "${@:3}" config show "$1" 2>/dev/null | mit_passwort rclone-speichern "$1" || return 1
   printf '{"conf":{"CLOUD_ARCHIV":"rclone:%s:%s"},"zeitplan":{"CLOUD":"ja"}}' "$1" "$ordner" | mit_passwort einstellen || return 1
-  echo "Fertig: Gesichert wird in den Ordner \"$ordner\" bei \"$1\". Prüfen:  sicherung.sh cloud-test"
+  sag 'Fertig: Gesichert wird in den Ordner "%s" bei "%s". Prüfen:  sicherung.sh cloud-test' "$ordner" "$1"
 }
 
 rclone_anmelden() {   # rclone_anmelden DATEI: bei Google anmelden (Browser), Kennung und Schlüssel von stdin, leer = die von rclone
@@ -443,15 +448,15 @@ rclone_anmelden() {   # rclone_anmelden DATEI: bei Google anmelden (Browser), Ke
       [ -z "$id" ] || printf 'client_id = %s\nclient_secret = %s\n' "$id" "$geheim"; } > "$1" )
   grafik || true
   rclone --config "$1" config reconnect google: --auto-confirm </dev/null || return 1
-  grep -q '^token = ' "$1" || { echo "Die Anmeldung hat nicht geklappt." >&2; return 1; }
+  grep -q '^token = ' "$1" || { sag 'Die Anmeldung hat nicht geklappt.' >&2; return 1; }
 }
 
 rclone_neu() {
   local d rc=0 id geheim=""
-  echo "Es öffnet sich gleich dein Browser. Dort bei Google anmelden und zustimmen."
-  echo "Mit einer eigenen Client-ID geht es schneller, siehe LIESMICH.md, \"Google Drive\"."
-  read -rp "Eigene Client-ID (leer = die eingebaute von rclone): " id
-  if [ -n "$id" ]; then read -rsp "Clientschlüssel (bleibt unsichtbar): " geheim; echo; fi
+  sag 'Es öffnet sich gleich dein Browser. Dort bei Google anmelden und zustimmen.'
+  sag 'Mit einer eigenen Client-ID geht es schneller, siehe LIESMICH.md, "Google Drive".'
+  read -rp "$(txt 'Eigene Client-ID (leer = die eingebaute von rclone): ')" id
+  if [ -n "$id" ]; then read -rsp "$(txt 'Clientschlüssel (bleibt unsichtbar): ')" geheim; echo; fi
   d="$(mktemp -d)"
   { printf '%s\n%s\n' "$id" "$geheim" | rclone_anmelden "$d/rclone.conf" && rclone_uebernehmen google restic-archiv --config "$d/rclone.conf"; } || rc=$?
   rm -rf "${d:?}"; return "$rc"
@@ -463,13 +468,13 @@ einrichten() {   # der Assistent im Terminal; dieselben Schritte wie in der Ober
   printf '%s' "$plan" | mit_passwort assistent || return 1
   plan=""
   neu_lesen
-  echo; echo "Eingerichtet. Prüfen, ob alles geschützt ist:  sicherung.sh schutz"
+  echo; sag 'Eingerichtet. Prüfen, ob alles geschützt ist:  sicherung.sh schutz'
 }
 
 cloud_groesse() {
   local listen=("$KONF_DIR/cloud.txt")
   [ "$CLOUD_CONTAINER" != ja ] || listen+=("$KONF_DIR/container.txt")
-  echo "Größe vor Ausschlüssen und Komprimierung:"
+  sag 'Größe vor Ausschlüssen und Komprimierung:'
   grep -hv -e '^#' -e '^$' "${listen[@]}" | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null
 }
 
@@ -481,8 +486,8 @@ tg() {   # tg TOKEN METHODE [curl-Optionen]; der Token geht nicht über die sich
 telegram_suchen() {   # liest den Token von stdin und wartet auf die erste Nachricht an den Bot: "CHAT NAME"
   local token a=""
   read -r token
-  [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { echo "Das sieht nicht wie ein Token aus." >&2; return 1; }
-  tg "$token" getMe >/dev/null 2>&1 || { echo "Telegram nimmt den Token nicht an oder ist nicht erreichbar." >&2; return 1; }
+  [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { sag 'Das sieht nicht wie ein Token aus.' >&2; return 1; }
+  tg "$token" getMe >/dev/null 2>&1 || { sag 'Telegram nimmt den Token nicht an oder ist nicht erreichbar.' >&2; return 1; }
   for _ in {1..60}; do
     a="$(tg "$token" getUpdates 2>/dev/null | python3 -Ic 'import json,sys
 c=[u["message"]["chat"] for u in json.load(sys.stdin)["result"] if "message" in u]
@@ -491,14 +496,14 @@ if c: print(c[-1]["id"], c[-1].get("first_name",""), c[-1].get("last_name",""))'
     [ -z "$a" ] || { echo "$a"; return 0; }
     sleep "${TELEGRAM_PAUSE:-3}"
   done
-  echo "Keine Nachricht angekommen." >&2; return 1
+  sag 'Keine Nachricht angekommen.' >&2; return 1
 }
 
 notfallblatt() {   # mit dem eingerichteten Passwort drucken. Es geht nur durch die Leitung, nicht in Befehlszeilen oder Dateien
   local e ziele=()
-  for e in "${EXTERNE[@]}"; do ziele+=("Externe Platte \"${e%%|*}\", Ordner $ARCHIV_NAME"); done
-  if [ -n "$I_NAME" ]; then ziele+=("Interne Platte \"$I_NAME\" in diesem Rechner, Ordner $ARCHIV_NAME"); fi
-  if [ -n "${CLOUD_ARCHIV:-}" ]; then ziele+=("Cloud: $CLOUD_ARCHIV. Konto: ______________________________"); fi
+  for e in "${EXTERNE[@]}"; do ziele+=("$(txt 'Externe Platte "%s", Ordner %s' "${e%%|*}" "$ARCHIV_NAME")"); done
+  if [ -n "$I_NAME" ]; then ziele+=("$(txt 'Interne Platte "%s" in diesem Rechner, Ordner %s' "$I_NAME" "$ARCHIV_NAME")"); fi
+  if [ -n "${CLOUD_ARCHIV:-}" ]; then ziele+=("$(txt 'Cloud: %s. Konto: ______________________________' "$CLOUD_ARCHIV")"); fi
   if [ -t 0 ]; then sudo -k; fi   # hier immer nach dem Linux-Passwort fragen
   mit_passwort passwort-zeigen | python3 -I "$LIB/passwort.py" blatt "${ziele[@]}"
 }
@@ -512,8 +517,8 @@ fuer_oberflaeche() {   # Befehle ohne Rückfragen, Geheimes kommt über stdin un
       printf '%s\n%s\n' "$token" "$chat" | mit_passwort telegram-speichern || return 1
       helfer starten status
       tg "$token" sendMessage --data-urlencode "chat_id=$chat" \
-        --data-urlencode "text=✅ Restwell meldet sich ab jetzt hier." >/dev/null \
-        || { echo "Gespeichert, aber die Testnachricht ging nicht hinaus." >&2; return 1; } ;;
+        --data-urlencode "text=✅ $(txt 'Restwell meldet sich ab jetzt hier.')" >/dev/null \
+        || { sag 'Gespeichert, aber die Testnachricht ging nicht hinaus.' >&2; return 1; } ;;
     assistent) mit_passwort assistent && neu_lesen ;;
     *) mit_passwort "$@" ;;
   esac
@@ -521,12 +526,12 @@ fuer_oberflaeche() {   # Befehle ohne Rückfragen, Geheimes kommt über stdin un
 
 telegram_einrichten() {
   local token a wer
-  echo "1. In Telegram den Bot @BotFather öffnen (mit blauem Haken), /newbot schicken"
-  echo "   und einen Namen vergeben. Er antwortet mit einem Schlüssel (Token)."
-  read -rsp "2. Token hier einfügen (bleibt unsichtbar): " token; echo
-  [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || abbruch "Das sieht nicht wie ein Token aus."
-  tg "$token" getMe >/dev/null 2>&1 || abbruch "Telegram nimmt den Token nicht an oder ist nicht erreichbar."
-  echo "3. Jetzt deinen neuen Bot in Telegram öffnen und ihm \"Hallo\" schicken. Ich warte ..."
+  sag '1. In Telegram den Bot @BotFather öffnen (mit blauem Haken), /newbot schicken'
+  sag '   und einen Namen vergeben. Er antwortet mit einem Schlüssel (Token).'
+  read -rsp "$(txt '2. Token hier einfügen (bleibt unsichtbar): ')" token; echo
+  [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || abbruch "$(txt 'Das sieht nicht wie ein Token aus.')"
+  tg "$token" getMe >/dev/null 2>&1 || abbruch "$(txt 'Telegram nimmt den Token nicht an oder ist nicht erreichbar.')"
+  sag '3. Jetzt deinen neuen Bot in Telegram öffnen und ihm "Hallo" schicken. Ich warte ...'
   for _ in {1..60}; do
     a="$(tg "$token" getUpdates 2>/dev/null | python3 -c 'import json,sys
 c=[u["message"]["chat"] for u in json.load(sys.stdin)["result"] if "message" in u]
@@ -535,48 +540,47 @@ if c: print(c[-1]["id"], c[-1].get("first_name",""), c[-1].get("last_name",""))'
     [ -n "$a" ] && break
     sleep "${TELEGRAM_PAUSE:-3}"
   done
-  [ -n "$a" ] || abbruch "Keine Nachricht angekommen. Bitte noch einmal starten."
+  [ -n "$a" ] || abbruch "$(txt 'Keine Nachricht angekommen. Bitte noch einmal starten.')"
   wer="${a#* }"; local chat="${a%% *}"
-  read -rp "Nachricht von \"$wer\" erhalten. Bist du das? [j/N] " a
-  [[ "$a" == [jJ]* ]] || abbruch "Nicht eingerichtet."
-  printf '%s\n%s\n' "$token" "$chat" | mit_passwort telegram-speichern || abbruch "Nicht gespeichert."
+  ja_sagen "$(txt 'Nachricht von "%s" erhalten. Bist du das?' "$wer")" || abbruch "$(txt 'Nicht eingerichtet.')"
+  printf '%s\n%s\n' "$token" "$chat" | mit_passwort telegram-speichern || abbruch "$(txt 'Nicht gespeichert.')"
   tg "$token" sendMessage --data-urlencode "chat_id=$chat" \
-    --data-urlencode "text=✅ Restwell meldet sich ab jetzt hier." >/dev/null || abbruch "Testnachricht ging nicht hinaus."
-  echo "Fertig, die Testnachricht müsste angekommen sein. Bericht ausprobieren: sicherung.sh bericht"
+    --data-urlencode "text=✅ $(txt 'Restwell meldet sich ab jetzt hier.')" >/dev/null || abbruch "$(txt 'Testnachricht ging nicht hinaus.')"
+  sag 'Fertig, die Testnachricht müsste angekommen sein. Bericht ausprobieren: sicherung.sh bericht'
 }
 
 schutz() {   # Selbstprüfung: was könnte ein Programm mit deinen normalen Rechten anrichten?
   local rc=0 p f g
   gut() { echo "✅ $1"; }
   schlecht() { echo "❌ $1"; rc=1; }
-  echo "Skripte und Einstellungen"
+  sag 'Skripte und Einstellungen'
   f=""
   for p in /etc/sicherung "$LIB" "$HELFER" "$VERWALTEN" /usr/local/bin/sicherung.sh /etc/systemd/system; do
     f+="$(find "$p" ! -type l \( -writable -o ! -user root \) 2>/dev/null)"
     while [ "$p" != / ]; do p="$(dirname "$p")"; if [ -w "$p" ]; then f+=" $p"; fi; done
   done
-  if [ -z "$f" ]; then gut "gehören root, für dich nicht veränderbar"; else schlecht "veränderbar: $f"; fi
-  echo "Geheimnisse"
+  if [ -z "$f" ]; then gut "$(txt 'gehören root, für dich nicht veränderbar')"; else schlecht "$(txt 'veränderbar: %s' "$f")"; fi
+  sag 'Geheimnisse'
   for p in passwort telegram.env cloud.env rclone.conf ssh; do
     [ -e "$KONF_DIR/$p" ] || continue
-    if [ -r "$KONF_DIR/$p" ]; then schlecht "$p ist lesbar"; else gut "$p ist für dich nicht lesbar"; fi
+    if [ -r "$KONF_DIR/$p" ]; then schlecht "$(txt '%s ist lesbar' "$p")"; else gut "$(txt '%s ist für dich nicht lesbar' "$p")"; fi
   done
-  if [ -e "$HOME/.config/sicherung/passwort" ]; then schlecht "alte Passwortdatei liegt noch in ~/.config/sicherung"; fi
-  if [ -r /var/lib/sicherung/status ] || [ -r /var/lib/sicherung-system ]; then schlecht "interne Ordner sind lesbar"; else gut "interne Ordner sind verschlossen"; fi
-  echo "Archive"
+  if [ -e "$HOME/.config/sicherung/passwort" ]; then schlecht "$(txt 'alte Passwortdatei liegt noch in ~/.config/sicherung')"; fi
+  if [ -r /var/lib/sicherung/status ] || [ -r /var/lib/sicherung-system ]; then schlecht "$(txt 'interne Ordner sind lesbar')"; else gut "$(txt 'interne Ordner sind verschlossen')"; fi
+  sag 'Archive'
   if [ "$I_ART" = ort ] && mountpoint -q "$I_ORT"; then
-    if [ -e "$I_ORT/$ARCHIV_NAME/config" ]; then schlecht "Archiv auf der internen Platte ist offen zugänglich"; else gut "Archiv auf der internen Platte ist verdeckt"; fi
-  elif [ "$I_ART" = ort ] && [ ! -e "$I_ORT/$ARCHIV_NAME" ]; then echo "  interne Platte ist gerade nicht eingehängt, ihr Archiv lässt sich nicht prüfen"
+    if [ -e "$I_ORT/$ARCHIV_NAME/config" ]; then schlecht "$(txt 'Archiv auf der internen Platte ist offen zugänglich')"; else gut "$(txt 'Archiv auf der internen Platte ist verdeckt')"; fi
+  elif [ "$I_ART" = ort ] && [ ! -e "$I_ORT/$ARCHIV_NAME" ]; then sag '  interne Platte ist gerade nicht eingehängt, ihr Archiv lässt sich nicht prüfen'
   elif [ -n "$I_NAME" ]; then
-    if ls "$I_ORT" >/dev/null 2>&1; then schlecht "Archiv auf der internen Platte wäre zugänglich"; else gut "Archiv auf der internen Platte ist unzugänglich"; fi
+    if ls "$I_ORT" >/dev/null 2>&1; then schlecht "$(txt 'Archiv auf der internen Platte wäre zugänglich')"; else gut "$(txt 'Archiv auf der internen Platte ist unzugänglich')"; fi
   fi
-  if ls /run/sicherung/extern >/dev/null 2>&1; then schlecht "externe Platten wären zugänglich"; else gut "externe Platten sind unzugänglich"; fi
-  echo "Umwege zu root ohne Passwort"
+  if ls /run/sicherung/extern >/dev/null 2>&1; then schlecht "$(txt 'externe Platten wären zugänglich')"; else gut "$(txt 'externe Platten sind unzugänglich')"; fi
+  sag 'Umwege zu root ohne Passwort'
   g="$(id -nG | tr ' ' '\n' | grep -xE 'docker|lxd|incus|disk|libvirt|kvm-root' | tr '\n' ' ')"
-  if [ -n "$g" ]; then schlecht "Du bist in der Gruppe: ${g% }. Damit kann jedes deiner Programme root werden."; else gut "keine gefährliche Gruppe"; fi
+  if [ -n "$g" ]; then schlecht "$(txt 'Du bist in der Gruppe: %s. Damit kann jedes deiner Programme root werden.' "${g% }")"; else gut "$(txt 'keine gefährliche Gruppe')"; fi
   g="$(sudo -n -l 2>/dev/null | grep NOPASSWD | grep -v 'NOPASSWD: /usr/local/sbin/sicherung-helfer *$')"
-  if [ -n "$g" ]; then schlecht "weitere sudo-Regeln ohne Passwort, bitte ansehen:"; printf '%s\n' "$g"; else gut "keine weiteren sudo-Regeln ohne Passwort"; fi
-  echo "Dienst (dafür wird dein Passwort gebraucht)"
+  if [ -n "$g" ]; then schlecht "$(txt 'weitere sudo-Regeln ohne Passwort, bitte ansehen:')"; printf '%s\n' "$g"; else gut "$(txt 'keine weiteren sudo-Regeln ohne Passwort')"; fi
+  sag 'Dienst (dafür wird dein Passwort gebraucht)'
   mit_passwort abfrage zugriff || rc=1
   return "$rc"
 }
@@ -596,34 +600,33 @@ case "${1:-}" in
   einstellen|cloud-zugang|cloud-vertrauen|cloud-test|telegram-speichern|assistent) fuer_oberflaeche "$@" ;;
   telegram-suchen) telegram_suchen ;;
   schluessel-weg) [ $# -eq 3 ] || hilfe
-    read -rp "Passwort mit der Kennung $3 aus \"$2\" entfernen? Es öffnet das Archiv dann nicht mehr. [j/N] " a
-    [[ "$a" == [jJ]* ]] || exit 1
+    ja_sagen "$(txt 'Passwort mit der Kennung %s aus "%s" entfernen? Es öffnet das Archiv dann nicht mehr.' "$3" "$2")" || exit 1
     mit_ziel "$2" mit_passwort abfrage schluessel-weg "$2" "$3" ;;
   liste|schluessel|schluessel-neu) mit_ziel "${2:-$(standard_ziel)}" mit_passwort abfrage "$1" "${2:-$(standard_ziel)}" ;;
   pruefen)  mit_ziel "${2:-$(standard_ziel)}" mit_passwort abfrage pruefen "${2:-$(standard_ziel)}" "${3:-}" ;;
   probe)    mit_ziel "${2:-$(standard_ziel)}" mit_passwort abfrage probe "${2:-$(standard_ziel)}" ${3:+"$(readlink -f -- "$3")"} ;;
   oeffnen)
-    echo "Die Stände liegen gleich unter /run/sicherung-staende/snapshots, nach Datum benannt."
-    echo "Beenden mit Strg+C in diesem Fenster."
+    sag 'Die Stände liegen gleich unter /run/sicherung-staende/snapshots, nach Datum benannt.'
+    sag 'Beenden mit Strg+C in diesem Fenster.'
     ( for _ in {1..60}; do sleep 2; if [ -d /run/sicherung-staende/snapshots ]; then
         command -v dolphin >/dev/null && dolphin /run/sicherung-staende/snapshots; break; fi; done ) >/dev/null 2>&1 &
     mit_ziel "${2:-$(standard_ziel)}" mit_passwort oeffnen "${2:-$(standard_ziel)}" ;;
   sitzung)    sitzung "${2:-$(standard_ziel)}" ${3:+schluessel} ;;
   suchen)     helfer suchen ;;
   jetzt)      jetzt "${2:-}" ;;                 # für die Oberfläche: Platte einschalten und sichern
-  alarm)      if [ -e "$ANZEIGE/alarm" ]; then cat "$ANZEIGE/alarm"; else echo "Kein offener Alarm."; fi ;;
+  alarm)      if [ -e "$ANZEIGE/alarm" ]; then cat "$ANZEIGE/alarm"; else sag 'Kein offener Alarm.'; fi ;;
   entwarnung) entwarnung "${2:-}" ;;
   telegram)   telegram_einrichten ;;
   platten)    platten ;;
   platte-neu|platte-aufnehmen) [ $# -ge 4 ] || hilfe; platte_eintragen "$@" ;;
-  platte-quellen)   [ $# -ge 3 ] || hilfe; mit_passwort "$@" && helfer starten status && echo "Gespeichert. Gilt ab der nächsten Sicherung." ;;
+  platte-quellen)   [ $# -ge 3 ] || hilfe; mit_passwort "$@" && helfer starten status && sag 'Gespeichert. Gilt ab der nächsten Sicherung.' ;;
   platte-entfernen) [ $# -eq 2 ] || hilfe; mit_passwort "$@" || exit 1
     neu_lesen
-    echo "\"$2\" ist nicht mehr eingetragen. Das Archiv auf der Platte bleibt erhalten." ;;
-  ordner-neu)       [ $# -eq 3 ] || hilfe; mit_passwort ordner-neu "$2" "$(readlink -f -- "$3")" && helfer starten status && echo "Angelegt: $2" ;;
-  ordner-weg) [ $# -eq 2 ] || hilfe; mit_passwort "$@" && helfer starten status && echo "Ausgetragen: $2. Vorhandene Stände bleiben erhalten." ;;
+    sag '"%s" ist nicht mehr eingetragen. Das Archiv auf der Platte bleibt erhalten.' "$2" ;;
+  ordner-neu)       [ $# -eq 3 ] || hilfe; mit_passwort ordner-neu "$2" "$(readlink -f -- "$3")" && helfer starten status && sag 'Angelegt: %s' "$2" ;;
+  ordner-weg) [ $# -eq 2 ] || hilfe; mit_passwort "$@" && helfer starten status && sag 'Ausgetragen: %s. Vorhandene Stände bleiben erhalten.' "$2" ;;
   intern-neu|intern-setzen) [ $# -ge 4 ] || hilfe; intern_eintragen "$@" ;;
-  intern-weg) mit_passwort intern-weg && neu_lesen && echo "Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten." ;;
+  intern-weg) mit_passwort intern-weg && neu_lesen && sag 'Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten.' ;;
   h-loesen|intern-loesen) mit_passwort intern-loesen ;;
   einrichten) einrichten ;;
   notfallblatt) notfallblatt ;;
@@ -633,10 +636,13 @@ case "${1:-}" in
   rclone-neu) rclone_neu ;;
   rclone-anmelden) rclone_anmelden "$2" ;;      # für die Oberfläche
   schutz)     schutz ;;
+  sprache)
+    if [ -n "${2:-}" ]; then mit_passwort sprache "$2" && echo "$(python3 -I "$LIB/sprache.py" namen | sed -n "s/^$2|//p")"
+    else python3 -I "$LIB/sprache.py" namen | sed "s/^$(python3 -I "$LIB/sprache.py" welche)|/* &/; t; s/^/  /" | tr '|' ' '; fi ;;
   fassung)    "$LIB/update.py" fassung ;;
   update)     "$LIB/update.py" ;;
   update-suchen) "$LIB/update.py" suchen ;;      # für die Oberfläche
-  update-fenster) "$LIB/update.py"; read -rp "Fertig. Eingabetaste schließt das Fenster. " _ ;;
+  update-fenster) "$LIB/update.py"; read -rp "$(txt 'Fertig. Eingabetaste schließt das Fenster. ')" _ ;;
   koeder)     koeder ;;
   dienste)    dienste "${2:-}" ;;
   melder)     melder ;;

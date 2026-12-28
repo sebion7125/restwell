@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../paket"
 T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
 mkdir -p "$T/bin" "$T/konf" "$T/anzeige" "$T/lib"
-cp gemeinsam.sh "$T/lib/"
+cp gemeinsam.sh texte.sh sprache.py "$T/lib/"
 sed -e "s|^KONF_DIR=.*|KONF_DIR=$T/konf|; s|^ANZEIGE=.*|ANZEIGE=$T/anzeige|; s|^LIB=.*|LIB=$T/lib|" sicherung.sh > "$T/sicherung.sh"
 attrappe() { printf '#!/bin/bash\n%s\n' "$2" > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
 attrappe id 'echo 1000'

@@ -13,19 +13,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt     # noqa: E402
+
 API = os.environ.get("TELEGRAM_API", "https://api.telegram.org")
 ORT = os.environ.get("RUNTIME_DIRECTORY", "/run/datensicherung-bot")
-BEFEHLE = {"bericht": "bericht"}
-MENUE = {"bericht": "Bericht erstellen und schicken"}
+BEFEHLE = {"bericht": "bericht", txt("bericht"): "bericht"}       # das deutsche Wort geht immer
+MENUE = {txt("bericht"): txt("Bericht erstellen und schicken")}
 if os.environ.get("INTERN", "ja") == "ja":      # nur wenn eine interne Platte eingerichtet ist
-    BEFEHLE.update(sichern="taeglich", sicherung="taeglich")
-    MENUE["sichern"] = "Jetzt auf die interne Platte sichern"
+    BEFEHLE.update({"sichern": "taeglich", "sicherung": "taeglich", txt("sichern"): "taeglich"})
+    MENUE[txt("sichern")] = txt("Jetzt auf die interne Platte sichern")
 if os.environ.get("CLOUD") == "ja":
     BEFEHLE["cloud"] = "cloud"
-    MENUE["cloud"] = "Jetzt in die Cloud sichern"
-HILFE = "Ich verstehe nur das:\n" + "\n".join(f"/{b}  {t}" for b, t in MENUE.items())
-START = {"bericht": "Bericht kommt gleich.", "taeglich": "Sicherung auf die interne Platte gestartet.", "cloud": "Sicherung in die Cloud gestartet."}
-WOHIN = {"taeglich": "auf die interne Platte", "cloud": "in die Cloud"}
+    MENUE["cloud"] = txt("Jetzt in die Cloud sichern")
+HILFE = txt("Ich verstehe nur das:\n") + "\n".join(f"/{b}  {t}" for b, t in MENUE.items())
+START = {"bericht": txt("Bericht kommt gleich."), "taeglich": txt("Sicherung auf die interne Platte gestartet."), "cloud": txt("Sicherung in die Cloud gestartet.")}
+WOHIN = {"taeglich": txt("auf die interne Platte"), "cloud": txt("in die Cloud")}
 LANG = 1800     # ab dieser Dauer meldet der Dienst das Ende selbst
 
 
@@ -56,7 +59,7 @@ class Bot:
                 return
             except (OSError, ValueError, KeyError):
                 time.sleep(pause)
-        print("Antwort ließ sich nicht schicken.", flush=True)
+        print(txt("Antwort ließ sich nicht schicken."), flush=True)
 
     @staticmethod
     def zustand(auftrag):
@@ -81,15 +84,15 @@ class Bot:
             return
         an, _, lauf, _ = self.zustand(auftrag)
         if auftrag in self.wache or an in ("active", "activating"):
-            self.sagen("Läuft schon.")
+            self.sagen(txt("Läuft schon."))
             return
         if auftrag == "taeglich" and self.andere():
-            self.sagen("Gerade läuft eine Sicherung auf eine externe Platte. Dabei wird auch auf die interne Platte gesichert.")
+            self.sagen(txt("Gerade läuft eine Sicherung auf eine externe Platte. Dabei wird auch auf die interne Platte gesichert."))
             return
         with open(os.path.join(ORT, auftrag), "w", encoding="ascii"):
             pass
         self.wache[auftrag] = [lauf, time.monotonic(), False, 0]
-        print(f"Auftrag per Telegram: {auftrag}", flush=True)
+        print(txt("Auftrag per Telegram: {0}").format(auftrag), flush=True)
         self.sagen(START[auftrag])
 
     def nachsehen(self):
@@ -105,7 +108,7 @@ class Bot:
             if not w[2] and lauf in ("", w[0]):     # noch nicht losgelaufen
                 if dauer > 60:
                     del self.wache[auftrag]
-                    self.sagen("Das ließ sich nicht starten. Bitte am Rechner nachsehen.")
+                    self.sagen(txt("Das ließ sich nicht starten. Bitte am Rechner nachsehen."))
                 continue
             if auftrag == "cloud" and code == "130":    # angehalten; bei neuem Limit geht es gleich weiter
                 w[3] = w[3] or time.monotonic()
@@ -114,15 +117,15 @@ class Bot:
             del self.wache[auftrag]
             if auftrag == "bericht":                # der Bericht kommt vom Dienst selbst
                 if ergebnis != "success":
-                    self.sagen("⚠️ Der Bericht hat nicht geklappt. Bitte am Rechner nachsehen.")
+                    self.sagen(txt("⚠️ Der Bericht hat nicht geklappt. Bitte am Rechner nachsehen."))
             elif auftrag == "cloud" and code == "3":
-                self.sagen("Der Upload ist pausiert oder wartet auf Netzteil oder ein normales Netz. Fortsetzen geht nur am Rechner.")
+                self.sagen(txt("Der Upload ist pausiert oder wartet auf Netzteil oder ein normales Netz. Fortsetzen geht nur am Rechner."))
             elif auftrag == "cloud" and code == "130":
-                self.sagen("Der Upload in die Cloud wurde angehalten.")
+                self.sagen(txt("Der Upload in die Cloud wurde angehalten."))
             elif ergebnis != "success":
-                self.sagen(f"⚠️ Die Sicherung {WOHIN[auftrag]} hat nicht geklappt oder wurde unterbrochen.")
+                self.sagen(txt("⚠️ Die Sicherung {0} hat nicht geklappt oder wurde unterbrochen.").format(WOHIN[auftrag]))
             elif dauer < LANG:
-                self.sagen(f"✅ Sicherung {WOHIN[auftrag]} fertig.")
+                self.sagen(txt("✅ Sicherung {0} fertig.").format(WOHIN[auftrag]))
 
     def runde(self):
         """Nachrichten abholen. Bei Telegram gelten sie als erledigt, bevor hier etwas startet:
@@ -156,19 +159,19 @@ class Bot:
                     menue = True
                 self.runde()
                 if gestoert:
-                    print("Telegram ist wieder erreichbar.", flush=True)
+                    print(txt("Telegram ist wieder erreichbar."), flush=True)
                 gestoert, pause = False, 0
             except urllib.error.HTTPError as e:
                 # 409: gerade wird der Bot neu eingerichtet. 401/404: Token gilt nicht mehr.
                 pause = {409: 240, 401: 3600, 404: 3600}.get(e.code, 60)
                 if not gestoert:
-                    print(f"Telegram antwortet mit Fehler {e.code}.", flush=True)
+                    print(txt("Telegram antwortet mit Fehler {0}.").format(e.code), flush=True)
                 gestoert = True
             except (OSError, ValueError, KeyError, TypeError):
                 # Ohne Netz oder nach dem Standby. Die Meldung nie ausgeben: Sie könnte den Token enthalten.
                 pause = 30
                 if not gestoert:
-                    print("Telegram nicht erreichbar, ich versuche es weiter.", flush=True)
+                    print(txt("Telegram nicht erreichbar, ich versuche es weiter."), flush=True)
                 gestoert = True
             self.nachsehen()
             ende = time.monotonic() + pause
@@ -182,4 +185,4 @@ if __name__ == "__main__":
     try:
         Bot().los()
     except (KeyError, ValueError):
-        sys.exit("Die Zugangsdaten für Telegram sind unvollständig.")
+        sys.exit(txt("Die Zugangsdaten für Telegram sind unvollständig."))

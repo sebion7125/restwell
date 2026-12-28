@@ -7,11 +7,13 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
 WER="$1"; KONF=/etc/sicherung; LIB=/usr/local/lib/sicherung; UNITS=/etc/systemd/system
 wert() { sed -n "s/^$1=\([A-Za-z0-9:]*\)$/\1/p" "$KONF/zeitplan"; }
-uhr() { [[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { echo "zeitplan: $1 ist keine Uhrzeit" >&2; exit 1; }; }
+# shellcheck source=texte.sh
+source "$LIB/texte.sh"
+uhr() { [[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { sag 'zeitplan: %s ist keine Uhrzeit' "$1" >&2; exit 1; }; }
 TAEGLICH="$(wert TAEGLICH)"; ZEIT="$(wert ZEIT)"; WECKEN="$(wert WECKEN)"; CLOUD="$(wert CLOUD)"; CLOUDZEIT="$(wert CLOUDZEIT)"
 BERICHT="$(wert BERICHT)"; BERICHTSTAG="$(wert BERICHTSTAG)"; BERICHTSZEIT="$(wert BERICHTSZEIT)"
 uhr ZEIT "$ZEIT"; uhr CLOUDZEIT "$CLOUDZEIT"; uhr BERICHTSZEIT "$BERICHTSZEIT"
-[[ "$BERICHTSTAG" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$ ]] || { echo "zeitplan: BERICHTSTAG ungültig" >&2; exit 1; }
+[[ "$BERICHTSTAG" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$ ]] || { sag 'zeitplan: BERICHTSTAG ungültig' >&2; exit 1; }
 # Eine Viertelstunde vor der Sicherung aufwachen und die Systemeinstellungen einsammeln
 minuten=$(( (10#${ZEIT%:*} * 60 + 10#${ZEIT#*:} + 1425) % 1440 ))
 WECKZEIT="$(printf '%02d:%02d' $((minuten / 60)) $((minuten % 60)))"
@@ -30,25 +32,25 @@ zeitgeber() {   # zeitgeber NAME BESCHREIBUNG ZEIT [ZUSATZ]
     "$2" "$3" "${4:-}" > "$UNITS/sicherung-$1.timer"
 }
 schlaf() { if [ "$WECKEN" = ja ]; then echo "ExecStopPost=+-$HELFER schlafen $1"; fi; }
-dienst taeglich "Tägliche Sicherung" "" "$(schlaf taeglich)" taeglich
-dienst cloud "Sicherung in die Cloud" "After=sicherung-taeglich.service" "SuccessExitStatus=130 3"$'\n'"$(schlaf cloud)" cloud
-dienst vorab "Prüfung vor der Sicherung auf eine externe Platte" "" "" vorab
-dienst extern@ "Sicherung auf die externe Platte %i" "" "ExecStopPost=+-$HELFER fertig %i" extern %i
-dienst bericht "Wochenbericht der Sicherung" "" "" bericht
+dienst taeglich "$(txt 'Tägliche Sicherung')" "" "$(schlaf taeglich)" taeglich
+dienst cloud "$(txt 'Sicherung in die Cloud')" "After=sicherung-taeglich.service" "SuccessExitStatus=130 3"$'\n'"$(schlaf cloud)" cloud
+dienst vorab "$(txt 'Prüfung vor der Sicherung auf eine externe Platte')" "" "" vorab
+dienst extern@ "$(txt 'Sicherung auf die externe Platte %%i')" "" "ExecStopPost=+-$HELFER fertig %i" extern %i
+dienst bericht "$(txt 'Wochenbericht der Sicherung')" "" "" bericht
 # Der Zustand wird öfter aufgefrischt und soll das Protokoll nicht füllen
-dienst status "Zustand der Sicherung auffrischen" "" "LogLevelMax=warning" status
-dienst status-cloud "Zustand der Cloudsicherung auffrischen" "" "LogLevelMax=warning" status cloud
-zeitgeber taeglich "Tägliche Sicherung" "*-*-* $ZEIT:00"
-zeitgeber cloud "Sicherung in die Cloud" "*-*-* $CLOUDZEIT:00"
-zeitgeber bericht "Wochenbericht der Sicherung" "$BERICHTSTAG *-*-* $BERICHTSZEIT:00"
+dienst status "$(txt 'Zustand der Sicherung auffrischen')" "" "LogLevelMax=warning" status
+dienst status-cloud "$(txt 'Zustand der Cloudsicherung auffrischen')" "" "LogLevelMax=warning" status cloud
+zeitgeber taeglich "$(txt 'Tägliche Sicherung')" "*-*-* $ZEIT:00"
+zeitgeber cloud "$(txt 'Sicherung in die Cloud')" "*-*-* $CLOUDZEIT:00"
+zeitgeber bericht "$(txt 'Wochenbericht der Sicherung')" "$BERICHTSTAG *-*-* $BERICHTSZEIT:00"
 zusatz="AccuracySec=1s"
 if [ "$WECKEN" = ja ]; then zusatz+=$'\n'"WakeSystem=true"; fi
-zeitgeber system "Systemeinstellungen für die Sicherung einsammeln" "*-*-* $WECKZEIT:00" "$zusatz"
+zeitgeber system "$(txt 'Systemeinstellungen für die Sicherung einsammeln')" "*-*-* $WECKZEIT:00" "$zusatz"
 # Muss root sein (fremde Einstellungen, Docker), darf aber nur in seinen eigenen Ordner schreiben
 install -d -o root -g root -m 700 /var/lib/sicherung-system
 cat > "$UNITS/sicherung-system.service" <<U
 [Unit]
-Description=Systemeinstellungen für die Sicherung einsammeln
+Description=$(txt 'Systemeinstellungen für die Sicherung einsammeln')
 After=docker.service
 
 [Service]
@@ -69,7 +71,7 @@ RestrictRealtime=yes
 U
 cat > "$UNITS/sicherung-aufgewacht.service" <<U
 [Unit]
-Description=Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist
+Description=$(txt 'Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist')
 After=suspend.target
 
 [Service]
@@ -86,7 +88,7 @@ WantedBy=suspend.target
 U
 cat > "$UNITS/sicherung-cloud-takt.service" <<U
 [Unit]
-Description=Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten
+Description=$(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
 ConditionPathExists=|/var/lib/sicherung/anzeige/taeglich-offen
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-unfertig
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-pause
@@ -96,8 +98,8 @@ Type=oneshot
 ExecStart=$HELFER cloud-takt
 LogLevelMax=notice
 U
-printf '[Unit]\nDescription=Takt für unterbrochene Sicherungen\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
-  > "$UNITS/sicherung-cloud-takt.timer"
+printf '[Unit]\nDescription=%s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
+  "$(txt 'Takt für unterbrochene Sicherungen')" > "$UNITS/sicherung-cloud-takt.timer"
 MITINTERN=nein; if grep -qE '^INTERN="[^"]' "$KONF/sicherung.conf"; then MITINTERN=ja; fi
 MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MITCLOUD=ja; fi
 # Befehle per Telegram: Der Bot hat einen eigenen Benutzer ohne jedes Recht und sieht weder
@@ -105,13 +107,13 @@ MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MI
 # Der Name beginnt absichtlich nicht mit "sicherung-", er läuft ständig und zählt nicht als Auftrag.
 cat > "$UNITS/datensicherung-telegram.service" <<U
 [Unit]
-Description=Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an
+Description=$(txt 'Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an')
 ConditionPathExists=/etc/sicherung/telegram.env
 StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/python3 -I $LIB/botschaft.py
-Environment=CLOUD=$MITCLOUD INTERN=$MITINTERN
+Environment=CLOUD=$MITCLOUD INTERN=$MITINTERN RESTWELL_SPRACHE=$(cat "$KONF/sprache" 2>/dev/null || echo de)
 Restart=always
 RestartSec=60
 User=sicherung-bot
@@ -149,7 +151,7 @@ WantedBy=multi-user.target
 U
 cat > "$UNITS/datensicherung-auftrag@.path" <<U
 [Unit]
-Description=Wartet auf den Auftrag %i per Telegram
+Description=$(txt 'Wartet auf den Auftrag %%i per Telegram')
 
 [Path]
 PathExists=/run/datensicherung-bot/%i
@@ -159,7 +161,7 @@ WantedBy=multi-user.target
 U
 cat > "$UNITS/datensicherung-auftrag@.service" <<U
 [Unit]
-Description=Startet den Auftrag %i nach einem Befehl per Telegram
+Description=$(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
 
 [Service]
 Type=oneshot
@@ -169,7 +171,7 @@ U
 systemctl daemon-reload
 rc=0
 schalten() {   # schalten NAME ja|nein; neu starten, damit eine geänderte Uhrzeit gilt
-  if [ "$2" = ja ]; then systemctl enable --quiet "sicherung-$1.timer"; systemctl restart "sicherung-$1.timer" || { echo "Zeitgeber sicherung-$1 startet nicht" >&2; rc=1; }
+  if [ "$2" = ja ]; then systemctl enable --quiet "sicherung-$1.timer"; systemctl restart "sicherung-$1.timer" || { sag 'Zeitgeber sicherung-%s startet nicht' "$1" >&2; rc=1; }
   else systemctl disable --quiet --now "sicherung-$1.timer"; fi
 }
 schalten system "$TAEGLICH"; schalten taeglich "$TAEGLICH"; schalten bericht "$BERICHT"
@@ -183,6 +185,6 @@ else systemctl disable --quiet --now sicherung-aufgewacht.service; fi
 BOT=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 if [ "$(wert BOT)" = ja ] && [ -s "$KONF/telegram.env" ]; then
   systemctl enable --quiet "${BOT[@]}"
-  systemctl restart "${BOT[@]}" || { echo "Der Empfang per Telegram startet nicht" >&2; rc=1; }
+  systemctl restart "${BOT[@]}" || { sag 'Der Empfang per Telegram startet nicht' >&2; rc=1; }
 else systemctl disable --quiet --now "${BOT[@]}"; fi
 exit "$rc"

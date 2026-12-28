@@ -16,8 +16,10 @@ export RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$T/cache"
 soll() { [ "$2" = "$3" ] || { echo "FEHLER: $1: \"$2\" statt \"$3\""; exit 1; }; echo "ok: $1"; }
 funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
 # shellcheck source=/dev/null
-source <(funktion dienst.sh sichern unvollstaendig in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
-log() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
+source texte.sh
+# shellcheck source=/dev/null
+source <(funktion dienst.sh sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
+log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 alarm_ausloesen() { echo x >> "$T/alarme"; }
 hostname() { echo "$RECHNER"; }
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
@@ -88,8 +90,26 @@ FALL=teilweise; normal home "$Q"; soll "unvollständiges Ende: Zwischenstand ble
 soll "Zustand: vollständig ist weiter der alte" "$(zeiten)" "True ['home'] ['home']"
 soll "Bericht warnt" "$(bericht | grep -c '^⚠️ home: vollständig .*danach nur unvollständig')" 1
 FALL=gut; UNVOLL=""; normal home "$Q"; soll "nach vollständigem Lauf weg" "$(zahl --tag home-teil) $(bericht | cut -d: -f1)" "0 ✅ home"
-neu wolke; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; voll="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["time"])')"
-sleep 1.1; FALL=teilweise; sichern home "$Q"; soll "Cloud: ohne Kennzeichen im Archiv trotzdem erkannt" "$(zahl --tag unvollstaendig) $(zeiten)" "0 True ['home'] ['home']"
+neu wolke; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; voll_id="$(letzter_stand home)"; voll="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["time"])')"
+soll "Cloud: vollständiger Stand ist bestätigt" "$(zahl --tag home,unbestaetigt) $(zahl --tag "vollstaendig-$voll_id") $(zeiten)" "1 1 True ['home'] []"
+sleep 1.1; FALL=teilweise; sichern home "$Q"; soll "unvollständiger bleibt unbestätigt" "$(zahl) $(zeiten)" "3 True ['home'] ['home']"
+bestaetigen; soll "auch später" "$(zeiten)" "True ['home'] ['home']"
+# Ausfall zwischen Stand und Vermerk: für einen neuen Rechner ohne Merkliste ist er nicht vollständig
+echt="$(declare -f restic)"; eval "echt_$echt"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || return 1; echt_restic "$@"; }
+sleep 1.1; FALL=gut; sichern home "$Q"; cp "$T/cloud-unbestaetigt" "$T/merk"; rm "$T/cloud-unbestaetigt"
+soll "Ausfall vor dem Vermerk: gilt nicht" "$(zahl --tag home) $(zeiten)" "3 True ['home'] ['home']"
+eval "$echt"; mv "$T/merk" "$T/cloud-unbestaetigt"; bestaetigen; rm -f "$T/cloud-unbestaetigt"
+soll "beim nächsten Mal nachgeholt" "$(zahl --tag home) $(zeiten)" "3 False ['home'] []"
+CLOUD_BEHALTEN=(--keep-daily 7); sichern home "$Q"; soll "mit Aufbewahrung: Tag entfernt statt Vermerk" "$(zahl --tag home,unbestaetigt) $(zahl --tag home) $(zahl)" "3 4 6"; CLOUD_BEHALTEN=()
+# Dasselbe mit hartem Ausfall (kill -9) genau zwischen Stand und Vermerk, danach das echte Wiederherstellungsskript auf einem neuen Rechner
+neu ausfall; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; gut="$(letzter_stand home)"; sleep 1.1
+( ich="$BASHPID"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ) 2>/dev/null
+soll "Rechner ist mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
+rm -f "$T/cloud-unbestaetigt" "$T/unvollstaendig-cloud"; neuer="$(letzter_stand home)"
+auswahl() { STAND="$1"; QUELLE=home; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+soll "neuer Rechner nimmt den bestätigten" "$(auswahl "" >/dev/null; echo "$STAND")" "$gut"
+soll "und nennt den neueren" "$(auswahl "" | grep -c "neueren, aber unvollständigen Stand: ${neuer:0:8}")" 1
+soll "ausdrücklich geht er, mit Hinweis" "$(auswahl "$neuer" | grep -c 'Dieser Stand ist unvollständig')" 1
 CLOUD_ARCHIV=""
 elif [ "$1" = vorab ]; then
 # Vor der externen Platte: Was intern nicht verglichen wurde, muss extern verglichen werden
@@ -133,6 +153,12 @@ soll "alter Stand: Systemteil und Ausnahmen von damals" "$(waehle e2)" "e2h e2s 
 soll "leer = neuester" "$(waehle "")" "e4h e4s e4a"
 alles="$liste"; liste+="$(stand e6h 5T10:00:00 eins 'home","unvollstaendig')"
 soll "leer = neuester vollständiger, auch wenn ein unvollständiger neuer ist" "$(waehle "")" "e4h e4s e4a"; liste="$alles"
+liste+="$(stand e6h 5T10:00:00 eins 'home","unbestaetigt')"
+soll "Cloud: unbestätigter wird nicht gewählt" "$(waehle "")" "e4h e4s e4a"
+liste+="$(stand v1 5T10:01:00 eins vollstaendig-e6h)"; soll "bestätigter schon" "$(waehle "" | cut -d' ' -f1)" e6h
+liste="[$(stand e6h 5T10:00:00 eins 'home","unbestaetigt'; stand e6s 5T10:02:00 eins system)"
+soll "kein vollständiger: nichts von selbst wählen" "$( (waehle "") 2>/dev/null || echo nein)" nein
+soll "aber ausdrücklich" "$(waehle e6h)" "e6h e6s "; liste="$alles"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
 soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
 soll "Ausnahmen gab es damals noch nicht: die ersten danach" "$(waehle e1)" "e1h e1s e2a"

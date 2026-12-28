@@ -16,6 +16,7 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 - Klar trennen, was echt getestet, was nur nachgestellt und was gar nicht getestet ist.
 - Fehler direkt benennen. Keine Behauptung ohne Beleg im Code oder Test.
 - Zu jeder neuen Fassung `paket/fassung` und `paket/AENDERUNGEN.md` nachführen, sonst findet `update.py` sie nicht.
+  Dort bleibt es bei „Fassung N“, angezeigt wird „Restwell N“. Ältere Fassungen könnten das Update sonst nicht lesen.
 - **`main` ist das, was Benutzer beim Update bekommen.** Dort landet nur, was geprüft ist.
 
 ## Nicht verhandelbar
@@ -44,6 +45,7 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 | `gemeinsam.sh` | alle | Quellen, Platten, Laufwerke und Limits aus `sicherung.conf` lesen |
 | `oberflaeche.py`, `einrichtung.py` | du | PyQt6-Oberfläche und Assistent, benutzen `sicherung.sh` |
 | `assistent.py` | du / root mit Passwort | Assistent im Terminal, führt den Plan des Assistenten aus |
+| `sprache.py`, `texte.sh`, `sprachen/*.po` | alle | Übersetzung. Texte stehen deutsch im Code: Python `txt("… {0}").format(x)`, Shell `sag '… %s' "$x"` oder `txt`. Nach Änderungen `tests/texte.py nachtragen` und übersetzen. Nie an einem übersetzten Text etwas erkennen |
 | `passwort.py` | du | Passwort vorschlagen, Notfallblatt |
 | `update.py` | du | neue Fassung suchen, danach `install.sh` |
 | `dienst.sh` | `sicherung` | sichert, vergleicht, prüft, berichtet |

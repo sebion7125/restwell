@@ -39,7 +39,7 @@ assert anders.get("rest") is None and anders["rest_grund"] == "wird ermittelt", 
 # "1 Minute": nur diese Funktion herauslösen, PyQt6 ist hier nicht nötig
 with open(PAKET + "/oberflaeche.py", encoding="utf-8") as f:
     baum = ast.parse(f.read())
-raum = {}
+raum = {"txt": str}
 exec(compile(ast.Module([k for k in baum.body if getattr(k, "name", "") == "dauer"], []), "dauer", "exec"), raum)
 assert [raum["dauer"](x) for x in (5, 60, 120, 3660)] == ["1 Minute", "1 Minute", "2 Minuten", "1:01 Stunden"]
 
