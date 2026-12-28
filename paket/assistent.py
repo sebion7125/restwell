@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Einrichtungsassistent.
   assistent.py fragen               fragt im Terminal und gibt den Plan als JSON aus (läuft als du)
+  assistent.py sftp-fragen          fragt nur nach dem Zugang zu Storage Box oder eigenem Server
+  assistent.py sftp-finger HOST PORT  zeigt den Fingerabdruck eines Servers
   assistent.py ausfuehren           führt einen Plan von stdin aus (root, über sicherung-verwalten)
   assistent.py rclone-pruefen NAME  prüft einen rclone-Zugang von stdin und gibt ihn bereinigt aus
 Die Oberfläche baut denselben Plan mit ihrem eigenen Fenster. Ein Plan enthält, was gebraucht wird:
   {"passwort": TEXT, "quellen": [{"name", "pfad"}],
    "intern": {"art": "neu"|"setzen", "name", "wo", "quellen"},
    "extern": {"art": "neu"|"aufnehmen", "name", "wo", "quellen"},
-   "rclone": {"name", "text"}, "einstellen": {...}}      einstellen: siehe einstellen.py"""
+   "rclone": {"name", "text"}, "sftp": {"host", "benutzer", "port", "finger", "passwort"}, "einstellen": {...}}      einstellen: siehe einstellen.py"""
 import getpass
 import json
 import os
@@ -22,6 +24,9 @@ VERWALTEN = "/usr/local/sbin/sicherung-verwalten"
 # Diese Arten sind nur Hüllen um andere Zugänge oder kein Speicher im Netz
 KEIN_ZIEL = {"alias", "crypt", "union", "combine", "chunker", "cache", "compress", "hasher", "local", "memory", "archive"}
 VERBOTEN = {"ssh", "bearer_token_command", "password_command", "server_command", "metadata_mapper"}       # würden Programme starten
+HETZNER = ".your-storagebox.de"
+# Alle Storage Boxen melden sich mit demselben Schlüssel: docs.hetzner.com/storage/storage-box/general
+HETZNER_FINGER = "SHA256:XqONwb1S0zuj5A1CDxpOSuD2hnAArV1A3wKY7Z3sdgM"
 PASST = {"ext4", "xfs", "btrfs", "ntfs", "exfat", "vfat"}
 
 
@@ -58,11 +63,43 @@ def rclone_pruefen(name, text):
     return f"[{name}]\n" + "".join(f"{k} = {w}\n" for k, w in werte.items())
 
 
+# --- Zugänge über SFTP --------------------------------------------------------------------------------
+def sftp_fehlt(host, benutzer):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", benutzer):
+        return txt("Bitte den Benutzer eingeben, bei Hetzner zum Beispiel u123456.")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", host):
+        return txt("Bitte die Adresse des Servers eingeben.")
+    return ""
+
+
+def ist_hetzner(host):
+    return host.lower().endswith(HETZNER)
+
+
+def sftp_bekannt(host, finger):
+    return ist_hetzner(host) and finger == HETZNER_FINGER
+
+
+def sftp_finger(host, port):
+    """Fingerabdruck des Servers. Braucht keine Rechte und meldet sich nirgends an."""
+    if sftp_fehlt(host, "x") or not re.fullmatch(r"[0-9]{1,5}", port):
+        raus(txt("Bitte die Adresse des Servers eingeben."))
+    aus = subprocess.run(["ssh-keyscan", "-T", "15", "-p", port, "-t", "ed25519", host], capture_output=True, text=True, check=False).stdout
+    zeile = next((z for z in aus.splitlines() if " ssh-ed25519 " in z and not z.startswith("#")), "")
+    aus = subprocess.run(["ssh-keygen", "-lf", "-"], input=zeile + "\n", capture_output=True, text=True, check=False).stdout if zeile else ""
+    m = re.search(r"SHA256:[A-Za-z0-9+/]{43}", aus)
+    if not m:
+        raus(txt("{0} antwortet nicht auf Port {1}").format(host, port) + ("\n" + txt(
+            "In der Hetzner-Konsole müssen für die Storage Box SSH und die externe Erreichbarkeit eingeschaltet sein. "
+            "Danach dauert es ein paar Minuten.") if ist_hetzner(host) else ""))
+    return m[0]
+
+
 # --- Plan ausführen (root) ----------------------------------------------------------------------------
 def ausfuehren():
     try:
         plan = json.loads(sys.stdin.read(2_000_000))
-        erlaubt = {"passwort", "quellen", "intern", "extern", "rclone", "einstellen"}
+        erlaubt = {"passwort", "quellen", "intern", "extern", "rclone", "sftp", "einstellen"}
         if not isinstance(plan, dict) or not set(plan) <= erlaubt:
             raise ValueError
         schritte = []
@@ -80,8 +117,15 @@ def ausfuehren():
                                  [befehle[p["art"]], p["name"], p["wo"], *p["quellen"]], ""))
         if plan.get("rclone"):
             schritte.append((txt("Zugang zur Cloud"), ["rclone-speichern", plan["rclone"]["name"]], plan["rclone"]["text"]))
+        if plan.get("sftp"):
+            s = plan["sftp"]
+            if "\n" in s["passwort"]:
+                raise ValueError
+            schritte.append((txt("Zugang zur Cloud"), ["sftp-einrichten", s["host"], s["benutzer"], s["port"], s["finger"]], s["passwort"] + "\n"))
         if plan.get("einstellen"):
             schritte.append((txt("Einstellungen"), ["einstellen"], json.dumps(plan["einstellen"])))
+            if plan.get("sftp"):        # passt das Passwort zu einem Archiv, das dort schon liegt?
+                schritte.append((txt("Probe der Verbindung"), ["abfrage", "cloud-test"], ""))
         if any(not isinstance(a, str) for _, b, _ in schritte for a in b):
             raise ValueError
     except (ValueError, KeyError, TypeError):
@@ -177,7 +221,7 @@ def menge(n):
 
 
 # --- Fragen im Terminal ---------------------------------------------------------------------------------
-def fragen():
+def fragen(nur_sftp=False):
     tty = open("/dev/tty", "r+b", buffering=0)      # noqa: SIM115  stdout gehört dem Plan
 
     def sagen(text=""):
@@ -213,7 +257,46 @@ def fragen():
                 return n
             sagen(txt("Bitte nur Buchstaben und Ziffern, und keinen Namen doppelt."))
 
+    def sftp(hetzner):
+        """Zugang erfragen und in den Plan legen. Geändert wird noch nichts."""
+        benutzer = frage(txt("Benutzer, zum Beispiel u123456") if hetzner else txt("Benutzer"))
+        host = frage(txt("Server"), benutzer + HETZNER if hetzner else "")
+        port = frage(txt("Port"), "23" if hetzner else "22")
+        if sftp_fehlt(host, benutzer):
+            sagen(sftp_fehlt(host, benutzer))
+            return
+        try:
+            finger = sftp_finger(host, port)
+        except SystemExit as x:         # nicht erreichbar: zurück zur Auswahl statt alles Eingegebene zu verlieren
+            sagen(str(x))
+            return
+        if sftp_bekannt(host, finger):
+            sagen(txt("✅ Der Server ist eine echte Storage Box von Hetzner."))
+        else:
+            sagen(txt("Der Server meldet sich mit dem Fingerabdruck\n  {0}").format(finger))
+            if ist_hetzner(host):
+                sagen(txt("⚠️ Das ist NICHT der Fingerabdruck, den Hetzner veröffentlicht. Bitte nur weitermachen, wenn er in Hetzners Anleitung steht."))
+            if not ja(txt("Stimmt er mit dem überein, den dein Anbieter nennt oder der auf dem Server angezeigt wird?")):
+                return
+        sagen(txt("Das Passwort des Anbieters wird einmal gebraucht, um den Schlüssel der Sicherung dort zu hinterlegen. Es wird nicht gespeichert."))
+        wort = getpass.getpass(txt("Passwort des Anbieters (leer = Schlüssel ist schon hinterlegt): "))
+        ordner = frage(txt("Ordner in der Cloud"), "restic-archiv")
+        if not re.fullmatch(r"[\w./-]+", ordner, re.A):
+            sagen(txt("Bitte einen einfachen Ordnernamen ohne Leerzeichen eingeben."))
+            return
+        plan["sftp"] = {"host": host, "benutzer": benutzer, "port": port, "finger": finger, "passwort": wort}
+        conf["CLOUD_ARCHIV"], zeitplan["CLOUD"] = "sftp:storagebox:" + ordner, "ja"
+
     plan, namen = {}, ["home"]
+    conf, zeitplan, listen = {}, {}, {}
+    if nur_sftp:
+        w = waehlen(txt("Wohin?"), [txt("Hetzner Storage Box"), txt("Eigener Server (SFTP)")])
+        if w is not None:
+            sftp(w == 0)
+        if "sftp" not in plan:
+            raus(txt("nichts geändert"))
+        json.dump({**plan, "einstellen": {"conf": conf, "zeitplan": zeitplan}}, sys.stdout, ensure_ascii=False)
+        return
     sagen(txt("Restwell einrichten. Es wird nichts geändert, bevor du am Ende zustimmst.\n"))
     sagen(txt("1. Was sichern?\nDein Home-Ordner ist immer dabei, ebenso Systemeinstellungen und Paketlisten."))
     plan["quellen"] = []
@@ -272,26 +355,28 @@ def fragen():
         n = "intern" if intern else name(txt("Name für die Platte"), "extern", belegt)
         return {"art": art, "name": n, "wo": wo, "quellen": list(namen)}
 
-    conf, zeitplan, listen = {}, {}, {}
     while not (plan.get("extern") or plan.get("intern") or conf.get("CLOUD_ARCHIV")):
         if ja(txt("Auf eine externe Platte sichern? Schützt auch bei Defekt und Trojanern, wenn sie danach ausgesteckt ist."), "j"):
             plan["extern"] = platte(False)
         if ja(txt("Täglich auf eine interne Platte sichern? Damit kommst du an frühere Fassungen deiner Dateien und\n"
               "wirst jeden Tag vor Trojanern gewarnt. Ersetzt keine externe Sicherung.")):
             plan["intern"] = platte(True)
-        zugaenge = rclone_zugaenge()
-        if zugaenge and ja(txt("In die Cloud sichern? Gefunden: ") + ", ".join(f"{n} ({a})" for n, a in zugaenge)):
-            w = waehlen(txt("Welcher Zugang?"), [f"{n} ({a})" for n, a in zugaenge]) if len(zugaenge) > 1 else 0
-            if w is not None:
-                n = zugaenge[w][0]
+        if ja(txt("In die Cloud sichern? Läuft von selbst und schützt auch bei Brand und Diebstahl.")):
+            zugaenge = rclone_zugaenge()
+            w = waehlen(txt("Wohin?"), [txt("Hetzner Storage Box"), txt("Eigener Server (SFTP)"), *(f"{n} ({a})" for n, a in zugaenge)])
+            if w is not None and w < 2:
+                sftp(w == 0)
+            elif w is not None:
+                n = zugaenge[w - 2][0]
                 text = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False).stdout
                 plan["rclone"] = {"name": n, "text": rclone_pruefen(n, text)}
                 conf["CLOUD_ARCHIV"] = f"rclone:{n}:{frage(txt('Ordner in der Cloud'), 'restic-archiv')}"
                 zeitplan["CLOUD"] = "ja"
+            if conf.get("CLOUD_ARCHIV"):
                 if ja(txt("Das ganze Home hochladen? Sonst nur Dokumente und Bilder, später änderbar")):
                     listen["cloud.txt"] = os.path.expanduser("~") + "\n"
-        elif not zugaenge:
-            sagen(txt("Cloud: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\" (Google Drive)."))
+            if not zugaenge:
+                sagen(txt("Google Drive: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\"."))
         if not (plan.get("extern") or plan.get("intern") or conf.get("CLOUD_ARCHIV")):
             sagen(txt("Mindestens ein Ziel ist nötig."))
 
@@ -315,7 +400,9 @@ def fragen():
             if pw.drucker_da() and ja(txt("Zusätzlich ein Notfallblatt drucken? ") + pw.DRUCK_HINWEIS):
                 ziele = [txt("{0} „{1}“, Ordner restic-archiv").format(t, plan[k]['name']) for k, t in (("extern", txt("Externe Platte")), ("intern", txt("Interne Platte"))) if plan.get(k)]
                 if conf.get("CLOUD_ARCHIV"):
-                    ziele.append(txt("Cloud: {0}. Konto: ______________________________").format(conf['CLOUD_ARCHIV']))
+                    s = plan.get("sftp")
+                    ziele.append(txt("Cloud: {0}@{1}, Port {2}, Ordner {3}").format(s["benutzer"], s["host"], s["port"], conf["CLOUD_ARCHIV"].split(":", 2)[2]) if s else
+                                 txt("Cloud: {0}. Konto: ______________________________").format(conf['CLOUD_ARCHIV']))
                 sagen(txt("An den Drucker geschickt.") if pw.drucken(a, ziele) else txt("Das hat nicht geklappt, bitte abschreiben."))
             while not fertig:
                 b = getpass.getpass(txt("Zur Kontrolle vom Zettel abtippen (leer = doch ein eigenes): "))
@@ -338,7 +425,7 @@ def fragen():
         if plan.get(k):
             sagen(f"  {t}: {plan[k]['name']}" + (txt(" (wird jetzt formatiert)") if plan[k]["art"] == "neu" else ""))
     if conf.get("CLOUD_ARCHIV"):
-        sagen(txt("  Cloud: ") + conf["CLOUD_ARCHIV"])
+        sagen(txt("  Cloud: ") + (plan["sftp"]["host"] if plan.get("sftp") else conf["CLOUD_ARCHIV"]))
     if not ja(txt("So einrichten?"), "j"):
         raus(txt("nichts geändert"))
     json.dump({k: w for k, w in plan.items() if w}, sys.stdout, ensure_ascii=False)
@@ -348,6 +435,10 @@ if __name__ == "__main__":
     was = sys.argv[1] if len(sys.argv) > 1 else ""
     if was == "fragen":
         fragen()
+    elif was == "sftp-fragen":
+        fragen(nur_sftp=True)
+    elif was == "sftp-finger" and len(sys.argv) == 4:
+        print(sftp_finger(sys.argv[2], sys.argv[3]))
     elif was == "ausfuehren" and os.getuid() == 0:
         ausfuehren()
     elif was == "rclone-pruefen" and len(sys.argv) == 3:

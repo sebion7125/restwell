@@ -13,6 +13,14 @@ msgid "keine Partition ist groß genug oder eindeutig zu erkennen"
 msgstr "no partition is large enough or can be identified clearly"
 
 #: assistent.py
+msgid "Bitte den Benutzer eingeben, bei Hetzner zum Beispiel u123456."
+msgstr "Please enter the user, for Hetzner for example u123456."
+
+#: assistent.py
+msgid "Bitte die Adresse des Servers eingeben."
+msgstr "Please enter the address of the server."
+
+#: assistent.py
 msgid "Alles eingerichtet."
 msgstr "Everything is set up."
 
@@ -69,6 +77,30 @@ msgid "j"
 msgstr "y"
 
 #: assistent.py
+msgid "Server"
+msgstr "Server"
+
+#: assistent.py
+msgid "Port"
+msgstr "Port"
+
+#: assistent.py
+msgid "Das Passwort des Anbieters wird einmal gebraucht, um den Schlüssel der Sicherung dort zu hinterlegen. Es wird nicht gespeichert."
+msgstr "The provider's password is needed once to store the backup's key there. It is not saved."
+
+#: assistent.py
+msgid "Passwort des Anbieters (leer = Schlüssel ist schon hinterlegt): "
+msgstr "Provider's password (empty = the key is already stored there): "
+
+#: assistent.py
+msgid "Ordner in der Cloud"
+msgstr "Folder in the cloud"
+
+#: assistent.py
+msgid "Wohin?"
+msgstr "Where to?"
+
+#: assistent.py
 msgid "Kurzer Name dafür"
 msgstr "Short name for it"
 
@@ -83,6 +115,10 @@ msgstr "Back up to an external drive? Also protects against hardware failure and
 #: assistent.py
 msgid "Täglich auf eine interne Platte sichern? Damit kommst du an frühere Fassungen deiner Dateien und\nwirst jeden Tag vor Trojanern gewarnt. Ersetzt keine externe Sicherung."
 msgstr "Back up daily to an internal drive? This gives you earlier versions of your files and\na daily ransomware warning. It does not replace an external backup."
+
+#: assistent.py
+msgid "In die Cloud sichern? Läuft von selbst und schützt auch bei Brand und Diebstahl."
+msgstr "Back up to the cloud? Runs on its own and also protects against fire and theft."
 
 #: assistent.py
 msgid "\nDein Gerät hat einen Akku: Es wird nicht zum Sichern geweckt. Verpasstes wird beim nächsten Start nachgeholt."
@@ -127,6 +163,30 @@ msgstr "unreadable plan"
 #: assistent.py
 msgid "Bitte nur Buchstaben und Ziffern, und keinen Namen doppelt."
 msgstr "Letters and digits only, please, and no name twice."
+
+#: assistent.py
+msgid "Benutzer, zum Beispiel u123456"
+msgstr "User, for example u123456"
+
+#: assistent.py
+msgid "Benutzer"
+msgstr "User"
+
+#: assistent.py
+msgid "✅ Der Server ist eine echte Storage Box von Hetzner."
+msgstr "✅ The server is a genuine Hetzner Storage Box."
+
+#: assistent.py
+msgid "Bitte einen einfachen Ordnernamen ohne Leerzeichen eingeben."
+msgstr "Please enter a simple folder name without spaces."
+
+#: assistent.py
+msgid "Hetzner Storage Box"
+msgstr "Hetzner Storage Box"
+
+#: assistent.py
+msgid "Eigener Server (SFTP)"
+msgstr "Your own server (SFTP)"
 
 #: assistent.py
 msgid "Den Ordner gibt es nicht."
@@ -193,6 +253,14 @@ msgid " (Nummer, leer = zurück)"
 msgstr " (number, empty = back)"
 
 #: assistent.py
+msgid "⚠️ Das ist NICHT der Fingerabdruck, den Hetzner veröffentlicht. Bitte nur weitermachen, wenn er in Hetzners Anleitung steht."
+msgstr "⚠️ This is NOT the fingerprint published by Hetzner. Please only continue if it is listed in Hetzner's documentation."
+
+#: assistent.py
+msgid "Stimmt er mit dem überein, den dein Anbieter nennt oder der auf dem Server angezeigt wird?"
+msgstr "Does it match the one your provider states or the one shown on the server?"
+
+#: assistent.py
 msgid "Ordner"
 msgstr "Folder"
 
@@ -209,20 +277,12 @@ msgid "Stimmt nicht überein, die Platte bleibt, wie sie ist."
 msgstr "Does not match, the drive stays as it is."
 
 #: assistent.py
-msgid "In die Cloud sichern? Gefunden: "
-msgstr "Back up to the cloud? Found: "
-
-#: assistent.py
-msgid "Welcher Zugang?"
-msgstr "Which remote?"
-
-#: assistent.py
 msgid "Das ganze Home hochladen? Sonst nur Dokumente und Bilder, später änderbar"
 msgstr "Upload the whole home folder? Otherwise only documents and pictures, can be changed later"
 
 #: assistent.py
-msgid "Cloud: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\" (Google Drive)."
-msgstr "Cloud: You can do this later in the app or with \"sicherung.sh rclone-neu\" (Google Drive)."
+msgid "Google Drive: Das geht später in der Oberfläche oder mit \"sicherung.sh rclone-neu\"."
+msgstr "Google Drive: This can be done later in the app or with \"sicherung.sh rclone-neu\"."
 
 #: assistent.py
 msgid "Auch im Akkubetrieb in die Cloud hochladen?"
@@ -241,8 +301,24 @@ msgid "Leer oder nicht gleich, bitte noch einmal."
 msgstr "Empty or not the same, please try again."
 
 #: assistent.py
+msgid "{0} antwortet nicht auf Port {1}"
+msgstr "{0} does not answer on port {1}"
+
+#: assistent.py
+msgid "In der Hetzner-Konsole müssen für die Storage Box SSH und die externe Erreichbarkeit eingeschaltet sein. Danach dauert es ein paar Minuten."
+msgstr "SSH support and external reachability must be switched on for the Storage Box in the Hetzner Console. After that it takes a few minutes."
+
+#: assistent.py
+msgid "Probe der Verbindung"
+msgstr "Connection test"
+
+#: assistent.py
 msgid "{0}: Das hat nicht geklappt. Alles davor ist erledigt, der Rest noch nicht."
 msgstr "{0}: This did not work. Everything before it is done, the rest is not."
+
+#: assistent.py
+msgid "Der Server meldet sich mit dem Fingerabdruck\n  {0}"
+msgstr "The server identifies itself with the fingerprint\n  {0}"
 
 #: assistent.py
 msgid "kein Dateisystem zu erkennen, vielleicht VeraCrypt"
@@ -289,10 +365,6 @@ msgid "ALLES auf {0} wird unwiderruflich gelöscht. Zur Bestätigung die Serienn
 msgstr "EVERYTHING on {0} will be deleted for good. Type the serial number to confirm"
 
 #: assistent.py
-msgid "Ordner in der Cloud"
-msgstr "Folder in the cloud"
-
-#: assistent.py
 msgid "{0} „{1}“, Ordner restic-archiv"
 msgstr "{0} “{1}”, folder restic-archiv"
 
@@ -325,12 +397,16 @@ msgid "Laufwerk unter {0}, {1} frei (auch VeraCrypt)"
 msgstr "Volume at {0}, {1} free (VeraCrypt works too)"
 
 #: assistent.py
-msgid "Cloud: {0}. Konto: ______________________________"
-msgstr "Cloud: {0}. Account: ______________________________"
-
-#: assistent.py
 msgid "{0}, Partition {1} {2} ({3}): so benutzen, wie sie ist"
 msgstr "{0}, partition {1} {2} ({3}): use it as it is"
+
+#: assistent.py
+msgid "Cloud: {0}@{1}, Port {2}, Ordner {3}"
+msgstr "Cloud: {0}@{1}, port {2}, folder {3}"
+
+#: assistent.py
+msgid "Cloud: {0}. Konto: ______________________________"
+msgstr "Cloud: {0}. Account: ______________________________"
 
 #: auffaellig.py
 msgid "{0}: Vergleich mit dem letzten Stand war nicht möglich."
@@ -497,6 +573,10 @@ msgid "Es geht auch ohne. Mit einer eigenen Client-ID ist der Upload aber zuverl
 msgstr "It works without one. But with a client ID of your own, uploading is more reliable because you do not share Google's limits with all other rclone users. About ten minutes, once:<ol><li><a href='https://console.cloud.google.com/projectcreate'>Create a new project</a>, any name</li><li>Open the <a href='https://console.cloud.google.com/apis/library/drive.googleapis.com'>Google Drive API</a>, “Enable”</li><li>Set up the <a href='https://console.cloud.google.com/auth/overview'>consent screen</a>: app name and your email address, audience “External”. Then click “Publish app” under “Audience”, otherwise access expires after a week</li><li><a href='https://console.cloud.google.com/auth/clients'>Create a client</a>, application type “Desktop app”</li><li>Enter client ID and client secret here</li></ol>When you sign in, Google warns that the app is not verified. This is your own app: “Advanced”, then continue."
 
 #: einrichtung.py
+msgid "Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________"
+msgstr "Cloud: Google Drive, folder restic-archiv. Account: ______________________________"
+
+#: einrichtung.py
 msgid "Notfallblatt"
 msgstr "Emergency sheet"
 
@@ -597,12 +677,40 @@ msgid "Einrichten"
 msgstr "Set up"
 
 #: einrichtung.py
-msgid "Google Drive einrichten"
-msgstr "Set up Google Drive"
+msgid "leer = der Schlüssel der Sicherung ist dort schon hinterlegt"
+msgstr "empty = the backup's key is already stored there"
+
+#: einrichtung.py
+msgid "Server prüfen"
+msgstr "Check server"
+
+#: einrichtung.py
+msgid "Ich habe den Fingerabdruck verglichen, er stimmt"
+msgstr "I have compared the fingerprint, it is correct"
+
+#: einrichtung.py
+msgid "Frage den Server ..."
+msgstr "Asking the server ..."
+
+#: einrichtung.py
+msgid "Bitte zuerst „Server prüfen“ anklicken."
+msgstr "Please click “Check server” first."
+
+#: einrichtung.py
+msgid "Bitte den Fingerabdruck vergleichen und bestätigen."
+msgstr "Please compare and confirm the fingerprint."
+
+#: einrichtung.py
+msgid "Zugang zum Speicher einrichten"
+msgstr "Set up access to the storage"
 
 #: einrichtung.py
 msgid "Übernehmen"
 msgstr "Apply"
+
+#: einrichtung.py
+msgid "Google Drive einrichten"
+msgstr "Set up Google Drive"
 
 #: einrichtung.py
 msgid "Was sichern?"
@@ -633,6 +741,18 @@ msgid "Der Anbieter sieht nur verschlüsselte Daten."
 msgstr "The provider only sees encrypted data."
 
 #: einrichtung.py
+msgid "Google Drive"
+msgstr "Google Drive"
+
+#: einrichtung.py
+msgid "S3-Speicher oder Backblaze B2"
+msgstr "S3 storage or Backblaze B2"
+
+#: einrichtung.py
+msgid "Anbieter:"
+msgstr "Provider:"
+
+#: einrichtung.py
 msgid "Dokumente, Bilder und Schreibtisch"
 msgstr "Documents, pictures and desktop"
 
@@ -647,6 +767,10 @@ msgstr "upload on battery as well"
 #: einrichtung.py
 msgid "auch in getakteten Netzen hochladen, zum Beispiel über das Handy"
 msgstr "also upload on metered networks, for example via your phone"
+
+#: einrichtung.py
+msgid "Bitte hier zurück, ohne Cloud weiter, und danach unter „Einstellungen“, „Cloud“ einrichten."
+msgstr "Please go back here, continue without the cloud and set it up afterwards under “Settings”, “Cloud”."
 
 #: einrichtung.py
 msgid "Wann sichern?"
@@ -777,6 +901,30 @@ msgid "Bitte mindestens eine Quelle ankreuzen."
 msgstr "Please tick at least one source."
 
 #: einrichtung.py
+msgid "Benutzer:"
+msgstr "User:"
+
+#: einrichtung.py
+msgid "Server:"
+msgstr "Server:"
+
+#: einrichtung.py
+msgid "Port:"
+msgstr "Port:"
+
+#: einrichtung.py
+msgid "Passwort der Storage Box:"
+msgstr "Storage Box password:"
+
+#: einrichtung.py
+msgid "Passwort auf dem Server:"
+msgstr "Password on the server:"
+
+#: einrichtung.py
+msgid "Das Passwort wird einmal gebraucht, um den Schlüssel der Sicherung dort zu hinterlegen, und nicht gespeichert."
+msgstr "The password is needed once to store the backup's key there, and is not saved."
+
+#: einrichtung.py
 msgid "Weitere Ordner außerhalb davon, zum Beispiel auf einem zweiten Laufwerk:"
 msgstr "More folders outside of it, for example on a second drive:"
 
@@ -805,8 +953,8 @@ msgid "Eine USB-Platte, die du ab und zu ansteckst. Schützt auch bei Defekt und
 msgstr "A USB drive you connect now and then. Also protects if the computer breaks or is stolen, and against ransomware if you unplug it afterwards."
 
 #: einrichtung.py
-msgid "Zum Beispiel Google Drive. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf diesem Rechner verschlüsselt."
-msgstr "For example Google Drive. Runs on its own and also protects against fire and theft. Everything is encrypted on this computer first."
+msgid "Zum Beispiel Google Drive oder eine Hetzner Storage Box. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf diesem Rechner verschlüsselt."
+msgstr "For example Google Drive or a Hetzner Storage Box. Runs on its own and also protects against fire and theft. Everything is encrypted on this computer first."
 
 #: einrichtung.py
 msgid "Eine zweite Platte in diesem Rechner. Jeden Tag ein Stand, wie eine Zeitmaschine, und täglich eine Warnung vor Trojanern. Nur zusammen mit einem der beiden anderen richtig sicher."
@@ -823,10 +971,6 @@ msgstr "Please connect the drive now and select it."
 #: einrichtung.py
 msgid "Was hochladen? Genauer geht es später unter „Einstellungen“, „Cloud-Auswahl“."
 msgstr "What to upload? You can be more precise later under “Settings”, “Cloud selection”."
-
-#: einrichtung.py
-msgid "Hetzner Storage Box, eigener Server (SFTP), S3 oder B2: hier zurück, ohne Cloud weiter, und danach unter „Einstellungen“, „Cloud“ einrichten."
-msgstr "Hetzner Storage Box, your own server (SFTP), S3 or B2: go back here, continue without the cloud and set it up afterwards under “Settings”, “Cloud”."
 
 #: einrichtung.py
 msgid "Jeden Tag um"
@@ -873,10 +1017,6 @@ msgid "Fertig"
 msgstr "Done"
 
 #: einrichtung.py
-msgid "Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________"
-msgstr "Cloud: Google Drive, folder restic-archiv. Account: ______________________________"
-
-#: einrichtung.py
 msgid "Gesichert werden: "
 msgstr "Backed up: "
 
@@ -895,6 +1035,10 @@ msgstr "✅ Signed in."
 #: einrichtung.py
 msgid "Hat nicht geklappt"
 msgstr "Did not work"
+
+#: einrichtung.py
+msgid "In der Hetzner-Konsole müssen für die Storage Box SSH und die externe Erreichbarkeit eingeschaltet sein. "
+msgstr "SSH support and external reachability must be switched on for the Storage Box in the Hetzner Console. "
 
 #: einrichtung.py
 msgid "Dein Gerät hat einen Akku. Es wird deshalb nicht zum Sichern geweckt, es könnte ja in der Tasche stecken."
@@ -929,10 +1073,6 @@ msgid "Vorhandener Zugang „{0}“ ({1})"
 msgstr "Existing remote “{0}” ({1})"
 
 #: einrichtung.py
-msgid "Google Drive"
-msgstr "Google Drive"
-
-#: einrichtung.py
 msgid "Abgebrochen."
 msgstr "Cancelled."
 
@@ -945,8 +1085,8 @@ msgid "Interne Platte „{0}“ in diesem Rechner, Ordner restic-archiv"
 msgstr "Internal drive “{0}” in this computer, folder restic-archiv"
 
 #: einrichtung.py
-msgid "Cloud: Ordner „{0}“, {1}"
-msgstr "Cloud: folder “{0}”, {1}"
+msgid "Cloud: {0}, Ordner „{1}“, {2}"
+msgstr "Cloud: {0}, folder “{1}”, {2}"
 
 #: einrichtung.py
 msgid "das ganze Home"
@@ -969,6 +1109,10 @@ msgid "Laufwerk unter {0}, {1} frei\nSo verwenden (auch für VeraCrypt)."
 msgstr "Volume at {0}, {1} free\nUse it as it is (works for VeraCrypt too)."
 
 #: einrichtung.py
+msgid "Der Server antwortet nicht."
+msgstr "The server does not answer."
+
+#: einrichtung.py
 msgid "Darauf ist jetzt: {0}"
 msgstr "On it now: {0}"
 
@@ -983,6 +1127,10 @@ msgstr "{0} “{1}”: "
 #: einrichtung.py
 msgid "auf der Systemplatte"
 msgstr "on the system drive"
+
+#: einrichtung.py
+msgid "Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter nennt oder der auf dem Server angezeigt wird."
+msgstr "The server identifies itself with the fingerprint\n{0}\nCompare it with the one your provider states or the one shown on the server."
 
 #: einrichtung.py
 msgid "<b>{0}, Nr. {1}, wird jetzt formatiert, alles darauf geht verloren</b>"
@@ -1293,8 +1441,8 @@ msgid "%d.%m.%Y"
 msgstr "%d %b %Y"
 
 #: oberflaeche.py
-msgid "ausgehängt und abgeschaltet, kann heraus"
-msgstr "unmounted and powered off, safe to remove"
+msgid "nicht verbunden"
+msgstr "not connected"
 
 #: oberflaeche.py
 msgid "Jetzt sichern"
@@ -1575,38 +1723,6 @@ msgstr "Connect"
 #: oberflaeche.py
 msgid "Jetzt dem Bot in Telegram „Hallo“ schicken. Ich warte bis zu drei Minuten ..."
 msgstr "Now send “Hello” to the bot in Telegram. I will wait up to three minutes ..."
-
-#: oberflaeche.py
-msgid "Zugang zum Speicher einrichten"
-msgstr "Set up access to the storage"
-
-#: oberflaeche.py
-msgid "z. B. u123456.your-storagebox.de"
-msgstr "e.g. u123456.your-storagebox.de"
-
-#: oberflaeche.py
-msgid "Server:"
-msgstr "Server:"
-
-#: oberflaeche.py
-msgid "Benutzer:"
-msgstr "User:"
-
-#: oberflaeche.py
-msgid "Port:"
-msgstr "Port:"
-
-#: oberflaeche.py
-msgid "1. Zugang anlegen"
-msgstr "1. Create access"
-
-#: oberflaeche.py
-msgid "Das Passwort des Anbieters wird hier nicht gebraucht. Die Sicherung meldet sich mit einem eigenen Schlüssel an."
-msgstr "The provider's password is not needed here. The backup signs in with a key of its own."
-
-#: oberflaeche.py
-msgid "2. Fingerabdruck stimmt, Server anerkennen"
-msgstr "2. Fingerprint is correct, accept server"
 
 #: oberflaeche.py
 msgid "Montag"
@@ -2089,14 +2205,6 @@ msgid "Diese Bezeichnung gibt es schon."
 msgstr "This label already exists."
 
 #: oberflaeche.py
-msgid "Bitte prüfen"
-msgstr "Please check"
-
-#: oberflaeche.py
-msgid "Server oder Benutzer sehen nicht richtig aus."
-msgstr "Server or user do not look right."
-
-#: oberflaeche.py
 msgid "Ordner auswählen"
 msgstr "Choose folder"
 
@@ -2545,6 +2653,10 @@ msgid "Wenig Platz"
 msgstr "Low space"
 
 #: oberflaeche.py
+msgid "um {0:%H:%M} Uhr abgeschaltet, steckt vermutlich noch und kann heraus"
+msgstr "switched off at {0:%H:%M}, probably still inserted and can be removed"
+
+#: oberflaeche.py
 msgid "Einschalten und sichern"
 msgstr "Power on and back up"
 
@@ -2615,10 +2727,6 @@ msgstr "The two entries are different."
 #: oberflaeche.py
 msgid "Die Testnachricht müsste angekommen sein."
 msgstr "The test message should have arrived."
-
-#: oberflaeche.py
-msgid "Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter in seiner Anleitung nennt.\n\nIst der Schlüssel der Sicherung dort noch nicht hinterlegt, führe einmal diesen Befehl im Terminal aus. Er fragt nach dem Passwort des Anbieters. (Gilt für Hetzner. Bei einem eigenen Server den Schlüssel in ~/.ssh/authorized_keys eintragen.)"
-msgstr "The server identifies itself with the fingerprint\n{0}\nCompare it with the one your provider gives in its instructions.\n\nIf the backup's key is not stored there yet, run this command once in a terminal. It asks for the provider's password. (Applies to Hetzner. On your own server, add the key to ~/.ssh/authorized_keys.)"
 
 #: oberflaeche.py
 msgid "Installiert: {0}"
@@ -3107,6 +3215,18 @@ msgstr "%s: The incomplete snapshot could not be marked."
 #: dienst.sh
 msgid "Der Stand in der Cloud wird beim nächsten Upload bestätigt."
 msgstr "The snapshot in the cloud will be confirmed at the next upload."
+
+#: dienst.sh
+msgid "AUFFÄLLIGE ÄNDERUNGEN beim Sichern auf \"%s\". Der neue Stand liegt schon dort, die älteren bleiben erhalten, solange der Alarm offen ist. Bitte prüfen, bevor du eine weitere externe Platte ansteckst:"
+msgstr "UNUSUAL CHANGES while backing up to \"%s\". The new snapshot is already there, the older ones are kept as long as the alarm is open. Please check before you plug in another external drive:"
+
+#: dienst.sh
+msgid "Erklärbar? Dann in Restwell unter „Übersicht“ auf „Ansehen“ klicken und den Alarm aufheben."
+msgstr "Can you explain them? Then click “View” under “Overview” in Restwell and clear the alarm."
+
+#: dienst.sh
+msgid "ALARM: Auffällige Änderungen an deinen Dateien. Keine weitere externe Platte anstecken! Einzelheiten am Rechner: sicherung.sh alarm"
+msgstr "ALARM: Unusual changes to your files. Do not plug in another external drive! Details on the computer: sicherung.sh alarm"
 
 #: dienst.sh
 msgid "AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:"
@@ -3961,8 +4081,16 @@ msgid "Alte Einstellungen (ohne Passwörter) liegen in %s und können weg."
 msgstr "Old settings (without passwords) are in %s and can be deleted."
 
 #: install.sh
+msgid "Der Upload in die Cloud wurde unterbrochen. Er geht später ab dem letzten Zwischenstand weiter."
+msgstr "The upload to the cloud was interrupted. It will continue later from the last interim snapshot."
+
+#: install.sh
 msgid "Der Upload in die Cloud ist ohne Unterbrechung weitergelaufen."
 msgstr "The upload to the cloud kept running without interruption."
+
+#: install.sh
+msgid "Der Upload in die Cloud ist inzwischen fertig."
+msgstr "The upload to the cloud has finished in the meantime."
 
 #: install.sh
 msgid "Installiert: %s"
@@ -4053,8 +4181,8 @@ msgid "Noch nicht eingerichtet: install.sh starten"
 msgstr "Not set up yet: run install.sh"
 
 #: sicherung.sh
-msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
-msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
 
 #: sicherung.sh
 msgid "Die Platte \"%s\" ist gerade unter %s geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?"
@@ -4227,6 +4355,14 @@ msgstr "  none set up"
 #: sicherung.sh
 msgid "Externe Platten:"
 msgstr "External drives:"
+
+#: sicherung.sh
+msgid "    angeschlossen"
+msgstr "    connected"
+
+#: sicherung.sh
+msgid "    um %s Uhr abgeschaltet, steckt vermutlich noch und kann heraus"
+msgstr "    switched off at %s, probably still inserted and can be removed"
 
 #: sicherung.sh
 msgid "Cloud:"
@@ -4529,6 +4665,34 @@ msgid "PARTUUID nicht lesbar"
 msgstr "PARTUUID not readable"
 
 #: verwalten.sh
+msgid "%s antwortet nicht auf Port %s"
+msgstr "%s does not answer on port %s"
+
+#: verwalten.sh
+msgid "Der Fingerabdruck passt nicht"
+msgstr "The fingerprint does not match"
+
+#: verwalten.sh
+msgid "Der Schlüssel der Sicherung ist dort noch nicht hinterlegt, dafür wird einmal das Passwort des Anbieters gebraucht"
+msgstr "The backup's key is not stored there yet, so the provider's password is needed once"
+
+#: verwalten.sh
+msgid "Der Server lehnt die Anmeldung ab. Stimmen Benutzer und Passwort des Anbieters?"
+msgstr "The server rejects the sign-in. Are the provider's user and password correct?"
+
+#: verwalten.sh
+msgid "Diesen Schlüssel bitte selbst beim Anbieter hinterlegen und es dann noch einmal versuchen:"
+msgstr "Please store this key with the provider yourself and then try again:"
+
+#: verwalten.sh
+msgid "Der Schlüssel ließ sich nicht von selbst hinterlegen"
+msgstr "The key could not be stored automatically"
+
+#: verwalten.sh
+msgid "Der Zugang funktioniert."
+msgstr "The access works."
+
+#: verwalten.sh
 msgid "Es läuft noch ein Auftrag der Sicherung"
 msgstr "A backup job is still running"
 
@@ -4599,18 +4763,6 @@ msgstr "Please use the app to get files back from the cloud"
 #: verwalten.sh
 msgid "Es ist schon ein Archiv als Ordner geöffnet"
 msgstr "An archive is already open as a folder"
-
-#: verwalten.sh
-msgid "%s antwortet nicht auf Port %s"
-msgstr "%s does not answer on port %s"
-
-#: verwalten.sh
-msgid "Zuerst den Zugang anlegen"
-msgstr "Create the access first"
-
-#: verwalten.sh
-msgid "Der Fingerabdruck passt nicht"
-msgstr "The fingerprint does not match"
 
 #: verwalten.sh
 msgid "Partition nicht angeschlossen"

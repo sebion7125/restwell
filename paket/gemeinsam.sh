@@ -45,6 +45,20 @@ platte_lesen() {   # platte_lesen NAME: setzt P_UUID und P_QUELLEN einer externe
   return 1
 }
 
+zuletzt_drin() {   # "NAME UHRZEIT" der Platte, die Restwell seit dem Start des Rechners zuletzt abgeschaltet hat, sonst nichts
+  local f="${ANZEIGE:-/var/lib/sicherung/anzeige}/extern-aus" seit
+  seit="$(stat -c %Y "$f" 2>/dev/null)" || return 0
+  if [ "$seit" -gt "$(awk '$1=="btime"{print $2}' /proc/stat)" ]; then echo "$(cat "$f") $(date -d "@$seit" +%H:%M)"; fi
+}
+
+cloud_kennung() {   # welches Archiv in der Cloud eingestellt ist, bei SFTP samt Server: Der steht nicht in CLOUD_ARCHIV
+  local z=""
+  if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then
+    z="$(awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print " " u "@" h ":" p}' "${KONF_DIR:-/etc/sicherung}/ssh/config" 2>/dev/null)" || true
+  fi
+  echo "$CLOUD_ARCHIV$z"
+}
+
 heimordner() {   # heimordner HOME DOCUMENTS|PICTURES|DESKTOP VORGABE: wie der Ordner auf diesem Rechner heißt
   local o
   # shellcheck disable=SC2016

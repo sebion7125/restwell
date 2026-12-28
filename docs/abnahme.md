@@ -1,8 +1,8 @@
 # Abnahme von Fassung 19
 
-Stand 28.12.2026, Testversion 17. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
-Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Auf einem echten
-Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
+Stand 28.12.2026, Testversion 18. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
+auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
 ## Echt
 - Installation und Einrichtung über den Assistenten der Oberfläche
@@ -10,12 +10,26 @@ Desktop mit mehreren Laufwerken lief Fassung 19 noch nicht.
 - Upload nach Google Drive über rclone, mit sehr wenigen Daten
 - Handy-Hotspot erkannt, der Upload wartet
 - Update von Testversion 13 auf 14 über den Knopf in der Oberfläche, direkt von GitHub
+- Update eines Desktops von Fassung 18 auf Testversion 17, während ein großer Upload läuft: Einstellungen und Listen übernommen,
+  der Upload lief im selben Dienstlauf weiter (Hetzner Storage Box, rund 200 von 265 GiB). Sein Ende und die erste tägliche
+  Sicherung danach stehen noch aus
+- Desktop mit Testversion 17: Vorabvergleich, dann eine verschlüsselte externe Platte (VeraCrypt) mit vier Quellen, während der Upload lief:
+  Passwortabfrage, Sicherung, Archivprüfung ohne Fehler, abgeschaltet. Zwischenspeicher zählten nicht mehr für den Alarm. Ein absichtlich
+  gelöschter großer Ordner löste ihn aus, die Entwarnung wirkte
+- Mit Fassung 18 auf demselben Desktop: Nach zwei Verbindungsabbrüchen der Storage Box ging der Upload nach etwa vier Minuten
+  von selbst weiter
 - Neustart mit Testversion 13: läuft danach ohne Eingriff weiter
 - Stichproben aus allen eingerichteten Sicherungen zurückgeholt und alle Archive vollständig geprüft (Angabe des Benutzers,
   mit welcher Testversion ist nicht festgehalten)
 
 ## Nachgestellt
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
+
+Mit Testversion 18 (Zwischenstände davon), im laufenden Dienst, mit einer nachgebauten Storage Box und einem eigenen SFTP-Server:
+- Cloudzugang über einen fertigen Plan des Assistenten und im Terminal mit `sicherung.sh sftp-neu`: Schlüssel hinterlegt, Verbindung
+  geprüft. Das Passwort des Anbieters taucht in Prozessen, Protokoll, Einstellungen und Ausgabe nicht auf
+- Falscher Fingerabdruck, falsches oder fehlendes Passwort, Server ohne Befehle, Port zu: klare Meldung, bisheriger Zugang bleibt
+- Wechsel auf ein anderes Cloudziel: neues Archiv angelegt, erste Cloudsicherung fertig
 
 Mit Testversion 17 (Zwischenstände davon), im laufenden Dienst:
 - Frisches System mit englischer Spracheinstellung: Installation, Assistent im Terminal über einen fertigen Plan, tägliche
@@ -24,6 +38,8 @@ Mit Testversion 17 (Zwischenstände davon), im laufenden Dienst:
 - Neueinrichtung auf diesem System: Cloud-Auswahl und Köderdatei liegen in `Documents`, nicht in `Dokumente`
 - Wechsel von Fassung 18 bei englischer Spracheinstellung: Restwell bleibt Deutsch, danach tägliche Sicherung und externe Platte
   ohne Alarm, Archivprüfung ohne Fehler
+- Wechsel von Fassung 18 mitten im ersten großen Upload (160 MB, SFTP) mit dem Paket von GitHub: Der Upload läuft im selben
+  Dienstlauf weiter und wird fertig. Zweiter Upload und tägliche Sicherung ohne Alarm, Cloud-Archiv ohne Fehler, Schutz ohne ❌
 - Englische Oberfläche und Assistent nur anhand von Bildern mit Beispieldaten durchgesehen
 
 Mit Testversion 16, im laufenden Dienst (interne Platte und Cloud, Rückgabe 3 von restic nachgestellt):
@@ -80,11 +96,12 @@ Mit früheren Testversionen, seitdem nicht wiederholt:
 - Wiederherstellung des Home auf einem zweiten System
 
 ## Nicht getestet
+- Einrichtung einer echten Storage Box mit Testversion 18, in der Oberfläche nur mit Attrappen geprüft
 - Trojaner-Alarm beim echten Update eines Programms mit großem Zwischenspeicher
 - neue Ausschlüsse für Zwischenspeicher in einer frisch eingerichteten Liste, nur einzeln mit restic geprüft (`tests/alarm.sh`)
 - frischer freier Platz bei einem Archiv auf der Systemplatte, nur mit Attrappen geprüft (`tests/platz.sh`). Bei einer Platte,
   die der Helfer über die PARTUUID einhängt, bleibt der Wert bis zu einer Stunde alt: Der Benutzer kommt dort nicht heran
-- echter Desktop mit mehreren Laufwerken, Hetzner Storage Box, Wecken aus dem Standby auf echter Hardware
+- Desktop mit Fassung 19: Ende des großen Uploads, tägliche Sicherung. Wecken aus dem Standby auf echter Hardware
 - Google Drive mit großen Datenmengen, bei vollem Speicher und nach abgelaufener Anmeldung
 - externe Platte am Laptop mit Testversion 11 oder neuer
 - Einstellungen `EXTERN_FRAGEN` und `EXTERN_ABSCHALTEN` mit einer echten Platte

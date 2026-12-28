@@ -12,6 +12,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 PAKET = os.path.join(os.path.dirname(HIER), "paket")
 sys.dont_write_bytecode = True
 sys.path[:0] = [PAKET]
+einrichtung_finger = "SHA256:XqONwb1S0zuj5A1CDxpOSuD2hnAArV1A3wKY7Z3sdgM"      # so meldet sich eine Storage Box
 BILDER = sys.argv[1] if len(sys.argv) > 1 else ""
 T = tempfile.mkdtemp()
 os.makedirs(T + "/konf")
@@ -21,6 +22,7 @@ os.environ.setdefault("RESTWELL_SPRACHE", "de")       # verglichen werden deutsc
 os.environ.update(HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_ANZEIGE=T + "/anzeige", SICHERUNG_KONF=T + "/konf",
                   XDG_CONFIG_HOME=T + "/config", QT_QPA_PLATFORM="offscreen", QT_LOGGING_RULES="*.debug=false", PATH=T + "/bin:" + os.environ["PATH"])
 for name, inhalt in (("sicherung.sh", f"""case "$1 ${{2:-}}" in "status cloud") cat {T}/cloud.json ;; "status ") cat {T}/status.json ;;
+  sftp-finger*) case "$2" in *aus*) echo "antwortet nicht"; exit 1 ;; u1.*) echo "{einrichtung_finger}" ;; *) echo "SHA256:{'B' * 43}" ;; esac ;;
   update-suchen*) echo "» Schritt 2 von 3" >&2; cat {T}/update.json ;; assistent*|einstellen*) cat > {T}/plan.json; echo fertig ;; esac"""),
                      ("rclone", 'printf "[%s]\\ntype = drive\\n" "$3"')):
     with open(f"{T}/bin/{name}", "w", encoding="utf-8") as f:
@@ -199,7 +201,51 @@ soll = {"quellen": [{"name": "mnt", "pfad": "/mnt"}], "passwort": "nur ein Test"
         "einstellen": {"conf": {"CLOUD_ARCHIV": "rclone:gdrive:restic-archiv", "CLOUD_GETAKTET": "nein", "CLOUD_AKKU": "nein"},
                        "zeitplan": {"TAEGLICH": "ja", "ZEIT": "12:00", "WECKEN": "nein", "CLOUD": "ja", "CLOUDZEIT": "12:10"}, "listen": {}}}
 pruefe(f"Plan: {plan}", plan == soll and plan["intern"]["wo"] == "u-2")
-for d, name in ((einrichtung.InternNeu(f, [["home", T]], set(), set()), "intern-neu"), (einrichtung.RcloneZugang(f), "google")):
+
+
+# Zugang über SFTP: Hetzner wird erkannt, bei allen anderen muss der Fingerabdruck bestätigt werden
+def frage_server(z):
+    z.pruefen()
+    for _ in range(60):
+        QTest.qWait(50)
+        if z.knopf.isEnabled():
+            break
+
+
+c = a.s_cloud
+c.anbieter.setCurrentIndex(1)
+z = c.sftp
+pruefe("Hetzner ohne Benutzer", "u123456" in c.fehlt())
+z.benutzer.setText("u1")
+pruefe(f"Adresse der Storage Box: {z.host.text()}", z.host.text() == "u1.your-storagebox.de" and z.port.value() == 23)
+pruefe("Hetzner ungeprüft", "Server prüfen" in c.fehlt())
+frage_server(z)
+pruefe(f"echte Storage Box: {z.stand.text()} {c.fehlt()}", "✅" in z.stand.text() and not c.fehlt() and z.stimmt.isHidden())
+z.passwort.setText("geheim'$x")
+p = a.plan()
+pruefe(f"Plan Hetzner: {p}", "rclone" not in p and p["einstellen"]["conf"]["CLOUD_ARCHIV"] == "sftp:storagebox:restic-archiv" and p["sftp"] == {
+    "host": "u1.your-storagebox.de", "benutzer": "u1", "port": "23", "finger": einrichtung_finger, "passwort": "geheim'$x"})
+pruefe("Notfallblatt mit Storage Box", any("u1@u1.your-storagebox.de" in t for t in a.ziele()) and not any("geheim" in t for t in a.ziele()))
+pruefe("Zusammenfassung", any("Hetzner" in t for t in a.zusammenfassung()) and not any("geheim" in t for t in a.zusammenfassung()))
+bild(a, "assistent-hetzner")
+z.benutzer.setText("u2")
+pruefe("geänderte Adresse gilt noch als geprüft", "Server prüfen" in c.fehlt())
+frage_server(z)
+pruefe("falsche Storage Box ohne Warnung", "NICHT" in z.stand.text() and "bestätigen" in c.fehlt())
+c.anbieter.setCurrentIndex(2)
+pruefe("eigener Server übernimmt Adresse von Hetzner", z.host.text() == "" and z.port.value() == 22)
+z.host.setText("aus.example")
+frage_server(z)
+pruefe(f"nicht erreichbar: {z.stand.text()}", "❌" in z.stand.text() and c.fehlt())
+z.host.setText("nas.example")
+frage_server(z)
+pruefe("fremder Fingerabdruck ungefragt übernommen", "bestätigen" in c.fehlt())
+z.stimmt.setChecked(True)
+pruefe(f"eigener Server: {c.fehlt()}", not c.fehlt())
+d = einrichtung.SftpDialog(f, ["wer", "nas.example", "2222"])
+pruefe("bisheriger Zugang nicht vorbelegt", d.zugang._wer() == ("nas.example", "wer", "2222") and d.art.currentIndex() == 1)
+
+for d, name in ((einrichtung.SftpDialog(f, []), "sftp"), (einrichtung.InternNeu(f, [["home", T]], set(), set()), "intern-neu"), (einrichtung.RcloneZugang(f), "google")):
     d.show()
     QTest.qWait(50)
     bild(d, name)
@@ -216,6 +262,23 @@ os.utime(T + "/anzeige/status-cloud.json", (1, 1))
 f.ueber.neuer_zustand()
 f.ueber.neuer_zustand()
 pruefe(f"neuer Cloud-Zustand nicht gelesen: {gelesen}", gelesen == ["cloud"])
+# Nur die zuletzt abgeschaltete Platte steckt vermutlich noch, bis wieder eine zu sehen war
+with open(T + "/anzeige/extern-aus", "w", encoding="utf-8") as g:
+    g.write("klein\n")
+pruefe("zuletzt abgeschaltete Platte nicht erkannt", oberflaeche.zuletzt_drin(0)[0] == "klein")
+pruefe("nach dem nächsten Anstecken noch genannt", oberflaeche.zuletzt_drin(oberflaeche.time.time() + 1)[0] is None)
+os.utime(T + "/anzeige/extern-aus", (1, 1))
+pruefe("nach einem Neustart noch genannt", oberflaeche.zuletzt_drin(0)[0] is None)
+os.remove(T + "/anzeige/extern-aus")
+pruefe("ohne Vermerk etwas genannt", oberflaeche.zuletzt_drin(0)[0] is None)
+# Ein neuer Alarm und seine Entwarnung sind sofort zu sehen, nicht erst nach einer Minute
+gelesen.clear()
+with open(T + "/anzeige/alarm", "w", encoding="utf-8") as g:
+    g.write("H: viel verschwunden")
+f.ueber.neuer_zustand()
+os.remove(T + "/anzeige/alarm")
+f.ueber.neuer_zustand()
+pruefe(f"Alarm nicht sofort gelesen: {gelesen}", gelesen == ["lokal", "lokal"])
 # Unvollständiges ist gelb und nennt beide Zeiten, veraltet bleibt rot
 alt = (dt.datetime.now() - dt.timedelta(days=9)).isoformat()
 for halb, soll in (({}, "Veraltet"), ({"home": JETZT}, "Unvollständig"), ({"home": alt}, "Veraltet")):

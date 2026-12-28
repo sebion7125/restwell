@@ -65,6 +65,7 @@ Mit deinem Linux-Passwort:
   sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive
   sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen
   sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht
+  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)
   ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe'
   exit 2
 }
@@ -426,7 +427,13 @@ platten() {
   sag 'Interne Platte:'
   if [ -n "$I_NAME" ]; then echo "  $I_NAME ($I_WO): $I_QUELLEN"; else sag '  keine eingerichtet'; fi
   sag 'Externe Platten:'
-  for e in "${EXTERNE[@]}"; do IFS='|' read -r name _ quellen <<< "$e"; echo "  $name: $quellen"; done
+  local dran="" aus seit; read -r aus seit < <(zuletzt_drin) || true
+  for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then dran=1; fi; done
+  for e in "${EXTERNE[@]}"; do
+    IFS='|' read -r name _ quellen <<< "$e"; echo "  $name: $quellen"
+    if angesteckt "$name"; then sag '    angeschlossen'
+    elif [ -z "$dran" ] && [ "$name" = "$aus" ]; then sag '    um %s Uhr abgeschaltet, steckt vermutlich noch und kann heraus' "$seit"; fi
+  done
   [ ${#EXTERNE[@]} -gt 0 ] || sag '  keine eingerichtet'
   sag 'Cloud:'; echo "  ${CLOUD_ARCHIV:-$(txt 'nicht eingerichtet')}"
   sag 'Systemteil, Container und Ausnahmen kommen auf jede Platte mit.'
@@ -462,9 +469,9 @@ rclone_neu() {
   rm -rf "${d:?}"; return "$rc"
 }
 
-einrichten() {   # der Assistent im Terminal; dieselben Schritte wie in der Oberfläche
+einrichten() {   # der Assistent im Terminal; dieselben Schritte wie in der Oberfläche. Mit "sftp-fragen" nur der Zugang zur Cloud
   local plan
-  plan="$(python3 -I "$LIB/assistent.py" fragen)" || return 1
+  plan="$(python3 -I "$LIB/assistent.py" "${1:-fragen}")" || return 1
   printf '%s' "$plan" | mit_passwort assistent || return 1
   plan=""
   neu_lesen
@@ -597,7 +604,7 @@ case "${1:-}" in
     if [ -n "${2:-}" ] && { ist_intern "$2" || [ "$2" = taeglich ] || [ "$2" = h ]; }; then helfer stoppen taeglich endgueltig; helfer stoppen vorab; exit; fi
     case "${2:-}" in cloud|bericht|abfrage|sitzung|staende) helfer stoppen "$2" ;;
       "") hilfe ;; *) helfer stoppen extern "$2" ;; esac ;;
-  einstellen|cloud-zugang|cloud-vertrauen|cloud-test|telegram-speichern|assistent) fuer_oberflaeche "$@" ;;
+  einstellen|cloud-test|telegram-speichern|assistent) fuer_oberflaeche "$@" ;;
   telegram-suchen) telegram_suchen ;;
   schluessel-weg) [ $# -eq 3 ] || hilfe
     ja_sagen "$(txt 'Passwort mit der Kennung %s aus "%s" entfernen? Es öffnet das Archiv dann nicht mehr.' "$3" "$2")" || exit 1
@@ -634,6 +641,8 @@ case "${1:-}" in
   rclone-liste) rclone listremotes --long ;;
   rclone-uebernehmen) [ $# -ge 2 ] || hilfe; rclone_uebernehmen "$2" "${3:-}" ;;
   rclone-neu) rclone_neu ;;
+  sftp-neu) einrichten sftp-fragen ;;
+  sftp-finger) python3 -I "$LIB/assistent.py" sftp-finger "${@:2}" ;;      # für die Oberfläche
   rclone-anmelden) rclone_anmelden "$2" ;;      # für die Oberfläche
   schutz)     schutz ;;
   sprache)

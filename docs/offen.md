@@ -5,7 +5,7 @@
 - Restzeit der Cloud kennt den Zeitplan der Tempolimits nicht
 - Anleitung (`LIESMICH.md`), Änderungsliste und die Kommentare in den Einstellungsdateien gibt es nur auf Deutsch. Vorschläge für
   Passwörter bestehen auch auf Englisch aus deutschen Wörtern
-- Hetzner Storage Box schon im Assistenten einrichten, heute nur unter „Einstellungen“, „Cloud“
+- S3 und Backblaze B2 gibt es nur unter „Einstellungen“, „Cloud“, nicht im Assistenten
 - Signierte Fassungen: Heute schützt HTTPS den Weg, nicht aber vor einem übernommenen GitHub-Konto. Denkbar: Der
   Verantwortliche signiert jede Fassung mit einem eigenen Schlüssel, `update.py` prüft mit `ssh-keygen -Y verify`
 - Update als Ganzes umschalten: Heute wird jede Datei einzeln in einem Zug ersetzt. Bricht die Installation mittendrin ab, liegen

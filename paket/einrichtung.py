@@ -1,4 +1,4 @@
-"""Teil der Oberfläche: Einrichtungsassistent, interne Platte und Zugang zu Google Drive.
+"""Teil der Oberfläche: Einrichtungsassistent, interne Platte und Zugang zur Cloud.
 Läuft ohne besondere Rechte. Am Ende geht ein Plan an "sicherung.sh assistent", mit einmal
 deinem Linux-Passwort. Was der Plan enthalten darf, steht in assistent.py."""
 import json
@@ -11,7 +11,7 @@ import tempfile
 from PyQt6.QtCore import QProcess, Qt, QTime
 from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QTimeEdit, QVBoxLayout, QWidget, QWizard, QWizardPage)
+    QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QTimeEdit, QVBoxLayout, QWidget, QWizard, QWizardPage)
 
 import assistent as plan_werkzeug
 import passwort as pw
@@ -251,13 +251,17 @@ class GoogleZugang(QWidget):
             return txt("Bitte einen einfachen Ordnernamen eingeben.")
         return ""
 
+    @staticmethod
+    def blatt():
+        return txt("Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________")
+
     def plan(self):
-        """(rclone-Teil, CLOUD_ARCHIV)"""
+        """(Teil des Plans, CLOUD_ARCHIV)"""
         n = self.wahl.currentData() or "google"
         t = self.neu_text
         if self.wahl.currentData():
             t = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL).stdout
-        return {"name": n, "text": t}, f"rclone:{n}:{self.ordner.text().strip()}"
+        return {"rclone": {"name": n, "text": t}}, f"rclone:{n}:{self.ordner.text().strip()}"
 
 
 class KleinerDialog(QDialog):
@@ -332,6 +336,152 @@ class InternNeu(KleinerDialog):
         return {"intern": self.wahl.plan(self._quellen())}
 
 
+class SftpZugang(QWidget):
+    """Storage Box von Hetzner oder eigener Server: Server erkennen, den Rest macht verwalten.sh."""
+
+    def __init__(self, geaendert, bisher=()):
+        super().__init__()
+        self.geaendert, self.hetzner, self.finger, self.lauf = geaendert, None, "", None
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.f = f = QFormLayout()
+        v.addLayout(f)
+        self.benutzer, self.host, self.port = QLineEdit(), QLineEdit(), QSpinBox()
+        self.port.setRange(1, 65535)
+        self.passwort = QLineEdit()
+        self.passwort.setEchoMode(QLineEdit.EchoMode.Password)
+        self.passwort.setPlaceholderText(txt("leer = der Schlüssel der Sicherung ist dort schon hinterlegt"))
+        self.ordner = QLineEdit("restic-archiv")
+        self.knopf = QPushButton(txt("Server prüfen"))
+        self.knopf.clicked.connect(self.pruefen)
+        self.wort_text = text("")
+        for t, w in ((txt("Benutzer:"), self.benutzer), (txt("Server:"), self.host), (txt("Port:"), self.port),
+                     (self.wort_text, self.passwort), (txt("Ordner in der Cloud:"), self.ordner), ("", self.knopf)):
+            f.addRow(t, w)
+        self.stand = text("")
+        self.stimmt = QCheckBox(txt("Ich habe den Fingerabdruck verglichen, er stimmt"))
+        self.stimmt.hide()
+        self.hilfe = text("", True)
+        for w in (self.stand, self.stimmt, self.hilfe):
+            v.addWidget(w)
+        self.setze(not bisher or plan_werkzeug.ist_hetzner(bisher[1]))
+        if bisher:
+            self.benutzer.setText(bisher[0])
+            self.host.setText(bisher[1])
+            self.port.setValue(int(bisher[2] or 22))
+        self.benutzer.textChanged.connect(self._benutzer)
+        self.host.textChanged.connect(self._neu)
+        self.port.valueChanged.connect(self._neu)
+        self.ordner.textChanged.connect(geaendert)
+        self.stimmt.toggled.connect(geaendert)
+
+    def setze(self, hetzner):
+        """Hetzner (Adresse und Port ergeben sich) oder eigener Server"""
+        if hetzner == self.hetzner:
+            return
+        self.hetzner = hetzner
+        self.port.setValue(23 if hetzner else 22)
+        self.benutzer.setPlaceholderText("u123456" if hetzner else "")
+        self.host.setPlaceholderText("u123456" + plan_werkzeug.HETZNER if hetzner else "")
+        self.wort_text.setText(txt("Passwort der Storage Box:") if hetzner else txt("Passwort auf dem Server:"))
+        self.hilfe.setText((txt("In der Hetzner-Konsole müssen für die Storage Box SSH und die externe Erreichbarkeit eingeschaltet sein. ") if hetzner else "") +
+                           txt("Das Passwort wird einmal gebraucht, um den Schlüssel der Sicherung dort zu hinterlegen, und nicht gespeichert."))
+        self.host.clear()
+        self._benutzer()
+
+    def _benutzer(self, *_):
+        if self.hetzner:
+            n = self.benutzer.text().strip()
+            self.host.setText(n + plan_werkzeug.HETZNER if n else "")
+        self.geaendert()
+
+    def _neu(self, *_):
+        """Andere Adresse: Was über den Server bekannt war, gilt nicht mehr"""
+        self.finger = ""
+        self.stand.setText("")
+        self.stimmt.setChecked(False)
+        self.stimmt.hide()
+        self.geaendert()
+
+    def _wer(self):
+        return self.host.text().strip(), self.benutzer.text().strip(), str(self.port.value())
+
+    def pruefen(self):
+        host, benutzer, port = self._wer()
+        if plan_werkzeug.sftp_fehlt(host, benutzer):
+            self.stand.setText(plan_werkzeug.sftp_fehlt(host, benutzer))
+            return
+        self._neu()
+        self.knopf.setEnabled(False)
+        self.stand.setText(txt("Frage den Server ..."))
+
+        def fertig(rc, aus):
+            self.knopf.setEnabled(True)
+            if (host, port) != (self._wer()[0], self._wer()[2]):       # inzwischen geändert
+                self._neu()
+                return
+            m = re.search(r"SHA256:\S+", aus)
+            if rc or not m:
+                self.stand.setText("❌ " + (aus.strip()[-400:] or txt("Der Server antwortet nicht.")))
+            else:
+                self.finger = m[0]
+                if plan_werkzeug.sftp_bekannt(host, self.finger):
+                    self.stand.setText(txt("✅ Der Server ist eine echte Storage Box von Hetzner."))
+                else:
+                    self.stand.setText((txt("⚠️ Das ist NICHT der Fingerabdruck, den Hetzner veröffentlicht. Bitte nur weitermachen, wenn er in Hetzners Anleitung steht.") + "\n"
+                                        if plan_werkzeug.ist_hetzner(host) else "") +
+                                       txt("Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter nennt oder der auf dem "
+                                           "Server angezeigt wird.").format(self.finger))
+                    self.stimmt.show()
+            self.geaendert()
+        starten(self, ["sftp-finger", host, port], fertig)
+
+    def fehlt(self):
+        host, benutzer, _ = self._wer()
+        if plan_werkzeug.sftp_fehlt(host, benutzer):
+            return plan_werkzeug.sftp_fehlt(host, benutzer)
+        if not re.fullmatch(r"[\w./-]+", self.ordner.text().strip(), re.A):
+            return txt("Bitte einen einfachen Ordnernamen ohne Leerzeichen eingeben.")
+        if not self.finger:
+            return txt("Bitte zuerst „Server prüfen“ anklicken.")
+        if not plan_werkzeug.sftp_bekannt(host, self.finger) and not self.stimmt.isChecked():
+            return txt("Bitte den Fingerabdruck vergleichen und bestätigen.")
+        return ""
+
+    def blatt(self):
+        host, benutzer, port = self._wer()
+        return txt("Cloud: {0}@{1}, Port {2}, Ordner {3}").format(benutzer, host, port, self.ordner.text().strip())
+
+    def plan(self):
+        """(Teil des Plans, CLOUD_ARCHIV)"""
+        host, benutzer, port = self._wer()
+        return ({"sftp": {"host": host, "benutzer": benutzer, "port": port, "finger": self.finger, "passwort": self.passwort.text()}},
+                "sftp:storagebox:" + self.ordner.text().strip())
+
+
+class SftpDialog(KleinerDialog):
+    """Nur der Zugang. Der Ordner steht in den Einstellungen daneben."""
+
+    def __init__(self, eltern, bisher):
+        super().__init__(eltern, txt("Zugang zum Speicher einrichten"), txt("Übernehmen"))
+        self.art = QComboBox()
+        for t in (txt("Hetzner Storage Box"), txt("Eigener Server (SFTP)")):
+            self.art.addItem(t)
+        self.zugang = SftpZugang(self.pruefen, bisher)
+        self.zugang.f.setRowVisible(self.zugang.ordner, False)
+        self.art.setCurrentIndex(0 if self.zugang.hetzner else 1)
+        self.art.currentIndexChanged.connect(lambda i: self.zugang.setze(i == 0))
+        self.v.addWidget(self.art)
+        self.v.addWidget(self.zugang)
+        self.fertigbauen()
+
+    def fehlt(self):
+        return self.zugang.fehlt()
+
+    def plan(self):
+        return self.zugang.plan()[0]
+
+
 class RcloneZugang(KleinerDialog):
     def __init__(self, eltern):
         super().__init__(eltern, txt("Google Drive einrichten"), txt("Übernehmen"))
@@ -343,8 +493,8 @@ class RcloneZugang(KleinerDialog):
         return self.zugang.fehlt()
 
     def plan(self):
-        rclone, ziel = self.zugang.plan()
-        return {"rclone": rclone, "einstellen": {"conf": {"CLOUD_ARCHIV": ziel}, "zeitplan": {"CLOUD": "ja"}}}
+        teil, ziel = self.zugang.plan()
+        return {**teil, "einstellen": {"conf": {"CLOUD_ARCHIV": ziel}, "zeitplan": {"CLOUD": "ja"}}}
 
 
 # --- Der Assistent -------------------------------------------------------------------------------------
@@ -414,7 +564,7 @@ class Wohin(Seite):
         for k, t, u in (
                 ("extern", txt("Externe Platte"), txt("Eine USB-Platte, die du ab und zu ansteckst. Schützt auch bei Defekt und Diebstahl des Rechners "
                                              "und vor Trojanern, wenn sie danach wieder abgezogen wird.")),
-                ("cloud", txt("Cloud"), txt("Zum Beispiel Google Drive. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf "
+                ("cloud", txt("Cloud"), txt("Zum Beispiel Google Drive oder eine Hetzner Storage Box. Läuft von selbst und schützt auch bei Brand und Diebstahl. Alles wird vorher auf "
                                    "diesem Rechner verschlüsselt.")),
                 ("intern", txt("Interne Platte"), txt("Eine zweite Platte in diesem Rechner. Jeden Tag ein Stand, wie eine Zeitmaschine, und täglich eine "
                                              "Warnung vor Trojanern. Nur zusammen mit einem der beiden anderen richtig sicher."))):
@@ -458,8 +608,17 @@ class Platte(Seite):
 class Cloud(Seite):
     def __init__(self, a):
         super().__init__(a, txt("Cloud"), txt("Der Anbieter sieht nur verschlüsselte Daten."))
-        self.google = GoogleZugang(self.geaendert)
+        self.anbieter = QComboBox()
+        for t in (txt("Google Drive"), txt("Hetzner Storage Box"), txt("Eigener Server (SFTP)"), txt("S3-Speicher oder Backblaze B2")):
+            self.anbieter.addItem(t)
+        z = QFormLayout()
+        z.addRow(txt("Anbieter:"), self.anbieter)
+        self.v.addLayout(z)
+        self.google, self.sftp = GoogleZugang(self.geaendert), SftpZugang(self.geaendert)
         self.v.addWidget(self.google)
+        self.v.addWidget(self.sftp)
+        self.sftp.hide()
+        self.anbieter.currentIndexChanged.connect(self._anbieter)
         self.v.addWidget(text(txt("Was hochladen? Genauer geht es später unter „Einstellungen“, „Cloud-Auswahl“."), True))
         self.auswahl = QRadioButton(txt("Dokumente, Bilder und Schreibtisch"))
         self.alles = QRadioButton(txt("das ganze Home (kann lange dauern und viel Platz brauchen)"))
@@ -474,13 +633,25 @@ class Cloud(Seite):
         self.getaktet.setChecked(not a.akku)
         self.v.addWidget(self.akku)
         self.v.addWidget(self.getaktet)
-        self.v.addWidget(text(txt("Hetzner Storage Box, eigener Server (SFTP), S3 oder B2: hier zurück, ohne Cloud weiter, und danach unter "
-                              "„Einstellungen“, „Cloud“ einrichten."), True))
         self.v.addWidget(self.warum)
         self.geaendert()
 
     def fehlt(self):
-        return self.google.fehlt() if hasattr(self, "google") else "…"
+        if not hasattr(self, "sftp"):
+            return "…"
+        if self.anbieter.currentIndex() == 3:
+            return txt("Bitte hier zurück, ohne Cloud weiter, und danach unter „Einstellungen“, „Cloud“ einrichten.")
+        return self.zugang().fehlt()
+
+    def zugang(self):
+        return self.sftp if self.anbieter.currentIndex() else self.google
+
+    def _anbieter(self, i):
+        self.google.setVisible(i == 0)
+        self.sftp.setVisible(i in (1, 2))
+        if i in (1, 2):
+            self.sftp.setze(i == 1)
+        self.geaendert()
 
 
 class Wann(Seite):
@@ -686,7 +857,7 @@ class Assistent(QWizard):
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
         self.setOption(QWizard.WizardOption.NoBackButtonOnLastPage)
         self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)
-        self.setMinimumSize(760, 620)
+        self.setMinimumSize(760, 650)
         for k, t in ((QWizard.WizardButton.NextButton, txt("Weiter")), (QWizard.WizardButton.BackButton, txt("Zurück")),
                      (QWizard.WizardButton.CancelButton, txt("Abbrechen")), (QWizard.WizardButton.FinishButton, txt("Fertig"))):
             self.setButtonText(k, t)
@@ -740,7 +911,7 @@ class Assistent(QWizard):
         if self.will("intern"):
             z.append(txt("Interne Platte „{0}“ in diesem Rechner, Ordner restic-archiv").format(self.s_intern.wahl.name.text()))
         if self.will("cloud"):
-            z.append(txt("Cloud: Google Drive, Ordner restic-archiv. Konto: ______________________________"))
+            z.append(self.s_cloud.zugang().blatt())
         return z
 
     def quellen(self):
@@ -764,7 +935,8 @@ class Assistent(QWizard):
         zeitplan = {"TAEGLICH": "ja", "ZEIT": self.s_wann.zeit.time().toString("HH:mm"),
                     "WECKEN": "ja" if self.s_wann.wecken.isChecked() and not self.akku else "nein"}
         if self.will("cloud"):
-            p["rclone"], conf["CLOUD_ARCHIV"] = self.s_cloud.google.plan()
+            teil, conf["CLOUD_ARCHIV"] = self.s_cloud.zugang().plan()
+            p.update(teil)
             zeitplan["CLOUD"], zeitplan["CLOUDZEIT"] = "ja", self.s_wann.zeit.time().addSecs(600).toString("HH:mm")
             conf["CLOUD_GETAKTET"] = "ja" if self.s_cloud.getaktet.isChecked() else "nein"
             if self.akku:
@@ -782,7 +954,7 @@ class Assistent(QWizard):
                 z.append(txt("{0} „{1}“: ").format(t, s.wahl.name.text()) + (txt("<b>{0}, Nr. {1}, wird jetzt formatiert, alles darauf geht verloren</b>").format(d['name'], wo) if art == "neu" else
                          txt("auf der Systemplatte") if wo == "system" else d["name"] if d else wo))
         if self.will("cloud"):
-            z.append(txt("Cloud: Ordner „{0}“, {1}").format(self.s_cloud.google.ordner.text(), txt("das ganze Home") if self.s_cloud.alles.isChecked() else txt("Dokumente, Bilder und Schreibtisch")))
+            z.append(txt("Cloud: {0}, Ordner „{1}“, {2}").format(self.s_cloud.anbieter.currentText(), self.s_cloud.zugang().ordner.text(), txt("das ganze Home") if self.s_cloud.alles.isChecked() else txt("Dokumente, Bilder und Schreibtisch")))
         z.append(txt("Jeden Tag um {0} Uhr").format(self.s_wann.zeit.time().toString('HH:mm')))
         return z
 

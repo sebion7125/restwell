@@ -164,8 +164,11 @@ Werte über 0 bei `Reallocated_Sector_Ct`, `Current_Pending_Sector` oder
 
 1. Storage Box anlegen. In der Hetzner-Konsole unter "Change settings" SSH-Unterstützung und externe Erreichbarkeit
    einschalten. Zwei-Faktor-Anmeldung aktivieren, das Passwort nicht auf diesem Rechner speichern.
-2. In der Oberfläche: „Einstellungen“, „Cloud“, Speicher „Hetzner Storage Box ...“, „Zugang einrichten ...“. Das führt durch
-   Schlüssel, Fingerabdruck und Test.
+2. Im Assistenten „Cloud“ und als Anbieter „Hetzner Storage Box“ wählen, oder später „Einstellungen“, „Cloud“, „Zugang
+   einrichten ...“. Im Terminal: `sicherung.sh sftp-neu`. Benutzer und Passwort der Storage Box eingeben, den Rest macht
+   Restwell: Es erkennt den Server an seinem Fingerabdruck, hinterlegt dort einen eigenen Schlüssel und probiert den Zugang
+   aus. Das Passwort wird nur dafür gebraucht und nicht gespeichert. Ein bisheriger Zugang wird erst ersetzt, wenn der neue geht.
+   Bei einem eigenen Server vergleichst du den Fingerabdruck selbst.
 3. In der Hetzner-Konsole tägliche Snapshots einschalten. Gegen sie kommt auch ein Trojaner mit root-Rechten nicht an.
 
 ## Cloud: Google Drive
@@ -205,7 +208,10 @@ mitgesichert. Er bliebe sonst nicht nur doppelt, jede Datei müsste dafür auch 
 nicht, die Sicherung einfach in diesen Ordner zu schreiben: Der Dienst kommt aus gutem Grund nicht an ihn heran.
 
 Anderer Anbieter: „Einstellungen“, „Cloud“. Soll das bisherige Archiv mit umziehen, dessen Ordner vorher mit
-`rclone copy` kopieren. Bei einem ganz neuen Archiv: `sudo rm /var/lib/sicherung/status/cloud-angelegt`
+`rclone copy` kopieren. Sonst
+legt die nächste Cloudsicherung dort ein neues Archiv an und lädt alles hoch. Das alte bleibt beim alten Anbieter liegen.
+Ausnahme: Hinter demselben rclone-Namen steckt plötzlich ein anderes Konto. Das merkt Restwell nicht, dann hilft
+`sudo rm /var/lib/sicherung/status/cloud-angelegt`
 
 ## Oberfläche
 

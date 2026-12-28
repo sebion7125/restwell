@@ -35,7 +35,8 @@ case "$laeuft" in
     sag '(Symbol in der Leiste, "Beenden") und noch einmal starten.'; exit 1 ;;
   *) sag 'Es läuft gerade ein Auftrag der Sicherung (%s). Bitte warten, bis er fertig ist.' "${laeuft//$'\n'/, }"; exit 1 ;;
 esac
-UPLOAD=""; if [ "$(systemctl show -p ActiveState --value sicherung-cloud.service)" = activating ]; then UPLOAD=1; fi
+cloud_ist() { systemctl show -p "$1" --value sicherung-cloud.service; }
+UPLOAD=""; if [ "$(cloud_ist ActiveState)" = activating ]; then UPLOAD="$(cloud_ist InvocationID)"; fi   # Kennung dieses Laufs
 
 # --- Programme --------------------------------------------------------------
 pakete=()
@@ -168,7 +169,12 @@ if [ -n "$NEU" ] || [ "$AUTOMATIK" = ja ] || { [ -z "$AUTOMATIK" ] && ls -d "$UN
   /usr/local/bin/sicherung.sh dienste an
 else /usr/local/bin/sicherung.sh dienste; fi
 
-if [ -n "$UPLOAD" ]; then sag 'Der Upload in die Cloud ist ohne Unterbrechung weitergelaufen.'; fi
+if [ -n "$UPLOAD" ]; then   # nachsehen, nicht annehmen
+  if [ "$(cloud_ist InvocationID)" != "$UPLOAD" ] || [ "$(cloud_ist Result)" != success ]; then
+    sag 'Der Upload in die Cloud wurde unterbrochen. Er geht später ab dem letzten Zwischenstand weiter.'
+  elif [ "$(cloud_ist ActiveState)" = activating ]; then sag 'Der Upload in die Cloud ist ohne Unterbrechung weitergelaufen.'
+  else sag 'Der Upload in die Cloud ist inzwischen fertig.'; fi
+fi
 # Läuft die Oberfläche, soll sie gleich die neue Fassung zeigen
 /usr/local/bin/sicherung-oberflaeche --neustart || true
 echo

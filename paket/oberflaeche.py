@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QRadioButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTabWidget, QTimeEdit, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from einrichtung import LEER_WARNUNG, Assistent, InternNeu, RcloneZugang, blatt_drucken
+from einrichtung import LEER_WARNUNG, Assistent, InternNeu, RcloneZugang, SftpDialog, blatt_drucken
 from sprache import fassung as fassung_name, SPRACHE, namen, txt
 
 HEIM = os.path.expanduser("~")
@@ -317,16 +317,31 @@ def einhaengungen():
 
 def lage(partuuid, orte):
     """(Farbe, Text, angesteckt) für eine externe Platte. Abgeschaltet und nicht eingesteckt sehen
-    für den Rechner gleich aus."""
+    für den Rechner gleich aus, siehe zuletzt_drin."""
     geraet = f"/dev/disk/by-partuuid/{partuuid.lower()}"
     if not os.path.exists(geraet):
-        return GRAU, txt("ausgehängt und abgeschaltet, kann heraus"), False
+        return GRAU, txt("nicht verbunden"), False
     ort = orte.get(os.path.basename(os.path.realpath(geraet)))
     if ort == EXTERN_ORT:
         return LAGE_SICHERUNG
     if ort:
         return GELB, txt("eingehängt unter {0}, nicht abziehen").format(ort), True
     return GELB, txt("ausgehängt, aber noch eingeschaltet"), True
+
+
+def zuletzt_drin(da):
+    """(Name, Zeit) der Platte, die Restwell zuletzt abgeschaltet hat und die deshalb vermutlich noch steckt. da: Unixzeit,
+    zu der zuletzt eine externe Platte zu sehen war. Danach und nach einem Neustart weiß es niemand mehr."""
+    try:
+        seit = os.stat(STATUS + "/extern-aus").st_mtime
+        with open("/proc/stat", encoding="ascii") as f:
+            start = next(int(z.split()[1]) for z in f if z.startswith("btime"))
+        if seit <= max(da, start):
+            return None, None
+        with open(STATUS + "/extern-aus", encoding="utf-8") as f:
+            return f.read().strip(), dt.datetime.fromtimestamp(seit)
+    except (OSError, ValueError, StopIteration):
+        return None, None
 
 
 def symbol(farbe):
@@ -766,6 +781,7 @@ class Uebersicht(QWidget):
         self.intern_k.hide()
         z.addWidget(self.intern_k)
         self.bericht_an = False
+        self.extern_da = 0
         self.bericht_k = QPushButton(txt("Bericht jetzt erstellen"))
         self.bericht_k.setToolTip(txt("Prüft dabei 5 GiB des Archivs auf der internen Platte und dauert deshalb einen Moment"))
         self.bericht_k.clicked.connect(self.bericht)
@@ -919,6 +935,11 @@ class Uebersicht(QWidget):
         da = [n for n, x in lagen.items() if x[2]]
         if EXTERN_ORT in orte.values() and len(da) == 1:
             lagen[da[0]] = LAGE_SICHERUNG
+        if da:
+            self.extern_da = time.time()
+        aus, seit = zuletzt_drin(self.extern_da)
+        if aus in lagen:
+            lagen[aus] = (BLAU, txt("um {0:%H:%M} Uhr abgeschaltet, steckt vermutlich noch und kann heraus").format(seit), False)
         for n, k in self.externe.items():
             farbe, text, k.angesteckt = lagen[n]
             k.setze_lage(farbe, text)
@@ -996,8 +1017,9 @@ class Uebersicht(QWidget):
         self.lagen()
 
     def neuer_zustand(self):
-        """Der Dienst legt den Zustand erst einige Sekunden nach einem Lauf ab, bei der Cloud auch später. Dann neu lesen."""
-        for datei, laden in (("status.json", self.laden), ("status-cloud.json", self.cloud_laden)):
+        """Der Dienst legt den Zustand erst einige Sekunden nach einem Lauf ab, bei der Cloud auch später. Dann neu lesen.
+        Ein Alarm soll sofort zu sehen sein, sonst sucht man nach der Meldung vergeblich den Knopf zum Aufheben."""
+        for datei, laden in (("status.json", self.laden), ("status-cloud.json", self.cloud_laden), ("alarm", self.laden)):
             try:
                 stand = os.stat(f"{STATUS}/{datei}").st_mtime_ns
             except OSError:
@@ -1828,74 +1850,6 @@ class Telegram(Dialog):
         skript(self, "telegram-suchen", eingabe=token + "\n").fertig.connect(gefunden)
 
 
-class CloudZugang(Dialog):
-    """SFTP-Zugang anlegen: eigenen Schlüssel erzeugen, Server bestätigen, testen."""
-
-    def __init__(self, eltern, bisher):
-        super().__init__(eltern)
-        self.setWindowTitle(txt("Zugang zum Speicher einrichten"))
-        v = QVBoxLayout(self)
-        f = QFormLayout()
-        v.addLayout(f)
-        benutzer, host, port = (bisher + ["", "", ""])[:3]
-        self.host, self.benutzer, self.port = QLineEdit(host), QLineEdit(benutzer), QSpinBox()
-        self.port.setRange(1, 65535)
-        self.port.setValue(int(port or 23))
-        self.host.setPlaceholderText(txt("z. B. u123456.your-storagebox.de"))
-        self.benutzer.setPlaceholderText("z. B. u123456")
-        f.addRow(txt("Server:"), self.host)
-        f.addRow(txt("Benutzer:"), self.benutzer)
-        f.addRow(txt("Port:"), self.port)
-        self.k1 = QPushButton(txt("1. Zugang anlegen"))
-        self.k1.clicked.connect(self.anlegen)
-        v.addWidget(self.k1, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.text = QLabel(txt("Das Passwort des Anbieters wird hier nicht gebraucht. Die Sicherung meldet sich mit "
-                           "einem eigenen Schlüssel an."))
-        self.text.setWordWrap(True)
-        v.addWidget(self.text)
-        self.befehl = QPlainTextEdit(readOnly=True)
-        self.befehl.setFont(QFont("monospace"))
-        self.befehl.setFixedHeight(90)
-        self.befehl.hide()
-        v.addWidget(self.befehl)
-        self.k2 = QPushButton(txt("2. Fingerabdruck stimmt, Server anerkennen"))
-        self.k2.clicked.connect(self.vertrauen)
-        self.k2.hide()
-        v.addWidget(self.k2, alignment=Qt.AlignmentFlag.AlignLeft)
-
-    def anlegen(self):
-        host, wer, port = self.host.text().strip(), self.benutzer.text().strip(), str(self.port.value())
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", host) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", wer):
-            QMessageBox.warning(self, txt("Bitte prüfen"), txt("Server oder Benutzer sehen nicht richtig aus."))
-            return
-
-        def fertig(rc, aus, fehler):
-            werte = dict(z.split(" ", 1) for z in aus.splitlines() if " " in z)
-            if rc or "FINGERABDRUCK" not in werte:
-                QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip()[-600:] or txt("Abgebrochen."))
-                return
-            self.finger = werte["FINGERABDRUCK"]
-            ziel = f"-p {port} {wer}@{host}"
-            self.text.setText(
-                txt("Der Server meldet sich mit dem Fingerabdruck\n{0}\nVergleiche ihn mit dem, den dein Anbieter in "
-                    "seiner Anleitung nennt.\n\nIst der Schlüssel der Sicherung dort noch nicht hinterlegt, führe "
-                    "einmal diesen Befehl im Terminal aus. Er fragt nach dem Passwort des Anbieters. (Gilt für "
-                    "Hetzner. Bei einem eigenen Server den Schlüssel in ~/.ssh/authorized_keys eintragen.)").format(self.finger))
-            self.befehl.setPlainText(f"echo '{werte['SCHLUESSEL']}' | ssh {ziel} install-ssh-key")
-            self.befehl.show()
-            self.k2.show()
-            self.passend()
-        skript(self, "cloud-zugang", host, wer, port).fertig.connect(fertig)
-
-    def vertrauen(self):
-        def fertig(rc, _, fehler):
-            if rc:
-                QMessageBox.warning(self, txt("Hat nicht geklappt"), fehler.strip()[-600:] or txt("Abgebrochen."))
-            else:
-                self.accept()
-        skript(self, "cloud-vertrauen", self.finger).fertig.connect(fertig)
-
-
 class Pfadliste(QWidget):
     """Liste aus einer Textdatei: ein Pfad pro Zeile, Haken weg = mit # ausgeschaltet. Kommentare bleiben."""
     geaendert = pyqtSignal()
@@ -2584,7 +2538,7 @@ class Einstellungen(QWidget):
                 self.anzeigen()
                 self.f.ueber.cloud_laden()
             return
-        if CloudZugang(self, (self.f.ueber.h_status or {}).get("zugang") or []).exec():
+        if SftpDialog(self, (self.f.ueber.h_status or {}).get("zugang") or []).exec():
             self._nachladen()
             self.f.ueber.cloud_laden()
 

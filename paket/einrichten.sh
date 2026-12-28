@@ -64,7 +64,7 @@ hinlegen() {   # hinlegen RECHTE DATEI ... ZIEL (ZIEL mit / am Ende = Ordner)
 }
 install -d -o root -g root -m 755 "$LIB" "$LIB/gesperrt" "$LIB/sprachen" "$LIB/paket" "$LIB/paket/gesperrt" "$LIB/paket/sprachen"
 hinlegen 644 sprachen/*.po "$LIB/sprachen/"; hinlegen 644 sprache.py texte.sh "$LIB/"      # zuerst, die anderen brauchen sie
-hinlegen 755 dienst.sh dienste.sh sammeln.sh wiederherstellen.sh eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$LIB/"
+hinlegen 755 antwort.sh dienst.sh dienste.sh sammeln.sh wiederherstellen.sh eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$LIB/"
 hinlegen 644 gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py etappen.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$LIB/"
 hinlegen 644 gesperrt/LIESMICH.txt "$LIB/gesperrt/"
 # Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist
@@ -239,3 +239,5 @@ done
 wait "$auftrag" || sag 'Fehlgeschlagen: journalctl -u sicherung-system'
 sag 'Lese den Zustand der Sicherungen ...'
 systemctl start sicherung-status.service || sag 'Fehlgeschlagen: journalctl -u sicherung-status'
+# Python legt beim Einrichten Zwischendateien an, die hier root gehören. Der Benutzer soll den Ordner löschen können.
+rm -rf ./__pycache__

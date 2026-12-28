@@ -18,7 +18,9 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg)
+source <(funktion dienst.sh sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+# shellcheck source=/dev/null
+source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 alarm_ausloesen() { echo x >> "$T/alarme"; }
 hostname() { echo "$RECHNER"; }
@@ -111,6 +113,17 @@ soll "neuer Rechner nimmt den bestätigten" "$(auswahl "" >/dev/null; echo "$STA
 soll "und nennt den neueren" "$(auswahl "" | grep -c "neueren, aber unvollständigen Stand: ${neuer:0:8}")" 1
 soll "ausdrücklich geht er, mit Hinweis" "$(auswahl "$neuer" | grep -c 'Dieser Stand ist unvollständig')" 1
 CLOUD_ARCHIV=""
+# Wechsel des Ziels: Der Merker gilt nur für das Archiv, zu dem er gehört. Leer (ältere Fassung) heißt: nichts ändern
+KONF_DIR="$T/konf"; mkdir -p "$KONF_DIR/ssh"; STATUS_DIR="$T/wechsel"; mkdir "$STATUS_DIR"
+server() { printf 'Host storagebox\n  HostName %s\n  User u1\n  Port 23\n' "$1" > "$KONF_DIR/ssh/config"; }
+merker() { cloud_gewechselt; if [ -e "$STATUS_DIR/cloud-angelegt" ]; then echo bleibt; else echo weg; fi; }
+CLOUD_ARCHIV=sftp:storagebox:a; server eins; : > "$STATUS_DIR/cloud-angelegt"
+soll "leerer Merker bleibt" "$(merker)" bleibt
+cloud_kennung > "$STATUS_DIR/cloud-angelegt"; touch "$STATUS_DIR/cloud-unbestaetigt"; soll "gleiches Ziel" "$(merker)" bleibt
+server zwei; soll "anderer Server, gleicher Ordner" "$(merker) $(ls "$STATUS_DIR")" "weg "
+cloud_kennung > "$STATUS_DIR/cloud-angelegt"; CLOUD_ARCHIV=sftp:storagebox:b; soll "anderer Ordner" "$(merker)" weg
+cloud_kennung > "$STATUS_DIR/cloud-angelegt"; CLOUD_ARCHIV=rclone:google:b; soll "anderer Anbieter" "$(merker)" weg
+STATUS_DIR="$T"; CLOUD_ARCHIV=""
 elif [ "$1" = vorab ]; then
 # Vor der externen Platte: Was intern nicht verglichen wurde, muss extern verglichen werden
 I_NAME=intern; I_QUELLEN="home D"; INNEN="$T/innen"; TMP="$T"; ANZEIGE="$T"; LAUFZEIT="$T"; ARCHIV_NAME=archiv; EXTERN_ORT="$T/extern"

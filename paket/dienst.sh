@@ -14,6 +14,8 @@ ANZEIGE=/var/lib/sicherung/anzeige        # lesbar für dich: Zustand, Fortschri
 LAUFZEIT=/run/sicherung                   # Einhängepunkte, für andere Programme unzugänglich
 SYSTEMTEIL=/var/lib/sicherung-system/fertig
 SYSTEMSPERRE=/var/lib/sicherung-system/sperre   # hält sammeln.sh auf, solange der Systemteil gelesen wird
+# Ein Lauf bleibt bei einer Sprache, auch wenn sie mittendrin umgestellt wird. Die Hilfsprogramme lesen sie sonst neu.
+if [ -z "${RESTWELL_SPRACHE:-}" ] && read -r RESTWELL_SPRACHE 2>/dev/null < "$KONF_DIR/sprache"; then export RESTWELL_SPRACHE; fi
 # shellcheck source=texte.sh
 source "$LIB/texte.sh"
 # shellcheck source=sicherung.conf
@@ -225,7 +227,12 @@ print(max(d,key=lambda x:x["time"])["id"] if d else "")' "$(hostname)" "$nur" 2>
 
 alarm_ausloesen() {
   printf '%s\n%s\n\n' "$(date '+%F %T')" "$1" >> "$ALARM"
-  melden fehler "$(txt 'AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:')"$'\n'"$1" \
+  if [ -n "${EXTERN_NAME:-}" ]; then   # hier wird erst nach dem Sichern verglichen: Der neue Stand ist also schon da
+    melden fehler "$(txt 'AUFFÄLLIGE ÄNDERUNGEN beim Sichern auf "%s". Der neue Stand liegt schon dort, die älteren bleiben erhalten, solange der Alarm offen ist. Bitte prüfen, bevor du eine weitere externe Platte ansteckst:' "$EXTERN_NAME")"$'\n'"$1"$'\n'"$(txt 'Erklärbar? Dann in Restwell unter „Übersicht“ auf „Ansehen“ klicken und den Alarm aufheben.')" \
+      "$(txt 'ALARM: Auffällige Änderungen an deinen Dateien. Keine weitere externe Platte anstecken! Einzelheiten am Rechner: sicherung.sh alarm')"
+    return 0
+  fi
+  melden fehler "$(txt 'AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:')"$'\n'"$1"$'\n'"$(txt 'Erklärbar? Dann in Restwell unter „Übersicht“ auf „Ansehen“ klicken und den Alarm aufheben.')" \
     "$(txt 'ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht anstecken! Einzelheiten am Rechner: sicherung.sh alarm')"
 }
 
@@ -757,6 +764,12 @@ print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].sta
   if [ ${#ids[@]} -gt 0 ] && [ ! -e "$ALARM" ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 
+cloud_gewechselt() {   # anderer Anbieter oder Ordner: Was über das alte Archiv gemerkt ist, gilt für das neue nicht
+  local merker="$STATUS_DIR/cloud-angelegt"
+  [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
+  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt}
+}
+
 lauf_cloud() {
   local CLOUD_TEIL="" CLOUD_OPT neu=1 vorher platz
   if cloud_pausiert; then log "$(txt 'Die Cloudsicherung ist pausiert.')"; exit 3; fi   # 3: für botschaft.py
@@ -782,6 +795,7 @@ lauf_cloud() {
   # Solange diese Datei da ist, setzt der Takt (sicherung-cloud-takt) einen unterbrochenen Lauf fort
   if [ -e "$ANZEIGE/cloud-unfertig" ]; then neu=""; else touch "$STATUS_DIR/cloud-voran"; fi
   touch "$ANZEIGE/cloud-unfertig"
+  cloud_gewechselt
   if ! restic cat config >/dev/null 2>"$TMP/fehler"; then
     # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
     if [ -e "$STATUS_DIR/cloud-angelegt" ]; then
@@ -789,7 +803,7 @@ lauf_cloud() {
     fi
     restic init || abbruch "$(txt 'Cloudarchiv konnte nicht angelegt werden.')"
   fi
-  touch "$STATUS_DIR/cloud-angelegt"
+  cloud_kennung > "$STATUS_DIR/cloud-angelegt"
   if [ -n "$neu" ]; then melden info "$(txt 'Sicherung in die Cloud läuft.')"; else log "$(txt 'Setze die Cloudsicherung fort.')"; fi
   netz_mounts "$TMP/cloud" > "$TMP/netz"
   if [ -s "$TMP/netz" ]; then log "$(txt 'Nicht mit in die Cloud, weil selbst aus dem Netz: %s' "$(paste -sd ' ' "$TMP/netz")")"; fi
@@ -939,7 +953,7 @@ zugriff() {   # Selbsttest für sicherung.sh schutz: kann der Dienst alles Nöti
   ja "$(txt 'Dienst kann das Home lesen')" test -r "$Q_PFAD/.bashrc" -o -r "$Q_PFAD/."
   while IFS= read -r p; do
     [ -d "$p" ] && nein "$(txt 'Dienst kann in %s nichts ändern' "$p")" touch "$p/.sicherung-schreibtest"
-  done < <(for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung)
+  done < <( (for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung) | awk '!da[$0]++')
   if innen_da; then ja "$(txt 'Dienst kann ins Archiv auf der internen Platte schreiben')" test -w "$INNEN"; fi
   nein "$(txt 'Dienst läuft nicht als root')" test "$(id -u)" -eq 0
   return "$rc"

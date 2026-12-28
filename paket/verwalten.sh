@@ -15,8 +15,8 @@
 #   assistent                    Plan des Einrichtungsassistenten von stdin ausführen (assistent.py)
 #   rclone-speichern NAME        einen rclone-Zugang von stdin übernehmen
 #   einstellen                   Einstellungen als JSON von stdin übernehmen (einstellen.py)
-#   cloud-zugang HOST BENUTZER PORT     Zugang per SFTP anlegen, zeigt Schlüssel und Fingerabdruck
-#   cloud-vertrauen FINGERABDRUCK       den gezeigten Server ab jetzt anerkennen
+#   sftp-einrichten HOST BENUTZER PORT FINGERABDRUCK    Zugang per SFTP anlegen und ausprobieren. Passwort des
+#                                Anbieters von stdin (darf leer sein), es wird nicht gespeichert
 #   sprache KÜRZEL               Sprache für Oberfläche, Terminal und Berichte
 #   telegram-speichern           Token und Chat von stdin übernehmen
 #   intern-loesen                Schutz des Archivs auf der internen Platte aufheben, um sie auszuhängen
@@ -101,6 +101,58 @@ ziel_da() {   # externe Platte muss der Helfer schon eingehängt haben
     cloud) ;;
     *) [ "$(cat "$RUN/extern-name" 2>/dev/null)" = "$1" ] || fehler "$(txt 'Platte "%s" ist nicht eingehängt' "$1")" ;;
   esac
+}
+
+als_dienst() { setpriv --reuid=sicherung --regid=sicherung --clear-groups --no-new-privs "$@"; }
+
+ziel_merken() {   # vor einem Wechsel festhalten, zu welchem Ziel der Merker gehört. Bis Testversion 17 war er leer
+  local merker=/var/lib/sicherung/status/cloud-angelegt
+  if [ -e "$merker" ] && [ ! -s "$merker" ]; then cloud_kennung | als_dienst tee "$merker" >/dev/null; fi
+}
+
+sftp_einrichten() {   # HOST BENUTZER PORT FINGERABDRUCK, Passwort von stdin. Der bisherige Zugang bleibt, bis der neue wirklich geht
+  local S=/etc/sicherung/ssh such geheim="" befehl ssh_opt
+  [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "${2:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ && "${3:-}" =~ ^[0-9]{1,5}$ && "${4:-}" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] \
+    || fehler "HOST BENUTZER PORT FINGERABDRUCK"
+  IFS= read -r geheim || true
+  install -d -o root -g sicherung -m 750 "$S"
+  if [ ! -f "$S/schluessel" ]; then ssh-keygen -q -t ed25519 -N "" -C "datensicherung@$(hostname)" -f "$S/schluessel"; fi
+  chown root:sicherung "$S/schluessel"; chmod 640 "$S/schluessel"
+  # als Dienst lesen: bei root bemängelt ssh-keygen das Leserecht der Gruppe
+  als_dienst ssh-keygen -y -f "$S/schluessel" > "$S/schluessel.pub"
+  # Mit dem Server spricht nur ein Prozess ohne Rechte, die Antwort kommt schließlich von außen
+  such="$1"; if [ "$3" != 22 ]; then such="[$1]:$3"; fi
+  als_dienst ssh-keyscan -T 15 -p "$3" -t ed25519 "$1" 2>/dev/null | grep -F "$such ssh-ed25519 " | head -n 1 > "$S/known_hosts.neu" || true
+  [ -s "$S/known_hosts.neu" ] || fehler "$(txt '%s antwortet nicht auf Port %s' "$1" "$3")"
+  [ "$(ssh-keygen -lf "$S/known_hosts.neu" | awk '{print $2}')" = "$4" ] || fehler "$(txt 'Der Fingerabdruck passt nicht')"
+  printf 'Host storagebox\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile %s/schluessel\n  IdentitiesOnly yes\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  ServerAliveInterval 60\n' \
+    "$1" "$2" "$3" "$S" "$S" > "$S/config.neu"
+  chown root:sicherung "$S"/*; chmod 640 "$S"/*
+  ssh_opt=(-F "$S/config.neu" -o "UserKnownHostsFile=$S/known_hosts.neu" -o ConnectTimeout=20)
+  # über sftp statt ssh: So klappt die Probe auch bei Servern, die gar keine Befehle annehmen
+  schluessel_geht() { als_dienst timeout 60 sftp -q "${ssh_opt[@]}" -b - storagebox <<< pwd >/dev/null 2>&1; }
+  if ! schluessel_geht; then
+    [ -n "$geheim" ] || fehler "$(txt 'Der Schlüssel der Sicherung ist dort noch nicht hinterlegt, dafür wird einmal das Passwort des Anbieters gebraucht')"
+    GEHEIM_ORT="$(mktemp -d /run/sicherung-XXXXXX)"; trap 'rm -rf "${GEHEIM_ORT:?}"' EXIT
+    ( umask 077; printf '%s\n' "$geheim" > "$GEHEIM_ORT/antwort" ); geheim=""; chown -R sicherung: "$GEHEIM_ORT"
+    if [[ "$1" == *.your-storagebox.de ]]; then befehl=install-ssh-key
+    else befehl='umask 077; mkdir -p .ssh && { [ ! -s .ssh/authorized_keys ] || [ -z "$(tail -c 1 .ssh/authorized_keys)" ] || echo >> .ssh/authorized_keys; } && cat >> .ssh/authorized_keys'; fi
+    SSH_ASKPASS="$LIB/antwort.sh" SSH_ASKPASS_REQUIRE=force SICHERUNG_ANTWORT="$GEHEIM_ORT/antwort" \
+      als_dienst timeout 90 ssh "${ssh_opt[@]}" -o PubkeyAuthentication=no \
+      -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 storagebox "$befehl" \
+      < "$S/schluessel.pub" > /dev/null 2> "$GEHEIM_ORT/fehler" || true
+    if ! schluessel_geht; then
+      if grep -q 'Permission denied' "$GEHEIM_ORT/fehler"; then fehler "$(txt 'Der Server lehnt die Anmeldung ab. Stimmen Benutzer und Passwort des Anbieters?')"; fi
+      sag 'Diesen Schlüssel bitte selbst beim Anbieter hinterlegen und es dann noch einmal versuchen:' >&2; cat "$S/schluessel.pub" >&2
+      fehler "$(txt 'Der Schlüssel ließ sich nicht von selbst hinterlegen')"
+    fi
+    rm -rf "${GEHEIM_ORT:?}"; trap - EXIT
+  fi
+  ziel_merken
+  mv "$S/known_hosts.neu" "$S/known_hosts"; mv "$S/config.neu" "$S/config"
+  sag 'Der Zugang funktioniert.'
+  "$HELFER" starten status
+  "$HELFER" starten status-cloud || true
 }
 
 nichts_laeuft() {
@@ -215,35 +267,12 @@ case "$was" in
     # 130 = mit Strg+C beendet, das ist hier der normale Weg
     [ "$rc" -eq 130 ] || exit "$rc" ;;
   einstellen)
+    ziel_merken
     python3 -I "$LIB/einstellen.py"
     "$LIB/dienste.sh" "$BENUTZER" || fehler "$(txt 'Die Einstellungen sind gespeichert, aber der Zeitplan ließ sich nicht ganz umstellen.')"
     env -u SUDO_UID "$HELFER" cloud-takt || true   # ein neues Limit gilt sofort
     "$HELFER" starten status ;;
-  cloud-zugang)
-    [[ "${1:-}" =~ ^[A-Za-z0-9.-]+$ && "${2:-}" =~ ^[A-Za-z0-9._-]+$ && "${3:-}" =~ ^[0-9]{1,5}$ && "$1" != -* && "$2" != -* ]] || fehler "HOST BENUTZER PORT"
-    S=/etc/sicherung/ssh
-    install -d -o root -g sicherung -m 750 "$S"
-    if [ ! -f "$S/schluessel" ]; then ssh-keygen -q -t ed25519 -N "" -C "datensicherung@$(hostname)" -f "$S/schluessel"; fi
-    chown root:sicherung "$S/schluessel"; chmod 640 "$S/schluessel"
-    # als Dienst lesen: bei root bemängelt ssh-keygen das Leserecht der Gruppe
-    setpriv --reuid=sicherung --regid=sicherung --clear-groups --no-new-privs ssh-keygen -y -f "$S/schluessel" > "$S/schluessel.pub"
-    # Den Serverschlüssel holt ein Prozess ohne Rechte, die Antwort kommt schließlich von außen
-    such="$1"; if [ "$3" != 22 ]; then such="[$1]:$3"; fi
-    setpriv --reuid=sicherung --regid=sicherung --clear-groups --no-new-privs \
-      ssh-keyscan -T 15 -p "$3" -t ed25519 "$1" 2>/dev/null | grep -F "$such ssh-ed25519 " | head -n 1 > "$S/known_hosts.neu" || true
-    [ -s "$S/known_hosts.neu" ] || fehler "$(txt '%s antwortet nicht auf Port %s' "$1" "$3")"
-    printf 'Host storagebox\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile %s/schluessel\n  IdentitiesOnly yes\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  ServerAliveInterval 60\n' \
-      "$1" "$2" "$3" "$S" "$S" > "$S/config.neu"
-    chown root:sicherung "$S"/*; chmod 640 "$S"/*
-    echo "SCHLUESSEL $(cat "$S/schluessel.pub")"
-    echo "FINGERABDRUCK $(ssh-keygen -lf "$S/known_hosts.neu" | awk '{print $2}')" ;;
-  cloud-vertrauen)
-    S=/etc/sicherung/ssh
-    [ -s "$S/known_hosts.neu" ] && [ -s "$S/config.neu" ] || fehler "$(txt 'Zuerst den Zugang anlegen')"
-    [ "$(ssh-keygen -lf "$S/known_hosts.neu" | awk '{print $2}')" = "${1:-}" ] || fehler "$(txt 'Der Fingerabdruck passt nicht')"
-    mv "$S/known_hosts.neu" "$S/known_hosts"; mv "$S/config.neu" "$S/config"
-    "$HELFER" starten status
-    "$HELFER" starten status-cloud || true ;;
+  sftp-einrichten) sftp_einrichten "$@" ;;
   freigabe) : > "$RUN/freigabe"; touch "$RUN/freigabe" ;;
   entwarnung) sandbox sicherung-abfrage "$LIB/dienst.sh" entwarnung ;;
   platte-neu)

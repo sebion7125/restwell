@@ -241,7 +241,9 @@ extern_fertig() {
     meldung info "$(txt 'Platte "%s" ist fertig und bleibt angeschlossen. Vor dem Abziehen bitte auswerfen.' "$name")"; return 0
   fi
   eintrag "$name"
-  if (stilllegen "$UUID"); then meldung info "$(txt 'Platte "%s" ist abgeschaltet und kann heraus.' "$name")"
+  if (stilllegen "$UUID"); then
+    anzeige_datei "echo $name > extern-aus" || true      # welche Platte vermutlich noch im Gehäuse steckt
+    meldung info "$(txt 'Platte "%s" ist abgeschaltet und kann heraus.' "$name")"
   else meldung info "$(txt 'Platte "%s" ist ausgehängt, läuft aber noch. Am besten erst nach dem Herunterfahren herausnehmen.' "$name")"; fi
 }
 

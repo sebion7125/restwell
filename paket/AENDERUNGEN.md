@@ -1,5 +1,21 @@
 # Änderungen
 
+## Fassung 19 (Testversion 18)
+- Hetzner Storage Box und eigener Server (SFTP) lassen sich im Assistenten einrichten, in der Oberfläche und im Terminal. Ein
+  Befehl zum Abtippen ist nicht mehr nötig: Restwell hinterlegt seinen Schlüssel selbst und probiert den Zugang aus. Das Passwort
+  des Anbieters wird einmal gebraucht und nicht gespeichert
+- Eine echte Storage Box wird am veröffentlichten Fingerabdruck von Hetzner erkannt
+- Ein vorhandener Zugang wird erst ersetzt, wenn der neue funktioniert
+- Nach einem Wechsel des Anbieters oder Ordners legt die Cloudsicherung dort ein neues Archiv an. Bisher blieb sie hängen
+- Der Alarm beim Sichern auf eine externe Platte sagt jetzt, dass der neue Stand schon dort liegt
+- Ein neuer Alarm ist in der Oberfläche sofort zu sehen, nicht erst nach bis zu einer Minute. Die Meldung sagt, wo er aufgehoben wird
+- Wird die Sprache mitten in einer Sicherung umgestellt, sind deren Meldungen nicht mehr gemischt
+- Übersicht und `sicherung.sh platten` zeigen, welche externe Platte zuletzt abgeschaltet wurde und vermutlich noch steckt. Bei
+  allen anderen steht jetzt „nicht verbunden“ statt „abgeschaltet, kann heraus“
+- Neu im Terminal: `sicherung.sh sftp-neu`
+- Das Update sieht wirklich nach, ob ein laufender Upload weiterging. Bisher stand das immer da
+- `sicherung.sh schutz` nennt kein Laufwerk mehr doppelt
+
 ## Fassung 19 (Testversion 17)
 - Beim Update zeigt jeder Abschnitt, bei welchem Schritt er ist: Verbinden, Laden (mit Menge), Vergleichen, Systemteil sammeln
 - Ein neuer Stand in der Cloud gilt erst als vollständig, wenn das dort bestätigt ist. So wählt auch ein neuer Rechner nie von
