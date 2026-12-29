@@ -2,6 +2,11 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 26)
+- New: If the weekly report or a check you started yourself finds damage in an archive, Restwell warns you immediately with a separate
+  message on the screen and, if set up, via Telegram. Until now this was only in the report or in the result of the check and easy to
+  miss. The same damage is only reported once
+
 ## Fassung 19 (Testversion 25)
 - Fixed: If the computer failed at a bad moment while backing up to a drive, an incomplete backup could count as complete and be picked
   for restoring without a warning. Now every new backup only counts as complete once this has been recorded in the archive. In the

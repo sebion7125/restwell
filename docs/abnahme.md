@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 29.12.2026, Testversion 25. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 29.12.2026, Testversion 26. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,12 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Warnung bei beschädigtem Archiv mit Testversion 26, `tests/vm/harter-abbruch.sh` in VMs mit Ubuntu 24.04 (restic 0.16.4) und 26.04 (restic 0.18.1):
+- Eine Archivdatei auf der internen Platte absichtlich beschädigt: Prüfung von Hand und Bericht warnen sofort, für denselben Schaden nur
+  einmal. Der Telegram-Server war nachgestellt
+- Nur mit restic ohne Dienst (`tests/staende.sh`): externe Platte und Cloud (Archiv lokal) werden in der Warnung richtig benannt
+- Nicht getestet: diese Warnung über das echte Telegram, mit echtem Cloudspeicher und als Meldung auf dem Bildschirm
 
 Testversion 25 in frischen VMs mit Ubuntu 24.04 (restic 0.16.4) und 26.04 (restic 0.18.1), auf den anderen Distributionen nicht wiederholt:
 - `distribution.sh` und `distribution-zurueck.sh`: ganzer Durchlauf. Ein .deb-Paket im Arbeitsordner eines früheren Durchlaufs wird

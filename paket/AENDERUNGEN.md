@@ -1,5 +1,10 @@
 # Änderungen
 
+## Fassung 19 (Testversion 26)
+- Neu: Findet der wöchentliche Bericht oder eine Prüfung von Hand einen Schaden in einem Archiv, warnt Restwell sofort mit einer eigenen
+  Meldung auf dem Bildschirm und, falls eingerichtet, per Telegram. Bisher stand das nur im Bericht oder im Ergebnis der Prüfung und war
+  leicht zu übersehen. Derselbe Schaden wird nur einmal gemeldet
+
 ## Fassung 19 (Testversion 25)
 - Behoben: Fiel der Rechner beim Sichern auf eine Platte in einem ungünstigen Moment aus, konnte eine unvollständige Sicherung als
   vollständig gelten und bei der Wiederherstellung ohne Warnung ausgewählt werden. Jetzt gilt jede neue Sicherung erst als vollständig,

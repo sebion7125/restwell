@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 29 Dec 2026, test version 25. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 29 Dec 2026, test version 26. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,12 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Warning about a damaged archive with test version 26, `tests/vm/harter-abbruch.sh` in VMs with Ubuntu 24.04 (restic 0.16.4) and 26.04 (restic 0.18.1):
+- Archive file on the internal drive damaged on purpose: the manual check and the report warn immediately, only once for the same damage.
+  The Telegram server was simulated
+- Only with restic, without the service (`tests/staende.sh`): external drive and cloud (local archive) are named correctly in the warning
+- Not tested: this warning via the real Telegram, with real cloud storage and as a message on the screen
 
 Test version 25 in fresh VMs with Ubuntu 24.04 (restic 0.16.4) and 26.04 (restic 0.18.1), not repeated on the other distributions:
 - `distribution.sh` and `distribution-zurueck.sh`: complete run. A .deb package in the working folder of an earlier run is not installed

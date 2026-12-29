@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -37,7 +37,7 @@ restic() {
 neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; UNVERGLICHEN=""; ZWISCHEN_FERTIG=(); LUECKE=""; UNVOLL=""; FALL=gut; }
 zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
-RECHNER=eins; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
+RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
 AUFFAELLIG="$PAKET/auffaellig.py"; Q="$T/q"; mkdir "$Q"; echo a > "$Q/a"; echo b > "$Q/b"
 
 set +e   # wie der Dienst selbst, soll() bricht bei Abweichungen ab
@@ -69,11 +69,19 @@ for _ in {1..100}; do [ -z "$(ls "$T/heil/locks")" ] || break; sleep 0.2; done
 archiv_pruefen >/dev/null; soll "aktive Sperre: nicht möglich" "$? $(grep -c 'already locked' <<< "$PRUEF_GRUND")" "2 1"; kill -KILL "$p"; wait "$p" 2>/dev/null; command restic unlock >/dev/null
 export RESTIC_REPOSITORY="$T/kaputt"; f="$(find "$T/kaputt/data" -type f -size +500k | head -n 1)"
 cp "$f" "$T/gut"; chmod u+w "$f"; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null
+melden() { [ -z "$FERN" ] || echo "$2" >> "$T/gemeldet"; }; gemeldet() { grep -c "ARCHIV BESCHÄDIGT: ${1:-}" "$T/gemeldet" 2>/dev/null; }
 soll "beschädigt" "$(pruefen platte alles | tail -n 1) $(ls "$marke")" "FEHLER im Archiv, bitte nichts Altes löschen! $marke"
+soll "Schaden sofort gemeldet" "$(gemeldet 'Externe Platte (platte)')" 1
+pruefen platte alles >/dev/null; soll "derselbe Schaden nur einmal" "$(gemeldet)" 1
+rm "$marke"; FERN=1; archiv_pruefen --read-data >/dev/null; FERN=""; soll "Sicherungslauf meldet es selbst, hier nicht doppelt" "$(gemeldet) $(ls "$marke")" "1 $marke"
+rm "$marke"; INNEN="$T/kaputt"; I_NAME=innen; archiv_pruefen --read-data >/dev/null; soll "interne Platte benannt" "$(gemeldet 'Interne Platte (innen)')" 1; rm "$T/beschaedigt-taeglich"; INNEN=""
+CLOUD_ARCHIV="$T/kaputt"; archiv_pruefen --read-data >/dev/null; soll "Cloud benannt" "$(gemeldet 'Cloud')" 1; rm "$T/beschaedigt-cloud"; CLOUD_ARCHIV=""; echo gestern > "$marke"
 HINWEISE=(); aufraeumen "extern-platte" --keep-last 1; soll "nach einem Schaden wird nichts gelöscht" "$(zahl) $(grep -c 'nicht gelöscht' <<< "${HINWEISE[0]}")" "3 1"
 archiv_pruefen >/dev/null; soll "Prüfung ohne Daten hebt den Schaden nicht auf" "$? $(ls "$marke")" "0 $marke"
 cat "$T/gut" > "$f"; soll "ganz geprüft und heil" "$(pruefen platte alles | tail -n 1) $(ls "$marke" 2>/dev/null)" "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt. "
 aufraeumen "extern-platte" --keep-last 1; soll "danach wird wieder aufgeräumt" "$(zahl)" 1
+f="$(find "$T/kaputt/data" -type f -size +500k | head -n 1)"; chmod u+w "$f"; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null
+pruefen platte alles >/dev/null; soll "neuer Schaden nach der Entwarnung wird wieder gemeldet" "$(gemeldet 'Externe Platte (platte)')" 2
 
 elif [ "$1" = lokal ]; then
 # Harter Ausfall auf einer Platte, genau zwischen Stand und Vermerk: Der Stand gilt nicht als vollständig

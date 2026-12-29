@@ -50,11 +50,30 @@ V=/usr/local/sbin/sicherung-verwalten; n() { restic -r "$A" snapshots --json --n
 # Ohne prune könnte ein Paket eines abgebrochenen Laufs getroffen werden. Das gehört zu keinem Stand, restic prüft es deshalb nicht.
 restic -r "$A" prune > /dev/null 2>&1; chown -R sicherung: "$A"
 f="$(find "$A/data" -type f -size +1M | head -n 1)"; [ -n "$f" ] || { echo "FEHLER  kein Paket zum Beschädigen"; exit 1; }; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
+# Nachgestellter Telegram-Server auf dem eigenen Rechner. Die Adresse kommt nur für diesen Test in die Einstellungen
+cat > /root/tg.py <<'E'
+import http.server, urllib.parse
+class S(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        t = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        open("/root/tg.log", "a").write(t["text"][0].replace("\n", " / ") + "\n")
+        self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 8099), S).serve_forever()
+E
+rm -f /root/tg.log; python3 /root/tg.py & tg=$!; tgk=/etc/sicherung/telegram.env; [ ! -e "$tgk" ] || mv "$tgk" "$tgk.vorher"
+printf 'TELEGRAM_TOKEN=1:test\nTELEGRAM_CHAT=1\nTELEGRAM_API=http://127.0.0.1:8099\n' > "$tgk"; chown root:sicherung "$tgk"; chmod 640 "$tgk"; sleep 1
+warnungen() { grep -c "ARCHIV BESCHÄDIGT: " /root/tg.log 2>/dev/null; }
 soll "ganze Prüfung findet den Schaden" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1; echo "Rückgabe $?")" $'FEHLER im Archiv, bitte nichts Altes löschen!\nRückgabe 1'
+[ "$(warnungen)" = 1 ] && echo "ok      sofort per Telegram gewarnt" || { echo "FEHLER  Telegram: $(cat /root/tg.log 2>&1)"; rc=1; }
 sed -i.vorher '/^BEHALTEN_TAEGLICH=/d' /etc/sicherung/sicherung.conf; echo 'BEHALTEN_TAEGLICH=(--keep-last 1)' >> /etc/sicherung/sicherung.conf
 vorher="$(n)"; systemctl start "$D"; nachher="$(n)"; [ "$nachher" -ge "$vorher" ] && echo "ok      nichts gelöscht ($vorher, danach $nachher Stände)" || { echo "FEHLER  gelöscht: $vorher, danach $nachher"; rc=1; }
 soll "Hinweis dazu" "$(journalctl -u "$D" --since "$beginn" -o cat --no-pager)" "Alte Stände werden deshalb nicht gelöscht"
 beginn="$(date '+%F %T')"; systemctl start sicherung-bericht; soll "Bericht warnt" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "ARCHIV BESCHÄDIGT"
+[ "$(warnungen)" = 1 ] && grep -q '^Sicherungsbericht' /root/tg.log && echo "ok      Bericht kam an, die Warnung nicht noch einmal" || { echo "FEHLER  Telegram: $(cat /root/tg.log 2>&1)"; rc=1; }
+rm -f /var/lib/sicherung/status/beschaedigt-taeglich; systemctl start sicherung-bericht
+echo "Bericht als erster Fund: $(warnungen) Warnungen (Stichprobe von 5 GB, liest hier alles)"; [ "$(warnungen)" = 2 ] || { echo "FEHLER  Bericht hat nicht gewarnt"; rc=1; }
+kill "$tg"; rm -f "$tgk"; [ ! -e "$tgk.vorher" ] || mv "$tgk.vorher" "$tgk"
 cat /root/gut > "$f"; soll "repariert, ganz geprüft" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1)" "BESTANDEN: Das ganze Archiv"
 systemctl start "$D"; [ "$(n)" -lt "$nachher" ] && echo "ok      danach wird wieder aufgeräumt ($(n) Stände)" || { echo "FEHLER  nicht aufgeräumt: $(n)"; rc=1; }
 cat /etc/sicherung/sicherung.conf.vorher > /etc/sicherung/sicherung.conf; rm /etc/sicherung/sicherung.conf.vorher

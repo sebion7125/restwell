@@ -243,7 +243,7 @@ Einmal einrichten: `sicherung.sh telegram` (führt durch die Schritte). Danach k
 - jeden Sonntag um 18 Uhr ein Bericht: letzter Stand jeder Quelle, freier Platz, dazu eine
   Prüfung mit Stichprobe (5 GB von der internen Platte, 500 MB aus der Cloud). War der Rechner aus, kommt er
   nach dem nächsten Anmelden.
-- sofort eine Nachricht, wenn eine Sicherung scheitert oder der Trojaner-Alarm anschlägt
+- sofort eine Nachricht, wenn eine Sicherung scheitert, der Trojaner-Alarm anschlägt oder eine Prüfung einen Schaden im Archiv findet
 - eine Nachricht, wenn ein Lauf von mehr als 30 Minuten fertig ist
 - eine Erinnerung, wenn 7 Tage lang keine externe Platte dran war, dann alle 3 Tage
   (`ERINNERN_TAGE` in `sicherung.conf`)

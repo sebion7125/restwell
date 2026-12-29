@@ -189,6 +189,16 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
   if [ -n "$UNMARKIERT$UNVERGLICHEN" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi
 }
 
+schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wird es nachgereicht
+  local wo FERN=1
+  case "$(archiv_kurz)" in
+    cloud) wo="$(txt 'Cloud')" ;;
+    taeglich) wo="$(txt 'Interne Platte (%s)' "${I_NAME:-}")" ;;
+    *) wo="$(txt 'Externe Platte (%s)' "${EXTERN_NAME:-}")" ;;
+  esac
+  melden fehler "$(txt 'ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell löscht dort keine alten Stände mehr. Bitte selbst auch nichts Altes löschen und in Restwell das ganze Archiv prüfen.' "$wo")"
+}
+
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
   local rc marke; marke="$(schaden_marke)"; PRUEF_GRUND=""
@@ -203,7 +213,11 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
     # Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
     if ! restic cat config --no-lock >/dev/null 2>&1; then PRUEF_GRUND="$(txt 'Die Verbindung zum Archiv ist abgebrochen.')"; return 2; fi
     if [[ "$RESTIC_REPOSITORY" != /* ]] && ! grep -qiE 'does not match|invalid data|ciphertext verification|does not exist|not found|missing' "$TMP/check"; then return 2; fi
-    date '+%F %H:%M' > "$marke"; return 1
+    local neu=""; [ -e "$marke" ] || neu=1
+    date '+%F %H:%M' > "$marke"
+    # Sicherungsläufe melden den Schaden selbst als Fehler. Bericht und Prüfung von Hand tun das nicht, deshalb hier, je Schaden einmal
+    if [ -n "$neu" ] && [ -z "$FERN" ]; then schaden_melden; fi
+    return 1
   fi
   return 2
 }

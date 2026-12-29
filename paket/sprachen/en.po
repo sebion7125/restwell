@@ -3313,6 +3313,18 @@ msgid "Alte Stände bleiben diesmal alle stehen."
 msgstr "This time all old snapshots are kept."
 
 #: dienst.sh
+msgid "Interne Platte (%s)"
+msgstr "Internal drive (%s)"
+
+#: dienst.sh
+msgid "Externe Platte (%s)"
+msgstr "External drive (%s)"
+
+#: dienst.sh
+msgid "ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell löscht dort keine alten Stände mehr. Bitte selbst auch nichts Altes löschen und in Restwell das ganze Archiv prüfen."
+msgstr "ARCHIVE DAMAGED: %s. The check found damage. Restwell no longer deletes old snapshots there. Please do not delete anything old yourself either, and check the whole archive in Restwell."
+
+#: dienst.sh
 msgid "Die Verbindung zum Archiv ist abgebrochen."
 msgstr "The connection to the archive was lost."
 
@@ -3551,10 +3563,6 @@ msgstr "%%d %%b %%Y"
 #: dienst.sh
 msgid "🚨 OFFENER ALARM, bitte am Rechner prüfen"
 msgstr "🚨 OPEN ALARM, please check on the computer"
-
-#: dienst.sh
-msgid "Interne Platte (%s)"
-msgstr "Internal drive (%s)"
 
 #: dienst.sh
 msgid "❌ nicht eingehängt oder noch kein Archiv"
