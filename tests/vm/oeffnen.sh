@@ -7,7 +7,8 @@ soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1:
 echo inhalt > "$H/Dokumente/oeffnen.txt"; chown test: "$H/Dokumente/oeffnen.txt"; chmod 600 "$H/Dokumente/oeffnen.txt";
 id fremd > /dev/null 2>&1 || useradd -M fremd
 systemctl start sicherung-taeglich
-"$V" oeffnen intern < /dev/null > /tmp/oeffnen.log 2>&1 & p=$!
+# Ausgabe durch ein Rohr wie bei der Oberfläche: Direkt in eine Datei lässt SELinux (Fedora, openSUSE) den Dienst nicht schreiben
+{ "$V" oeffnen intern < /dev/null 2>&1 | cat > /tmp/oeffnen.log; } & p=$!
 for _ in {1..30}; do [ ! -d "$O/snapshots/latest" ] || break; sleep 1; done
 [ -d "$O/snapshots" ] || { echo "FEHLER  nicht eingehängt: $(tail -c 500 /tmp/oeffnen.log)"; journalctl -k --no-pager | grep DENIED | tail -n 3; exit 1; }
 # Der neueste Stand kann system oder ausnahmen sein, deshalb in allen suchen

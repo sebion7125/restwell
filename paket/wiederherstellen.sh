@@ -76,6 +76,8 @@ sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollstä
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
+LISTE="$(restic snapshots --json 2>&1 >/dev/null)"
+if grep -qE '^(could not load snapshots|Ignoring ")' <<< "$LISTE"; then sag '⚠️ Einzelne Stände ließen sich nicht lesen. Womöglich gibt es einen neueren, der hier fehlt. Am besten abbrechen, Platte und Verbindung prüfen und neu starten.'; fi
 passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,re,sys
 wahl, quelle = sys.argv[1:]
 alle = json.load(sys.stdin) or []

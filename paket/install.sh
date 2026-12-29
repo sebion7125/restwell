@@ -61,8 +61,9 @@ command -v pkexec >/dev/null || pakete+=("$polkit")
 if [ "$art" = apt ]; then command -v dpkg-repack >/dev/null || pakete+=(dpkg-repack); fi
 /usr/bin/python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork' 2>/dev/null || pakete+=("$qt")
 # Grundprogramme. Meist sind sie da, aber nicht überall: Fedora kommt ohne perl, das kleinste openSUSE ohne cmp und diff
-fdisk="util-linux"; perl="perl"
-case "$art" in apt) fdisk=fdisk ;; dnf) perl="perl-interpreter" ;; esac
+fdisk="util-linux"; perl="perl"; fuse=fuse
+# fusermount braucht restic, um Stände als Ordner zu öffnen. openSUSE und Arch bringen nur fusermount3 mit
+case "$art" in apt) fdisk=fdisk; fuse=fuse3 ;; dnf) perl="perl-interpreter" ;; pacman) fuse=fuse2 ;; esac
 while read -r prog paket; do
   # sfdisk und mkfs.ext4 liegen oft nur im Suchpfad von root
   if ! PATH="$PATH:/usr/sbin:/sbin" command -v "$prog" >/dev/null && [[ " ${pakete[*]} " != *" $paket "* ]]; then pakete+=("$paket"); fi
@@ -78,6 +79,7 @@ flock util-linux
 lsblk util-linux
 blkid util-linux
 findmnt util-linux
+fusermount $fuse
 sfdisk $fdisk
 mkfs.ext4 e2fsprogs"
 if [ ${#pakete[@]} -gt 0 ]; then

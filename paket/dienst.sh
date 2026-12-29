@@ -40,6 +40,7 @@ LUECKE=""      # Quelle, der diesmal etwas fehlt, obwohl restic alles Übrige si
 ZWISCHEN_FERTIG=()  # Quellen, deren Zwischenstände der neue Stand ersetzt. Weg dürfen sie erst nach Vergleich und Prüfung
 UNVERGLICHEN=""  # gesetzt, wenn ein Vergleich für den Trojaner-Alarm nicht möglich war
 NEU_STAND=""   # Kennung des Standes, den sichern gerade angelegt hat, von restic selbst genannt. Leer: unbekannt
+MERKEN_KAPUTT=""  # gesetzt, wenn sich eine Merkdatei nicht schreiben ließ, zum Beispiel weil die Systemplatte voll ist
 UNMARKIERT=""  # gesetzt, wenn sich ein unvollständiger Stand nicht kennzeichnen ließ
 FEHLER=()
 HINWEISE=()
@@ -168,6 +169,21 @@ sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten
   log "${HINWEISE[-1]}"
 }
 
+merken() {   # merken DATEI TEXT: ganz oder gar nicht schreiben. Rückgabe 1: ging nicht, dann wird in diesem Lauf nichts gelöscht
+  if { printf '%s\n' "$2" > "$STATUS_DIR/.merken" && sync "$STATUS_DIR/.merken" && mv "$STATUS_DIR/.merken" "$1"; } 2>/dev/null; then return 0; fi
+  MERKEN_KAPUTT=1
+  hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"
+  return 1
+}
+
+staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = vollständig, 1 = nicht lesbar, 2 = einzelne Stände fehlen in der Liste
+  # restic meldet beides nur als Text und endet trotzdem mit 0. Jede Entscheidung über Stände muss deshalb hier durch.
+  local rc=0 f="$TMP/staende-fehler"
+  restic snapshots --json "$@" 2>"$f" || rc=1
+  if grep -q '^could not load snapshots' "$f"; then rc=1; elif [ "$rc" = 0 ] && grep -q '^Ignoring "' "$f"; then rc=2; fi
+  return "$rc"
+}
+
 archiv_kurz() {   # Name des gewählten Archivs für Merkdateien
   if in_der_cloud; then echo cloud
   elif [ "$RESTIC_REPOSITORY" = "${INNEN:-}" ]; then echo taeglich
@@ -194,7 +210,7 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
   local f; for f in "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*; do
     if [ -e "$f" ]; then unverglichen "${f##*-}"; return 1; fi
   done
-  if [ -n "$UNMARKIERT$UNVERGLICHEN" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi
+  if [ -n "$UNMARKIERT$UNVERGLICHEN$MERKEN_KAPUTT" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi
 }
 
 schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wird es nachgereicht
@@ -247,7 +263,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc tag=(--tag "${TAG:-$1}"); shift
+  local name="$1" rc offen tag=(--tag "${TAG:-$1}"); shift
   NEU_STAND=""; : > "$TMP/neuer-stand"
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   log "$(txt 'Sichere %s ...' "$name")"
@@ -258,6 +274,10 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
       || grep -v '"message_type":"status"' | tee -a "$TMP/neuer-stand" | grep -v '"message_type":"summary"'; }
   rc=${PIPESTATUS[0]}
   NEU_STAND="$(grep -ohE '"snapshot_id": ?"[0-9a-f]{64}"' "$TMP/neuer-stand" | tail -n 1 | cut -d'"' -f4)"
+  if [ -z "${TAG:-}" ] && [ -n "$NEU_STAND" ]; then      # Was seit dem Vergleichsstand dazukam, gehört zum offenen Vergleich
+    offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name"
+    if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
+  fi
   case $rc in
     0) if [ -n "${TAG:-}" ]; then :
       elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
@@ -269,41 +289,55 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
-  local id
   if in_der_cloud && [ ${#CLOUD_BEHALTEN[@]} -eq 0 ]; then return 0; fi     # bleibt dort einfach unbestätigt
-  id="$NEU_STAND"
-  if [ -z "$id" ] || ! restic tag --quiet --retry-lock 10m --add unvollstaendig --remove unbestaetigt "$id" >/dev/null; then
+  if [ -z "$NEU_STAND" ] || ! tag_aendern "$NEU_STAND" unbestaetigt unvollstaendig; then
     UNMARKIERT=1; log "$(txt '%s: Der unvollständige Stand ließ sich nicht kennzeichnen.' "$1")"
   fi
+}
+
+tag_aendern() {   # tag_aendern KENNUNG WEG [DAZU]: restic endet auch dann mit 0, wenn es nichts ändern konnte. Deshalb im Archiv nachsehen.
+  local da rc=0
+  restic tag --quiet --retry-lock 10m --remove "$2" ${3:+--add "$3"} "$1" >/dev/null || return 1
+  da="$(staende_lesen --retry-lock 10m)" || rc=$?
+  [ "$rc" != 1 ] || return 1
+  python3 -Ic 'import json,sys
+was, weg, dazu, ganz = sys.argv[1:]
+t = [s.get("tags") or [] for s in json.load(sys.stdin) or [] if was in (s["id"], s.get("original"))]
+gut = any(weg not in x and (not dazu or dazu in x) for x in t)
+sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:-}" "$rc" <<< "$da"      # gar nicht mehr da: von Hand gelöscht, erledigt
 }
 
 # Jeder neue Stand ist zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
 # dazwischen aus, hält ihn so auch ein neuer Rechner nicht für vollständig. Ältere Stände ohne das Tag gelten wie bisher.
 bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzten Mal nicht mehr ging
-  local id offen; offen="$STATUS_DIR/$(archiv_kurz)-unbestaetigt"
+  local id offen rest; offen="$STATUS_DIR/$(archiv_kurz)-unbestaetigt"
   if [ -n "${1:-}" ]; then
     # Ohne Kennung nicht raten: Der Stand bleibt unbestätigt, der nächste vollständige löst ihn ab
-    if [ -n "$NEU_STAND" ]; then echo "$NEU_STAND" >> "$offen"
-    else UNMARKIERT=1; UNVOLL+=" $1 "; hinweis "$(txt '⚠️ %s: restic hat die Kennung des neuen Standes nicht genannt. Er gilt deshalb als unvollständig' "$1")"; fi
+    if [ -z "$NEU_STAND" ]; then
+      UNMARKIERT=1; UNVOLL+=" $1 "; hinweis "$(txt '⚠️ %s: restic hat die Kennung des neuen Standes nicht genannt. Er gilt deshalb als unvollständig' "$1")"
+    elif ! merken "$offen" "$(cat "$offen" 2>/dev/null; echo "$NEU_STAND")"; then UNVOLL+=" $1 "; return 0; fi
   fi
-  [ -s "$offen" ] || return 0
-  while id="$(head -n 1 "$offen")"; [ -n "$id" ]; do
-    if ! in_der_cloud || [ ${#CLOUD_BEHALTEN[@]} -gt 0 ]; then restic tag --quiet --retry-lock 10m --remove unbestaetigt "$id" >/dev/null
-    else   # Hier wird nie etwas ersetzt. Deshalb ein winziger Stand daneben, der den anderen nennt.
-      printf 'Der Stand %s ist vollständig.\n' "$id" | restic backup --quiet --retry-lock 10m --tag "vollstaendig-$id" \
-        --stdin --stdin-filename vollstaendig.txt >/dev/null
-    fi || { hinweis "$(txt '⚠️ Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach.')"; return 0; }
-    sed -i 1d "$offen"
+  while [ -s "$offen" ]; do
+    id="$(head -n 1 "$offen")"
+    if [[ "$id" =~ ^[0-9a-f]{64}$ ]]; then      # sonst Rest einer beschädigten Merkdatei
+      if ! in_der_cloud || [ ${#CLOUD_BEHALTEN[@]} -gt 0 ]; then tag_aendern "$id" unbestaetigt
+      else   # Hier wird nie etwas ersetzt. Deshalb ein winziger Stand daneben, der den anderen nennt.
+        printf 'Der Stand %s ist vollständig.\n' "$id" | restic backup --quiet --retry-lock 10m --tag "vollstaendig-$id" \
+          --stdin --stdin-filename vollstaendig.txt >/dev/null
+      fi || { hinweis "$(txt '⚠️ Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach.')"; return 0; }
+    fi
+    rest="$(tail -n +2 "$offen")"
+    if [ -n "$rest" ]; then merken "$offen" "$rest" || return 0; else rm -f "$offen" || return 0; fi
   done
 }
 
 in_der_cloud() { [ -n "${CLOUD_ARCHIV:-}" ] && [ "${RESTIC_REPOSITORY:-}" = "$CLOUD_ARCHIV" ]; }
 
-letzter_stand() {   # Kennung des neuesten Standes einer Quelle, leer falls keiner da ist
+letzter_stand() {   # Kennung des neuesten Standes einer Quelle, leer falls keiner da ist. Rückgabe wie staende_lesen
   # Ein Archiv kann mehreren Rechnern gehören: eigene Stände gehen vor. Auf Platten zählen sonst auch fremde,
   # damit nach dem Umbenennen des Rechners weiter verglichen wird. In der Cloud zählen nur eigene.
   local nur=""; if in_der_cloud; then nur=1; fi
-  restic snapshots --retry-lock 10m --json --tag "$1" --latest 1 2>/dev/null \
+  staende_lesen --retry-lock 10m --tag "$1" --latest 1 \
     | python3 -c 'import json,sys
 d=json.load(sys.stdin) or []
 eigene=[x for x in d if x.get("hostname")==sys.argv[1]]
@@ -312,33 +346,30 @@ print(max(d,key=lambda x:x["time"])["id"] if d else "")' "$(uname -n)" "$nur" 2>
 }
 
 alarm_ausloesen() {
-  printf '%s\n%s\n\n' "$(date '+%F %T')" "$1" >> "$ALARM"
+  # Rückgabe 1: Der Alarm ließ sich nicht speichern. Gemeldet wird er trotzdem, der Vergleich bleibt aber offen.
+  local rc=0
+  { printf '%s\n%s\n\n' "$(date '+%F %T')" "$1" >> "$ALARM" && sync "$ALARM"; } 2>/dev/null || { rc=1; MERKEN_KAPUTT=1; }
   if [ -n "${EXTERN_NAME:-}" ]; then   # hier wird erst nach dem Sichern verglichen: Der neue Stand ist also schon da
     melden fehler "$(txt 'AUFFÄLLIGE ÄNDERUNGEN beim Sichern auf "%s". Der neue Stand liegt schon dort, die älteren bleiben erhalten, solange der Alarm offen ist. Bitte prüfen, bevor du eine weitere externe Platte ansteckst:' "$EXTERN_NAME")"$'\n'"$1"$'\n'"$(txt 'Erklärbar? Dann in Restwell unter „Übersicht“ auf „Ansehen“ klicken und den Alarm aufheben.')" \
       "$(txt 'ALARM: Auffällige Änderungen an deinen Dateien. Keine weitere externe Platte anstecken! Einzelheiten am Rechner: sicherung.sh alarm')"
-    return 0
+    return "$rc"
   fi
   melden fehler "$(txt 'AUFFÄLLIGE ÄNDERUNGEN, bitte prüfen, bevor du die externe Platte ansteckst:')"$'\n'"$1"$'\n'"$(txt 'Erklärbar? Dann in Restwell unter „Übersicht“ auf „Ansehen“ klicken und den Alarm aufheben.')" \
     "$(txt 'ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht anstecken! Einzelheiten am Rechner: sicherung.sh alarm')"
+  return "$rc"
 }
 
+# Offene Vergleiche stehen in vergleich-offen-ARCHIV-QUELLE: zuerst der Stand, mit dem zu vergleichen ist (oder "unbekannt"), danach alle, die
+# seitdem dazukamen. Die Datei entsteht vor der Sicherung. Weg darf sie nur nach einem gelungenen Vergleich, nach einer Entwarnung, oder
+# wenn das vollständig gelesene Archiv keinen anderen Stand dieser Quelle enthält. Restwell selbst löscht bis dahin nichts.
 vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
-  # Der ausstehende Vergleich steht in vergleich-offen. Weg darf die Datei nur nach einem gelungenen Vergleich mit genau diesem Stand,
-  # nach einer Entwarnung, oder wenn es den alten Stand nachweislich nicht mehr gibt: Restwell selbst löscht bis dahin nichts.
-  local name="$1" alt neu grenze="${3:-}" aus rc offen merk
+  local name="$1" merk="$2" alt neu grenze="${3:-}" aus rc offen da
   offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
-  vergleich_merken "$name" "$2"
-  [ -s "$offen" ] || return 0
-  merk="$(cat "$offen")"
-  if ! alt="$(stand_finden "$merk" "$name")"; then unverglichen "$name"; return 0; fi
-  if [ -z "$alt" ] && [ -n "$2" ] && [ "$2" != "$merk" ]; then
-    log "$(txt '%s: Den Stand für den ausstehenden Vergleich gibt es nicht mehr, verglichen wird mit dem vorigen.' "$name")"
-    if ! alt="$(stand_finden "$2" "$name")"; then unverglichen "$name"; return 0; fi
-  fi
-  if [ -z "$alt" ]; then rm -f "$offen"; return 0; fi
-  if [ -n "$NEU_STAND" ]; then neu="$(stand_finden "$NEU_STAND" "$name")"; else neu="$(letzter_stand "$name")"; fi
-  if [ -z "$neu" ]; then unverglichen "$name"; return 0; fi
-  if [ "$neu" = "$alt" ]; then rm -f "$offen"; return 0; fi      # seitdem kam nichts dazu
+  if [ -e "$offen" ]; then merk="$(cat "$offen")"; elif [ -z "$merk" ]; then return 0; fi
+  if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
+  if ! da="$(staende_lesen --retry-lock 10m)" || ! da="$(vergleichspaar "$merk" "$name" <<< "$da")"; then unverglichen "$name"; return 0; fi
+  { read -r alt; read -r neu; } <<< "$da"
+  if [ -z "$alt" ] || [ "$alt" = "$neu" ]; then rm -f "$offen"; return 0; fi      # kein früherer Stand da, oder seitdem kam nichts dazu
   if [ -z "$grenze" ]; then quelle_lesen "$name"; grenze="$Q_GRENZE"; fi
   aus="$(restic diff --retry-lock 10m --json "$alt" "$neu" 2>/dev/null \
     | python3 "$AUFFAELLIG" "$name" "${grenze:-2000}" "${GRENZE_KAPUTT:-20}")"
@@ -346,39 +377,56 @@ vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
   log "$aus"
   case $rc in
     0) VERGLICHEN+=("$name"); rm -f "$offen" ;;
-    10) VERGLICHEN+=("$name"); rm -f "$offen"; alarm_ausloesen "$aus" ;;
+    10) VERGLICHEN+=("$name"); if alarm_ausloesen "$aus"; then rm -f "$offen"; fi ;;      # erst wenn der Alarm sicher gespeichert ist
     *) unverglichen "$name" ;;
   esac
 }
 
+vergleichspaar() {   # vergleichspaar MERKTEXT NAME: liest Stände als JSON, gibt den alten und den neuen Stand aus. Rückgabe 1: nicht feststellbar
+  # "restic tag" gibt einem Stand eine neue Kennung, die erste steht dann unter "original".
+  # Ist der alte unbekannt oder gelöscht: der neueste andere, der nicht zu den seitdem dazugekommenen gehört. Unbestätigte nur, wenn es
+  # sonst keinen gibt, denn sie können von einem abgestürzten Lauf danach stammen.
+  local nur=""; if in_der_cloud; then nur=1; fi
+  python3 -Ic 'import datetime,json,re,sys
+merk, name, jetzt, rechner, nur = sys.argv[1:]
+alle = json.load(sys.stdin) or []
+zeilen = merk.split("\n")
+ist = lambda z: re.fullmatch("[0-9a-f]{64}", z)
+basis, seit = zeilen[0], [z for z in zeilen[1:] + [jetzt] if ist(z)]
+finde = lambda k: next((s for s in alle if s["id"] == k), None) or next((s for s in alle if s.get("original") == k), None)
+def zeit(s):
+    t = re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00")
+    bruch = re.search(r"\.(\d+)", s["time"])
+    return datetime.datetime.fromisoformat(t).timestamp(), (bruch[1] if bruch else "").ljust(9, "0")
+hier = [s for s in alle if name in (s.get("tags") or [])]
+eigene = [s for s in hier if s.get("hostname") == rechner]
+hier = sorted(eigene if eigene or nur else hier, key=zeit)
+if jetzt:
+    neu = finde(jetzt)
+else:
+    neu = next((s for s in map(finde, reversed(seit)) if s), None) or (hier[-1] if hier else None)
+if not neu:
+    sys.exit(1 if jetzt else 0)
+alt = finde(basis) if ist(basis) else None
+if not alt:
+    dort = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
+    rest = [s for s in hier if s is not neu and s["id"] not in seit and s.get("original") not in seit]
+    fest = [s for s in rest if "unbestaetigt" not in s["tags"] or s["id"] in dort]
+    alt = fest[-1] if fest else rest[0] if rest else None
+print(alt["id"] if alt else "", neu["id"], sep="\n")' "$1" "$2" "$NEU_STAND" "$(uname -n)" "$nur" 2>/dev/null
+}
+
 vergleich_merken() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, damit auch ein Ausfall danach den Vergleich nicht verschluckt
   local offen; offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
-  if [ -n "$2" ] && [ ! -s "$offen" ]; then echo "$2" > "$offen"; fi      # ein älterer, noch offener Vergleich geht vor
+  if [ -n "$2" ] && [ ! -e "$offen" ]; then merken "$offen" "$2"; fi      # ein älterer, noch offener Vergleich geht vor
 }
 
 vergleiche_nachholen() {   # für Quellen, die diesmal nicht an der Reihe waren oder gar nicht mehr gesichert werden
-  local f NEU_STAND=""
+  local f NEU_STAND="" NACHHOLEN=1
   if in_der_cloud || [ -n "$UNVERGLICHEN" ] || [ -e "$ALARM" ]; then return 0; fi
   for f in "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*; do
     if [ -e "$f" ]; then vergleichen "${f##*-}" ""; fi
   done
-}
-
-stand_finden() {   # stand_finden KENNUNG|vor:ZEIT NAME: heutige Kennung, leer falls es ihn nicht gibt. Rückgabe ungleich 0: nicht feststellbar
-  # Ändert "restic tag" einen Stand, bekommt er eine neue Kennung und nennt die erste unter "original".
-  # vor:ZEIT steht da, wenn der vorige Stand nicht feststellbar war: der letzte, der vor dieser Unixzeit begann.
-  local nur=""; if in_der_cloud; then nur=1; fi
-  restic snapshots --retry-lock 10m --json 2>/dev/null | python3 -Ic 'import datetime,json,re,sys
-was, name, rechner, nur = sys.argv[1:]
-d = json.load(sys.stdin) or []
-zeit = lambda s: datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00")).timestamp()
-if was.startswith("vor:"):
-    d = [s for s in d if name in (s.get("tags") or []) and zeit(s) < int(was[4:])]
-    eigene = [s for s in d if s.get("hostname") == rechner]
-    d = sorted(eigene if eigene or nur else d, key=lambda s: s["time"])
-else:
-    d = [s for s in d if s.get("original") == was] + [s for s in d if s["id"] == was]
-print(d[-1]["id"] if d else "")' "$1" "$2" "$(uname -n)" "$nur" 2>/dev/null
 }
 
 unverglichen() {
@@ -423,13 +471,13 @@ zwischenstaende() {   # zwischenstaende NAME GRENZE LISTE SICHERN [Optionen und 
   local merk="$STATUS_DIR/zwischen-$ZIELNAME-$name"
   unset FORTSCHRITT_TEIL
   rm -rf "$d"; mkdir "$d" || return 0
-  f="$(letzter_stand "$name")"
+  f="$(letzter_stand "$name")" || return 0
   if [ -n "$f" ]; then
     seit="$(restic snapshots --json --no-lock "$f" 2>/dev/null | python3 -Ic 'import datetime,json,re,sys
 t = re.sub(r"\.\d+", "", json.load(sys.stdin)[0]["time"]).replace("Z", "+00:00")      # so kann es auch Python vor 3.11
 print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
   fi
-  if [ -z "$(letzter_stand "$name-teil")" ]; then rm -f "$merk"; fi
+  if alle="$(letzter_stand "$name-teil")" && [ -z "$alle" ]; then rm -f "$merk"; fi
   phase "$(txt 'Prüfe, wie viel neu ist: %s' "$name")"
   python3 -I "$LIB/etappen.py" --neu "$liste" "$KONF_DIR/ausschluss.txt" "$seit" "$merk" "$d" "$grenze" || return 0
   alle="$(find "$d" -name '???' | wc -l)"
@@ -449,10 +497,10 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
 
 zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
   # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
-  local ids
+  local ids da
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
-  mapfile -t ids < <(restic snapshots --json --no-lock --host "$(uname -n)" --tag "$1-teil" 2>/dev/null \
-    | python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null | grep .)
+  da="$(staende_lesen --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0
+  mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null <<< "$da" | grep .)
   if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
@@ -460,7 +508,7 @@ normal() {   # Quelle mit Ausschlussliste und ohne Container
   local name="$1" vorher fehler=${#FEHLER[@]} bisher=("${FEHLER[@]}"); shift
   local opt=(--one-file-system --exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
     --exclude-file "$TMP/fuse" "$@")
-  vorher="$(letzter_stand "$name")" || vorher="vor:$(date +%s)"
+  vorher="$(letzter_stand "$name")" || vorher=unbekannt
   # Auf der externen Platte kann der letzte Stand Monate alt sein. Was schon beim
   # Lauf auf die interne Platte geprüft wurde, hier nicht noch einmal vergleichen.
   if [[ " $SCHON_GEPRUEFT " != *" $name "* ]]; then vergleich_merken "$name" "$vorher"; fi
@@ -520,6 +568,9 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
   local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z; shift
   vergleiche_nachholen
   loeschen_erlaubt || return 0
+  if ! staende_lesen --retry-lock 10m >/dev/null; then
+    hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 0
+  fi
   for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z"; done
   if [ ! -e "$marke" ]; then touch "$marke"
   elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
@@ -691,9 +742,12 @@ archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
   local titel="$1" max="$2" sperre="$3" menge="$4" q z halb offen json zeiten eigene=(); shift 4
   echo; echo "$titel"
   if in_der_cloud; then eigene=(--host "$(uname -n)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
-  if ! json="$(restic snapshots --retry-lock 5m --json "${eigene[@]}" 2>"$TMP/fehler")"; then
-    sag '❌ Archiv lässt sich nicht lesen'; return
-  fi
+  json="$(staende_lesen --retry-lock 5m "${eigene[@]}")"
+  case $? in
+    0) ;;
+    2) sag '⚠️ Einzelne Stände ließen sich nicht lesen. Bitte das ganze Archiv prüfen' ;;
+    *) sag '❌ Archiv lässt sich nicht lesen'; return ;;
+  esac
   zeiten="$(staende_zeiten <<< "$json")"
   for q in "$@"; do   # aus dem Archiv selbst gelesen, nicht aus eigenen Notizen
     { read -r z; read -r halb; read -r offen; } < <(python3 -Ic 'import json,sys
@@ -920,15 +974,20 @@ cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie be
 
 cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lesen lässt sie weg.
   # Waren sie im letzten vollständigen Stand noch dabei, ist der neue nicht vollständig. Sonst gab es sie dort nie, dann reicht ein Hinweis.
-  local z da weg=()
+  # Verglichen wird mit der Liste, die restic gleich bekommt. Ein zweiter Blick auf die Platte könnte inzwischen anders ausfallen.
+  local z da rc=0 weg=()
   while IFS= read -r z || [ -n "$z" ]; do
-    if [[ -n "$z" && "$z" != \#* && ! -e "$z" ]]; then weg+=("$z"); fi
+    if [[ -n "$z" && "$z" != \#* ]] && ! grep -qxF -- "$z" "$TMP/cloud"; then weg+=("$z"); fi
   done < "$KONF_DIR/cloud.txt"
   [ ${#weg[@]} -gt 0 ] || return 0
   # Ohne diese Liste bliebe offen, ob etwas fehlt. Dann lieber gleich noch einmal versuchen als eine Lücke bestätigen.
-  da="$(restic snapshots --json --no-lock --host "$(uname -n)" 2>"$TMP/fehler")" \
-    || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
-  if python3 -Ic 'import json, sys
+  # Fehlen nur einzelne Stände in der Liste, kann das ein Schaden sein, der bleibt: weiter sichern, aber im Zweifel als unvollständig.
+  da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
+  [ "$rc" != 1 ] || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/staende-fehler")")"
+  if [ "$rc" = 2 ]; then
+    LUECKE=cloud
+    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner: %s. Ob sie zuletzt noch dabei waren, ist nicht feststellbar, weil sich einzelne Stände nicht lesen lassen. Der neue Stand gilt deshalb als unvollständig' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
+  elif python3 -Ic 'import json, sys
 alle = json.load(sys.stdin) or []
 gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
 voll = [s for s in alle if "cloud" in (t := s.get("tags") or []) and "unvollstaendig" not in t and ("unbestaetigt" not in t or s["id"] in gut)]
@@ -946,12 +1005,13 @@ cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der 
   # nur die eigenen Stände: dasselbe Archiv könnte noch ein anderer Rechner benutzen
   aufraeumen cloud --host "$(uname -n)" "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
-  local ids
-  mapfile -t ids < <(restic snapshots --json --no-lock 2>/dev/null | python3 -Ic 'import json,sys
+  local ids da
+  da="$(staende_lesen --no-lock)" || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
+  mapfile -t ids < <(python3 -Ic 'import json,sys
 alle = json.load(sys.stdin) or []
 da = {s["id"] for s in alle}
 print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].startswith("vollstaendig-") and t[0][13:] not in da], sep="\n")' \
-    2>/dev/null | grep .)
+    2>/dev/null <<< "$da" | grep .)
   if [ ${#ids[@]} -gt 0 ] && loeschen_erlaubt; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 
@@ -1003,7 +1063,12 @@ lauf_cloud() {
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
   bestaetigen
   cloud_luecken
-  vorher="$(letzter_stand cloud)" || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(txt 'Die Liste der Stände ließ sich nicht lesen')")"
+  vorher="$(letzter_stand cloud)"
+  case $? in
+    0) ;;
+    2) vorher=unbekannt ;;      # einzelne Stände nicht lesbar
+    *) cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/staende-fehler")")" ;;
+  esac
   if [ -z "$vorher" ]; then cloud_etappen
   else zwischenstaende cloud "${CLOUD_ETAPPE:-5368709120}" "$TMP/cloud" cloud_sichern "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"; fi
   unset FORTSCHRITT_GESAMT FORTSCHRITT_BASIS FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR
@@ -1034,13 +1099,14 @@ status() {   # status [cloud]
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
       ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>"$TMP/snap-fehler" || rc=$?
+        if grep -q '^could not load snapshots' "$TMP/snap-fehler"; then rc=1; fi
         case "$(restic_grund "$rc" "$TMP/snap-fehler")" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
       ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
     else echo '"aus"' > "$TMP/snap"; fi
   elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
   elif innen_da; then
     if [ -f "$INNEN/config" ]; then
-      RESTIC_REPOSITORY="$INNEN" restic snapshots --json --no-lock > "$TMP/snap" 2>/dev/null || echo null > "$TMP/snap"
+      RESTIC_REPOSITORY="$INNEN" staende_lesen --no-lock > "$TMP/snap"; [ $? != 1 ] || echo null > "$TMP/snap"
     fi
     df -h "$INNEN" | platz > "$TMP/platz"
   else echo null > "$TMP/snap"; fi

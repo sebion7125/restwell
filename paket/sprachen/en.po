@@ -3305,6 +3305,10 @@ msgid "Alte Sperren im Archiv entfernt: %s. Ein früherer Lauf wurde angehalten 
 msgstr "Old locks removed from the archive: %s. An earlier run was paused or ended abruptly, for example by a power failure"
 
 #: dienst.sh
+msgid "⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht"
+msgstr "⚠️ Restwell could not save its internal state. Is the system disk full? Old snapshots are therefore not deleted this time"
+
+#: dienst.sh
 msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
@@ -3405,10 +3409,6 @@ msgid "ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht an
 msgstr "ALARM: Suspicious changes to your files. Do not plug in the external drive! Details on the computer: sicherung.sh alarm"
 
 #: dienst.sh
-msgid "%s: Den Stand für den ausstehenden Vergleich gibt es nicht mehr, verglichen wird mit dem vorigen."
-msgstr "%s: The snapshot for the pending comparison no longer exists, comparing with the previous one instead."
-
-#: dienst.sh
 msgid "⚠️ %s: Der Vergleich mit dem vorigen Stand (Trojaner-Alarm) war nicht möglich. Er wird beim nächsten Mal nachgeholt, bis dahin bleiben alte Stände stehen"
 msgstr "⚠️ %s: Comparing with the previous snapshot (ransomware alarm) was not possible. This is done next time, until then old snapshots are kept"
 
@@ -3451,6 +3451,10 @@ msgstr "%s: %s does not exist"
 #: dienst.sh
 msgid "Der Systemteil wurde während der Sicherung erneuert"
 msgstr "The system part was renewed during the backup"
+
+#: dienst.sh
+msgid "⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen"
+msgstr "⚠️ The list of snapshots is not completely readable. Old snapshots are therefore not deleted this time. If this persists, please check the whole archive"
 
 #: dienst.sh
 msgid "Aufräumen alter Stände"
@@ -3535,6 +3539,10 @@ msgstr " (1 day ago)"
 #: dienst.sh
 msgid " (vor %s Tagen)"
 msgstr " (%s days ago)"
+
+#: dienst.sh
+msgid "⚠️ Einzelne Stände ließen sich nicht lesen. Bitte das ganze Archiv prüfen"
+msgstr "⚠️ Some snapshots could not be read. Please check the whole archive"
 
 #: dienst.sh
 msgid "❌ Archiv lässt sich nicht lesen"
@@ -3673,6 +3681,10 @@ msgid "Cloudarchiv nicht erreichbar: %s."
 msgstr "Cloud archive not reachable: %s."
 
 #: dienst.sh
+msgid "⚠️ In der Cloud fehlen diesmal Ordner: %s. Ob sie zuletzt noch dabei waren, ist nicht feststellbar, weil sich einzelne Stände nicht lesen lassen. Der neue Stand gilt deshalb als unvollständig"
+msgstr "⚠️ Folders are missing in the cloud this time: %s. Whether they were still included last time cannot be determined, because some snapshots cannot be read. The new snapshot therefore counts as incomplete"
+
+#: dienst.sh
 msgid "⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl"
 msgstr "⚠️ Folders that were included last time are missing in the cloud this time: %s. The new snapshot therefore counts as incomplete. If they are gone on purpose, remove them from the cloud selection"
 
@@ -3719,10 +3731,6 @@ msgstr "Continuing the cloud backup."
 #: dienst.sh
 msgid "Nicht mit in die Cloud, weil selbst aus dem Netz: %s"
 msgstr "Not included in the cloud because it comes from the network itself: %s"
-
-#: dienst.sh
-msgid "Die Liste der Stände ließ sich nicht lesen"
-msgstr "The list of snapshots could not be read"
 
 #: dienst.sh
 msgid "Cloudspeicher: %s"
@@ -5127,6 +5135,10 @@ msgstr "\"%s-teil\" are intermediate snapshots of cancelled runs: newer, but inc
 #: wiederherstellen.sh
 msgid "Kennung (ID) des Home-Standes, leer = neuester vollständiger: "
 msgstr "ID of the home snapshot, empty = latest complete one: "
+
+#: wiederherstellen.sh
+msgid "⚠️ Einzelne Stände ließen sich nicht lesen. Womöglich gibt es einen neueren, der hier fehlt. Am besten abbrechen, Platte und Verbindung prüfen und neu starten."
+msgstr "⚠️ Some snapshots could not be read. There may be a newer one that is missing here. It is best to cancel, check the drive and the connection, and start again."
 
 #: wiederherstellen.sh
 msgid "Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben."

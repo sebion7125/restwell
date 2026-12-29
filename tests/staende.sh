@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -18,11 +18,11 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen stand_finden vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
-alarm_ausloesen() { echo x >> "$T/alarme"; }
+UNMARKIERT=""; MERKEN_KAPUTT=""; alarm_ausloesen() { echo x >> "$T/alarme"; }
 uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
 restic() {
@@ -97,7 +97,7 @@ soll "Wiederherstellung nimmt den vollständigen" "$(auswahl)" "$gut"
 aufraeumen x --keep-last 1; soll "er verdrängt ihn auch nicht" "$(auswahl)" "$gut"
 restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; sleep 1.1; sichern home "$Q"; eval "$echt"
 soll "Vermerk ging nicht: bleibt vorgemerkt" "$(wc -l < "$T/extern-platte-unbestaetigt")" 1
-bestaetigen; soll "wird nachgeholt" "$([ "$(auswahl)" != "$gut" ] && echo ja) $(wc -l < "$T/extern-platte-unbestaetigt")" "ja 0"
+bestaetigen; soll "wird nachgeholt" "$([ "$(auswahl)" != "$gut" ] && echo ja) $([ -e "$T/extern-platte-unbestaetigt" ] || echo leer)" "ja leer"
 # Bekannter Schaden oder Alarm: Auch Zwischenstände bleiben
 neu teile; sichern home "$Q"; TAG=home-teil sichern home "$Q"; ZWISCHEN_FERTIG=(home)
 echo gestern > "$T/beschaedigt-extern-platte"; aufraeumen x --keep-last 1; zwischenstaende_weg home; soll "Schaden: Zwischenstand bleibt" "$(zahl --tag home-teil) ${#HINWEISE[@]}" "1 1"
@@ -115,7 +115,7 @@ UNVERGLICHEN=""; aufraeumen x --keep-last 1; soll "danach wird wieder aufgeräum
 elif [ "$1" = luecken ]; then
 # Ein Ordner aus cloud.txt ist verschwunden: War er im letzten vollständigen Stand, gilt der neue als unvollständig
 KONF_DIR="$T"; TMP="$T"; ZIELNAME=cloud; neu wolke; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; mkdir "$T/c1" "$T/c2"; echo 1 > "$T/c1/a"; echo 2 > "$T/c2/a"
-lauf() { HINWEISE=(); LUECKE=""; UNVOLL=""; sleep 1.1; cloud_luecken; sichern cloud "$@"; }
+lauf() { HINWEISE=(); LUECKE=""; UNVOLL=""; printf "%s\n" "$@" > "$T/cloud"; sleep 1.1; cloud_luecken; sichern cloud "$@"; }
 voll() { command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["quellen"]), len(d["unvollstaendig"]))'; }
 printf '# x\n%s\n%s\n%s\n' "$T/c1" "$T/c2" "$T/nie" > "$T/cloud.txt"
 lauf "$T/c1" "$T/c2"; soll "nie dagewesen: nur ein Hinweis" "${#HINWEISE[@]} $(voll)" "1 1 0"
@@ -124,8 +124,50 @@ lauf "$T/c1"; soll "bleibt so" "$(voll)" "1 1"
 sed -i '/c2$/d' "$T/cloud.txt"; lauf "$T/c1"; soll "aus der Auswahl genommen: wieder vollständig" "$(voll)" "1 0"
 
 gleich="$(voll)"; cloud_unterbrochen() { echo "$1" > "$T/unterbrochen"; exit 1; }; echo "$T/c2" >> "$T/cloud.txt"
-( restic() { return 1; }; HINWEISE=(); LUECKE=""; cloud_luecken; echo weiter > "$T/weiter" )
+( restic() { echo "could not load snapshots: weg" >&2; echo "[]"; }; HINWEISE=(); LUECKE=""; cloud_luecken; echo weiter > "$T/weiter" )
 soll "Liste nicht lesbar: unterbrechen statt bestätigen" "$([ -e "$T/unterbrochen" ] && echo ja) $([ -e "$T/weiter" ] && echo weiter) $(voll)" "ja  $gleich"
+( restic() { echo 'Ignoring "x": kaputt' >&2; command restic "$@"; }; HINWEISE=(); LUECKE=""; cloud_luecken; echo "$LUECKE $(grep -c 'nicht feststellbar' <<< "${HINWEISE[*]}")" > "$T/einzeln" )
+soll "einzelne Stände nicht lesbar: sichern, aber unvollständig" "$(cat "$T/einzeln")" "cloud 1"
+mkdir "$T/c2"; echo "$T/c1" > "$T/cloud"; HINWEISE=(); LUECKE=""; cloud_luecken
+soll "Ordner erst nach dem Lesen der Auswahl wieder da: zählt als fehlend" "$(grep -c "$T/c2" <<< "${HINWEISE[*]}")" 1
+
+elif [ "$1" = stumm ] || [ "$1" = merkdatei ]; then
+# restic endet auch dann mit 0, wenn es Stände nicht lesen oder Tags nicht ändern konnte, und sagt es nur als Text
+TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; KONF_DIR="$T"; LIB="$PAKET"; : > "$T/container"; : > "$T/fuse"; : > "$T/ausschluss.txt"
+merker() { find "$T" -maxdepth 1 -name 'vergleich-offen*' | wc -l; }; alarme() { if [ -e "$T/alarme" ]; then wc -l < "$T/alarme"; else echo 0; fi; }
+lauf() { HINWEISE=(); FEHLER=(); UNVERGLICHEN=""; UNMARKIERT=""; MERKEN_KAPUTT=""; UNVOLL=""; ZWISCHEN_FERTIG=(); }
+viele() { mkdir -p "$Q/viele"; local i; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; }
+echt="$(declare -f restic)"; eval "echt_$echt"; V="$T/vergleich-offen-extern-platte-home"
+if [ "$1" = stumm ]; then
+neu stumm; normal home "$Q"; lauf; restic() { [ "$1" != tag ] || { echo "unable to modify the tags for snapshot ID, ignoring" >&2; return 0; }; echt_restic "$@"; }
+normal home "$Q"; aufraeumen x --keep-last 1; eval "$echt"
+soll "Tag nicht geändert, trotzdem Rückgabe 0: bleibt vorgemerkt, nichts gelöscht" "$(wc -l < "$T/extern-platte-unbestaetigt") $(zahl --tag home)" "1 2"
+bestaetigen; soll "nachgeholt" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+if [ "$(id -u)" != 0 ]; then chmod 000 "$RESTIC_REPOSITORY/snapshots"; letzter_stand home >/dev/null; soll "echtes restic, Liste nicht lesbar: wird erkannt" "$?" 1; chmod 755 "$RESTIC_REPOSITORY/snapshots"; fi
+lauf; viele; normal home "$Q"; rm -r "$Q/viele"; rm -f "$T/alarme"; lauf; a="$(letzter_stand home)"; vergleich_merken home "$a"; sichern home "$Q"; n="$(zahl)"
+restic() { [ "$1" != snapshots ] || { echo "could not load snapshots: weg" >&2; echo "[]"; return 0; }; echt_restic "$@"; }; vergleichen home "$a"; aufraeumen x --keep-last 1
+soll "leere Liste mit Rückgabe 0: Vergleich bleibt offen, nichts gelöscht" "$(merker) $(alarme) $(eval "$echt"; zahl)" "1 0 $n"
+restic() { if [ "$1" = snapshots ]; then echo "Ignoring \"$a\": kaputt" >&2; echt_restic "$@" | python3 -c 'import json,sys; print(json.dumps([s for s in json.load(sys.stdin) if s["id"]!=sys.argv[1]]))' "$a"; return 0; fi; echt_restic "$@"; }
+lauf; aufraeumen x --keep-last 1; eval "$echt"; soll "Vergleichsstand gerade nicht lesbar: gilt nicht als gelöscht" "$(merker) $(alarme) $(zahl)" "1 0 $n"
+lauf; aufraeumen x --keep-last 1; soll "wieder lesbar: Alarm" "$(merker) $(alarme)" "0 1"
+else
+# Harter Ausfall, bevor der Alarm gespeichert ist
+neu ausfall; viele; normal home "$Q"; rm -r "$Q/viele"; lauf
+{ ( ich="$BASHPID"; alarm_ausloesen() { kill -9 "$ich"; }; normal home "$Q" ); } 2>/dev/null; soll "Ausfall vor dem Alarm: Vergleich bleibt offen" "$(merker) $(alarme)" "1 0"
+lauf; alarm_ausloesen() { return 1; }; aufraeumen x --keep-last 1; soll "Alarm nicht speicherbar: bleibt offen, nichts gelöscht" "$(merker) $(zahl --tag home)" "1 2"; alarm_ausloesen() { echo x >> "$T/alarme"; }
+# Leere Merkdatei einer Quelle, die nicht mehr gesichert wird: löst sich durch einen Vergleich auf, nicht von selbst
+: > "$V"; lauf; aufraeumen x --keep-last 9; soll "leere Merkdatei: wird verglichen, sperrt nicht dauerhaft" "$(merker) $(alarme)" "0 1"
+# Voriger Stand unbekannt, Zeitstempel in derselben Sekunde
+neu sekunde; rm -f "$T"/alarme; lauf; viele; sichern home --time "2025-01-01 10:00:00" "$Q"; rm -r "$Q/viele"; echo unbekannt > "$V"; sichern home --time "2025-01-01 10:00:00" "$Q"; vergleichen home ""
+soll "gleiche Sekunde: trotzdem verglichen" "$(alarme) $(merker)" "1 0"
+neu allein; rm -f "$T"/alarme; echo unbekannt > "$V"; sichern home "$Q"; vergleichen home ""; soll "wirklich kein früherer Stand: erledigt" "$(alarme) $(merker) ${UNVERGLICHEN:-nein}" "0 0 nein"
+# Merkdateien nicht schreibbar, etwa weil die Platte voll ist: sichern ja, löschen nein, keine Endlosschleife
+neu voll; lauf; normal home "$Q"; n="$(zahl)"; mkdir "$T/.merken"; lauf; normal home "$Q"; aufraeumen x --keep-last 1
+soll "nicht schreibbar: gesichert, nichts gelöscht, mit Hinweis" "$(zahl) ${#FEHLER[@]} $(grep -c 'nicht merken' <<< "${HINWEISE[*]}")" "$((n + 1)) 0 1"
+printf '%s\n%s\n' "$(letzter_stand home)" "$(letzter_stand home)" > "$T/extern-platte-unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
+soll "Bestätigen endet, Liste bleibt" "$([ -e "$T/fertig" ] && echo ja) $(wc -l < "$T/extern-platte-unbestaetigt")" "ja 2"
+rmdir "$T/.merken"; echo "abc" >> "$T/extern-platte-unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+fi
 
 elif [ "$1" = zustand ] || [ "$1" = nachholen ] || [ "$1" = vermerk ]; then
 # Eine ausstehende oder gescheiterte Prüfung gilt nie durch einen weiteren Fehler als erledigt

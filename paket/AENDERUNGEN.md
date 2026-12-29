@@ -8,11 +8,18 @@
   einen Absturz hinweg. Solange löscht Restwell in diesem Archiv keine alten Sicherungsstände
 - Behoben: Ließ sich eine neue Sicherung nicht als vollständig vermerken, stand das nur im Protokoll, und alte Sicherungsstände wurden
   trotzdem gelöscht. Jetzt bleiben sie erhalten, die Meldung weist darauf hin, und die externe Platte wird gelb angezeigt
+- Behoben: Konnte restic, das Sicherungsprogramm hinter Restwell, die Liste der Sicherungsstände nicht lesen oder einen Vermerk nicht
+  schreiben, meldete es trotzdem Erfolg. Restwell verließ sich darauf und hätte im ungünstigsten Fall alte Sicherungsstände zu früh
+  gelöscht. Jetzt wertet es auch die Fehlertexte aus und sieht nach jedem Vermerk im Archiv nach. Im Zweifel löscht es nichts
+- Behoben: Ist die Systemplatte voll, kann sich Restwell offene Prüfungen nicht merken. Dann sichert es weiter, löscht aber keine alten
+  Sicherungsstände und weist darauf hin
 - Behoben: Fehlte ein Ordner aus der Cloud-Auswahl und brach gleichzeitig kurz die Verbindung ab, konnte die Cloudsicherung trotzdem als
   vollständig gelten. Jetzt unterbricht Restwell in diesem Fall und versucht es später noch einmal
 - Behoben: Wer Linux mehrmals aus verschiedenen Sicherungsständen wiederherstellte, konnte Systemeinstellungen aus einem früheren Versuch
   mit übernehmen, zum Beispiel einen alten Dienst. Der Grund: Das alte `/etc` landete jedes Mal im selben Ordner `/root/etc-alt`. Jetzt
   bekommt jeder Versuch einen eigenen. Was ein früherer Versuch schon ins System übernommen hat, bleibt dort
+- Behoben: „Stände als Ordner öffnen“ scheiterte auf openSUSE und Arch, wenn dort das Programm `fusermount` fehlte. Das Öffnen braucht es,
+  die Installation holte es aber nicht. Jetzt installiert Restwell das passende Paket mit, auch beim Update
 
 ## Fassung 19 (Testversion 26)
 - Neu: Findet der wöchentliche Bericht oder eine Prüfung von Hand einen Schaden in einem Archiv, warnt Restwell sofort mit einer eigenen
