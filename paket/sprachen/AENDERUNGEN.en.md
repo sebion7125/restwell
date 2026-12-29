@@ -2,93 +2,121 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 24)
+- Fixed: On systems with restic older than version 0.17, for example Ubuntu 24.04, the connection test for the cloud always reported
+  "No connection", even if there was just no archive yet or the password was wrong. It now gives the actual reason
+- Fixed: If a backup ended abruptly, for example because of a crash or power failure, the archive stayed locked. New backups kept
+  working, but deleting old snapshots and checking the archive failed every time. With restic older than version 0.17, pausing a cloud
+  upload was enough to cause this. Restwell now removes such old locks itself, in the cloud as well, and reports it in the log, at the
+  end of the backup and in the backup report. Running backups and backed up data are not affected
+- The archive check now distinguishes three results: in order, damaged, or not possible, for example without a connection. Until now,
+  everything other than "in order" looked like damage
+- If an archive is damaged, Restwell no longer deletes old snapshots in it until a check of the whole archive finds no errors. It also
+  checks archives on external drives before deleting old snapshots there, not afterwards
+- During installation and updates, Restwell now checks whether restic, systemd, Python and curl are recent enough. If something is too
+  old, it names the version found and the version needed
+- Fixed: With restic older than version 0.17, the log said "0 B compressed", although restic just does not report the size there
+
 ## Fassung 19 (Testversion 23)
-- Fixed: On systems with restic older than version 0.17, for example Ubuntu 24.04, "Reinstalling Linux" did not restore the home
-  folder. Programs and settings came back, your own files did not, and the list of open items only said that there were errors while
-  restoring the home folder. The backups themselves are fine and can now be restored completely
+- Fixed: When restoring after a fresh installation of Linux, only programs and settings came back with restic older than version 0.17,
+  for example on Ubuntu 24.04, but not your own files in the home folder. The reason: Restwell called restic with the option
+  `--overwrite if-changed`, which skips identical files that are already there. This option only exists since restic 0.17. Older
+  versions stop at once when they see an unknown option, before restoring a single file. Restwell now checks first whether restic knows
+  the option and leaves it out otherwise. Identical files are then written again too, which only takes longer. The backups themselves
+  were not affected and can now be restored in full
 
 ## Fassung 19 (Testversion 22)
-- New: Restwell can be removed again, under "Settings", "Remove" or with `sicherung.sh deinstallieren`. Archives always stay where
-  they are, on drives and in the cloud
-- Settings and password are kept if you like, a new installation then continues from there. To delete them too, you have to enter
-  the restic password first
-- Fixed: If the list of installed packages could not be read, a new system part with an empty list was created anyway. Now the
-  previous one stays, and the daily backup points it out
-- Fixed: "Reinstalling Linux" also picked an incomplete snapshot for the system part, without a warning. Now the last complete one
-  is preferred
-- Fixed: If updating the system fails on Arch, "Reinstalling Linux" no longer installs single packages
-- Fixed: Restwell silently relied on some basic programs, for example `perl` (missing on Fedora) or `cmp` and `diff` (missing on
-  openSUSE). Every installation and update now checks them and installs what is missing
-- Overview and report show when a snapshot in the cloud is not yet confirmed as complete
+- New: Restwell can be removed from the computer again, under "Settings", "Remove" or with `sicherung.sh deinstallieren`. The archives
+  with your backups always stay where they are, on drives and in the cloud
+- When removing it, you have a choice: Either your settings and the stored restic password stay on the computer. After a new
+  installation, everything then continues as before. Or Restwell deletes them as well. For that you have to type in the restic
+  password once, to prove that you still have it. Without this password, nobody can get to your backups anymore
+- Fixed: Restwell also backs up which programs are installed. If this could not be determined, an empty list replaced the old one. Now
+  the last usable list is kept, and the daily backup points it out
+- Fixed: When restoring programs and system settings, Restwell also used incomplete snapshots without a warning. It now prefers complete
+  ones. If there is only an incomplete one, it warns you
+- Fixed: When restoring on Arch Linux, the system is updated first. If that fails, Restwell no longer installs any programs, because new
+  programs on an outdated Arch can damage the system
+- Fixed: Restwell needs some small programs that not every distribution includes, for example `perl` on Fedora or `cmp` and `diff` on
+  openSUSE. Installation and updates now check this and install what is missing
+- The overview and the backup report now show if a cloud backup has not yet been confirmed as complete. The next upload takes care of it
 
 ## Fassung 19 (Testversion 21)
-- Restwell can now also be installed on Fedora, Arch, openSUSE and Debian. It gets missing programs through the package manager of
-  the system. This was tested in virtual machines, on real computers only Kubuntu 26.04 so far
-- "Reinstalling Linux" also backs up and restores programs on these systems. On a different distribution than before, they are
-  only listed, not installed
-- If Snap or Flatpak is missing on the new system, their programs are put in your home as a list instead of silently missing
-- Fixed: With the archive on the system disk, "Reinstalling Linux" stopped because the archive could not be opened
-- `sicherung.sh schutz` now reports if the backup service does not start at all. Until now there was no line about it
+- Restwell can now also be installed on Fedora, Arch, openSUSE and Debian. It gets missing programs through the package manager of the
+  system. This was tested in virtual machines, on real computers only Kubuntu 26.04 so far
+- On these distributions, too, Restwell remembers the installed programs and installs them again after a fresh installation. If the new
+  system is a different distribution than the old one, you get a list of the programs instead
+- If Snap or Flatpak (package formats for programs) is not available on the new system, Restwell puts a list of the programs previously
+  installed that way into the home folder. Until now they were missing without a notice
+- Fixed: If the archive was on the system disk, restoring stopped because the archive could not be opened
+- The self-test `sicherung.sh schutz` now also reports if the backup service does not start at all
 
 ## Fassung 19 (Testversion 20)
-- The list of changes appears in the selected language during an update. If a translation is missing, the English entry is shown,
-  otherwise the German one
+- When updating Restwell, the list of changes appears in the selected language. If a translation is missing, the entry is shown in
+  English, otherwise in German
 
 ## Fassung 19 (Testversion 19)
-- After a restart, an interrupted backup continues without the usual quarter of an hour of waiting, as soon as the drives are there.
-  For an interrupted upload, the overview says how long it takes at most
-- After logging in, the internal drive was still shown as "Not reachable" for up to a minute although it was already mounted. The
-  display now changes at once, and in the first minutes it says "Not ready yet" instead of a red warning
-- If a backup is waiting for a drive that is not mounted or for another backup, the log now says so. For external drives there is
-  also a notification about the missing drive. Until now it looked as if the start was stuck
-- The note "probably still inserted and can be removed" also appears if a second external drive is connected at the same time
+- If a backup was interrupted by restarting the computer, it continues as soon as the drives it needs are there. Until now, Restwell
+  waited another quarter of an hour
+- If a cloud upload is interrupted, the overview says that it continues by itself after 20 minutes at the latest, if all drives are there
+- Fixed: After logging in, the overview showed the internal drive as "Not reachable" for up to a minute although it was already mounted.
+  In the first minutes it now says "Not ready yet" instead of a red warning
+- If a backup is waiting for a missing drive or for another backup to finish, the log now says so. If a drive is missing for a backup to
+  an external drive, there is also a notification. Until now it looked as if Restwell was stuck
+- After the backup, Restwell switches external drives off. The note that a switched off drive is still inserted and can be removed now
+  also appears if a second external drive is connected at the same time
 
 ## Fassung 19 (Testversion 18)
-- Hetzner Storage Box and your own server (SFTP) can be set up in the assistant, in the app and in the terminal. There is no longer
-  a command to type: Restwell stores its key there itself and tries out the access. The provider's password is needed once and not
-  saved
-- A real Storage Box is recognised by the fingerprint published by Hetzner
-- Existing access is only replaced once the new one works
-- After changing the provider or folder, the cloud backup creates a new repository there. Until now it got stuck
-- The alarm during a backup to an external drive now says that the new snapshot is already there
-- A new alarm is visible in the app at once, not only after up to a minute. The message says where to clear it
-- If the language is changed in the middle of a backup, its messages are no longer mixed
-- The overview and `sicherung.sh platten` show which external drive was switched off last and is probably still inserted. All others
-  now say "not connected" instead of "switched off, can be removed"
-- New in the terminal: `sicherung.sh sftp-neu`
-- The update really checks whether a running upload continued. Until now it always said so
-- `sicherung.sh schutz` no longer lists a drive twice
+- New: The assistant sets up cloud backups to a Hetzner Storage Box or your own server (SFTP), in the app and in the terminal with
+  `sicherung.sh sftp-neu`. You no longer have to type in commands. The provider's password is needed once and not saved
+- When setting up a Hetzner Storage Box, Restwell compares the fingerprint of the server with the one published by Hetzner and warns you
+  if it differs. This reveals another server pretending to be it
+- If you change the login details for the cloud, the previous ones stay in use until the connection with the new ones has worked
+- Fixed: After changing the cloud provider or the folder, the cloud backup got stuck. It now creates a new archive there
+- If Restwell finds suspiciously many changed files during a backup to an external drive (ransomware alarm), the message now says that
+  the new backup is already on the drive. The older ones are kept as long as the alarm is open
+- A new ransomware alarm appears in the app at once instead of after up to a minute. The message also says where to clear it after you
+  have checked it
+- The overview and `sicherung.sh platten` show which external drive was switched off last and is probably still inserted. All others now
+  say "not connected" instead of "switched off, can be removed"
+- Fixed: After an update of Restwell, it always said that a running cloud upload had continued. This is now really checked
+- Fixed: If the language was changed during a backup, its messages appeared in both languages mixed together
+- Fixed: The self-test `sicherung.sh schutz` listed some drives twice
 
 ## Fassung 19 (Testversion 17)
-- During an update, every part shows which step it is at: connecting, downloading (with amount), comparing, collecting the system part
-- A new snapshot in the cloud only counts as complete once that is confirmed there. This way a new computer never picks an incomplete
-  one by itself either. Older snapshots count as before
-- If there is no complete snapshot at all, restoring no longer picks an incomplete one by itself
-- Restwell is also available in English: app, terminal, reports and Telegram. Change it under "Settings", "Sprache / Language" or with
-  `sicherung.sh sprache en`. Computers that are already set up keep German. Every further language is one file in `paket/sprachen`
-- New computers with a different system language: the cloud selection and the decoy file use the folders that exist there, such as
-  `Documents`
-- The version is now called "Restwell 19"
+- New: Restwell is also available in English: app, terminal, reports and Telegram. Change it under "Settings", "Sprache / Language" or
+  with `sicherung.sh sprache en`. If Restwell is already set up, it stays in German. Every further language is one file in
+  `paket/sprachen`
+- A new cloud backup only counts as complete once this has been recorded in the cloud as well. This way even a new computer recognises
+  incomplete backups. Cloud backups from earlier versions remain usable without this record
+- If there are only incomplete snapshots, restoring does not pick one by itself. You then choose one explicitly
+- On newly set up computers, the preselected folders for the cloud and the place of the decoy file, which gives away ransomware, follow
+  the language of the system, for example `Documents` instead of `Dokumente`
+- When updating Restwell, you see which step is running: connecting, downloading (with amount), comparing or collecting the system
+  settings
+- The version is now shown as "Restwell 19"
 
 ## Fassung 19 (Testversion 16)
-- Intermediate snapshots are kept until there really is a complete one
-- The overview and report no longer count incomplete snapshots as a complete backup, but show them in yellow
-- Without further details, restoring takes the newest complete snapshot and mentions a newer incomplete one
+- If a large backup is interrupted, what was already backed up stays available until a complete backup has succeeded
+- The overview and the backup report no longer count incomplete backups as complete, but show them in yellow
+- Restoring picks the newest complete snapshot by itself. If there is a newer incomplete one, it is mentioned and you can choose it
+  instead
 
 ## Fassung 19 (Testversion 15)
-- During an update it now says what it is waiting for: download, system part, state of the backups
+- When updating Restwell, it now says what it is waiting for, for example the download
 
 ## Fassung 19 (Testversion 14)
-- For trying out the update. Nothing changed in the program, the test status was brought up to date
+- Only for trying out the update function. Nothing changed in the program
 
 ## Fassung 19 (Testversion 13)
-- The program is now called Restwell. Commands, settings and repositories keep their names
-- Update from within the program: "Settings", "Update" or `sicherung.sh update`. Never by itself
+- The program is now called Restwell. Commands, settings and archives keep their previous names
+- New: Restwell can be updated from within the program, under "Settings", "Update" or with `sicherung.sh update`. It never updates itself
+  on its own
 - The installed version is shown under "Settings", "Update" and in `sicherung.sh fassung`
 
 ## Fassung 19 (Testversion 12)
-- Interrupted large backups: intermediate snapshots from which files already backed up can be restored
-- Incomplete snapshots are marked and do not push out a complete one when tidying up
-- Trojan alarm on the external drive even if the internal backup of a source failed
-- Several computers in one repository are kept apart
-- For an older snapshot, restoring takes the system part from the same time
+- Large backups create intermediate snapshots along the way. If one is interrupted, what was backed up until then can be restored
+- Incomplete backups are marked. When old snapshots are deleted, they do not push out complete ones
+- The ransomware alarm checks external backups for suspicious changes even if the backup to the internal drive failed before
+- If several computers back up to the same archive, Restwell treats their snapshots separately
+- If you restore an older snapshot, Restwell also takes programs and system settings from the same time

@@ -47,6 +47,9 @@ elif command -v pacman >/dev/null; then art=pacman; qt=python-pyqt6; ssh=openssh
 elif command -v zypper >/dev/null; then art=zypper; meldung=libnotify-tools; qt="python3$(/usr/bin/python3 -c 'import sys; print(sys.version_info[1])')-PyQt6"
 else art=""; fi
 [ -d /run/systemd/system ] || { sag 'Restwell braucht systemd. Auf diesem System läuft es nicht. Es wurde nichts geändert.'; exit 1; }
+# Was Restwell benutzt, gibt es erst ab diesen Fassungen. Welche Funktion das ist, steht in docs/testumgebung.md
+mindestens systemd "$(systemctl --version | awk 'NR==1{print $2}')" 247 || exit 1
+mindestens python3 "$(/usr/bin/python3 -c 'import platform; print(platform.python_version())')" 3.9 || exit 1
 pakete=()
 command -v restic >/dev/null || pakete+=(restic)
 command -v curl >/dev/null || pakete+=(curl)
@@ -88,7 +91,8 @@ if [ ${#pakete[@]} -gt 0 ]; then
     *) sag 'Bitte zuerst selbst installieren: %s' "${pakete[*]}"; exit 1 ;;
   esac
 fi
-if ! grep -q -- --retry-lock <<< "$(restic backup --help)"; then sag 'restic ist zu alt.'; exit 1; fi
+mindestens restic "$(restic version | awk '{print $2}')" 0.16.0 || exit 1
+mindestens curl "$(curl --version | awk 'NR==1{print $2}')" 7.76.0 || exit 1
 
 # --- Fragen -----------------------------------------------------------------
 UMSTELLEN=nein

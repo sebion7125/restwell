@@ -529,7 +529,10 @@ def main():
             print(txt("Fehler:"), m.get("item", ""), (m.get("error") or {}).get("message", ""), flush=True)
         elif art == "summary":
             print(txt("Dateien: {0} neu, {1} geändert, {2} unverändert").format(m['files_new'], m['files_changed'], m['files_unmodified']))
-            print(txt("Dazugekommen: {0} ({1} gepackt)").format(gb(m['data_added']), gb(m.get('data_added_packed', 0))))
+            if "data_added_packed" in m:      # erst ab restic 0.17
+                print(txt("Dazugekommen: {0} ({1} gepackt)").format(gb(m['data_added']), gb(m['data_added_packed'])))
+            else:
+                print(txt("Dazugekommen: {0}").format(gb(m['data_added'])))
             print(txt("Verarbeitet: {0} Dateien, {1} in {2:.1f} min, Stand {3}").format(m['total_files_processed'], gb(m['total_bytes_processed']), m['total_duration'] / 60, m.get('snapshot_id', '')[:8]), flush=True)
             if cloud:
                 cloud.zusammenfassung(m)

@@ -1257,10 +1257,6 @@ msgid "Dateien: {0} neu, {1} geändert, {2} unverändert"
 msgstr "Files: {0} new, {1} changed, {2} unmodified"
 
 #: fortschritt.py
-msgid "Dazugekommen: {0} ({1} gepackt)"
-msgstr "Added: {0} ({1} compressed)"
-
-#: fortschritt.py
 msgid "Verarbeitet: {0} Dateien, {1} in {2:.1f} min, Stand {3}"
 msgstr "Processed: {0} files, {1} in {2:.1f} min, snapshot {3}"
 
@@ -1271,6 +1267,14 @@ msgstr "now {0}/s on average, the speed limit changes at {1}"
 #: fortschritt.py
 msgid ", noch etwa {0}"
 msgstr ", about {0} left"
+
+#: fortschritt.py
+msgid "Dazugekommen: {0} ({1} gepackt)"
+msgstr "Added: {0} ({1} compressed)"
+
+#: fortschritt.py
+msgid "Dazugekommen: {0}"
+msgstr "Added: {0}"
 
 #: konfig.py
 msgid "Das Format ist schon aktuell."
@@ -3281,6 +3285,18 @@ msgid "Hinweis: %s gibt es nicht (aus %s)"
 msgstr "Note: %s does not exist (from %s)"
 
 #: dienst.sh
+msgid "⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s"
+msgstr "⚠️ Old locks in the archive could not be removed. Cleaning up and checking the archive may fail because of this: %s"
+
+#: dienst.sh
+msgid "Alte Sperren im Archiv entfernt: %s. Ein früherer Lauf wurde angehalten oder hart beendet, zum Beispiel durch einen Stromausfall"
+msgstr "Old locks removed from the archive: %s. An earlier run was paused or ended abruptly, for example by a power failure"
+
+#: dienst.sh
+msgid "Die Verbindung zum Archiv ist abgebrochen."
+msgstr "The connection to the archive was lost."
+
+#: dienst.sh
 msgid "Passwortdatei fehlt, bitte install.sh ausführen."
 msgstr "Password file missing, please run install.sh."
 
@@ -3393,6 +3409,10 @@ msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
 #: dienst.sh
+msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
+msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
+
+#: dienst.sh
 msgid "Alte Stände bleiben diesmal alle stehen."
 msgstr "This time all old snapshots are kept."
 
@@ -3497,12 +3517,20 @@ msgid "⏳ Sicherung läuft gerade, Prüfung entfällt"
 msgstr "⏳ A backup is running right now, check skipped"
 
 #: dienst.sh
+msgid "⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen"
+msgstr "⚠️ Sample without errors (%s read), but damage was found on %s. Please check the whole archive"
+
+#: dienst.sh
 msgid "✅ Prüfung bestanden (%s gelesen)"
 msgstr "✅ Check passed (%s read)"
 
 #: dienst.sh
-msgid "❌ PRÜFUNG FEHLGESCHLAGEN"
-msgstr "❌ CHECK FAILED"
+msgid "❌ ARCHIV BESCHÄDIGT. Bitte nichts Altes löschen"
+msgstr "❌ ARCHIVE DAMAGED. Please do not delete anything old"
+
+#: dienst.sh
+msgid "⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s"
+msgstr "⚠️ Check not possible, this says nothing about the state of the archive: %s"
 
 #: dienst.sh
 msgid "Sicherungsbericht %s"
@@ -3531,6 +3559,10 @@ msgstr ", incomplete:%s"
 #: dienst.sh
 msgid "%s Systemteil: %s"
 msgstr "%s System part: %s"
+
+#: dienst.sh
+msgid "ℹ️ %s, %s: %s alte Sperren entfernt, weil ein früherer Lauf angehalten oder hart beendet wurde"
+msgstr "ℹ️ %s, %s: %s old locks removed because an earlier run was paused or ended abruptly"
 
 #: dienst.sh
 msgid "Prüfe eine Stichprobe des Archivs und erstelle den Bericht"
@@ -3573,8 +3605,12 @@ msgid "Prüfe das Archiv"
 msgstr "Checking the archive"
 
 #: dienst.sh
-msgid "Archivprüfung"
-msgstr "Archive check"
+msgid "Archivprüfung: Das Archiv ist beschädigt. Alte Stände bleiben stehen"
+msgstr "Archive check: The archive is damaged. Old snapshots are kept"
+
+#: dienst.sh
+msgid "⚠️ Die Archivprüfung war nicht möglich, über den Zustand des Archivs sagt das nichts. Alte Stände bleiben diesmal stehen: %s"
+msgstr "⚠️ The archive check was not possible, this says nothing about the state of the archive. Old snapshots are kept this time: %s"
 
 #: dienst.sh
 msgid "Sicherung auf \"%s\""
@@ -3657,8 +3693,16 @@ msgid "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt."
 msgstr "PASSED: The whole archive is readable and undamaged."
 
 #: dienst.sh
+msgid "BESTANDEN: Die Stichprobe ist lesbar und unbeschädigt."
+msgstr "PASSED: The sample is readable and undamaged."
+
+#: dienst.sh
 msgid "FEHLER im Archiv, bitte nichts Altes löschen!"
 msgstr "ERROR in the archive, please do not delete anything old!"
+
+#: dienst.sh
+msgid "NICHT GEPRÜFT, über den Zustand des Archivs sagt das nichts: %s"
+msgstr "NOT CHECKED, this says nothing about the state of the archive: %s"
 
 #: dienst.sh
 msgid "%s gibt es nicht."
@@ -4135,10 +4179,6 @@ msgstr "That did not work. Usually it helps to update the system first: sudo pac
 #: install.sh
 msgid "Bitte zuerst selbst installieren: %s"
 msgstr "Please install these yourself first: %s"
-
-#: install.sh
-msgid "restic ist zu alt."
-msgstr "restic is too old."
 
 #: install.sh
 msgid "Die Sicherung läuft jetzt unter einem eigenen Benutzer. Damit der auf die"
@@ -4812,6 +4852,10 @@ msgstr "Done. Press Enter to close the window. "
 msgid "[j/N]"
 msgstr "[y/N]"
 
+#: texte.sh
+msgid "%s ist zu alt: Vorhanden ist %s, nötig ist mindestens %s."
+msgstr "%s is too old: found %s, at least %s is needed."
+
 #: verwalten.sh
 msgid "Abgebrochen: %s"
 msgstr "Cancelled: %s"
@@ -5007,6 +5051,10 @@ msgstr "Restores Linux after a fresh installation.\n\nBefore that: install the s
 #: wiederherstellen.sh
 msgid "  OFFEN: %s"
 msgstr "  OPEN: %s"
+
+#: wiederherstellen.sh
+msgid "Hinweis: Dieses restic ist wahrscheinlich zu alt für das Archiv, nötig ist mindestens 0.14."
+msgstr "Note: This restic is probably too old for the archive, at least 0.14 is needed."
 
 #: wiederherstellen.sh
 msgid "Archiv lässt sich nicht öffnen."

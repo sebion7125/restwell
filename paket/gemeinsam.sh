@@ -25,6 +25,14 @@ if [ -n "${INTERN:-}" ]; then
   esac
 fi
 
+restic_grund() {   # restic_grund RÜCKGABEWERT FEHLERDATEI: 10 = dort liegt kein Archiv, 12 = falsches Passwort, sonst wie gehabt
+  # restic meldet das erst seit 0.17 selbst so. Ältere (Ubuntu 24.04) geben immer 1 zurück, da hilft nur der Text
+  if [ "$1" != 1 ]; then echo "$1"
+  elif grep -q 'wrong password or no key found' "$2"; then echo 12
+  elif grep -qE 'unable to open config file: .*(does not exist|no such file)' "$2"; then echo 10
+  else echo 1; fi
+}
+
 quelle_lesen() {   # quelle_lesen NAME: setzt Q_PFAD Q_LAUFWERK Q_GRENZE Q_INODE, 1 = gibt es nicht
   local e name
   for e in "${QUELLEN[@]}"; do

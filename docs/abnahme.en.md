@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 29 Dec 2026, test version 23. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 29 Dec 2026, test version 24. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -60,6 +60,23 @@ fresh system:
 - The home folder came back identical on all six systems
 - Found and fixed along the way: With restic 0.16.4 (Ubuntu 24.04), the home folder was not restored at all. The earlier tests there
   only restored single files and one program and did not notice
+
+Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4, rclone 1.60):
+- Connection test to an SFTP storage: no archive, wrong password and no connection are told apart correctly. Before, it always said
+  "No connection". Then the first upload, all the way to the end
+- `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
+- Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
+  and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Hard abort and damaged archive with test version 24, `tests/vm/harter-abbruch.sh`, on Ubuntu 24.04 (restic 0.16.4) and 26.04
+(restic 0.18.1), archive on the system disk of the VM:
+- Backup ended midway with SIGKILL: the next backup, the manual check and the report remove the old lock. This is shown in the log, in
+  the message at the end and in the report. Afterwards the whole archive is readable and the files come back identical
+- Archive file damaged on purpose: the full check finds it, the report warns, and no old snapshots are deleted. After the repair and a
+  full check without errors, old snapshots are deleted again
+- External drive (virtual) formatted, backed up and checked. That the check comes before deleting old snapshots is only in the code
+- Only simulated (`tests/staende.sh`): check not possible because of a wrong password, missing archive, missing connection, lock
+- Not tested: a real power failure, connection lost in the middle of a check, damaged archive in the cloud
 
 Removal with interim builds of test version 22, `tests/vm/deinstallieren.sh`:
 - During an upload, or with a wrong password, everything stays as it is and the timers keep running

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# In der VM, als root, nach distribution.sh: Sicherung mittendrin hart beenden (SIGKILL, wie bei einem Absturz). Der nächste Lauf muss die
+# liegen gebliebene Sperre entfernen und melden, das Archiv in Ordnung sein und sich alles zurückholen lassen.
+#   harter-abbruch.sh PAKET.tar.gz      installiert zuerst diese Fassung
+set -uo pipefail
+[ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
+rc=0; export RESTIC_PASSWORD=geheim-nur-test; A=/var/lib/sicherung/archiv/restic-archiv; H="$(echo ~test)"; D=sicherung-taeglich
+soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2:0:400}"; rc=1; fi; }
+sperren() { find "$A/locks" -type f | wc -l; }
+summe() { (cd "$1/Dokumente" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum); }
+# Nach dem Start holt die VM verpasste Sicherungen nach, so lange lässt sich nichts installieren
+for _ in {1..90}; do systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -qv aufgewacht || break; sleep 2; done
+rm -rf "$H/abbruch"; install -d -o test "$H/abbruch"; tar xzf "$1" -C "$H/abbruch"; chown -R test: "$H/abbruch"
+runuser -l test -c "export RESTWELL_SPRACHE=de XDG_RUNTIME_DIR=/run/user/$(id -u test); bash abbruch/restwell-main/paket/install.sh" < /dev/null 2>&1 | grep Installiert || { echo "FEHLER  Installation"; exit 1; }
+restic version
+echo de > /etc/sicherung/sprache; restic -r "$A" unlock > /dev/null
+# Reste früherer Durchläufe weg: Unter 5 GB frei sichert Restwell nicht mehr auf die Systemplatte
+rm -rf /root/abbruch /root/gut "$H/Dokumente/viel.bin" /var/lib/sicherung/status/beschaedigt-*; [ ! -e /etc/sicherung/sicherung.conf.vorher ] || mv /etc/sicherung/sicherung.conf.vorher /etc/sicherung/sicherung.conf
+restic -r "$A" forget --group-by host,tags --keep-last 1 --prune > /dev/null; chown -R sicherung: "$A"
+frei="$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)"; [ "$frei" -ge 6 ] || { echo "FEHLER  nur $frei GB frei, gebraucht werden 6"; exit 1; }
+head -c 150000000 /dev/urandom > "$H/Dokumente/viel.bin"; chown test: "$H/Dokumente/viel.bin"
+abbrechen() {   # Sicherung starten und mittendrin hart beenden, bis dabei wirklich eine Sperre liegen bleibt
+  for _ in 1 2 3 4; do abbrechen_einmal; [ "$(sperren)" = 0 ] || return 0; done
+}
+abbrechen_einmal() {
+  systemctl reset-failed "$D"; head -c 150000000 /dev/urandom > "$H/Dokumente/viel.bin"
+  systemctl start --no-block "$D"
+  for _ in {1..300}; do if pgrep -f 'restic backup.*--tag home' > /dev/null && [ "$(sperren)" -gt 0 ]; then break; fi; sleep 0.1; done
+  sleep 0.5; systemctl kill -s KILL "$D"; sleep 2
+}
+abbrechen
+soll "hart beendet" "$(systemctl show -p Result --value "$D")" signal; soll "Sperre liegt noch da" "$(sperren)" 1
+soll "Aufräumen wäre blockiert" "$(restic -r "$A" forget --keep-last 99 2>&1)" "already locked"
+beginn="$(date '+%F %T')"; systemctl reset-failed "$D"; systemctl start "$D"; soll "nächster Lauf" "$(systemctl show -p Result --value "$D")" success
+soll "keine Sperre mehr" "$(sperren)." "0."
+p="$(journalctl -u "$D" --since "$beginn" -o cat --no-pager)"; soll "steht im Protokoll" "$p" "Alte Sperren im Archiv entfernt: 1."
+soll "steht in der Meldung am Ende" "$(sed -n '/fertig\./,$p' <<< "$p")" "Alte Sperren im Archiv entfernt: 1."
+soll "Archiv in Ordnung, alles gelesen" "$(restic -r "$A" check --read-data 2>&1)" "no errors were found"
+rm -rf /root/abbruch; restic -r "$A" restore latest --tag home --target /root/abbruch > /dev/null 2>&1
+soll "zurückgeholt und gleich" "$(summe "/root/abbruch$H")" "$(summe "$H")"
+# Prüfung von Hand und Bericht dürfen eine alte Sperre nicht für einen Fehler im Archiv halten
+head -c 150000000 /dev/urandom > "$H/Dokumente/viel.bin"; systemctl reset-failed "$D"; abbrechen; soll "zweiter Abbruch" "$(sperren)" 1
+soll "Prüfung von Hand" "$(/usr/local/sbin/sicherung-verwalten abfrage pruefen intern < /dev/null 2>&1; echo "Rückgabe $?")" "Rückgabe 0"; soll "Sperre danach weg" "$(sperren)." "0."
+systemctl reset-failed "$D"; rm "$H/Dokumente/viel.bin"; head -c 150000000 /dev/urandom > "$H/Dokumente/viel.bin"; abbrechen; soll "dritter Abbruch" "$(sperren)" 1
+systemctl start sicherung-bericht; soll "Bericht prüft das Archiv" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "Prüfung bestanden"
+soll "steht im Bericht" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "1 alte Sperren entfernt"
+echo "--- beschädigtes Archiv"; rm -rf /root/abbruch "$H/Dokumente/viel.bin"
+V=/usr/local/sbin/sicherung-verwalten; n() { restic -r "$A" snapshots --json --no-lock | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
+f="$(find "$A/data" -type f -size +1M | head -n 1)"; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
+soll "ganze Prüfung findet den Schaden" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1; echo "Rückgabe $?")" $'FEHLER im Archiv, bitte nichts Altes löschen!\nRückgabe 1'
+sed -i.vorher '/^BEHALTEN_TAEGLICH=/d' /etc/sicherung/sicherung.conf; echo 'BEHALTEN_TAEGLICH=(--keep-last 1)' >> /etc/sicherung/sicherung.conf
+vorher="$(n)"; systemctl start "$D"; nachher="$(n)"; [ "$nachher" -ge "$vorher" ] && echo "ok      nichts gelöscht ($vorher, danach $nachher Stände)" || { echo "FEHLER  gelöscht: $vorher, danach $nachher"; rc=1; }
+soll "Hinweis dazu" "$(journalctl -u "$D" --since "$beginn" -o cat --no-pager)" "Alte Stände werden deshalb nicht gelöscht"
+beginn="$(date '+%F %T')"; systemctl start sicherung-bericht; soll "Bericht warnt" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "ARCHIV BESCHÄDIGT"
+cat /root/gut > "$f"; soll "repariert, ganz geprüft" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1)" "BESTANDEN: Das ganze Archiv"
+systemctl start "$D"; [ "$(n)" -lt "$nachher" ] && echo "ok      danach wird wieder aufgeräumt ($(n) Stände)" || { echo "FEHLER  nicht aufgeräumt: $(n)"; rc=1; }
+cat /etc/sicherung/sicherung.conf.vorher > /etc/sicherung/sicherung.conf; rm /etc/sicherung/sicherung.conf.vorher
+echo "--- externe Platte: erst prüfen, dann aufräumen"
+grep -q '"probe|' /etc/sicherung/sicherung.conf || "$V" platte-neu probe TESTa home < /dev/null 2>&1 | tail -n 2
+beginn="$(date '+%F %T')"; runuser -l test -c "export RESTWELL_SPRACHE=de XDG_RUNTIME_DIR=/run/user/$(id -u test); sicherung.sh extern probe" < /dev/null 2>&1 | tail -n 3
+for _ in {1..60}; do [ "$(systemctl show -p ActiveState --value sicherung-extern@probe)" = activating ] || break; sleep 2; done
+p="$(journalctl -u sicherung-extern@probe --since "$beginn" -o cat --no-pager)"; soll "externe Sicherung" "$p" 'Sicherung auf "probe" fertig.'; soll "geprüft" "$p" "no errors were found"
+echo "ENDE rc $rc"

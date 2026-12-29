@@ -47,6 +47,9 @@ holen() {   # holen PROGRAMM: installieren, falls es fehlt
   else sag 'Bitte zuerst selbst installieren: %s' "$1"; return 1; fi
 }
 holen restic || exit 1
+# Ältere können das Archivformat nicht lesen. Nur ein Hinweis, und ohne texte.sh, die auf einer Platte fehlen oder älter sein kann
+if [ "$(printf '%s\n' 0.14.0 "$(restic version | awk '{print $2}')" | sort -V | head -n 1)" != 0.14.0 ]; then
+  sag 'Hinweis: Dieses restic ist wahrscheinlich zu alt für das Archiv, nötig ist mindestens 0.14.'; fi
 if [[ "$RESTIC_REPOSITORY" == rclone:* ]]; then holen rclone || exit 1; fi
 if [ -z "${RESTIC_PASSWORD:-}" ]; then
   read -rsp "$(txt 'restic-Passwort: ')" RESTIC_PASSWORD; echo; export RESTIC_PASSWORD
@@ -73,11 +76,11 @@ sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollstä
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
-passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,sys
+passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,re,sys
 wahl, quelle = sys.argv[1:]
 alle = json.load(sys.stdin) or []
 for s in alle:
-    s["z"] = datetime.datetime.fromisoformat(s["time"])
+    s["z"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
 alle.sort(key=lambda s: s["z"])
 gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
 halb = lambda s: "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in gut or quelle + "-teil" in s["tags"]

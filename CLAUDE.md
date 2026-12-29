@@ -17,6 +17,8 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 - Klar trennen, was echt getestet, was nur nachgestellt und was gar nicht getestet ist.
 - Fehler direkt benennen. Keine Behauptung ohne Beleg im Code oder Test.
 - Zu jeder neuen Fassung `paket/fassung`, `paket/AENDERUNGEN.md` und die Übersetzung `paket/sprachen/AENDERUNGEN.en.md` nachführen, sonst findet `update.py` sie nicht.
+  Jeder Eintrag muss für sich allein verständlich sein, auch für jemanden, der Restwell nicht kennt: welche Funktion, was war falsch, was
+  ändert sich für den Benutzer. Keine internen Begriffe wie „Systemteil“ oder „Stand“ ohne Erklärung, besser „Sicherungsstand“.
   Dort bleibt es bei „Fassung N“, angezeigt wird „Restwell N“. Ältere Fassungen könnten das Update sonst nicht lesen.
 - **`main` ist das, was Benutzer beim Update bekommen.** Dort landet nur, was geprüft ist.
 

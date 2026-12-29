@@ -29,6 +29,7 @@ pruefe() {   # pruefe NAME BEFEHL...: hinter dem Namen steht die letzte Zeile de
   "${@:2}" > "$A/${#namen[@]}" 2>&1 & pids+=("$!"); namen+=("$1")
 }
 pruefe "Übersetzungen" python3 tests/texte.py
+pruefe "Ältere Fassungen von Programmen" bash tests/versionen.sh
 pruefe "Sprachwahl" bash tests/sprache.sh
 pruefe "Update behält eigene Einstellungen" bash tests/vorgaben.sh
 pruefe "Übernahme aus Fassung 18" bash tests/uebernahme.sh

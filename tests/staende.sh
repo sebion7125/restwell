@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh schaden_marke archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -52,6 +52,44 @@ sichern home --time "$heute 00:03:00" "$Q"; aufraeumen tage --keep-daily 60
 soll "der nächste vollständige löst ihn ab, sonst nichts" "$(zahl --tag home) $(zahl --tag home,unvollstaendig)" "3 1"
 CLOUD_ARCHIV="$T/tage"; FALL=teilweise; sichern home --time "$heute 00:04:00" "$Q"
 soll "Cloud ohne Aufbewahrung bleibt unberührt" "$(zahl --tag home,unvollstaendig)" 1; CLOUD_ARCHIV=""
+
+elif [ "$1" = schaden ]; then
+# Drei Ergebnisse der Archivprüfung: in Ordnung, beschädigt, nicht möglich. Nach einem Schaden wird nichts gelöscht.
+TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; marke="$T/beschaedigt-extern-platte"
+neu heil; head -c 3000000 /dev/urandom > "$Q/daten"; for i in 1 2 3; do command restic backup -q --tag home --time "2025-01-0$i 10:00:00" "$Q"; done
+# Vor 0.17 wartet restic mit --retry-lock, das dauert hier zu lange
+restic() { local kurz=() x; for x in "$@"; do [ "$x" = 10m ] && x=1s; kurz+=("$x"); done; command restic "${kurz[@]}"; }
+archiv_pruefen --read-data >/dev/null; soll "in Ordnung" "$? $(ls "$marke" 2>/dev/null)" "0 "
+RESTIC_PASSWORD=falsch archiv_pruefen >/dev/null; soll "falsches Passwort: nicht möglich" "$? $(ls "$marke" 2>/dev/null)" "2 "
+RESTIC_REPOSITORY="$T/weg" archiv_pruefen >/dev/null; soll "kein Archiv da: nicht möglich" "$?" 2
+RESTIC_REPOSITORY="sftp:127.0.0.1:/x" archiv_pruefen -o sftp.args="-p 9 -oBatchMode=yes" >/dev/null; soll "keine Verbindung: nicht möglich" "$?" 2
+cp -r "$T/heil" "$T/kaputt"      # vor dem Abbruch, der lässt Pakete zurück, die zu keinem Stand gehören
+head -c 60000000 /dev/urandom > "$T/viel"; command restic backup -q --limit-upload 500 "$T/viel" >/dev/null 2>&1 & p=$!
+for _ in {1..100}; do [ -z "$(ls "$T/heil/locks")" ] || break; sleep 0.2; done
+archiv_pruefen >/dev/null; soll "aktive Sperre: nicht möglich" "$? $(grep -c 'already locked' <<< "$PRUEF_GRUND")" "2 1"; kill -KILL "$p"; wait "$p" 2>/dev/null; command restic unlock >/dev/null
+export RESTIC_REPOSITORY="$T/kaputt"; f="$(find "$T/kaputt/data" -type f -size +500k | head -n 1)"
+cp "$f" "$T/gut"; chmod u+w "$f"; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null
+soll "beschädigt" "$(pruefen platte alles | tail -n 1) $(ls "$marke")" "FEHLER im Archiv, bitte nichts Altes löschen! $marke"
+HINWEISE=(); aufraeumen "extern-platte" --keep-last 1; soll "nach einem Schaden wird nichts gelöscht" "$(zahl) $(grep -c 'nicht gelöscht' <<< "${HINWEISE[0]}")" "3 1"
+archiv_pruefen >/dev/null; soll "Prüfung ohne Daten hebt den Schaden nicht auf" "$? $(ls "$marke")" "0 $marke"
+cat "$T/gut" > "$f"; soll "ganz geprüft und heil" "$(pruefen platte alles | tail -n 1) $(ls "$marke" 2>/dev/null)" "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt. "
+aufraeumen "extern-platte" --keep-last 1; soll "danach wird wieder aufgeräumt" "$(zahl)" 1
+
+elif [ "$1" = sperre ]; then
+# Eine Sperre von einem hart beendeten Lauf verschwindet und wird gemeldet, die eines laufenden bleibt
+neu sperre; ZIELNAME=platte; command restic backup -q "$Q"; head -c 60000000 /dev/urandom > "$T/viel"
+langsam() { local vorher; vorher="$(find "$RESTIC_REPOSITORY/locks" -type f | wc -l)"; command restic backup -q --limit-upload 1000 "$T/viel" >/dev/null 2>&1 & p=$!
+  for _ in {1..100}; do [ "$(find "$RESTIC_REPOSITORY/locks" -type f | wc -l)" -le "$vorher" ] || break; sleep 0.2; done; }
+sperren() { find "$RESTIC_REPOSITORY/locks" -type f | wc -l; }
+sperren_weg; soll "ohne Sperre kein Hinweis" "${#HINWEISE[@]}" 0
+langsam; kill -KILL "$p"; wait "$p" 2>/dev/null; soll "harter Abbruch lässt eine Sperre liegen" "$(sperren)" 1
+langsam; sperren_weg; soll "nur die alte ist weg" "$(sperren)" 1
+soll "gemeldet" "${#HINWEISE[@]} $(grep -c 'entfernt: 1\.' <<< "${HINWEISE[0]}")" "1 1"
+kill -KILL "$p"; wait "$p" 2>/dev/null; sperren_weg; soll "zweite auch weg" "$(sperren)" 0
+command restic forget -q --keep-last 5 >/dev/null 2>&1; soll "Aufräumen geht wieder" "$?" 0
+command restic check -q >/dev/null 2>&1; soll "Archivprüfung geht wieder" "$?" 0
+printf '2020-01-01 10:00\t9\talt\n' >> "$T/sperren-entfernt"; soll "im Bericht, nur die letzten 7 Tage" "$(sperren_bericht | grep -c 'platte: 1 alte Sperren') $(sperren_bericht | wc -l)" "2 2"
+HINWEISE=(); RESTIC_REPOSITORY="$T/gibtsnicht" sperren_weg; soll "Fehlschlag warnt" "$(grep -c 'nicht entfernen' <<< "${HINWEISE[0]}")" 1
 
 elif [ "$1" = zwischen ] || [ "$1" = abbruch ]; then
 # Zwischenstände: ab 1,5 MB Neuem alle 1 MB einer. Sonderzeichen in Namen dürfen nichts durcheinanderbringen.

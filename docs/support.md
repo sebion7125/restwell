@@ -6,7 +6,7 @@ Für alle, die jemandem mit einem eingerichteten Rechner helfen, auch für einen
 ## Regeln
 1. **Dort liegen echte Daten.** Erst nur lesen, dann erklären, dann mit Zustimmung ändern. Nichts zum Ausprobieren.
 2. **Nie ohne ausdrückliche Zustimmung des Besitzers:** `platte-neu` und `intern-neu` (löschen die ganze Platte), `restic forget`,
-   `prune`, `unlock`, `init`, `rclone delete`/`purge`, Löschen eines Ordners `restic-archiv`, `entwarnung`, `schluessel-weg`.
+   `prune`, `unlock` (alte Sperren entfernt Restwell vor jedem Lauf selbst), `init`, `rclone delete`/`purge`, Löschen eines Ordners `restic-archiv`, `entwarnung`, `schluessel-weg`.
 3. **Geheimnisse nie zeigen lassen oder abfragen:** restic-Passwort, `/etc/sicherung/passwort`, `cloud.env`, `rclone.conf`,
    `telegram.env`, das Notfallblatt. `passwort-zeigen` und `notfallblatt` nur der Besitzer selbst, die Ausgabe behält er.
 4. **Quellnamen nicht umbenennen,** sonst finden Vergleich und Aufbewahrung die alten Stände nicht mehr.
@@ -54,7 +54,8 @@ Einzelner Auftrag: `journalctl -u sicherung-cloud`, `-u sicherung-taeglich`, `-u
 | Interne Platte in Dolphin nicht mehr am alten Ort | liegt jetzt unter `/mnt/NAME` | dort öffnen. Der Ordner `restic-archiv` ist absichtlich verdeckt |
 | Interne Platte „ohne Schreibrecht“ oder nicht eingehängt | Windows nicht ganz heruntergefahren (Schnellstart) oder Dateisystem beschädigt | Windows ganz herunterfahren, Schnellstart aus. `sudo dmesg` lesen. Reparieren nur mit Zustimmung |
 | Trojaner-Alarm | viele geänderte Dateien, oft eigenes Aufräumen | `sicherung.sh alarm`, mit dem Besitzer durchgehen. **Externe Platte bis dahin nicht anstecken.** `entwarnung` erst, wenn er die Änderungen erklären kann |
-| „FEHLGESCHLAGEN: Archivprüfung“ | beschädigtes Archiv, oft eine sterbende Platte | nichts löschen, nichts reparieren. Zuerst ein zweites Ziel sichern, dann `sudo smartctl -a /dev/sdX` |
+| „Prüfung nicht möglich“ oder „NICHT GEPRÜFT“ | Archiv gesperrt, keine Verbindung oder falsches Passwort. Sagt nichts über den Zustand | Grund steht dahinter. Beheben, dann `sicherung.sh pruefen ZIEL` |
+| „ARCHIV BESCHÄDIGT“ oder „FEHLGESCHLAGEN: Archivprüfung“ | beschädigtes Archiv, oft eine sterbende Platte | nichts löschen, nichts reparieren. Zuerst ein zweites Ziel sichern, dann `sudo smartctl -a /dev/sdX` |
 | Ordner fehlen in der Cloud | `cloud.txt` nennt deutsche Ordnernamen, das System ist anders eingestellt | „Einstellungen“, „Cloud-Auswahl“ |
 
 ## Google-Anmeldung abgelaufen

@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 29.12.2026, Testversion 23. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 29.12.2026, Testversion 24. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -58,6 +58,23 @@ frischen System zurückgeholt:
 - Das Home ist auf allen sechs Systemen gleich zurück
 - Dabei gefunden und behoben: Mit restic 0.16.4 (Ubuntu 24.04) kam das Home gar nicht zurück. Die früheren Prüfungen dort holten nur
   einzelne Dateien und ein Programm zurück und merkten es nicht
+
+Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.4, rclone 1.60):
+- Verbindungstest zu einem SFTP-Speicher: kein Archiv, falsches Passwort und keine Verbindung werden richtig unterschieden. Vorher
+  hieß es immer „Keine Verbindung“. Danach erster Upload bis „fertig“
+- `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
+- Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
+  entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Harter Abbruch und beschädigtes Archiv mit Testversion 24, `tests/vm/harter-abbruch.sh`, auf Ubuntu 24.04 (restic 0.16.4) und 26.04
+(restic 0.18.1), Archiv auf der Systemplatte der VM:
+- Sicherung mittendrin mit SIGKILL beendet: Die nächste Sicherung, die Prüfung von Hand und der Bericht entfernen die alte Sperre.
+  Es steht im Protokoll, in der Meldung am Ende und im Bericht. Danach ist das ganze Archiv lesbar, die Dateien kommen gleich zurück
+- Archivdatei absichtlich beschädigt: Die ganze Prüfung findet es, der Bericht warnt, und es werden keine alten Stände gelöscht. Nach
+  der Reparatur und einer fehlerfreien ganzen Prüfung wird wieder aufgeräumt
+- Externe Platte (virtuell) formatiert, gesichert und geprüft. Dass die Prüfung vor dem Aufräumen kommt, steht nur im Code
+- Nur nachgestellt (`tests/staende.sh`): Prüfung nicht möglich wegen falschem Passwort, fehlendem Archiv, fehlender Verbindung, Sperre
+- Nicht getestet: echter Stromausfall, Verbindung reißt mitten in einer Prüfung ab, beschädigtes Archiv in der Cloud
 
 Entfernen mit Zwischenständen von Testversion 22, `tests/vm/deinstallieren.sh`:
 - Bei laufendem Upload und bei falschem Passwort bleibt alles, wie es ist, die Zeitgeber laufen weiter

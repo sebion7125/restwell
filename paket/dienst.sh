@@ -149,6 +149,46 @@ liste_lesen() {   # Datei ohne Kommentare und Leerzeilen, nur vorhandene Pfade
   done < "$KONF_DIR/$1"
 }
 
+sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten), bleibt seine Sperre liegen und blockiert Aufräumen und Prüfung
+  # unlock entfernt nur Sperren, deren Prozess nicht mehr läuft oder die älter als 30 Minuten sind (laufende werden erneuert).
+  # Sicherungsdaten fasst es nicht an, deshalb gilt es auch für die Cloud. Nie --remove-all, das nähme auch laufende.
+  local n aus merker="$STATUS_DIR/sperren-entfernt"
+  if ! aus="$(restic unlock 2>&1)"; then
+    HINWEISE+=("$(txt '⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s' "$(tail -n 1 <<< "$aus")")")
+    log "${HINWEISE[-1]}"; return 0
+  fi
+  n="$(sed -n 's/.*removed \([1-9][0-9]*\) lock.*/\1/p' <<< "$aus")"      # seit 0.15 nur, wenn wirklich etwas entfernt wurde
+  [ -n "$n" ] || return 0
+  printf '%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$n" "$ZIELNAME" >> "$merker"      # für den Bericht
+  HINWEISE+=("$(txt 'Alte Sperren im Archiv entfernt: %s. Ein früherer Lauf wurde angehalten oder hart beendet, zum Beispiel durch einen Stromausfall' "$n")")
+  log "${HINWEISE[-1]}"
+}
+
+schaden_marke() {   # Datei, die an einen festgestellten Schaden in diesem Archiv erinnert
+  if in_der_cloud; then echo "$STATUS_DIR/beschaedigt-cloud"
+  elif [ "$RESTIC_REPOSITORY" = "${INNEN:-}" ]; then echo "$STATUS_DIR/beschaedigt-taeglich"
+  else echo "$STATUS_DIR/beschaedigt-extern-${EXTERN_NAME:-}"; fi
+}
+
+archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
+  # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
+  local rc marke; marke="$(schaden_marke)"; PRUEF_GRUND=""
+  restic check --retry-lock 10m "$@" 2>&1 | tee "$TMP/check"; rc="${PIPESTATUS[0]}"
+  if [ "$rc" = 0 ]; then
+    # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
+    if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke"; fi
+    return 0
+  fi
+  PRUEF_GRUND="$(grep -m 1 -E 'already locked by|^Fatal' "$TMP/check" | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
+  if grep -qE 'repository contains errors|LoadIndex returned errors|ciphertext verification failed|invalid data returned' "$TMP/check"; then
+    # Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
+    if ! restic cat config --no-lock >/dev/null 2>&1; then PRUEF_GRUND="$(txt 'Die Verbindung zum Archiv ist abgebrochen.')"; return 2; fi
+    if [[ "$RESTIC_REPOSITORY" != /* ]] && ! grep -qiE 'does not match|invalid data|ciphertext verification|does not exist|not found|missing' "$TMP/check"; then return 2; fi
+    date '+%F %H:%M' > "$marke"; return 1
+  fi
+  return 2
+}
+
 archiv_bereit() {   # legt das Archiv beim ersten Mal an
   [ -r "$PASSWORTDATEI" ] || abbruch "$(txt 'Passwortdatei fehlt, bitte install.sh ausführen.')"
   if [ ! -f "$RESTIC_REPOSITORY/config" ]; then
@@ -157,8 +197,10 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
     fi
     log "$(txt 'Lege neues Archiv an: %s' "$RESTIC_REPOSITORY")"
     restic init || abbruch "$(txt 'Archiv konnte nicht angelegt werden.')"
+    rm -f "$(schaden_marke)"      # der gehörte zu einem anderen Archiv
   fi
   restic cat config >/dev/null || abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"
+  sperren_weg
 }
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
@@ -292,8 +334,9 @@ zwischenstaende() {   # zwischenstaende NAME GRENZE LISTE SICHERN [Optionen und 
   rm -rf "$d"; mkdir "$d" || return 0
   f="$(letzter_stand "$name")"
   if [ -n "$f" ]; then
-    seit="$(restic snapshots --json --no-lock "$f" 2>/dev/null | python3 -Ic 'import datetime,json,sys
-print(datetime.datetime.fromisoformat(json.load(sys.stdin)[0]["time"]).timestamp())' 2>/dev/null)" || return 0
+    seit="$(restic snapshots --json --no-lock "$f" 2>/dev/null | python3 -Ic 'import datetime,json,re,sys
+t = re.sub(r"\.\d+", "", json.load(sys.stdin)[0]["time"]).replace("Z", "+00:00")      # so kann es auch Python vor 3.11
+print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
   fi
   if [ -z "$(letzter_stand "$name-teil")" ]; then rm -f "$merk"; fi
   phase "$(txt 'Prüfe, wie viel neu ist: %s' "$name")"
@@ -389,6 +432,10 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
   if [ -e "$ALARM" ]; then
     log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 0
   fi
+  if [ -e "$(schaden_marke)" ]; then
+    HINWEISE+=("$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")")
+    log "${HINWEISE[-1]}"; return 0
+  fi
   if [ -n "$UNMARKIERT" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 0; fi
   if [ ! -e "$marke" ]; then touch "$marke"
   elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
@@ -400,7 +447,7 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
 abschluss() {   # abschluss NAME
   local text
   if [ ${#FEHLER[@]} -gt 0 ]; then
-    text="$(txt '%s FEHLGESCHLAGEN:' "$1")"$'\n'"$(printf '%s\n' "${FEHLER[@]}")"
+    text="$(txt '%s FEHLGESCHLAGEN:' "$1")"$'\n'"$(printf '%s\n' "${FEHLER[@]}" "${HINWEISE[@]}")"
     melden fehler "$text"; return 1
   fi
   date '+%F %T' > "$STATUS_DIR/zuletzt-$2"
@@ -579,9 +626,16 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
   done
   exec 8> "$STATUS_DIR/sperre$sperre"
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
-  elif restic check --retry-lock 10m --read-data-subset="$menge" >"$TMP/check" 2>&1; then
-    sag '✅ Prüfung bestanden (%s gelesen)' "$menge"
-  else sag '❌ PRÜFUNG FEHLGESCHLAGEN'; cat "$TMP/check" >&2; fi
+  else
+    ZIELNAME="$titel" sperren_weg >/dev/null
+    archiv_pruefen --read-data-subset="$menge" >/dev/null
+    case $? in
+      0) if [ -e "$(schaden_marke)" ]; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen' "$menge" "$(cat "$(schaden_marke)")"
+        else sag '✅ Prüfung bestanden (%s gelesen)' "$menge"; fi ;;
+      1) sag '❌ ARCHIV BESCHÄDIGT. Bitte nichts Altes löschen'; cat "$TMP/check" >&2 ;;
+      *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; cat "$TMP/check" >&2 ;;
+    esac
+  fi
   exec 8>&-
 }
 
@@ -617,6 +671,14 @@ bericht_text() {
   echo
   z="$(stat -c %y "$SYSTEMTEIL/stand" 2>/dev/null)"
   alter "$z" 7; sag '%s Systemteil: %s' "$ZEICHEN" "$ALTER"
+  sperren_bericht
+}
+
+sperren_bericht() {   # was sperren_weg in den letzten 7 Tagen entfernt hat
+  local wann n wo ab; ab="$(date -d '7 days ago' '+%F %H:%M')"
+  while IFS=$'\t' read -r wann n wo; do
+    if [[ "$wann" > "$ab" ]]; then sag 'ℹ️ %s, %s: %s alte Sperren entfernt, weil ein früherer Lauf angehalten oder hart beendet wurde' "$wann" "$wo" "$n"; fi
+  done < <(tail -n 20 "$STATUS_DIR/sperren-entfernt" 2>/dev/null)
 }
 
 cloud_platz() {   # freier Platz des Cloudspeichers, soweit der Anbieter ihn verrät (SSH und rclone)
@@ -678,10 +740,14 @@ lauf_extern() {
   melden info "$(txt 'Sicherung auf "%s" läuft, Platte bitte nicht abziehen.' "$EXTERN_NAME")"
   for q in $EXTERN_QUELLEN; do quelle_sichern "$q"; done
   sonderfaelle
-  aufraeumen "extern-$EXTERN_NAME" "${BEHALTEN_EXTERN[@]}"
   log "$(txt 'Prüfe die Struktur des Archivs ...')"
   phase "$(txt 'Prüfe das Archiv')"
-  restic check --retry-lock 10m || FEHLER+=("$(txt 'Archivprüfung')")
+  archiv_pruefen
+  case $? in      # erst prüfen, dann löschen
+    0) aufraeumen "extern-$EXTERN_NAME" "${BEHALTEN_EXTERN[@]}" ;;
+    1) FEHLER+=("$(txt 'Archivprüfung: Das Archiv ist beschädigt. Alte Stände bleiben stehen')") ;;
+    *) HINWEISE+=("$(txt '⚠️ Die Archivprüfung war nicht möglich, über den Zustand des Archivs sagt das nichts. Alte Stände bleiben diesmal stehen: %s' "$PRUEF_GRUND")") ;;
+  esac
   df -B1 --output=size,avail "$EXTERN_ORT" | tail -n 1 > "$STATUS_DIR/platz-extern-$EXTERN_NAME"
   abschluss "$(txt 'Sicherung auf "%s"' "$EXTERN_NAME")" "extern-$EXTERN_NAME"
 }
@@ -778,7 +844,7 @@ print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].sta
 cloud_gewechselt() {   # anderer Anbieter oder Ordner: Was über das alte Archiv gemerkt ist, gilt für das neue nicht
   local merker="$STATUS_DIR/cloud-angelegt"
   [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
-  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt}
+  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud}
 }
 
 lauf_cloud() {
@@ -814,6 +880,7 @@ lauf_cloud() {
     fi
     restic init || abbruch "$(txt 'Cloudarchiv konnte nicht angelegt werden.')"
   fi
+  sperren_weg
   cloud_kennung > "$STATUS_DIR/cloud-angelegt"
   if [ -n "$neu" ]; then melden info "$(txt 'Sicherung in die Cloud läuft.')"; else log "$(txt 'Setze die Cloudsicherung fort.')"; fi
   netz_mounts "$TMP/cloud" > "$TMP/netz"
@@ -849,8 +916,8 @@ status() {   # status [cloud]
   echo '[]' > "$TMP/snap"; : > "$TMP/platz"
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
-      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>/dev/null || rc=$?
-        case "$rc" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
+      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>"$TMP/snap-fehler" || rc=$?
+        case "$(restic_grund "$rc" "$TMP/snap-fehler")" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
       ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
     else echo '"aus"' > "$TMP/snap"; fi
   elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
@@ -903,12 +970,20 @@ entwarnung() {
 }
 
 pruefen() {   # pruefen ZIEL [alles]; ohne "alles" nur eine Stichprobe der Daten
+  ZIELNAME="$1" sperren_weg      # sonst sähe eine alte Sperre wie ein Fehler im Archiv aus
+  local rc=0 opt=(--read-data-subset=5G)
+  if [ "$1" = cloud ]; then opt=(--read-data-subset=500M); fi   # muss heruntergeladen werden
   if [ "${2:-}" = alles ]; then
+    opt=(--read-data)
     log "$(txt 'Lese das ganze Archiv ein und vergleiche alle Prüfsummen. Das kann Stunden dauern.')"
-    if restic check --read-data; then sag 'BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt.'
-    else sag 'FEHLER im Archiv, bitte nichts Altes löschen!'; return 1; fi
-  elif [ "$1" = cloud ]; then restic check --read-data-subset=500M   # muss heruntergeladen werden
-  else restic check --read-data-subset=5G; fi
+  fi
+  archiv_pruefen "${opt[@]}" || rc=$?
+  case "$rc" in
+    0) if [ "${2:-}" = alles ]; then sag 'BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt.'; else sag 'BESTANDEN: Die Stichprobe ist lesbar und unbeschädigt.'; fi ;;
+    1) sag 'FEHLER im Archiv, bitte nichts Altes löschen!' ;;
+    *) sag 'NICHT GEPRÜFT, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND" ;;
+  esac
+  return "$rc"
 }
 
 probe() {   # probe ZIEL [ORDNER]: Ordner zurückholen und mit dem Original vergleichen
@@ -948,7 +1023,7 @@ cloud_test() {   # Verbindung prüfen, ohne etwas anzulegen
   # mit Zeitgrenze, restic selbst versucht es sonst eine Viertelstunde lang
   # shellcheck disable=SC2033
   timeout 60 restic "${opt[@]}" cat config --no-lock >/dev/null 2>"$TMP/fehler" || rc=$?
-  case "$rc" in
+  case "$(restic_grund "$rc" "$TMP/fehler")" in
     0) sag 'Die Verbindung steht. Dort liegt schon ein Archiv, und das Passwort passt.' ;;
     10) sag 'Die Verbindung steht. Dort liegt noch kein Archiv, es wird bei der ersten Sicherung angelegt.' ;;
     12) sag 'Die Verbindung steht, aber das Archiv dort hat ein anderes Passwort.'; return 1 ;;
