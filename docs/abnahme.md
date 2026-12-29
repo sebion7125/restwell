@@ -33,7 +33,18 @@ Alle Distributionen mit Zwischenständen von Testversion 21 und 22, je eine fris
 - Bestanden: Ubuntu 26.04, Ubuntu 24.04 (restic 0.16.4), Debian 13, Fedora 44 mit SELinux (restic 0.19.1), Arch und openSUSE Tumbleweed mit SELinux
 - Dabei gefunden und behoben: SELinux ließ den Dienst nicht starten, `wiederherstellen.sh` öffnete kein Archiv auf der Systemplatte.
   Nur auf openSUSE beim Zurückholen des Systems: `tar` lief endlos, falscher Alarm zu den sudo-Regeln, SELinux-Kennzeichen fehlten
-- Nicht dabei: externe Platten, VeraCrypt, Cloud, Bedienung der Oberfläche, Snap- und Flatpak-Programme, neues System auf leerer Platte
+- Nicht dabei: externe Platten, VeraCrypt, Cloud, Bedienung der Oberfläche, Snap- und Flatpak-Programme, neues System auf leerer Platte (für Ubuntu 26.04 siehe unten)
+
+Linux neu aufsetzen mit Testversion 22, Ubuntu 26.04, `tests/vm/neuaufsetzen.sh`: Ein eingerichteter Rechner sichert auf eine externe
+ext4-Platte, sie kommt an ein frisch aufgesetztes System, dort weiter nach der Anleitung, mit Passwortabfrage im Terminal und Neustart:
+- Zurück und startbar: GIMP und VLC, VS Code aus fremder Paketquelle, Snap (btop, hello-world, nvim als „classic“), Flatpak (eins fürs
+  System, eins nur für den Benutzer). Ein von Hand installiertes `.deb` ist auch wieder da
+- Einstellungen: eigener Dienst läuft, sudo- und udev-Regel, sysctl, Cron, `/opt`, Gruppe
+- Home: alle 2838 Dateien mit gleichem Inhalt, gleichen Rechten, Zeiten und Verweisen
+- Restwell neu installiert: Einstellungen noch da, sichert ins alte Archiv weiter, Archivprüfung ohne Fehler
+- Nicht dabei: grafischer Desktop (Programme nur mit einem kurzen Befehl gestartet), der Installer vom USB-Stick (stattdessen das
+  Cloud-Abbild), VeraCrypt, Docker, Cloud als Quelle, echte Hardware. Erweiterungen von VS Code fehlten schon auf dem alten Rechner,
+  weil der Test sie nicht installiert bekam. Er merkt das jetzt, ist damit aber noch nicht wieder gelaufen
 
 Entfernen mit Zwischenständen von Testversion 22, `tests/vm/deinstallieren.sh`:
 - Bei laufendem Upload und bei falschem Passwort bleibt alles, wie es ist, die Zeitgeber laufen weiter

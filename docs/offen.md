@@ -11,7 +11,7 @@
 - Update als Ganzes umschalten: Heute wird jede Datei einzeln in einem Zug ersetzt. Bricht die Installation mittendrin ab, liegen
   alte und neue Dateien nebeneinander, bis man sie noch einmal startet
 - Andere Distributionen als Ubuntu auf echten Rechnern, dort besonders externe Platten, VeraCrypt und die Oberfläche von Hand
-- Snap- und Flatpak-Programme mit echten Paketen zurückholen
+- „Linux neu aufsetzen“ mit grafischem Desktop, Docker und Cloud als Quelle, auf echter Hardware und auf anderen Distributionen
 - Oberfläche auf Englisch bei deutschem System: Monatsnamen kommen vom System („25 Dez 2026“)
 - Monatliche automatische Probe-Wiederherstellung
 - Berichte auf Wunsch an einen Helfer

@@ -21,6 +21,7 @@ Nötig sind systemd und eine der Paketverwaltungen `apt`, `dnf`, `pacman` oder `
 | System | Getestet |
 |---|---|
 | Kubuntu 26.04 | auf echten Rechnern, Laptop und Desktop |
+| Ubuntu 26.04 | in virtuellen Maschinen: wie unten, dazu ein frisches System von einer externen Platte wiederhergestellt, mit Programmen aus Paketquellen, Snap und Flatpak |
 | Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtuellen Maschinen: installieren, sichern, Archiv prüfen, Dateien und ein Programm zurückholen, Restwell entfernen |
 | andere mit diesen Paketverwaltungen, zum Beispiel Linux Mint | nein, müsste aber gehen |
 | ohne systemd (Alpine, Void, Devuan), mit schreibgeschütztem System (Silverblue, SteamOS), NixOS, Windows | geht nicht |
