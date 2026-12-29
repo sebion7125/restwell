@@ -61,7 +61,7 @@ You need systemd and one of the package managers `apt`, `dnf`, `pacman` or `zypp
 |---|---|
 | Kubuntu 26.04 | on real computers, a laptop and a desktop |
 | Ubuntu 26.04 | in virtual machines: as below, plus a fresh system restored from an external drive, with programs from package sources, Snap and Flatpak |
-| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtual machines: install, back up, check the archive, restore files and a program, remove Restwell |
+| Ubuntu 24.04, Debian 13, Fedora 44, Arch, openSUSE Tumbleweed | in virtual machines: install, back up, check the archive, restore the home folder and programs on a fresh system, remove Restwell |
 | others with these package managers, such as Linux Mint | no, but should work |
 | without systemd (Alpine, Void, Devuan), with a read-only system (Silverblue, SteamOS), NixOS, Windows | does not work |
 

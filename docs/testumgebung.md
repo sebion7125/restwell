@@ -11,6 +11,7 @@ Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht i
 | `distributionen.sh [NAME]...` | Wegwerf-Umgebung | alle Distributionen nebeneinander: Abbild laden, VM anlegen, die drei Prüfungen darunter. Mit `/dev/kvm` (Hardwarebeschleunigung) schnell |
 | `distribution.sh PAKET` | VM, root | ganzer Durchlauf auf einer frischen Distribution, auch mit fertigen Cloud-Abbildern (Fedora, Arch, openSUSE) |
 | `distribution-zurueck.sh PROGRAMM` | VM, root | danach: Programm entfernen und mit `wiederherstellen.sh` zurückholen |
+| `eigene-pakete.sh [NAME]...` | Wegwerf-Umgebung | von Hand installierte Pakete mit je zwei VMs: sichern, auf frischem System zurückholen, vergleichen. Die Pakete legt man selbst nach `VM_ORDNER/pakete` |
 | `neuaufsetzen.sh` | Wegwerf-Umgebung | Ernstfall mit zwei VMs (Ubuntu 26.04): sichern, Platte umstecken, frisches System wiederherstellen |
 | `deinstallieren.sh PAKET` | VM, root | nach `distribution.sh`: entfernen, wieder installieren, ganz entfernen, neu einrichten |
 | `helfer-test.sh` | VM, root | Attrappen für `pkexec` und `kdialog`, SFTP-Speicher auf Port 23 |

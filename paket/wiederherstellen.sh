@@ -328,7 +328,9 @@ if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
   sag 'Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten.'
 fi
 if frage "$(txt 'Home jetzt zurückspielen?')"; then
-  restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" --overwrite if-changed \
+  # Gleiche Dateien überspringen kann restic erst ab 0.17. Ältere (Ubuntu 24.04) kennen die Option nicht und ersetzen immer alles
+  ueber=(); if grep -q -- --overwrite <<< "$(restic restore --help 2>&1)"; then ueber=(--overwrite if-changed); fi
+  restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" "${ueber[@]}" \
     || offen "$(txt 'Beim Zurückspielen des Home gab es Fehler')"
   if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid")" != "$(id -u)" ]; then sudo chown -R "$(id -u):$(id -g)" "$HOME"; fi
   if command -v restorecon >/dev/null; then sudo restorecon -R "$HOME" 2>/dev/null; fi

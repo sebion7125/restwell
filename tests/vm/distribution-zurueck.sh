@@ -21,9 +21,12 @@ paket an; soll "Programm installiert" "$(da)" da
 systemctl start sicherung-system.service
 soll "gesichert" "$(laeuft sicherung-taeglich)" success
 paket weg; soll "Programm entfernt" "$(da)" weg
+summe() { (cd "$heim/Dokumente" && cat x/*.txt gross.bin | LC_ALL=C sha256sum) 2>&1; }
+vorher="$(summe)"; rm -rf "${heim:?}/Dokumente/x"; echo kaputt > "$heim/Dokumente/gross.bin"      # gelöscht und verändert
 a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh /var/lib/sicherung/archiv/restic-archiv" 2>&1)"
 echo "$a" | tail -n 40
 soll "Programm wieder da" "$(da)" da
+soll "Home wieder da" "$(summe)" "$vorher"
 soll "Ablauf fertig" "$a" "=== Fertig ==="
 soll "sudo-Regeln" "$(for d in /etc/sudoers.d/*; do visudo -cf "$d" >/dev/null || echo "$d fehlerhaft"; done; ! grep sudo-Regeln ~test/wiederherstellung-offen.txt && echo gut)" gut
 soll "Dienst läuft danach" "$(laeuft sicherung-taeglich)" success

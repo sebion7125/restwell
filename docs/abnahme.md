@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 28.12.2026, Testversion 22. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 29.12.2026, Testversion 23. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -47,6 +47,17 @@ ext4-Platte, sie kommt an ein frisch aufgesetztes System, dort weiter nach der A
 - Nicht dabei: grafischer Desktop (Programme nur mit einem kurzen Befehl gestartet), der Installer vom USB-Stick (stattdessen das
   Cloud-Abbild), VeraCrypt, Docker, Cloud als Quelle, echte Hardware. Erweiterungen von VS Code fehlten schon auf dem alten Rechner,
   weil der Test sie nicht installiert bekam. Er merkt das jetzt, ist damit aber noch nicht wieder gelaufen
+
+Von Hand installierte Pakete mit Testversion 23, `tests/vm/eigene-pakete.sh`: auf einem alten System installiert, gesichert, auf einem
+frischen System zurückgeholt:
+- Ubuntu 26.04, Ubuntu 24.04 und Debian 13: vier große Programme direkt vom Hersteller, eins davon mit eigenem Dienst. Alle wieder da,
+  in gleicher Version, jede Datei mit gleichem Inhalt, gleichen Rechten und Eigentümern. Der Dienst läuft, die Programme starten
+  (ohne Bildschirm, zwei davon nur mit der Versionsabfrage)
+- Fedora 44, openSUSE Tumbleweed und Arch: Restwell sichert solche Pakete dort nicht. Gibt es sie in keiner Paketquelle, stehen sie
+  nach dem Zurückholen vollzählig in der Liste der offenen Punkte
+- Das Home ist auf allen sechs Systemen gleich zurück
+- Dabei gefunden und behoben: Mit restic 0.16.4 (Ubuntu 24.04) kam das Home gar nicht zurück. Die früheren Prüfungen dort holten nur
+  einzelne Dateien und ein Programm zurück und merkten es nicht
 
 Entfernen mit Zwischenständen von Testversion 22, `tests/vm/deinstallieren.sh`:
 - Bei laufendem Upload und bei falschem Passwort bleibt alles, wie es ist, die Zeitgeber laufen weiter

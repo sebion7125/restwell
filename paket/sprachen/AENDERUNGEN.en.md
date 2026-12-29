@@ -2,6 +2,11 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 23)
+- Fixed: On systems with restic older than version 0.17, for example Ubuntu 24.04, "Reinstalling Linux" did not restore the home
+  folder. Programs and settings came back, your own files did not, and the list of open items only said that there were errors while
+  restoring the home folder. The backups themselves are fine and can now be restored completely
+
 ## Fassung 19 (Testversion 22)
 - New: Restwell can be removed again, under "Settings", "Remove" or with `sicherung.sh deinstallieren`. Archives always stay where
   they are, on drives and in the cloud

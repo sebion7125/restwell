@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 28 Dec 2026, test version 22. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 29 Dec 2026, test version 23. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -49,6 +49,17 @@ prompts in the terminal and a restart:
 - Not covered: graphical desktop (programs were only started with a short command), the installer from a USB stick (the cloud image was
   used instead), VeraCrypt, Docker, cloud as the source, real hardware. VS Code extensions were already missing on the old computer
   because the test failed to install them. The test now notices this, but has not been run again since
+
+Packages installed by hand with test version 23, `tests/vm/eigene-pakete.sh`: installed on an old system, backed up, restored on a
+fresh system:
+- Ubuntu 26.04, Ubuntu 24.04 and Debian 13: four large programs straight from their vendors, one of them with its own service. All of
+  them are back in the same version, every file with the same content, permissions and owners. The service is running, the programs
+  start (without a screen, two of them only with the version query)
+- Fedora 44, openSUSE Tumbleweed and Arch: Restwell does not back up such packages there. If no package source has them, all of them
+  are in the list of open items after restoring
+- The home folder came back identical on all six systems
+- Found and fixed along the way: With restic 0.16.4 (Ubuntu 24.04), the home folder was not restored at all. The earlier tests there
+  only restored single files and one program and did not notice
 
 Removal with interim builds of test version 22, `tests/vm/deinstallieren.sh`:
 - During an upload, or with a wrong password, everything stays as it is and the timers keep running

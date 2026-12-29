@@ -1,5 +1,10 @@
 # Änderungen
 
+## Fassung 19 (Testversion 23)
+- Behoben: Auf Systemen mit restic vor Version 0.17, zum Beispiel Ubuntu 24.04, holte „Linux neu aufsetzen“ das Home nicht zurück.
+  Programme und Einstellungen kamen, die eigenen Dateien nicht, und in der Liste der offenen Punkte stand nur „Beim Zurückspielen
+  des Home gab es Fehler“. Die Sicherungen selbst sind in Ordnung und lassen sich jetzt ganz zurückholen
+
 ## Fassung 19 (Testversion 22)
 - Neu: Restwell lässt sich wieder entfernen, unter „Einstellungen“, „Entfernen“ oder mit `sicherung.sh deinstallieren`. Archive
   bleiben immer liegen, auf Platten und in der Cloud
