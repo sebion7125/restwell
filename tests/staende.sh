@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Mit echtem restic und den echten Funktionen aus dem Paket: unvollständige Stände, Vergleich vor der externen Platte,
 # mehrere Rechner in einem Archiv, Systemteil in einem Zug, passende Stände bei der Wiederherstellung.
-# shellcheck disable=SC1090,SC2034,SC2317,SC2030,SC2031
+# shellcheck disable=SC1090,SC2034,SC2317,SC2030,SC2031,SC2119,SC2120
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen stand_finden vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -34,6 +34,7 @@ restic() {
   fi
   command restic "$@"
 }
+TMP="$T"; NEU_STAND=""
 neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; UNVERGLICHEN=""; ZWISCHEN_FERTIG=(); LUECKE=""; UNVOLL=""; FALL=gut; }
 zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
@@ -121,6 +122,49 @@ lauf "$T/c1" "$T/c2"; soll "nie dagewesen: nur ein Hinweis" "${#HINWEISE[@]} $(v
 mv "$T/c2" "$T/weg"; lauf "$T/c1"; soll "verschwunden: unvollständig, mit Warnung" "$(grep -c 'zuletzt noch dabei' <<< "${HINWEISE[0]}") $UNVOLL $(voll)" "1  cloud  1 1"
 lauf "$T/c1"; soll "bleibt so" "$(voll)" "1 1"
 sed -i '/c2$/d' "$T/cloud.txt"; lauf "$T/c1"; soll "aus der Auswahl genommen: wieder vollständig" "$(voll)" "1 0"
+
+gleich="$(voll)"; cloud_unterbrochen() { echo "$1" > "$T/unterbrochen"; exit 1; }; echo "$T/c2" >> "$T/cloud.txt"
+( restic() { return 1; }; HINWEISE=(); LUECKE=""; cloud_luecken; echo weiter > "$T/weiter" )
+soll "Liste nicht lesbar: unterbrechen statt bestätigen" "$([ -e "$T/unterbrochen" ] && echo ja) $([ -e "$T/weiter" ] && echo weiter) $(voll)" "ja  $gleich"
+
+elif [ "$1" = zustand ] || [ "$1" = nachholen ] || [ "$1" = vermerk ]; then
+# Eine ausstehende oder gescheiterte Prüfung gilt nie durch einen weiteren Fehler als erledigt
+TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; KONF_DIR="$T"; LIB="$PAKET"; : > "$T/container"; : > "$T/fuse"; : > "$T/ausschluss.txt"
+merker() { find "$T" -maxdepth 1 -name 'vergleich-offen*' | wc -l; }; alarme() { if [ -e "$T/alarme" ]; then wc -l < "$T/alarme"; else echo 0; fi; }
+lauf() { HINWEISE=(); FEHLER=(); UNVERGLICHEN=""; UNMARKIERT=""; UNVOLL=""; ZWISCHEN_FERTIG=(); sleep 1.1; }
+echt="$(declare -f restic)"; eval "echt_$echt"
+if [ "$1" = zustand ]; then
+# Uhr zurückgestellt: Bestätigt wird der neue Stand, nicht der zeitlich neueste
+neu uhr; command restic backup -q --host "$RECHNER" --tag home --tag unbestaetigt --time "2025-01-01 12:00:00" "$Q"; sichern home --time "2025-01-01 11:00:00" "$Q"
+soll "Uhr zurück: der richtige Stand ist bestätigt" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["quellen"].get("home","")[11:16], d["unvollstaendig"].get("home","")[11:16])')" "11:00 12:00"
+FORT="$T/fort"; phase() { :; }; FORTSCHRITT="$PAKET/fortschritt.py"; sichern home "$Q" >/dev/null; soll "Kennung auch mit Anzeige" "${#NEU_STAND}" 64
+echo 'raise SystemExit(1)' > "$T/kaputt.py"; FORTSCHRITT="$T/kaputt.py"; sichern home "$Q" >/dev/null; soll "und wenn die Anzeige ausfällt" "${#NEU_STAND} ${#FEHLER[@]}" "64 0"; FORT=""; FORTSCHRITT=""
+# Vergleich scheitert, danach lässt sich auch die Liste nicht lesen: Der erste Vergleichsstand bleibt vorgemerkt
+neu kette; rm -f "$T"/alarme; mkdir "$Q/viele"; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; normal home "$Q"; rm -r "$Q/viele"
+lauf; restic() { [ "$1" != diff ] || return 1; echt_restic "$@"; }; normal home "$Q"; eval "$echt"
+lauf; b="$(letzter_stand home)"; sichern home "$Q"; restic() { [ "$1" != snapshots ] || return 1; echt_restic "$@"; }; vergleichen home "$b"; eval "$echt"
+soll "zweiter Fehler: Vergleich bleibt offen, kein Alarm verschluckt" "$(merker) $(alarme)" "1 0"
+lauf; aufraeumen x --keep-last 1; soll "Quelle nicht an der Reihe: wird vor dem Löschen nachgeholt" "$(merker) $(alarme)" "0 1"
+elif [ "$1" = nachholen ]; then
+neu liegt; rm -f "$T"/alarme; mkdir "$Q/viele"; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; normal home "$Q"; rm -r "$Q/viele"
+restic() { [ "$1" != diff ] || return 1; echt_restic "$@"; }; lauf; normal home "$Q"; lauf; aufraeumen x --keep-last 1
+soll "Nachholen scheitert: nichts gelöscht" "$(zahl --tag home) $(merker) $(grep -c Trojaner <<< "${HINWEISE[*]}")" "2 1 1"; eval "$echt"
+rm -f "$T"/vergleich-offen*; lauf; mkdir "$Q/viele"; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; normal home "$Q"; rm -r "$Q/viele"; rm -f "$T/alarme"; lauf
+: > "$T/einmal"; restic() { if [ "$1" = snapshots ] && [ -e "$T/einmal" ]; then rm "$T/einmal"; return 1; fi; echt_restic "$@"; }; normal home "$Q"; eval "$echt"
+soll "voriger Stand anfangs nicht feststellbar: trotzdem verglichen" "$(alarme) $(merker)" "1 0"
+else
+# Der vorgemerkte Stand bekommt durch das Bestätigen eine neue Kennung
+neu kennung; rm -f "$T"/alarme; mkdir "$Q/viele"; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done
+restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; lauf; normal home "$Q"; rm -r "$Q/viele"
+restic() { case "$1" in tag|diff) return 1 ;; esac; echt_restic "$@"; }; lauf; normal home "$Q"; eval "$echt"; bestaetigen; lauf; normal home "$Q"
+soll "neue Kennung wird gefunden" "$(alarme) $(merker)" "1 0"
+# Bestätigen scheitert: nichts löschen, auch keine Zwischenstände, und die Platte ist nicht grün
+neu vermerk; rm -f "$T"/alarme; normal home "$Q"; lauf; normal home "$Q"; TAG=home-teil sichern home "$Q"; lauf
+restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; normal home "$Q"; aufraeumen x --keep-last 1; eval "$echt"
+soll "Vermerk fehlt: alles bleibt, mit Hinweis" "$(zahl --tag home) $(zahl --tag home-teil) $(grep -c 'noch nicht als vollständig bestätigt' <<< "${HINWEISE[*]}")" "3 1 1"
+soll "Bericht: Platte gelb" "$(EXTERNE=("platte|x|home"); I_NAME=""; date '+%F %T' > "$T/zuletzt-extern-platte"; SYSTEMTEIL="$T/x"; bericht_text | grep -c '^⚠️ platte: .*noch nicht als vollständig')" 1
+bestaetigen; lauf; ZWISCHEN_FERTIG=(home); aufraeumen x --keep-last 1; soll "danach wird wieder aufgeräumt" "$(zahl --tag home) $(zahl --tag home-teil)" "1 0"
+fi
 
 elif [ "$1" = sperre ]; then
 # Eine Sperre von einem hart beendeten Lauf verschwindet und wird gemeldet, die eines laufenden bleibt
@@ -278,6 +322,10 @@ soll "gleiche Sekunde: der spätere" "$(waehle "" | cut -d' ' -f1)" e9h; liste="
 ordner() { ARBEIT="$T/arbeit"; source <(sed -n '/^A="\${ARBEIT/,/^A="\$(mktemp/p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$A"; }
 eins="$(ordner)"; mkdir "$eins/deb"; touch "$eins/deb/alt.deb"; zwei="$(ordner)"
 soll "zweiter Durchlauf sieht nichts vom ersten" "$(ls "$zwei") $(ls "$eins/deb")" " alt.deb"
+# Auch das alte /etc: Ein Dienst aus dem ersten Versuch darf beim zweiten nicht wieder auftauchen
+sudo() { "$@"; }; offen() { echo "offen: $1"; }; W="$T/w"; S="$T/s"; mkdir -p "$W/root" "$S" "$T/e1/etc/systemd/system" "$T/e2/etc/systemd/system"; : > "$T/e1/etc/systemd/system/alt.service"; : > "$T/e2/etc/systemd/system/neu.service"
+altes_etc() { tar cf "$S/dateien.tar" -C "$1" etc; source <(sed -n '/^  T="\$(sudo mktemp/,/^  sudo tar xpf .*--strip-components=1 etc/p' "$PAKET/wiederherstellen.sh"); ls "$T/systemd/system"; }
+soll "altes /etc: jeder Versuch für sich" "$( (altes_etc "$T/e1") | tail -n 1) $( (altes_etc "$T/e2") | tail -n +2 | paste -sd ' ')" "alt.service neu.service"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
 soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
 soll "Ausnahmen gab es damals noch nicht: die ersten danach" "$(waehle e1)" "e1h e1s e2a"

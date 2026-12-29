@@ -2489,6 +2489,10 @@ msgid "\nBeim letzten Mal unvollständig: "
 msgstr "\nIncomplete last time: "
 
 #: oberflaeche.py
+msgid "Noch nicht als vollständig bestätigt. Das holt die nächste Sicherung nach."
+msgstr "Not yet confirmed as complete. The next backup will catch up on this."
+
+#: oberflaeche.py
 msgid "Telegram ist eingerichtet."
 msgstr "Telegram is set up."
 
@@ -2925,10 +2929,6 @@ msgid "Unvollständig"
 msgstr "Incomplete"
 
 #: oberflaeche.py
-msgid "In Ordnung"
-msgstr "OK"
-
-#: oberflaeche.py
 msgid "vollständig {0}, danach nur unvollständig: {1}"
 msgstr "complete {0}, since then only incomplete: {1}"
 
@@ -3007,6 +3007,10 @@ msgstr " “{0}”"
 #: oberflaeche.py
 msgid "Bestätigung fehlt"
 msgstr "Confirmation missing"
+
+#: oberflaeche.py
+msgid "In Ordnung"
+msgstr "OK"
 
 #: oberflaeche.py
 msgid "geht weiter um {0:%H:%M} Uhr"
@@ -3309,6 +3313,10 @@ msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werde
 msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
 
 #: dienst.sh
+msgid "⚠️ Ein neuer Stand ist noch nicht als vollständig bestätigt. Alte Stände werden deshalb diesmal nicht gelöscht"
+msgstr "⚠️ A new snapshot is not yet confirmed as complete. Old snapshots are therefore not deleted this time"
+
+#: dienst.sh
 msgid "Alte Stände bleiben diesmal alle stehen."
 msgstr "This time all old snapshots are kept."
 
@@ -3369,8 +3377,12 @@ msgid "%s: Der unvollständige Stand ließ sich nicht kennzeichnen."
 msgstr "%s: The incomplete snapshot could not be marked."
 
 #: dienst.sh
-msgid "Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach."
-msgstr "The new snapshot could not be confirmed as complete yet. The next run takes care of it."
+msgid "⚠️ %s: restic hat die Kennung des neuen Standes nicht genannt. Er gilt deshalb als unvollständig"
+msgstr "⚠️ %s: restic did not report the ID of the new snapshot. It therefore counts as incomplete"
+
+#: dienst.sh
+msgid "⚠️ Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach."
+msgstr "⚠️ The new snapshot could not be confirmed as complete yet. The next run will catch up on this."
 
 #: dienst.sh
 msgid "AUFFÄLLIGE ÄNDERUNGEN beim Sichern auf \"%s\". Der neue Stand liegt schon dort, die älteren bleiben erhalten, solange der Alarm offen ist. Bitte prüfen, bevor du eine weitere externe Platte ansteckst:"
@@ -3391,6 +3403,10 @@ msgstr "SUSPICIOUS CHANGES, please check before you plug in the external drive:"
 #: dienst.sh
 msgid "ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht anstecken! Einzelheiten am Rechner: sicherung.sh alarm"
 msgstr "ALARM: Suspicious changes to your files. Do not plug in the external drive! Details on the computer: sicherung.sh alarm"
+
+#: dienst.sh
+msgid "%s: Den Stand für den ausstehenden Vergleich gibt es nicht mehr, verglichen wird mit dem vorigen."
+msgstr "%s: The snapshot for the pending comparison no longer exists, comparing with the previous one instead."
 
 #: dienst.sh
 msgid "⚠️ %s: Der Vergleich mit dem vorigen Stand (Trojaner-Alarm) war nicht möglich. Er wird beim nächsten Mal nachgeholt, bis dahin bleiben alte Stände stehen"
@@ -3573,6 +3589,10 @@ msgid ", unvollständig:%s"
 msgstr ", incomplete:%s"
 
 #: dienst.sh
+msgid ", noch nicht als vollständig bestätigt. Das holt die nächste Sicherung nach"
+msgstr ", not yet confirmed as complete. The next backup will catch up on this"
+
+#: dienst.sh
 msgid ", ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen"
 msgstr ", ARCHIVE DAMAGED (found on %s). Please do not delete anything old and check the whole archive"
 
@@ -3649,6 +3669,10 @@ msgid "Nach der Entwarnung entfällt der Vergleich dieses Mal."
 msgstr "After the all-clear, the comparison is skipped this time."
 
 #: dienst.sh
+msgid "Cloudarchiv nicht erreichbar: %s."
+msgstr "Cloud archive not reachable: %s."
+
+#: dienst.sh
 msgid "⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl"
 msgstr "⚠️ Folders that were included last time are missing in the cloud this time: %s. The new snapshot therefore counts as incomplete. If they are gone on purpose, remove them from the cloud selection"
 
@@ -3681,10 +3705,6 @@ msgid "cloud.txt enthält keine vorhandenen Pfade."
 msgstr "cloud.txt contains no existing paths."
 
 #: dienst.sh
-msgid "Cloudarchiv nicht erreichbar: %s."
-msgstr "Cloud archive not reachable: %s."
-
-#: dienst.sh
 msgid "Cloudarchiv konnte nicht angelegt werden."
 msgstr "The cloud archive could not be created."
 
@@ -3699,6 +3719,10 @@ msgstr "Continuing the cloud backup."
 #: dienst.sh
 msgid "Nicht mit in die Cloud, weil selbst aus dem Netz: %s"
 msgstr "Not included in the cloud because it comes from the network itself: %s"
+
+#: dienst.sh
+msgid "Die Liste der Stände ließ sich nicht lesen"
+msgstr "The list of snapshots could not be read"
 
 #: dienst.sh
 msgid "Cloudspeicher: %s"
@@ -5257,12 +5281,20 @@ msgid "Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv
 msgstr "login screen, kernel and real-time limits, /usr/local, /opt and /srv."
 
 #: wiederherstellen.sh
-msgid "Das vollständige alte /etc liegt danach zum Vergleichen in /root/etc-alt."
-msgstr "The complete old /etc will be in /root/etc-alt for comparison."
-
-#: wiederherstellen.sh
 msgid "Systemeinstellungen übernehmen?"
 msgstr "Take over the system settings?"
+
+#: wiederherstellen.sh
+msgid "Der Ordner für das alte /etc ließ sich nicht anlegen."
+msgstr "The folder for the old /etc could not be created."
+
+#: wiederherstellen.sh
+msgid "Das vollständige alte /etc liegt zum Vergleichen in %s"
+msgstr "The complete old /etc is in %s for comparison"
+
+#: wiederherstellen.sh
+msgid "Das alte /etc ließ sich nicht vollständig entpacken"
+msgstr "The old /etc could not be unpacked completely"
 
 #: wiederherstellen.sh
 msgid "Einstellung nicht übernommen: /etc/%s"
@@ -5285,8 +5317,8 @@ msgid "Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s"
 msgstr "Add the kernel parameters to /etc/default/grub, then run %s. Previously: %s"
 
 #: wiederherstellen.sh
-msgid "Bei Bedarf vergleichen: /root/etc-alt/crypttab"
-msgstr "Compare if needed: /root/etc-alt/crypttab"
+msgid "Bei Bedarf vergleichen: %s"
+msgstr "Compare if needed: %s"
 
 #: wiederherstellen.sh
 msgid "4/6 Docker-Daten"

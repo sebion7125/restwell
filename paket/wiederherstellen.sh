@@ -262,12 +262,12 @@ fi
 titel "$(txt '3/6 Systemeinstellungen')"
 sag 'Übernommen werden: VPN- und Netzprofile, udev, sudo-Regeln, Drucker, eigene Dienste,'
 sag 'Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv.'
-sag 'Das vollständige alte /etc liegt danach zum Vergleichen in /root/etc-alt.'
 if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   sudo_gut=""; if sudo visudo -c >/dev/null 2>&1; then sudo_gut=1; fi
-  sudo mkdir -p "$W/root/etc-alt"; sudo chmod 700 "$W/root/etc-alt"
-  sudo tar xpf "$S/dateien.tar" -C "$W/root/etc-alt" --strip-components=1 etc
-  T="$W/root/etc-alt"
+  # Jeder Durchlauf bekommt einen eigenen Ordner, sonst käme auch mit, was von einem früheren Versuch dort liegt
+  T="$(sudo mktemp -d "$W/root/etc-alt-$(date +%F)-XXXX")" || { sag 'Der Ordner für das alte /etc ließ sich nicht anlegen.'; exit 1; }
+  sag 'Das vollständige alte /etc liegt zum Vergleichen in %s' "${T#"$W"}"
+  sudo tar xpf "$S/dateien.tar" -C "$T" --strip-components=1 etc || offen "$(txt 'Das alte /etc ließ sich nicht vollständig entpacken')"
   for p in NetworkManager/system-connections NetworkManager/dispatcher.d NetworkManager/conf.d \
       openvpn udev/rules.d modprobe.d modules-load.d sysctl.d security/limits.d sudoers.d cups sddm.conf \
       sddm.conf.d systemd/system systemd/system.conf.d systemd/logind.conf.d tmpfiles.d ld.so.conf.d \
@@ -308,7 +308,7 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   elif [ -d /boot/grub2 ]; then grub='sudo grub2-mkconfig -o /boot/grub2/grub.cfg'
   else grub='sudo grub-mkconfig -o /boot/grub/grub.cfg'; fi
   offen "$(txt 'Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s' "$grub" "$(sudo grep -hs '^GRUB_CMDLINE_LINUX' "$T/default/grub" "$T"/default/grub.d/*.cfg | tr '\n' ' ')")"
-  offen "$(txt 'Bei Bedarf vergleichen: /root/etc-alt/crypttab')"
+  offen "$(txt 'Bei Bedarf vergleichen: %s' "${T#"$W"}/crypttab")"
   # SELinux (Fedora, openSUSE): kopierte Dateien brauchen die Kennzeichnung ihres neuen Ortes, sonst sperrt es Dienste aus
   if command -v restorecon >/dev/null; then sudo restorecon -R "$W/etc" "$W/usr/local" "$W/opt" "$W/srv" 2>/dev/null; fi
   sudo systemctl daemon-reload

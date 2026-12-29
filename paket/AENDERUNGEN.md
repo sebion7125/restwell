@@ -1,5 +1,19 @@
 # Änderungen
 
+## Fassung 19 (Testversion 27)
+- Behoben: Stellte sich die Uhr des Rechners zurück, konnte Restwell nach einer Sicherung den falschen Sicherungsstand als vollständig
+  vermerken, im schlimmsten Fall einen unvollständigen. Jetzt vermerkt es genau den Stand, den restic gerade angelegt hat
+- Behoben: Restwell vergleicht jede neue Sicherung mit der vorigen, um Trojaner zu erkennen. Ein gescheiterter Vergleich wird nachgeholt.
+  Kam dabei ein weiterer Fehler dazu, konnte er trotzdem als erledigt gelten. Jetzt bleibt er vorgemerkt, bis er gelungen ist, auch über
+  einen Absturz hinweg. Solange löscht Restwell in diesem Archiv keine alten Sicherungsstände
+- Behoben: Ließ sich eine neue Sicherung nicht als vollständig vermerken, stand das nur im Protokoll, und alte Sicherungsstände wurden
+  trotzdem gelöscht. Jetzt bleiben sie erhalten, die Meldung weist darauf hin, und die externe Platte wird gelb angezeigt
+- Behoben: Fehlte ein Ordner aus der Cloud-Auswahl und brach gleichzeitig kurz die Verbindung ab, konnte die Cloudsicherung trotzdem als
+  vollständig gelten. Jetzt unterbricht Restwell in diesem Fall und versucht es später noch einmal
+- Behoben: Wer Linux mehrmals aus verschiedenen Sicherungsständen wiederherstellte, konnte Systemeinstellungen aus einem früheren Versuch
+  mit übernehmen, zum Beispiel einen alten Dienst. Der Grund: Das alte `/etc` landete jedes Mal im selben Ordner `/root/etc-alt`. Jetzt
+  bekommt jeder Versuch einen eigenen. Was ein früherer Versuch schon ins System übernommen hat, bleibt dort
+
 ## Fassung 19 (Testversion 26)
 - Neu: Findet der wöchentliche Bericht oder eine Prüfung von Hand einen Schaden in einem Archiv, warnt Restwell sofort mit einer eigenen
   Meldung auf dem Bildschirm und, falls eingerichtet, per Telegram. Bisher stand das nur im Bericht oder im Ergebnis der Prüfung und war

@@ -67,7 +67,8 @@ warnungen() { grep -c "ARCHIV BESCHÄDIGT: " /root/tg.log 2>/dev/null; }
 soll "ganze Prüfung findet den Schaden" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1; echo "Rückgabe $?")" $'FEHLER im Archiv, bitte nichts Altes löschen!\nRückgabe 1'
 [ "$(warnungen)" = 1 ] && echo "ok      sofort per Telegram gewarnt" || { echo "FEHLER  Telegram: $(cat /root/tg.log 2>&1)"; rc=1; }
 sed -i.vorher '/^BEHALTEN_TAEGLICH=/d' /etc/sicherung/sicherung.conf; echo 'BEHALTEN_TAEGLICH=(--keep-last 1)' >> /etc/sicherung/sicherung.conf
-vorher="$(n)"; systemctl start "$D"; nachher="$(n)"; [ "$nachher" -ge "$vorher" ] && echo "ok      nichts gelöscht ($vorher, danach $nachher Stände)" || { echo "FEHLER  gelöscht: $vorher, danach $nachher"; rc=1; }
+ids() { restic -r "$A" snapshots --json --no-lock | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)), sep="\n")'; }
+vorher="$(n)"; ids > /root/ids; systemctl start "$D"; nachher="$(n)"; [ -s /root/ids ] && [ -z "$(LC_ALL=C comm -23 /root/ids <(ids))" ] && [ "$nachher" -gt "$vorher" ] && echo "ok      nichts gelöscht ($vorher, danach $nachher Stände)" || { echo "FEHLER  gelöscht: $vorher, danach $nachher"; rc=1; }
 soll "Hinweis dazu" "$(journalctl -u "$D" --since "$beginn" -o cat --no-pager)" "Alte Stände werden deshalb nicht gelöscht"
 beginn="$(date '+%F %T')"; systemctl start sicherung-bericht; soll "Bericht warnt" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "ARCHIV BESCHÄDIGT"
 [ "$(warnungen)" = 1 ] && grep -q '^Sicherungsbericht' /root/tg.log && echo "ok      Bericht kam an, die Warnung nicht noch einmal" || { echo "FEHLER  Telegram: $(cat /root/tg.log 2>&1)"; rc=1; }

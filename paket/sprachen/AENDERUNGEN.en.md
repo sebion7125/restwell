@@ -2,6 +2,20 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 27)
+- Fixed: If the computer's clock was set back, Restwell could record the wrong snapshot as complete after a backup, in the worst case an
+  incomplete one. It now records exactly the snapshot that restic has just created
+- Fixed: Restwell compares every new backup with the previous one to detect ransomware. A failed comparison is done later. If another
+  error occurred then, it could count as done anyway. It now stays pending until it has succeeded, even across a crash. Until then
+  Restwell does not delete any old snapshots in this archive
+- Fixed: If a new backup could not be recorded as complete, only the log said so, and old snapshots were deleted anyway. They are now
+  kept, the message points it out, and the external drive is shown in yellow
+- Fixed: If a folder from the cloud selection was missing and the connection failed briefly at the same time, the cloud backup could still
+  count as complete. In this case Restwell now stops and tries again later
+- Fixed: If you restored Linux several times from different snapshots, system settings from an earlier attempt could be applied as well,
+  for example an old service. The reason: the old `/etc` was unpacked into the same folder `/root/etc-alt` every time. Now every attempt
+  gets its own. Whatever an earlier attempt has already applied to the system stays there
+
 ## Fassung 19 (Testversion 26)
 - New: If the weekly report or a check you started yourself finds damage in an archive, Restwell warns you immediately with a separate
   message on the screen and, if set up, via Telegram. Until now this was only in the report or in the result of the check and easy to

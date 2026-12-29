@@ -4,12 +4,17 @@ set -uo pipefail
 [ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
 rc=0; O=/mnt/sicherung-staende; H="$(echo ~test)"; V=/usr/local/sbin/sicherung-verwalten
 soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2: -500}"; rc=1; fi; }
-echo inhalt > "$H/Dokumente/oeffnen.txt"; chown test: "$H/Dokumente/oeffnen.txt"; systemctl start sicherung-taeglich
+echo inhalt > "$H/Dokumente/oeffnen.txt"; chown test: "$H/Dokumente/oeffnen.txt"; chmod 600 "$H/Dokumente/oeffnen.txt";
+id fremd > /dev/null 2>&1 || useradd -M fremd
+systemctl start sicherung-taeglich
 "$V" oeffnen intern < /dev/null > /tmp/oeffnen.log 2>&1 & p=$!
 for _ in {1..30}; do [ ! -d "$O/snapshots/latest" ] || break; sleep 1; done
 [ -d "$O/snapshots" ] || { echo "FEHLER  nicht eingehängt: $(tail -c 500 /tmp/oeffnen.log)"; journalctl -k --no-pager | grep DENIED | tail -n 3; exit 1; }
 # Der neueste Stand kann system oder ausnahmen sein, deshalb in allen suchen
 soll "als Benutzer lesbar" "$(runuser -u test -- sh -c "cat $O/snapshots/*$H/Dokumente/oeffnen.txt" 2>&1)" inhalt
+pfad="$(ls -d "$O"/snapshots/*"$H/Dokumente/oeffnen.txt" | head -n 1)"      # von root gesucht, damit es sicher die richtige Datei ist
+fremd="$(runuser -u fremd -- cat "$pfad" 2>&1)"
+soll "anderer Benutzer darf es nicht lesen" "$fremd" "ermission denied"; [[ "$fremd" != *inhalt* ]] || { echo "FEHLER  fremder Benutzer liest mit"; rc=1; }
 soll "nicht schreibbar" "$(touch "$O/snapshots/x" 2>&1; echo "rc $?")" "rc 1"
 soll "zweites Öffnen wird abgelehnt" "$("$V" oeffnen intern < /dev/null 2>&1)" "schon ein Archiv als Ordner"
 systemctl stop sicherung-staende; wait "$p"; soll "geschlossen, Ordner weg" "$([ -e "$O" ] && echo da || echo weg)" weg

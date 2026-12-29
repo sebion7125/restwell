@@ -869,11 +869,15 @@ class Uebersicht(QWidget):
             halb = e.get("unvollstaendig") or []
             if t and halb:
                 text += txt("\nBeim letzten Mal unvollständig: ") + ", ".join(QUELLEN.get(q, q) for q in halb)
+            offen = e.get("ausstehend")
+            if offen:
+                text += "\n" + txt("Noch nicht als vollständig bestätigt. Das holt die nächste Sicherung nach.")
             kaputt = e.get("beschaedigt")
             if kaputt:
                 text += "\n" + SCHADEN.format(zeit_kurz(zeit(kaputt)))
-            k.setze(ROT if not t or kaputt else GELB if alt or halb else GRUEN,
-                    txt("Archiv beschädigt") if kaputt else txt("Noch nie gesichert") if not t else txt("Bitte einstecken") if alt else txt("Unvollständig") if halb else txt("In Ordnung"), text)
+            k.setze(ROT if not t or kaputt else GELB if alt or halb or offen else GRUEN,
+                    txt("Archiv beschädigt") if kaputt else txt("Noch nie gesichert") if not t else txt("Bitte einstecken") if alt else txt("Unvollständig") if halb
+                    else txt("Bestätigung fehlt") if offen else txt("In Ordnung"), text)
         for n in set(self.externe) - gesehen:
             self.externe.pop(n).deleteLater()
         self.lagen()

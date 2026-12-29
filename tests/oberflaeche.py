@@ -343,6 +343,8 @@ f.ueber._stand(karte, {**WOLKE, "beschaedigt": "2026-12-28 10:00"}, ["cloud"], 3
 pruefe("Schaden in der Cloud ist rot", karte.farbe == oberflaeche.ROT and "Schaden" in karte.text.text())
 f = fenster("schaden", {**BASIS, "externe": [{**KLEIN, "zuletzt": JETZT, "beschaedigt": "2026-12-28 10:00"}]}, WOLKE)
 pruefe("Schaden auf der externen Platte ist rot", f.ueber.externe["klein"].farbe == oberflaeche.ROT)
+f = fenster("offen", {**BASIS, "externe": [{**KLEIN, "zuletzt": JETZT, "ausstehend": True}]}, WOLKE)
+pruefe("Bestätigung auf der externen Platte steht aus: gelb", f.ueber.externe["klein"].farbe == oberflaeche.GELB)
 # Update: nur bei etwas Neuem erscheint der Knopf zum Installieren
 e = f.einst
 for neu in (False, True):

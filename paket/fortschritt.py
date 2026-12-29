@@ -528,6 +528,11 @@ def main():
         elif art == "error":
             print(txt("Fehler:"), m.get("item", ""), (m.get("error") or {}).get("message", ""), flush=True)
         elif art == "summary":
+            try:        # daraus liest dienst.sh, welcher Stand der neue ist
+                with open(os.environ.get("FORTSCHRITT_STAND") or os.devnull, "w", encoding="utf-8") as f:
+                    f.write(text + "\n")
+            except OSError:
+                pass
             print(txt("Dateien: {0} neu, {1} geändert, {2} unverändert").format(m['files_new'], m['files_changed'], m['files_unmodified']))
             if "data_added_packed" in m:      # erst ab restic 0.17
                 print(txt("Dazugekommen: {0} ({1} gepackt)").format(gb(m['data_added']), gb(m['data_added_packed'])))
