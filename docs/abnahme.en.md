@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 29 Dec 2026, test version 24. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 29 Dec 2026, test version 25. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -68,6 +68,18 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
+Test version 25 in fresh VMs with Ubuntu 24.04 (restic 0.16.4) and 26.04 (restic 0.18.1), not repeated on the other distributions:
+- `distribution.sh` and `distribution-zurueck.sh`: complete run. A .deb package in the working folder of an earlier run is not installed
+- `oeffnen.sh`: open snapshots as a folder, read them as the user, close them. Up to test version 24 this did not work on Ubuntu 26.04,
+  and no test covered it
+- `stromausfall.sh`: VM switched off hard in the middle of an intermediate snapshot. The next run succeeds, the lock and the intermediate
+  snapshots are gone afterwards, the whole archive is readable, the files come back identical. The write cache of the computer below the
+  VM stayed intact
+- `harter-abbruch.sh`: as below for test version 24
+- Only with restic, without the service (`tests/staende.sh`): failure exactly between snapshot and confirmation, failed comparison,
+  intermediate snapshots with known damage, missing cloud folder (local archive), cleaning up external drives only after a passed check
+- Not tested: these changes with real cloud storage, two full restores from different snapshots one after the other
+
 Hard abort and damaged archive with test version 24, `tests/vm/harter-abbruch.sh`, on Ubuntu 24.04 (restic 0.16.4) and 26.04
 (restic 0.18.1), archive on the system disk of the VM:
 - Backup ended midway with SIGKILL: the next backup, the manual check and the report remove the old lock. This is shown in the log, in
@@ -76,7 +88,7 @@ Hard abort and damaged archive with test version 24, `tests/vm/harter-abbruch.sh
   full check without errors, old snapshots are deleted again
 - External drive (virtual) formatted, backed up and checked. That the check comes before deleting old snapshots is only in the code
 - Only simulated (`tests/staende.sh`): check not possible because of a wrong password, missing archive, missing connection, lock
-- Not tested: a real power failure, connection lost in the middle of a check, damaged archive in the cloud
+- Not tested: connection lost in the middle of a check, damaged archive in the cloud
 
 Removal with interim builds of test version 22, `tests/vm/deinstallieren.sh`:
 - During an upload, or with a wrong password, everything stays as it is and the timers keep running

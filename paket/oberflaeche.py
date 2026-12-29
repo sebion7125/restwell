@@ -39,6 +39,7 @@ QUELLEN = {"home": txt("Home"), "cloud": txt("Auswahl für die Cloud"),
 GRUEN, GELB, ROT, GRAU, BLAU = "#2e9e5b", "#d99a1c", "#d64545", "#8a9199", "#3b82c4"
 EXTERN_ORT = "/run/sicherung/extern"
 LAGE_SICHERUNG = (BLAU, txt("eingehängt für die Sicherung, nicht abziehen"), True)
+SCHADEN = txt("Im Archiv wurde ein Schaden festgestellt: {0}. Bitte nichts Altes löschen. Im Menü „Ganzes Archiv prüfen“ wählen, erst wenn das fehlerfrei ist, wird wieder aufgeräumt.")
 
 
 def zeit(text):
@@ -868,8 +869,11 @@ class Uebersicht(QWidget):
             halb = e.get("unvollstaendig") or []
             if t and halb:
                 text += txt("\nBeim letzten Mal unvollständig: ") + ", ".join(QUELLEN.get(q, q) for q in halb)
-            k.setze(ROT if not t else GELB if alt or halb else GRUEN,
-                    txt("Noch nie gesichert") if not t else txt("Bitte einstecken") if alt else txt("Unvollständig") if halb else txt("In Ordnung"), text)
+            kaputt = e.get("beschaedigt")
+            if kaputt:
+                text += "\n" + SCHADEN.format(zeit_kurz(zeit(kaputt)))
+            k.setze(ROT if not t or kaputt else GELB if alt or halb else GRUEN,
+                    txt("Archiv beschädigt") if kaputt else txt("Noch nie gesichert") if not t else txt("Bitte einstecken") if alt else txt("Unvollständig") if halb else txt("In Ordnung"), text)
         for n in set(self.externe) - gesehen:
             self.externe.pop(n).deleteLater()
         self.lagen()
@@ -928,9 +932,12 @@ class Uebersicht(QWidget):
         if s["platz"]:
             text += "\n" + s["platz"]
         nie = not any(zeiten.values()) and not halb
+        kaputt = s.get("beschaedigt")
+        if kaputt:
+            text += "\n" + SCHADEN.format(zeit_kurz(zeit(kaputt)))
         eng = s["platz"].startswith("⚠️")
-        karte.setze(ROT if alt else GELB if eng or halb or offen else GRUEN,
-                    txt("Noch keine Sicherung") if nie else txt("Veraltet") if alt else txt("Wenig Platz") if eng else txt("Unvollständig") if halb
+        karte.setze(ROT if alt or kaputt else GELB if eng or halb or offen else GRUEN,
+                    txt("Archiv beschädigt") if kaputt else txt("Noch keine Sicherung") if nie else txt("Veraltet") if alt else txt("Wenig Platz") if eng else txt("Unvollständig") if halb
                     else txt("Bestätigung fehlt") if offen else txt("In Ordnung"), text)
 
     # --- Fortschritt ---

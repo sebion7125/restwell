@@ -2,6 +2,28 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 25)
+- Fixed: If the computer failed at a bad moment while backing up to a drive, an incomplete backup could count as complete and be picked
+  for restoring without a warning. Now every new backup only counts as complete once this has been recorded in the archive. In the
+  cloud this was already the case
+- Fixed: When Restwell found damage in an archive, it stopped deleting old snapshots, but still deleted intermediate snapshots, which
+  large backups create along the way. These are now kept as well. They also only disappear after the new backup has been compared for
+  suspicious changes and, on external drives, the archive has been checked
+- Fixed: Restwell compares every new backup with the previous one to detect ransomware that encrypts files. If this comparison was not
+  possible, it deleted old snapshots anyway. They are now kept, and the comparison is done next time
+- Fixed: If you restored Linux several times from different snapshots, programs from an earlier attempt could be installed as well. Now
+  every attempt gets its own working folder
+- Fixed: If a folder from the cloud selection was missing, only the log said so. The message now points it out. If the folder was still
+  included in the last complete cloud backup, the new one counts as incomplete until it is back or you remove it from the selection
+- Fixed: The backup report showed an external drive in green although damage in its archive was known. The report and the overview now
+  warn you, the overview also for the internal drive and the cloud
+- Fixed: "Open snapshots as folder" and `sicherung.sh oeffnen` failed on Ubuntu 26.04 with "Permission denied". This lets you browse old
+  backups like normal folders. The reason: Ubuntu now only allows such folders in certain places, and `/run` is not one of them.
+  Restwell now uses `/mnt/sicherung-staende`
+- Fixed: If no VeraCrypt drive was set up, mounting in the terminal stopped with an incomprehensible error. It now says that the drive
+  is not registered
+- Fixed: If several snapshots were created within the same second, restoring could take the older one for the newest
+
 ## Fassung 19 (Testversion 24)
 - Fixed: On systems with restic older than version 0.17, for example Ubuntu 24.04, the connection test for the cloud always reported
   "No connection", even if there was just no archive yet or the password was wrong. It now gives the actual reason

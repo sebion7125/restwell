@@ -5,7 +5,7 @@
 set -uo pipefail
 [ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
 rc=0; export RESTIC_PASSWORD=geheim-nur-test; A=/var/lib/sicherung/archiv/restic-archiv; H="$(echo ~test)"; D=sicherung-taeglich
-soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2:0:400}"; rc=1; fi; }
+soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2:0:200} ... ${2: -500}"; rc=1; fi; }
 sperren() { find "$A/locks" -type f | wc -l; }
 summe() { (cd "$1/Dokumente" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum); }
 # Nach dem Start holt die VM verpasste Sicherungen nach, so lange lässt sich nichts installieren
@@ -13,6 +13,7 @@ for _ in {1..90}; do systemctl list-units --plain --no-legend --state=active,act
 rm -rf "$H/abbruch"; install -d -o test "$H/abbruch"; tar xzf "$1" -C "$H/abbruch"; chown -R test: "$H/abbruch"
 runuser -l test -c "export RESTWELL_SPRACHE=de XDG_RUNTIME_DIR=/run/user/$(id -u test); bash abbruch/restwell-main/paket/install.sh" < /dev/null 2>&1 | grep Installiert || { echo "FEHLER  Installation"; exit 1; }
 restic version
+/usr/local/sbin/sicherung-verwalten entwarnung > /dev/null 2>&1      # Alarm aus einem früheren Durchlauf: Damit löschte Restwell zu Recht nichts
 echo de > /etc/sicherung/sprache; restic -r "$A" unlock > /dev/null
 # Reste früherer Durchläufe weg: Unter 5 GB frei sichert Restwell nicht mehr auf die Systemplatte
 rm -rf /root/abbruch /root/gut "$H/Dokumente/viel.bin" /var/lib/sicherung/status/beschaedigt-*; [ ! -e /etc/sicherung/sicherung.conf.vorher ] || mv /etc/sicherung/sicherung.conf.vorher /etc/sicherung/sicherung.conf
@@ -46,7 +47,9 @@ systemctl start sicherung-bericht; soll "Bericht prüft das Archiv" "$(journalct
 soll "steht im Bericht" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "1 alte Sperren entfernt"
 echo "--- beschädigtes Archiv"; rm -rf /root/abbruch "$H/Dokumente/viel.bin"
 V=/usr/local/sbin/sicherung-verwalten; n() { restic -r "$A" snapshots --json --no-lock | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
-f="$(find "$A/data" -type f -size +1M | head -n 1)"; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
+# Ohne prune könnte ein Paket eines abgebrochenen Laufs getroffen werden. Das gehört zu keinem Stand, restic prüft es deshalb nicht.
+restic -r "$A" prune > /dev/null 2>&1; chown -R sicherung: "$A"
+f="$(find "$A/data" -type f -size +1M | head -n 1)"; [ -n "$f" ] || { echo "FEHLER  kein Paket zum Beschädigen"; exit 1; }; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
 soll "ganze Prüfung findet den Schaden" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1; echo "Rückgabe $?")" $'FEHLER im Archiv, bitte nichts Altes löschen!\nRückgabe 1'
 sed -i.vorher '/^BEHALTEN_TAEGLICH=/d' /etc/sicherung/sicherung.conf; echo 'BEHALTEN_TAEGLICH=(--keep-last 1)' >> /etc/sicherung/sicherung.conf
 vorher="$(n)"; systemctl start "$D"; nachher="$(n)"; [ "$nachher" -ge "$vorher" ] && echo "ok      nichts gelöscht ($vorher, danach $nachher Stände)" || { echo "FEHLER  gelöscht: $vorher, danach $nachher"; rc=1; }

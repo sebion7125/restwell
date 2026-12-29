@@ -13,7 +13,6 @@
 - Andere Distributionen als Ubuntu auf echten Rechnern, dort besonders externe Platten, VeraCrypt und die Oberfläche von Hand
 - „Linux neu aufsetzen“ mit grafischem Desktop, Docker und Cloud als Quelle, auf echter Hardware und auf anderen Distributionen
 - Oberfläche auf Englisch bei deutschem System: Monatsnamen kommen vom System („25 Dez 2026“)
-- Echter Stromausfall mitten in einer Sicherung (VM hart ausschalten): Geprüft ist bisher nur das harte Beenden des Dienstes, bei dem
-  das Dateisystem heil bleibt. Ebenso offen: hart beendet, während eine sehr große Sicherung Zwischenstände anlegt
+- Stromausfall auf echter Hardware: In einer VM geprüft, dort bleibt aber heil, was die Platte selbst noch im Zwischenspeicher hat
 - Monatliche automatische Probe-Wiederherstellung
 - Berichte auf Wunsch an einen Helfer

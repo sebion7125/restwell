@@ -10,6 +10,8 @@ Alle Befehle laufen auf dem Rechner, der gesichert wird.
 3. Am Ende gleich die erste Sicherung und die Probe-Wiederherstellung starten.
 
 **Ohne das restic-Passwort sind alle Sicherungen verloren.** Außerhalb des Rechners aufbewahren.
+Es liegt zwar auch bei den gesicherten Systemeinstellungen im Archiv, aber daran kommst du nur mit eben diesem Passwort. Nach einem
+Wechsel steht in älteren Sicherungsständen noch das alte.
 
 ## Update
 
@@ -316,12 +318,15 @@ Nur von Hand gehen die Köderdateien (`KOEDER` in `sicherung.conf`).
     sicherung.sh pruefen [ZIEL]
     journalctl -u 'sicherung-*'
 
+`oeffnen` hängt die Stände unter `/mnt/sicherung-staende` ein, nur zum Lesen, bis du es mit Strg+C beendest.
+
 ## Unvollständige Stände
 
 Lassen sich während einer Sicherung einzelne Dateien nicht lesen, etwa weil ein Programm sie gerade löscht, ist der Stand
 unvollständig. Das steht in der Meldung, und in der Liste der Stände erscheint er mit „(unvollständig)“ bzw. dem
 zusätzlichen Tag `unvollstaendig`. Er bleibt nutzbar, verdrängt beim Aufräumen aber keinen vollständigen.
-In der Cloud wird er nur gekennzeichnet, wenn dort eine Aufbewahrung eingestellt ist. Übersicht und Bericht zeigen, wann zuletzt
+Fällt der Rechner aus, bevor eine Sicherung als vollständig vermerkt ist, trägt sie das Tag `unbestaetigt` und gilt ebenfalls als unvollständig.
+In der Cloud ohne Aufbewahrung bleibt auch ein unvollständiger Stand bei `unbestaetigt`. Übersicht und Bericht zeigen, wann zuletzt
 vollständig gesichert wurde und ob es danach nur unvollständige Stände gab. Zwischenstände bleiben so lange stehen.
 
 **Abgebrochene Läufe:** Ist viel Neues zu sichern, entsteht unterwegs immer wieder ein Zwischenstand, auf Platten etwa alle

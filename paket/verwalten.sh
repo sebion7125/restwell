@@ -4,7 +4,7 @@
 # derselben Sandbox wie die Sicherung.
 #   abfrage liste|probe|pruefen|schluessel|schluessel-neu|schluessel-weg|cloud-test|zugriff [ZIEL ...]
 #   sitzung ZIEL [schluessel]    Archiv lesend öffnen bzw. Passwörter verwalten (für die Oberfläche)
-#   oeffnen ZIEL                 Stände unter /run/sicherung-staende einhängen
+#   oeffnen ZIEL                 Stände unter /mnt/sicherung-staende einhängen
 #   freigabe | entwarnung        offenen Alarm übergehen bzw. aufheben
 #   platte-neu NAME SERIENNUMMER QUELLE... | platte-aufnehmen NAME PARTUUID QUELLE...
 #   platte-quellen NAME QUELLE... | platte-entfernen NAME | ordner-neu NAME PFAD | ordner-weg NAME
@@ -253,7 +253,9 @@ case "$was" in
   sitzung) ziel_da "${1:-$(standard_ziel)}"; sandbox sicherung-sitzung "$LIB/dienst.sh" sitzung "${1:-$(standard_ziel)}" ${2:+schluessel} ;;
   oeffnen)   # Einhängen als Ordner geht nur als root; lesbar ist, was du auch sonst lesen darfst
     ziel_da "${1:-$(standard_ziel)}"
-    ort=/run/sicherung-staende; mkdir -p "$ort"
+    # Unter /mnt, weil Ubuntu seit 26.04 das Einhängen unter /run verbietet (AppArmor-Profil von fusermount3). Nicht unter
+    # /run/user oder im Home: Dort könnte jemand ohne Rechte vorher einen Verweis hinlegen, dem root dann folgt.
+    ort=/mnt/sicherung-staende; mkdir -p "$ort"
     ziel="${1:-$(standard_ziel)}"
     if [ "$ziel" = cloud ]; then fehler "$(txt 'Bitte die Oberfläche benutzen, um Dateien aus der Cloud zu holen')"; fi
     env -u SUDO_UID "$HELFER" bereit abfrage
@@ -262,7 +264,7 @@ case "$was" in
     trap 'systemctl stop sicherung-staende.service 2>/dev/null' INT TERM HUP
     # Als eigener Dienst, damit ihn auch die Oberfläche beenden kann
     systemd-run --quiet --collect --wait --pipe --unit=sicherung-staende -p KillSignal=SIGINT \
-      -p "ExecStopPost=-umount -q $ort" -E HOME=/root -- \
+      -p "ExecStopPost=-umount -q $ort" -p "ExecStopPost=-rmdir $ort" -E HOME=/root -- \
       restic -r "$archiv" --password-file /etc/sicherung/passwort --no-lock --no-cache mount --allow-other "$ort" <&0 &
     rc=0; wait $! || rc=$?; wait 2>/dev/null || true
     # 130 = mit Strg+C beendet, das ist hier der normale Weg

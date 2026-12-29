@@ -36,6 +36,9 @@ PROBE=""
 SCHON_GEPRUEFT=""
 VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
 UNVOLL=""      # Quellen, deren Stand in diesem Lauf unvollständig blieb
+LUECKE=""      # Quelle, der diesmal etwas fehlt, obwohl restic alles Übrige sichern konnte. Ihr Stand gilt als unvollständig
+ZWISCHEN_FERTIG=()  # Quellen, deren Zwischenstände der neue Stand ersetzt. Weg dürfen sie erst nach Vergleich und Prüfung
+UNVERGLICHEN=""  # gesetzt, wenn ein Vergleich für den Trojaner-Alarm nicht möglich war
 UNMARKIERT=""  # gesetzt, wenn sich ein unvollständiger Stand nicht kennzeichnen ließ
 FEHLER=()
 HINWEISE=()
@@ -164,10 +167,26 @@ sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten
   log "${HINWEISE[-1]}"
 }
 
-schaden_marke() {   # Datei, die an einen festgestellten Schaden in diesem Archiv erinnert
-  if in_der_cloud; then echo "$STATUS_DIR/beschaedigt-cloud"
-  elif [ "$RESTIC_REPOSITORY" = "${INNEN:-}" ]; then echo "$STATUS_DIR/beschaedigt-taeglich"
-  else echo "$STATUS_DIR/beschaedigt-extern-${EXTERN_NAME:-}"; fi
+archiv_kurz() {   # Name des gewählten Archivs für Merkdateien
+  if in_der_cloud; then echo cloud
+  elif [ "$RESTIC_REPOSITORY" = "${INNEN:-}" ]; then echo taeglich
+  else echo "extern-${EXTERN_NAME:-}"; fi
+}
+
+schaden_marke() { echo "$STATUS_DIR/beschaedigt-$(archiv_kurz)"; }   # Datei, die an einen festgestellten Schaden in diesem Archiv erinnert
+
+hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
+  local h; for h in "${HINWEISE[@]}"; do [ "$h" != "$1" ] || return 0; done
+  HINWEISE+=("$1"); log "$1"
+}
+
+loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweifel bleibt alles stehen.
+  if [ -e "$ALARM" ]; then log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 1; fi
+  if [ -e "$(schaden_marke)" ]; then
+    hinweis "$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")"
+    return 1
+  fi
+  if [ -n "$UNMARKIERT$UNVERGLICHEN" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi
 }
 
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
@@ -197,15 +216,16 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
     fi
     log "$(txt 'Lege neues Archiv an: %s' "$RESTIC_REPOSITORY")"
     restic init || abbruch "$(txt 'Archiv konnte nicht angelegt werden.')"
-    rm -f "$(schaden_marke)"      # der gehörte zu einem anderen Archiv
+    rm -f "$(schaden_marke)" "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*      # gehörte zu einem anderen Archiv
   fi
   restic cat config >/dev/null || abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"
   sperren_weg
+  bestaetigen
 }
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   local name="$1" rc tag=(--tag "${TAG:-$1}"); shift
-  if [ -z "${TAG:-}" ] && in_der_cloud; then tag+=(--tag unbestaetigt); fi
+  if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   log "$(txt 'Sichere %s ...' "$name")"
   if [ -n "$FORT" ] && [ ! -t 1 ] && [ -r "$FORTSCHRITT" ]; then
     # Fällt die Anzeige aus, läuft die Sicherung trotzdem weiter.
@@ -218,7 +238,9 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
     rc=$?
   fi
   case $rc in
-    0) if [ -z "${TAG:-}" ] && in_der_cloud; then bestaetigen "$name"; fi ;;
+    0) if [ -n "${TAG:-}" ]; then :
+      elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
+      else bestaetigen "$name"; fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
     *) FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")") ;;
@@ -234,21 +256,21 @@ unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, s
   fi
 }
 
-# In der Cloud ist jeder neue Stand zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
+# Jeder neue Stand ist zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
 # dazwischen aus, hält ihn so auch ein neuer Rechner nicht für vollständig. Ältere Stände ohne das Tag gelten wie bisher.
 bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzten Mal nicht mehr ging
-  local id offen="$STATUS_DIR/cloud-unbestaetigt"
+  local id offen; offen="$STATUS_DIR/$(archiv_kurz)-unbestaetigt"
   if [ -n "${1:-}" ]; then
     id="$(letzter_stand "$1")"
     if [ -n "$id" ]; then echo "$id" >> "$offen"; fi
   fi
   [ -s "$offen" ] || return 0
   while id="$(head -n 1 "$offen")"; [ -n "$id" ]; do
-    if [ ${#CLOUD_BEHALTEN[@]} -gt 0 ]; then restic tag --quiet --retry-lock 10m --remove unbestaetigt "$id" >/dev/null
+    if ! in_der_cloud || [ ${#CLOUD_BEHALTEN[@]} -gt 0 ]; then restic tag --quiet --retry-lock 10m --remove unbestaetigt "$id" >/dev/null
     else   # Hier wird nie etwas ersetzt. Deshalb ein winziger Stand daneben, der den anderen nennt.
       printf 'Der Stand %s ist vollständig.\n' "$id" | restic backup --quiet --retry-lock 10m --tag "vollstaendig-$id" \
         --stdin --stdin-filename vollstaendig.txt >/dev/null
-    fi || { log "$(txt 'Der Stand in der Cloud wird beim nächsten Upload bestätigt.')"; return 0; }
+    fi || { log "$(txt 'Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach.')"; return 0; }
     sed -i 1d "$offen"
   done
 }
@@ -279,20 +301,29 @@ alarm_ausloesen() {
 }
 
 vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
-  local name="$1" alt="$2" neu grenze="${3:-}" aus rc
+  # Geht der Vergleich nicht, merkt sich vergleich-offen den alten Stand. Sonst fiele nie auf, was dazwischen geschah.
+  local name="$1" alt="$2" neu grenze="${3:-}" aus rc offen da
+  offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
+  if [ -s "$offen" ] && da="$(restic snapshots --json --no-lock 2>/dev/null)" && grep -q "\"id\":\"$(cat "$offen")\"" <<< "$da"; then alt="$(cat "$offen")"; fi
   [ -n "$alt" ] || return 0
   neu="$(letzter_stand "$name")"
-  [ -n "$neu" ] && [ "$neu" != "$alt" ] || return 0
+  [ "$neu" != "$alt" ] || return 0
+  if [ -z "$neu" ]; then echo "$alt" > "$offen"; unverglichen "$name"; return 0; fi
   if [ -z "$grenze" ]; then quelle_lesen "$name"; grenze="$Q_GRENZE"; fi
   aus="$(restic diff --retry-lock 10m --json "$alt" "$neu" 2>/dev/null \
     | python3 "$AUFFAELLIG" "$name" "${grenze:-2000}" "${GRENZE_KAPUTT:-20}")"
   rc=$?
   log "$aus"
   case $rc in
-    0) VERGLICHEN+=("$name") ;;
-    10) VERGLICHEN+=("$name"); alarm_ausloesen "$aus" ;;
-    *) HINWEISE+=("$(txt '%s: Prüfung auf Auffälligkeiten nicht möglich' "$name")") ;;
+    0) VERGLICHEN+=("$name"); rm -f "$offen" ;;
+    10) VERGLICHEN+=("$name"); rm -f "$offen"; alarm_ausloesen "$aus" ;;
+    *) echo "$alt" > "$offen"; unverglichen "$name" ;;
   esac
+}
+
+unverglichen() {
+  UNVERGLICHEN=1
+  hinweis "$(txt '⚠️ %s: Der Vergleich mit dem vorigen Stand (Trojaner-Alarm) war nicht möglich. Er wird beim nächsten Mal nachgeholt, bis dahin bleiben alte Stände stehen' "$1")"
 }
 
 koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
@@ -356,13 +387,10 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
   FORTSCHRITT_TEIL="$(txt 'Teil %s von %s' "$((alle + 1))" "$((alle + 1))")"; export FORTSCHRITT_TEIL
 }
 
-zwischenstaende_weg() {   # Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
+zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
   # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
   local ids
-  unset FORTSCHRITT_TEIL
-  [ ! -e "$ALARM" ] || return 0        # bei offenem Alarm wird nichts entfernt
-  rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$1"
-  if [[ "$UNVOLL" == *" $1 "* ]]; then return 0; fi
+  if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
   mapfile -t ids < <(restic snapshots --json --no-lock --host "$(uname -n)" --tag "$1-teil" 2>/dev/null \
     | python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null | grep .)
   if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
@@ -372,17 +400,17 @@ normal() {   # Quelle mit Ausschlussliste und ohne Container
   local name="$1" vorher fehler=${#FEHLER[@]} bisher=("${FEHLER[@]}"); shift
   local opt=(--one-file-system --exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
     --exclude-file "$TMP/fuse" "$@")
-  vorher="$(letzter_stand "$name")"
+  vorher="$(letzter_stand "$name")" || unverglichen "$name"
   printf '%s\n' "${@: -1}" > "$TMP/wurzel"
   FEHLER=()      # Fehler einer anderen Quelle sollen diese nicht aufhalten
   if zwischenstaende "$name" "${ETAPPE_PLATTE:-21474836480}" "$TMP/wurzel" sichern "${opt[@]}"; then sichern "$name" "${opt[@]}"; fi
   unset FORTSCHRITT_TEIL
-  if [ ${#FEHLER[@]} -eq 0 ]; then zwischenstaende_weg "$name"; fi
+  if [ ${#FEHLER[@]} -eq 0 ]; then rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$name"; ZWISCHEN_FERTIG+=("$name"); fi
   FEHLER=("${bisher[@]}" "${FEHLER[@]}")
   if [ ${#FEHLER[@]} -gt "$fehler" ]; then return; fi
   # Auf der externen Platte kann der letzte Stand Monate alt sein. Was schon beim
   # Lauf auf die interne Platte geprüft wurde, hier nicht noch einmal vergleichen.
-  [[ " $SCHON_GEPRUEFT " == *" $name "* ]] || vergleichen "$name" "$vorher"
+  if [[ " $SCHON_GEPRUEFT " != *" $name "* ]] || [ -e "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name" ]; then vergleichen "$name" "$vorher"; fi
 }
 
 netz_mounts() {   # netz_mounts LISTE: eingehängte Netz- und Cloudordner (z. B. Google Drive über rclone), die
@@ -428,15 +456,9 @@ sonderfaelle() {
 }
 
 aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
-  local marke="$STATUS_DIR/aufgeraeumt-$1" opt=(); shift
-  if [ -e "$ALARM" ]; then
-    log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 0
-  fi
-  if [ -e "$(schaden_marke)" ]; then
-    HINWEISE+=("$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")")
-    log "${HINWEISE[-1]}"; return 0
-  fi
-  if [ -n "$UNMARKIERT" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 0; fi
+  local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z; shift
+  loeschen_erlaubt || return 0
+  for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z"; done
   if [ ! -e "$marke" ]; then touch "$marke"
   elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
   if restic forget --retry-lock 10m --group-by host,tags "$@" "${opt[@]}" >/dev/null; then
@@ -660,6 +682,9 @@ bericht_text() {
       if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
       ALTER+="$(txt ', unvollständig:%s' "$(tr -s ' ' < "$STATUS_DIR/teilweise-extern-$name")")"
     fi
+    if [ -e "$STATUS_DIR/beschaedigt-extern-$name" ]; then
+      ZEICHEN="❌"; ALTER+="$(txt ', ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen' "$(cat "$STATUS_DIR/beschaedigt-extern-$name")")"
+    fi
     echo "$ZEICHEN $name: $ALTER"
   done
   if [ -n "${CLOUD_ARCHIV:-}" ]; then
@@ -827,6 +852,26 @@ cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie be
   vergleichen cloud "$1" "$grenze"
 }
 
+cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lesen lässt sie weg.
+  # Waren sie im letzten vollständigen Stand noch dabei, ist der neue nicht vollständig. Sonst gab es sie dort nie, dann reicht ein Hinweis.
+  local z weg=()
+  while IFS= read -r z || [ -n "$z" ]; do
+    if [[ -n "$z" && "$z" != \#* && ! -e "$z" ]]; then weg+=("$z"); fi
+  done < "$KONF_DIR/cloud.txt"
+  [ ${#weg[@]} -gt 0 ] || return 0
+  if restic snapshots --json --no-lock --host "$(uname -n)" 2>/dev/null | python3 -Ic 'import json, sys
+alle = json.load(sys.stdin) or []
+gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
+voll = [s for s in alle if "cloud" in (t := s.get("tags") or []) and "unvollstaendig" not in t and ("unbestaetigt" not in t or s["id"] in gut)]
+wege = max(voll, key=lambda s: s["time"])["paths"] if voll else []
+sys.exit(0 if any(w.rstrip("/") == p.rstrip("/") for w in sys.argv[1:] for p in wege) else 1)' "${weg[@]}"; then
+    LUECKE=cloud
+    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
+  else
+    hinweis "$(txt 'Nicht in der Cloud, weil es diese Ordner nicht gibt: %s. Bitte die Cloud-Auswahl prüfen' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
+  fi
+}
+
 cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
   [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
   # nur die eigenen Stände: dasselbe Archiv könnte noch ein anderer Rechner benutzen
@@ -838,13 +883,13 @@ alle = json.load(sys.stdin) or []
 da = {s["id"] for s in alle}
 print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].startswith("vollstaendig-") and t[0][13:] not in da], sep="\n")' \
     2>/dev/null | grep .)
-  if [ ${#ids[@]} -gt 0 ] && [ ! -e "$ALARM" ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
+  if [ ${#ids[@]} -gt 0 ] && loeschen_erlaubt; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 
 cloud_gewechselt() {   # anderer Anbieter oder Ordner: Was über das alte Archiv gemerkt ist, gilt für das neue nicht
   local merker="$STATUS_DIR/cloud-angelegt"
   [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
-  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud}
+  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud,vergleich-offen-cloud-cloud}
 }
 
 lauf_cloud() {
@@ -888,7 +933,8 @@ lauf_cloud() {
   CLOUD_OPT=(--exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
   bestaetigen
-  vorher="$(letzter_stand cloud)"
+  cloud_luecken
+  vorher="$(letzter_stand cloud)" || unverglichen cloud
   if [ -z "$vorher" ]; then cloud_etappen
   else zwischenstaende cloud "${CLOUD_ETAPPE:-5368709120}" "$TMP/cloud" cloud_sichern "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"; fi
   unset FORTSCHRITT_GESAMT FORTSCHRITT_BASIS FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR
@@ -904,6 +950,7 @@ lauf_cloud() {
   fi
   if [ ${#FEHLER[@]} -gt 0 ]; then cloud_unterbrochen "${FEHLER[*]}."; fi
   rm -f "$ANZEIGE/cloud-unfertig" "$ANZEIGE/cloud-trotzdem" "$STATUS_DIR/cloud-gewarnt"
+  rm -f "$STATUS_DIR/zwischen-cloud-cloud"
   zwischenstaende_weg cloud
   cloud_aufbewahren
   platz="$(cloud_platz)"
@@ -933,10 +980,11 @@ status() {   # status [cloud]
   staende_zeiten < "$TMP/snap" > "$TMP/zeiten" 2>/dev/null || echo '{"quellen": {}, "unvollstaendig": {}}' > "$TMP/zeiten"
   for e in "${EXTERNE[@]}"; do
     name="${e%%|*}"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
       "$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" \
-      "$(cat "$STATUS_DIR/teilweise-extern-$name" 2>/dev/null)" >> "$TMP/externe"
+      "$(cat "$STATUS_DIR/teilweise-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/beschaedigt-extern-$name" 2>/dev/null)" >> "$TMP/externe"
   done
+  cat "$STATUS_DIR/beschaedigt-$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)" > "$TMP/beschaedigt" 2>/dev/null
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
   awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" > "$TMP/zugang" 2>/dev/null
   python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" <<'PY'
@@ -947,12 +995,12 @@ snap = json.loads(lies(t + "/snap") or "null")
 zeiten = json.loads(lies(t + "/zeiten"))
 ext = []
 for z in lies(t + "/externe").splitlines():
-    name, uuid, q, da, zuletzt, platz, halb = (z.split("\t") + [""] * 7)[:7]
+    name, uuid, q, da, zuletzt, platz, halb, kaputt = (z.split("\t") + [""] * 8)[:8]
     ext.append({"name": name, "partuuid": uuid, "quellen": q.split(), "angesteckt": bool(da), "zuletzt": zuletzt,
-                "unvollstaendig": halb.split(),
+                "unvollstaendig": halb.split(), "beschaedigt": kaputt,
                 "platz": [int(x) for x in platz.split()] if platz.strip() else None})
 json.dump({"erreichbar": snap is not None, "eingerichtet": snap != "aus", **zeiten,
-           "platz": lies(t + "/platz").strip(), "externe": ext, "erinnern_tage": int(tage),
+           "platz": lies(t + "/platz").strip(), "beschaedigt": lies(t + "/beschaedigt").strip(), "externe": ext, "erinnern_tage": int(tage),
            "moeglich": [z.split("|")[:2] for z in lies(t + "/quellen").splitlines() if "|" in z],
            "intern": {"name": i_name, "art": i_art, "wo": i_wo, "quellen": i_quellen.split()} if i_name else None,
            "alarm": lies(alarm), "system": lies(stand).strip(), "telegram": os.path.exists(tg),
@@ -966,6 +1014,7 @@ entwarnung() {
   mv "$ALARM" "$STATUS_DIR/alarm-erledigt-$(date +%Y%m%d-%H%M%S)"
   koeder_erfassen
   touch "$STATUS_DIR/entwarnt"
+  rm -f "$STATUS_DIR"/vergleich-offen-*      # Was bis hierher geschah, ist damit als harmlos bestätigt
   sag 'Alarm aufgehoben.'
 }
 
@@ -1068,7 +1117,8 @@ case "${1:-}" in
   status)   status_ablegen "${2:-}" ;;
   liste)    ziel "${2:-}"; restic snapshots --no-lock ;;
   probe)    ziel "${2:-}"; probe "${2:-}" "${3:-}" ;;
-  pruefen)  ziel "${2:-}"; pruefen "${2:-}" "${3:-}" ;;
+  pruefen)  ziel "${2:-}"; pruefen "${2:-}" "${3:-}"; rc=$?
+    if [ "$2" = cloud ]; then status_ablegen cloud; else status_ablegen; fi; exit "$rc" ;;
   schluessel)     ziel "${2:-}"; restic key list ;;
   schluessel-neu) ziel "${2:-}"; restic key add ;;
   schluessel-weg) ziel "${2:-}"; restic key remove --retry-lock 1m "${3:-}" ;;

@@ -1,5 +1,27 @@
 # Änderungen
 
+## Fassung 19 (Testversion 25)
+- Behoben: Fiel der Rechner beim Sichern auf eine Platte in einem ungünstigen Moment aus, konnte eine unvollständige Sicherung als
+  vollständig gelten und bei der Wiederherstellung ohne Warnung ausgewählt werden. Jetzt gilt jede neue Sicherung erst als vollständig,
+  wenn das im Archiv vermerkt ist. In der Cloud war das schon so
+- Behoben: Fand Restwell einen Schaden im Archiv, löschte es keine alten Sicherungsstände mehr, wohl aber Zwischenstände. Das sind
+  Sicherungsstände, die große Sicherungen unterwegs anlegen. Jetzt bleiben auch sie erhalten. Außerdem verschwinden sie erst, nachdem
+  die neue Sicherung auf verdächtige Änderungen verglichen und auf externen Platten das Archiv geprüft ist
+- Behoben: Restwell vergleicht jede neue Sicherung mit der vorigen, um Trojaner zu erkennen, die Dateien verschlüsseln. Ging dieser
+  Vergleich nicht, löschte es trotzdem alte Sicherungsstände. Jetzt bleiben sie erhalten, und der Vergleich wird beim nächsten Mal nachgeholt
+- Behoben: Wer Linux mehrmals aus verschiedenen Sicherungsständen wiederherstellte, konnte Programme aus einem früheren Versuch
+  mitinstallieren. Jetzt bekommt jeder Versuch einen eigenen Arbeitsordner
+- Behoben: Fehlte ein Ordner aus der Cloud-Auswahl, stand das nur im Protokoll. Jetzt weist die Meldung darauf hin. War der Ordner in der
+  letzten vollständigen Cloudsicherung noch enthalten, gilt die neue als unvollständig, bis er wieder da ist oder du ihn aus der Auswahl nimmst
+- Behoben: Der Sicherungsbericht zeigte eine externe Platte grün an, obwohl ein Schaden in ihrem Archiv bekannt war. Jetzt warnen Bericht
+  und Übersicht, die Übersicht auch bei der internen Platte und der Cloud
+- Behoben: „Stände als Ordner öffnen“ und `sicherung.sh oeffnen` scheiterten auf Ubuntu 26.04 mit „Permission denied“. Damit blätterst du
+  in alten Sicherungen wie in normalen Ordnern. Der Grund: Ubuntu erlaubt solche Ordner dort nur noch an bestimmten Orten, `/run` gehört
+  nicht dazu. Restwell benutzt jetzt `/mnt/sicherung-staende`
+- Behoben: War kein VeraCrypt-Laufwerk eingerichtet, brach das Einhängen im Terminal mit einem unverständlichen Fehler ab. Jetzt steht
+  da, dass das Laufwerk nicht eingetragen ist
+- Behoben: Entstanden mehrere Sicherungsstände in derselben Sekunde, konnte die Wiederherstellung den älteren für den neuesten halten
+
 ## Fassung 19 (Testversion 24)
 - Behoben: Der Verbindungstest für die Cloud meldete auf Systemen mit restic vor Version 0.17, zum Beispiel Ubuntu 24.04, immer
   „Keine Verbindung“, auch wenn dort nur noch kein Archiv lag oder das Passwort falsch war. Jetzt nennt er den richtigen Grund

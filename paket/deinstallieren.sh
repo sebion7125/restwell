@@ -61,7 +61,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
   systemctl daemon-reload; systemctl reset-failed "${DIENSTE[@]}" 2>/dev/null
   rm -f /etc/sudoers.d/sicherung || rest /etc/sudoers.d/sicherung
   if command -v semodule >/dev/null && [[ "$(semodule -l 2>/dev/null)" == *restwell* ]]; then semodule -r restwell || rest "SELinux: restwell"; fi
-  rm -rf --one-file-system /run/sicherung /run/datensicherung-bot; rmdir /run/sicherung-staende 2>/dev/null
+  rm -rf --one-file-system /run/sicherung /run/datensicherung-bot; rmdir /mnt/sicherung-staende /run/sicherung-staende 2>/dev/null
 
   sag 'Entferne gesammelte Daten ...'
   rm -rf --one-file-system /var/lib/sicherung-system || rest /var/lib/sicherung-system      # Kopie, die auch in den Archiven steckt

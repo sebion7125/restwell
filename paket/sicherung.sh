@@ -686,10 +686,10 @@ case "${1:-}" in
   pruefen)  mit_ziel "${2:-$(standard_ziel)}" mit_passwort abfrage pruefen "${2:-$(standard_ziel)}" "${3:-}" ;;
   probe)    mit_ziel "${2:-$(standard_ziel)}" mit_passwort abfrage probe "${2:-$(standard_ziel)}" ${3:+"$(readlink -f -- "$3")"} ;;
   oeffnen)
-    sag 'Die Stände liegen gleich unter /run/sicherung-staende/snapshots, nach Datum benannt.'
+    sag 'Die Stände liegen gleich unter /mnt/sicherung-staende/snapshots, nach Datum benannt.'
     sag 'Beenden mit Strg+C in diesem Fenster.'
-    ( for _ in {1..60}; do sleep 2; if [ -d /run/sicherung-staende/snapshots ]; then
-        command -v dolphin >/dev/null && dolphin /run/sicherung-staende/snapshots; break; fi; done ) >/dev/null 2>&1 &
+    ( for _ in {1..60}; do sleep 2; if [ -d /mnt/sicherung-staende/snapshots ]; then
+        command -v dolphin >/dev/null && dolphin /mnt/sicherung-staende/snapshots; break; fi; done ) >/dev/null 2>&1 &
     mit_ziel "${2:-$(standard_ziel)}" mit_passwort oeffnen "${2:-$(standard_ziel)}" ;;
   sitzung)    sitzung "${2:-$(standard_ziel)}" ${3:+schluessel} ;;
   suchen)     helfer suchen ;;

@@ -23,9 +23,15 @@ soll "gesichert" "$(laeuft sicherung-taeglich)" success
 paket weg; soll "Programm entfernt" "$(da)" weg
 summe() { (cd "$heim/Dokumente" && cat x/*.txt gross.bin | LC_ALL=C sha256sum) 2>&1; }
 vorher="$(summe)"; rm -rf "${heim:?}/Dokumente/x"; echo kaputt > "$heim/Dokumente/gross.bin"      # gelöscht und verändert
+# Reste eines früheren Durchlaufs aus einem anderen Stand dürfen nicht mitinstalliert werden
+if command -v dpkg-deb >/dev/null; then
+  install -d /tmp/fremd/DEBIAN; printf 'Package: restwell-fremd\nVersion: 1\nArchitecture: all\nMaintainer: Test <test@example.org>\nDescription: Test\n' > /tmp/fremd/DEBIAN/control
+  install -d -o test "$heim/zurueck" "$heim/zurueck/deb"; dpkg-deb -b /tmp/fremd "$heim/zurueck/deb/fremd.deb" >/dev/null; chown test: "$heim/zurueck/deb/fremd.deb"
+fi
 a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh /var/lib/sicherung/archiv/restic-archiv" 2>&1)"
 echo "$a" | tail -n 40
 soll "Programm wieder da" "$(da)" da
+if command -v dpkg-deb >/dev/null; then soll "fremdes Paket nicht installiert" "$(dpkg -s restwell-fremd >/dev/null 2>&1 && echo da || echo weg)" weg; fi
 soll "Home wieder da" "$(summe)" "$vorher"
 soll "Ablauf fertig" "$a" "=== Fertig ==="
 soll "sudo-Regeln" "$(for d in /etc/sudoers.d/*; do visudo -cf "$d" >/dev/null || echo "$d fehlerhaft"; done; ! grep sudo-Regeln ~test/wiederherstellung-offen.txt && echo gut)" gut

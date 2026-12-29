@@ -80,7 +80,8 @@ passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,re,sys
 wahl, quelle = sys.argv[1:]
 alle = json.load(sys.stdin) or []
 for s in alle:
-    s["z"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
+    s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
+    s["z"] = (s["t"], (re.findall(r"\.(\d+)", s["time"]) or ["0"])[0].ljust(9, "0"))      # dazu die Bruchteile der Sekunde
 alle.sort(key=lambda s: s["z"])
 gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
 halb = lambda s: "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in gut or quelle + "-teil" in s["tags"]
@@ -92,7 +93,7 @@ if not wahl and not treffer:
 if len(treffer) != 1:
     sys.exit(4)
 s = treffer[0]
-zeit = lambda x: x["z"].astimezone().strftime("%d.%m.%Y_%H:%M")
+zeit = lambda x: x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
 print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if halb(s) else "")
 if not wahl and von(quelle) and von(quelle)[-1] is not s:
     print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
@@ -126,7 +127,10 @@ while read -r was id zeit rechner zusatz; do
   [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
 done <<< "$passend"
 
+# Jeder Durchlauf bekommt einen eigenen Ordner. Sonst blieben Dateien und .deb-Pakete aus einem anderen Stand liegen und kämen mit.
 A="${ARBEIT:-$HOME/wiederherstellung}"; mkdir -p "$A"; chmod 700 "$A"
+if [ -n "$(ls -A "$A")" ]; then sag 'In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt.' "$A"; fi
+A="$(mktemp -d "$A/$(date +%F_%H%M)-XXXX")"
 titel "$(txt 'Systemteil holen')"
 if [ -n "$SYSTEM_ID" ]; then
   auszug=("$SYSTEM_ID")
@@ -138,7 +142,10 @@ if ! restic restore "${auszug[@]}" --target "$A/auszug"; then sag 'Fehlgeschlage
 S="$(dirname "$(find "$A/auszug" -name listen.tar | head -n 1)")"
 [ -f "$S/listen.tar" ] || { sag 'Der Stand enthält keinen Systemteil.'; exit 1; }
 L="$A/listen"; mkdir -p "$L" "$A/deb"
-tar xf "$S/listen.tar" -C "$L"; tar xf "$S/deb.tar" -C "$A/deb"
+tar xf "$S/listen.tar" -C "$L" || { sag 'Die Listen der Programme und Einstellungen lassen sich nicht entpacken. Bitte einen anderen Stand wählen.' >&2; exit 1; }
+if [ -e "$S/deb.tar" ] && ! tar xf "$S/deb.tar" -C "$A/deb"; then
+  rm -rf "${A:?}/deb"; mkdir "$A/deb"; offen "$(txt 'Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s' "$S/deb.tar")"
+fi
 sag 'Gesammelt am: %s' "$(cat "$S/stand")"
 
 # --- Prüfungen --------------------------------------------------------------
@@ -360,4 +367,4 @@ if [ -s "$L/python-umgebungen" ]; then cp "$L/python-umgebungen" "$HOME/python-u
   offen "$(txt 'Python-Umgebungen (.venv) neu anlegen, Paketlisten: ~/python-umgebungen.txt')"; fi
 titel "$(txt 'Fertig')"
 sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
-sag 'Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel).' "$A"
+sag 'Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel).' "${A%/*}"

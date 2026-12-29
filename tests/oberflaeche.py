@@ -338,6 +338,11 @@ karte = f.ueber.cloud
 for offen, farbe in (([], oberflaeche.GRUEN), (["cloud"], oberflaeche.GELB)):
     f.ueber._stand(karte, {**WOLKE, "ausstehend": offen}, ["cloud"], 3)
     pruefe(f"Bestätigung ausstehend: {offen}", karte.farbe == farbe)
+# Bekannter Schaden im Archiv: rot, auch wenn die letzte Sicherung frisch ist
+f.ueber._stand(karte, {**WOLKE, "beschaedigt": "2026-12-28 10:00"}, ["cloud"], 3)
+pruefe("Schaden in der Cloud ist rot", karte.farbe == oberflaeche.ROT and "Schaden" in karte.text.text())
+f = fenster("schaden", {**BASIS, "externe": [{**KLEIN, "zuletzt": JETZT, "beschaedigt": "2026-12-28 10:00"}]}, WOLKE)
+pruefe("Schaden auf der externen Platte ist rot", f.ueber.externe["klein"].farbe == oberflaeche.ROT)
 # Update: nur bei etwas Neuem erscheint der Knopf zum Installieren
 e = f.einst
 for neu in (False, True):

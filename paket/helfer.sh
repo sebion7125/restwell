@@ -392,7 +392,7 @@ case "${1:-}" in
     systemctl stop sicherung-cloud.service 2>/dev/null ;;
   cloud-weiter) anzeige_datei "rm -f cloud-pause"; cloud_los ;;
   anmelden)
-    zeile="$(awk -F'|' -v o="${2:-}" '$2 == o' /etc/sicherung/laufwerke)"
+    zeile="$(awk -F'|' -v o="${2:-}" '$2 == o' /etc/sicherung/laufwerke 2>/dev/null)" || true
     [ -n "$zeile" ] || fehler "$(txt '%s steht nicht in /etc/sicherung/laufwerke' "${2:-}")"
     IFS='|' read -r uuid ort art fsopt <<< "$zeile"
     mountpoint -q "$ort" && fehler "$(txt '%s ist schon eingehängt' "$ort")"

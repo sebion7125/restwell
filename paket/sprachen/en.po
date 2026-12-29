@@ -1397,6 +1397,10 @@ msgid "Keine Laufwerke in VOLUMES gefunden."
 msgstr "No drives found in VOLUMES."
 
 #: oberflaeche.py
+msgid "Im Archiv wurde ein Schaden festgestellt: {0}. Bitte nichts Altes löschen. Im Menü „Ganzes Archiv prüfen“ wählen, erst wenn das fehlerfrei ist, wird wieder aufgeräumt."
+msgstr "Damage was found in the archive: {0}. Please do not delete anything old. Choose “Check the whole archive” in the menu, old snapshots are only deleted again once that finds no errors."
+
+#: oberflaeche.py
 msgid "Home"
 msgstr "Home"
 
@@ -2073,8 +2077,8 @@ msgid "Einrichten unter „Einstellungen“, „Cloud“: Speicher auswählen un
 msgstr "Set it up under “Settings”, “Cloud”: choose the storage and save."
 
 #: oberflaeche.py
-msgid "Noch keine Sicherung"
-msgstr "No backup yet"
+msgid "Archiv beschädigt"
+msgstr "Archive damaged"
 
 #: oberflaeche.py
 msgid "Fortsetzen"
@@ -2485,10 +2489,6 @@ msgid "\nBeim letzten Mal unvollständig: "
 msgstr "\nIncomplete last time: "
 
 #: oberflaeche.py
-msgid "Noch nie gesichert"
-msgstr "Never backed up"
-
-#: oberflaeche.py
 msgid "Telegram ist eingerichtet."
 msgstr "Telegram is set up."
 
@@ -2505,8 +2505,8 @@ msgid "Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud
 msgstr "No connection to the storage. Test it under “Settings”, “Cloud”."
 
 #: oberflaeche.py
-msgid "Veraltet"
-msgstr "Outdated"
+msgid "Noch keine Sicherung"
+msgstr "No backup yet"
 
 #: oberflaeche.py
 msgid "Startet ..."
@@ -2689,8 +2689,8 @@ msgid "\nFrei: {0} von {1} (beim letzten Mal)"
 msgstr "\nFree: {0} of {1} (last time)"
 
 #: oberflaeche.py
-msgid "Bitte einstecken"
-msgstr "Please connect"
+msgid "Noch nie gesichert"
+msgstr "Never backed up"
 
 #: oberflaeche.py
 msgid "Systemeinstellungen eingesammelt: {0}.  "
@@ -2705,8 +2705,8 @@ msgid "In der Cloud noch nicht als vollständig bestätigt: {0}. Das holt der n�
 msgstr "Not yet confirmed as complete in the cloud: {0}. The next upload will catch up on that."
 
 #: oberflaeche.py
-msgid "Wenig Platz"
-msgstr "Low space"
+msgid "Veraltet"
+msgstr "Outdated"
 
 #: oberflaeche.py
 msgid "um {0:%H:%M} Uhr abgeschaltet, steckt vermutlich noch und kann heraus"
@@ -2837,16 +2837,16 @@ msgid "Auf dieser Platte gibt es keine brauchbare Partition."
 msgstr "There is no usable partition on this drive."
 
 #: oberflaeche.py
-msgid "Unvollständig"
-msgstr "Incomplete"
-
-#: oberflaeche.py
-msgid "In Ordnung"
-msgstr "OK"
+msgid "Bitte einstecken"
+msgstr "Please connect"
 
 #: oberflaeche.py
 msgid "Noch nicht vollständig."
 msgstr "Not complete yet."
+
+#: oberflaeche.py
+msgid "Wenig Platz"
+msgstr "Low space"
 
 #: oberflaeche.py
 msgid "Upload unterbrochen, geht nach spätestens 20 Minuten von selbst weiter, wenn alle Laufwerke da sind"
@@ -2921,12 +2921,16 @@ msgid "Fehler {0}"
 msgstr "Error {0}"
 
 #: oberflaeche.py
-msgid "vollständig {0}, danach nur unvollständig: {1}"
-msgstr "complete {0}, since then only incomplete: {1}"
+msgid "Unvollständig"
+msgstr "Incomplete"
 
 #: oberflaeche.py
-msgid "Bestätigung fehlt"
-msgstr "Confirmation missing"
+msgid "In Ordnung"
+msgstr "OK"
+
+#: oberflaeche.py
+msgid "vollständig {0}, danach nur unvollständig: {1}"
+msgstr "complete {0}, since then only incomplete: {1}"
 
 #: oberflaeche.py
 msgid "Upload steht seit {0:%H:%M} Uhr"
@@ -2999,6 +3003,10 @@ msgstr "“{0}”"
 #: oberflaeche.py
 msgid " „{0}“"
 msgstr " “{0}”"
+
+#: oberflaeche.py
+msgid "Bestätigung fehlt"
+msgstr "Confirmation missing"
 
 #: oberflaeche.py
 msgid "geht weiter um {0:%H:%M} Uhr"
@@ -3293,6 +3301,18 @@ msgid "Alte Sperren im Archiv entfernt: %s. Ein früherer Lauf wurde angehalten 
 msgstr "Old locks removed from the archive: %s. An earlier run was paused or ended abruptly, for example by a power failure"
 
 #: dienst.sh
+msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
+msgstr "An alarm is open: no old snapshots are deleted."
+
+#: dienst.sh
+msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
+msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
+
+#: dienst.sh
+msgid "Alte Stände bleiben diesmal alle stehen."
+msgstr "This time all old snapshots are kept."
+
+#: dienst.sh
 msgid "Die Verbindung zum Archiv ist abgebrochen."
 msgstr "The connection to the archive was lost."
 
@@ -3337,8 +3357,8 @@ msgid "%s: Der unvollständige Stand ließ sich nicht kennzeichnen."
 msgstr "%s: The incomplete snapshot could not be marked."
 
 #: dienst.sh
-msgid "Der Stand in der Cloud wird beim nächsten Upload bestätigt."
-msgstr "The snapshot in the cloud will be confirmed at the next upload."
+msgid "Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach."
+msgstr "The new snapshot could not be confirmed as complete yet. The next run takes care of it."
 
 #: dienst.sh
 msgid "AUFFÄLLIGE ÄNDERUNGEN beim Sichern auf \"%s\". Der neue Stand liegt schon dort, die älteren bleiben erhalten, solange der Alarm offen ist. Bitte prüfen, bevor du eine weitere externe Platte ansteckst:"
@@ -3361,8 +3381,8 @@ msgid "ALARM: Auffällige Änderungen an deinen Dateien. Externe Platte nicht an
 msgstr "ALARM: Suspicious changes to your files. Do not plug in the external drive! Details on the computer: sicherung.sh alarm"
 
 #: dienst.sh
-msgid "%s: Prüfung auf Auffälligkeiten nicht möglich"
-msgstr "%s: Check for suspicious changes not possible"
+msgid "⚠️ %s: Der Vergleich mit dem vorigen Stand (Trojaner-Alarm) war nicht möglich. Er wird beim nächsten Mal nachgeholt, bis dahin bleiben alte Stände stehen"
+msgstr "⚠️ %s: Comparing with the previous snapshot (ransomware alarm) was not possible. This is done next time, until then old snapshots are kept"
 
 #: dienst.sh
 msgid "Köder fehlt noch: %s"
@@ -3403,18 +3423,6 @@ msgstr "%s: %s does not exist"
 #: dienst.sh
 msgid "Der Systemteil wurde während der Sicherung erneuert"
 msgstr "The system part was renewed during the backup"
-
-#: dienst.sh
-msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
-msgstr "An alarm is open: no old snapshots are deleted."
-
-#: dienst.sh
-msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
-msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
-
-#: dienst.sh
-msgid "Alte Stände bleiben diesmal alle stehen."
-msgstr "This time all old snapshots are kept."
 
 #: dienst.sh
 msgid "Aufräumen alter Stände"
@@ -3557,6 +3565,10 @@ msgid ", unvollständig:%s"
 msgstr ", incomplete:%s"
 
 #: dienst.sh
+msgid ", ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen"
+msgstr ", ARCHIVE DAMAGED (found on %s). Please do not delete anything old and check the whole archive"
+
+#: dienst.sh
 msgid "%s Systemteil: %s"
 msgstr "%s System part: %s"
 
@@ -3627,6 +3639,14 @@ msgstr "The backup to the cloud has made no progress for a day: %s"
 #: dienst.sh
 msgid "Nach der Entwarnung entfällt der Vergleich dieses Mal."
 msgstr "After the all-clear, the comparison is skipped this time."
+
+#: dienst.sh
+msgid "⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl"
+msgstr "⚠️ Folders that were included last time are missing in the cloud this time: %s. The new snapshot therefore counts as incomplete. If they are gone on purpose, remove them from the cloud selection"
+
+#: dienst.sh
+msgid "Nicht in der Cloud, weil es diese Ordner nicht gibt: %s. Bitte die Cloud-Auswahl prüfen"
+msgstr "Not in the cloud because these folders do not exist: %s. Please check the cloud selection"
 
 #: dienst.sh
 msgid "Alte Vermerke bleiben vorerst stehen."
@@ -4817,8 +4837,8 @@ msgid "Passwort mit der Kennung %s aus \"%s\" entfernen? Es öffnet das Archiv d
 msgstr "Remove the password with the ID %s from \"%s\"? It will no longer open the archive."
 
 #: sicherung.sh
-msgid "Die Stände liegen gleich unter /run/sicherung-staende/snapshots, nach Datum benannt."
-msgstr "The snapshots will be under /run/sicherung-staende/snapshots, named by date."
+msgid "Die Stände liegen gleich unter /mnt/sicherung-staende/snapshots, nach Datum benannt."
+msgstr "The snapshots will be under /mnt/sicherung-staende/snapshots, named by date."
 
 #: sicherung.sh
 msgid "Beenden mit Strg+C in diesem Fenster."
@@ -5113,6 +5133,10 @@ msgid "  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach de
 msgstr "  WARNING: There is no older one, this one was made after the chosen snapshot."
 
 #: wiederherstellen.sh
+msgid "In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt."
+msgstr "There are still files from an earlier run in %s. They are not used."
+
+#: wiederherstellen.sh
 msgid "Systemteil holen"
 msgstr "Getting the system part"
 
@@ -5123,6 +5147,14 @@ msgstr "Failed."
 #: wiederherstellen.sh
 msgid "Der Stand enthält keinen Systemteil."
 msgstr "The snapshot contains no system part."
+
+#: wiederherstellen.sh
+msgid "Die Listen der Programme und Einstellungen lassen sich nicht entpacken. Bitte einen anderen Stand wählen."
+msgstr "The lists of programs and settings cannot be unpacked. Please choose another snapshot."
+
+#: wiederherstellen.sh
+msgid "Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s"
+msgstr "Your own .deb packages could not be unpacked and were not installed: %s"
 
 #: wiederherstellen.sh
 msgid "Gesammelt am: %s"

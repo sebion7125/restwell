@@ -37,9 +37,9 @@ braucht dieses Laufwerk dort `gid=` mit der Nummer der Gruppe `sicherung` und `u
 ## Tags im Archiv
 Die Quellnamen bleiben. Neu seit Testversion 12: Unvollständige Stände tragen zusätzlich `unvollstaendig`. Wer nach dem Quellnamen
 filtert, findet sie wie bisher. Wer alle Tags auflistet, muss dieses eine auslassen, es ist keine Quelle.
-Cloud, seit Testversion 17: Jeder neue Stand trägt zusätzlich `unbestaetigt` und zählt erst als vollständig, wenn er bestätigt ist.
-Ohne Aufbewahrung geschieht das durch einen winzigen zusätzlichen Stand mit dem Tag `vollstaendig-KENNUNG`, denn dort wird kein
-Stand nachträglich verändert. Mit Aufbewahrung wird das Tag entfernt. Ältere Stände ohne `unbestaetigt` gelten wie bisher.
+In der Cloud seit Testversion 17, auf Platten seit Testversion 25: Jeder neue Stand trägt zusätzlich `unbestaetigt` und zählt erst als vollständig, wenn er bestätigt ist.
+In der Cloud ohne Aufbewahrung geschieht das durch einen winzigen zusätzlichen Stand mit dem Tag `vollstaendig-KENNUNG`, denn dort wird kein
+Stand nachträglich verändert. Auf Platten und mit Aufbewahrung wird das Tag entfernt, dabei ändert sich die Kennung des Standes. Ältere Stände ohne `unbestaetigt` gelten wie bisher.
 Auch diese beiden sind keine Quellen.
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
 eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.

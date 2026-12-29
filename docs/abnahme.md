@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 29.12.2026, Testversion 24. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 29.12.2026, Testversion 25. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -66,6 +66,17 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
+Testversion 25 in frischen VMs mit Ubuntu 24.04 (restic 0.16.4) und 26.04 (restic 0.18.1), auf den anderen Distributionen nicht wiederholt:
+- `distribution.sh` und `distribution-zurueck.sh`: ganzer Durchlauf. Ein .deb-Paket im Arbeitsordner eines früheren Durchlaufs wird
+  nicht mitinstalliert
+- `oeffnen.sh`: Stände als Ordner öffnen, als Benutzer lesen, schließen. Bis Testversion 24 ging das auf Ubuntu 26.04 nicht, kein Test deckte es ab
+- `stromausfall.sh`: VM mitten in einem Zwischenstand hart ausgeschaltet. Der nächste Lauf geht durch, Sperre und Zwischenstände sind
+  danach weg, das ganze Archiv ist lesbar, die Dateien kommen gleich zurück. Der Schreibspeicher des Rechners unter der VM blieb dabei heil
+- `harter-abbruch.sh`: wie unten bei Testversion 24
+- Nur mit restic ohne Dienst (`tests/staende.sh`): Ausfall genau zwischen Stand und Vermerk, gescheiterter Vergleich, Zwischenstände bei
+  bekanntem Schaden, verschwundener Cloud-Ordner (Archiv lokal), Aufräumen externer Platten nur nach bestandener Prüfung
+- Nicht getestet: diese Änderungen mit einem echten Cloudspeicher, zwei ganze Wiederherstellungen aus verschiedenen Ständen nacheinander
+
 Harter Abbruch und beschädigtes Archiv mit Testversion 24, `tests/vm/harter-abbruch.sh`, auf Ubuntu 24.04 (restic 0.16.4) und 26.04
 (restic 0.18.1), Archiv auf der Systemplatte der VM:
 - Sicherung mittendrin mit SIGKILL beendet: Die nächste Sicherung, die Prüfung von Hand und der Bericht entfernen die alte Sperre.
@@ -74,7 +85,7 @@ Harter Abbruch und beschädigtes Archiv mit Testversion 24, `tests/vm/harter-abb
   der Reparatur und einer fehlerfreien ganzen Prüfung wird wieder aufgeräumt
 - Externe Platte (virtuell) formatiert, gesichert und geprüft. Dass die Prüfung vor dem Aufräumen kommt, steht nur im Code
 - Nur nachgestellt (`tests/staende.sh`): Prüfung nicht möglich wegen falschem Passwort, fehlendem Archiv, fehlender Verbindung, Sperre
-- Nicht getestet: echter Stromausfall, Verbindung reißt mitten in einer Prüfung ab, beschädigtes Archiv in der Cloud
+- Nicht getestet: Verbindung reißt mitten in einer Prüfung ab, beschädigtes Archiv in der Cloud
 
 Entfernen mit Zwischenständen von Testversion 22, `tests/vm/deinstallieren.sh`:
 - Bei laufendem Upload und bei falschem Passwort bleibt alles, wie es ist, die Zeitgeber laufen weiter

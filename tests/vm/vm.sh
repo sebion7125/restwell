@@ -14,7 +14,7 @@ V="$O/vm-$NAME"
 ssh_opt=(-i "$O/schluessel" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 -o ServerAliveInterval=30)
 port() { cat "$V/port"; }
 warten() {
-  for _ in {1..100}; do
+  for _ in {1..300}; do
     if ssh "${ssh_opt[@]}" -p "$(port)" root@127.0.0.1 true 2>/dev/null; then return 0; fi
     kill -0 "$(cat "$V/pid")" 2>/dev/null || { echo "qemu ist beendet"; tail "$V/konsole"; return 1; }
     if grep -qaE 'Kernel panic|emergency mode' "$V/konsole"; then echo "Start fehlgeschlagen"; tail -n 20 "$V/konsole"; return 1; fi
@@ -38,7 +38,7 @@ case "$was" in
     if [ ! -e "$O/kern" ]; then      # fertiges Abbild mit eigenem Startprogramm, eingerichtet über cloud-init
       start=(-drive "file=$O/seed.iso,if=virtio,format=raw,readonly=on"); platte=",bootindex=1"; fi
     # Mit KVM (Hardwarebeschleunigung) um ein Vielfaches schneller, ohne geht es auch
-    accel=(-accel "tcg,thread=multi"); if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm); fi
+    accel=(-accel "tcg,thread=multi"); if [ "${VM_KVM:-ja}" = ja ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm); fi
     qemu-system-x86_64 -machine q35 "${accel[@]}" -cpu max -smp "${VM_KERNE:-4}" -m "${VM_MB:-3000}" -display none -daemonize -pidfile "$V/pid" \
       -drive "file=$V/system.qcow2,if=none,id=sys,cache=unsafe" -device "virtio-blk-pci,drive=sys${platte:-}" "${start[@]}" -device virtio-scsi-pci,id=s "${args[@]}" \
       -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$(port)-:22" -device virtio-net-pci,netdev=n \
