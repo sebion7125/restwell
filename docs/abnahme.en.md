@@ -1,0 +1,165 @@
+# Test status of version 19
+
+[Deutsch](abnahme.md) (the original, this is its translation)
+
+As of 28 Dec 2026, test version 22. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
+on a desktop with several drives, details below.
+
+## Real
+- Installation and setup with the assistant in the app
+- Backup of the user's own files to an internal NTFS drive, and restoring from it
+- Upload to Google Drive via rclone, with very little data
+- Phone hotspot detected, the upload waits
+- Update from test version 13 to 14 with the button in the app, directly from GitHub
+- Update of a desktop from version 18 to test version 17 during a large upload: settings and lists were kept, the upload carried on
+  in the same service run (Hetzner Storage Box, about 200 of 265 GiB). Its completion and the first daily backup after it are still
+  pending
+- Desktop with test version 17: comparison before the backup, then an encrypted external drive (VeraCrypt) with four sources while
+  the upload was running: password prompt, backup, archive check without errors, powered off. Caches no longer counted towards the
+  alarm. A large folder deleted on purpose triggered it, and giving the all-clear worked
+- With version 18 on the same desktop: after the Storage Box dropped the connection twice, the upload resumed by itself after about
+  four minutes
+- Restart with test version 13: carries on afterwards without intervention
+- Samples restored from all configured backups and all archives checked completely (reported by the user, the test version was not
+  recorded)
+
+## Simulated
+Desktop: drives D and H with VeraCrypt, F with ext4, cloud over SFTP.
+
+All distributions with interim builds of test versions 21 and 22, each in a fresh virtual machine, `tests/vm/distribution.sh` and
+`distribution-zurueck.sh`:
+- Installation including missing programs, setup from a prepared plan, daily backup to the system drive, timers,
+  `sicherung.sh schutz` without ❌, system part, archive check without errors, files restored and compared, app starts
+  (without a screen), second installation on top. Then a program was removed and brought back with `wiederherstellen.sh`, all the way
+  to "Fertig" (done)
+- Passed: Ubuntu 26.04, Ubuntu 24.04 (restic 0.16.4), Debian 13, Fedora 44 with SELinux (restic 0.19.1), Arch and openSUSE Tumbleweed with SELinux
+- Found and fixed along the way: SELinux kept the service from starting, `wiederherstellen.sh` did not open an archive on the system
+  drive. Only on openSUSE when restoring the system: `tar` ran endlessly, false alarm about the sudo rules, SELinux labels were missing
+- Not covered: external drives, VeraCrypt, cloud, using the app by hand, Snap and Flatpak programs, a new system on an empty drive (for Ubuntu 26.04 see below)
+
+Reinstalling Linux with test version 22, Ubuntu 26.04, `tests/vm/neuaufsetzen.sh`: a computer that is already set up backs up to an
+external ext4 drive. The drive is attached to a freshly installed system, which is then restored by following the manual, with password
+prompts in the terminal and a restart:
+- Restored and able to start: GIMP and VLC, VS Code from a third-party package source, Snap (btop, hello-world, nvim as "classic"),
+  Flatpak (one for the system, one for the user only). A `.deb` installed by hand is back as well
+- Settings: custom service is running, sudo and udev rules, sysctl, cron, `/opt`, group
+- Home: all 2838 files with the same content, permissions, times and links
+- Restwell reinstalled: settings still there, continues backing up to the old archive, archive check without errors
+- Not covered: graphical desktop (programs were only started with a short command), the installer from a USB stick (the cloud image was
+  used instead), VeraCrypt, Docker, cloud as the source, real hardware. VS Code extensions were already missing on the old computer
+  because the test failed to install them. The test now notices this, but has not been run again since
+
+Removal with interim builds of test version 22, `tests/vm/deinstallieren.sh`:
+- During an upload, or with a wrong password, everything stays as it is and the timers keep running
+- Removed while keeping the settings: archive and settings unchanged. After reinstalling, the schedule, autostart and backup on
+  plugging in are back, and so are the old snapshots
+- Removed completely: archive unchanged and without errors; user, services and programs gone; an unrelated service with a similar name
+  stays. Then set up again, continuing to back up to the old archive
+- Completed on: Ubuntu 26.04 and 24.04, Debian 13, Fedora 44 and openSUSE Tumbleweed with SELinux, Arch. Desktop with VeraCrypt (Ubuntu 26.04): only while keeping the settings, using the window
+- Found and fixed along the way: `cmp` and `diff` were missing on openSUSE, so the decoy file was left behind on removal. Restwell now
+  checks for all basic programs and installs what is missing. On Fedora, `perl` was missing.
+  Since then, the trial restore (`sicherung.sh probe`) is part of the test as well
+- Also on openSUSE: if the package query fails, the previous system part is kept
+
+Update of a configured desktop with Ubuntu 26.04 from test version 19 to 21: settings unchanged, the daily backup to a VeraCrypt drive
+and the cloud backup continue the old snapshots, archive check without errors, `schutz` without ❌.
+
+With test version 18 (interim builds of it), in the running service, with an imitation Storage Box and a separate SFTP server:
+- Cloud access through a prepared plan of the assistant and in the terminal with `sicherung.sh sftp-neu`: key stored, connection
+  checked. The provider's password does not appear in processes, logs, settings or output
+- Wrong fingerprint, wrong or missing password, server without commands, closed port: clear message, the existing access is kept
+- Switching to another cloud destination: new archive created, first cloud backup and a second run completed
+- Language changed in the middle of a backup: the alarm and log of that run stay in one language
+- External drive backed up and powered off while a second one was connected: with test version 18, `sicherung.sh platten` lacked the
+  note that it is probably still plugged in. With test version 19 it is there. In the app only checked with mock-ups
+- External backup with an unmounted source drive (test version 19): the message names the drive, and after mounting it the backup
+  continues by itself and completes. The message shown while waiting for another running backup is untested
+- Outdated state "internal drive not reachable" (test version 19): corrected at the first check. The change in the window was only
+  checked with mock-ups, or not at all, and the same goes for "not ready yet" after logging in
+- Restart with an interrupted upload (test version 19): the upload starts by itself just under two minutes after the computer starts.
+  The interruption was simulated by setting the marker
+- The same on a real computer: display and resuming after a restart were fine according to the user, without a log
+
+With test version 17 (interim builds of it), in the running service:
+- Fresh system with English language settings: installation, assistant in the terminal from a prepared plan, daily backup to the
+  system drive, report and `sicherung.sh schutz` appear in English. Switching to German also affects services and messages
+- New setup on this system: the cloud selection and decoy file are in `Documents`, not in `Dokumente`
+- Change from version 18 with English language settings: Restwell stays German, then daily backup and external drive without an
+  alarm, archive check without errors
+- Change from version 18 in the middle of the first large upload (160 MB, SFTP) with the package from GitHub: the upload carries on in
+  the same service run and completes. Second upload and daily backup without an alarm, cloud archive without errors, `schutz` without ❌
+- English app and assistant only reviewed using pictures with example data
+
+With test version 16, in the running service (internal drive and cloud, restic exit code 3 simulated):
+- Overview and report name the last complete snapshot and, separately, the newer incomplete one. After the next complete run
+  everything is back to normal
+- Change from version 18 in the middle of the first large upload (160 MB, SFTP destination): the upload carries on in the same service
+  run and completes. In a second machine it was then aborted and resumed by hand, and the interim snapshots are still used.
+  Settings and lists unchanged, then daily backup without an alarm, archive check without errors
+
+With test version 13:
+- Installation from the unpacked repo folder and update with `sicherung.sh update` including the password prompt. Settings and lists
+  stay identical byte for byte. The repo was a local file in this test. A connection with a wrong certificate is refused
+
+With test version 12, in the running service:
+- An incomplete snapshot (restic exit code 3 simulated) is marked and does not displace a complete one
+- If backing up a source to the internal drive fails, the external backup compares this source itself: alarm at 6000 deleted files
+  (limit 5000). Up to test version 11 there was no alarm
+- Abort in the middle of a large run (limit reduced to 60 MB for the test), to the internal drive and to the cloud: the interim
+  snapshot contains the files up to that point, the next run is complete, and after that the interim snapshots are gone
+
+Only checked individually with restic (`tests/staende.sh`): interim snapshots after an incomplete end (test version 16), several
+computers in one archive, replacing the system part during a backup, choosing the matching snapshots in `wiederherstellen.sh`
+
+With test version 11, in the running service (guarantees from `docs/schnittstellen.md`):
+- `sicherung-helfer` without a password: `anmelden` (0 if correct, 3 for a wrong password), `abmelden` (refused during a job),
+  `stoppen taeglich`, `cloud-pause`
+- An aborted daily backup (`stoppen` and `systemctl stop`) does not start again right away. Up to test version 10 it could do so after
+  a few minutes if it had already been running for more than a quarter of an hour
+- After an abort and a restart: without the drives no start and no message, after mounting them the backup is caught up on
+
+With test version 10, in the running service:
+- Update from test version 9: the exclusion list stays unchanged
+- Ransomware alarm: 6000 deleted files in the cache of a Snap app do not trigger an alarm, 5191 deleted documents do (limit 5000)
+- Overview: the free space of the internal drive (its own mount point, VeraCrypt) is correct immediately after filling and deleting
+
+With test version 9:
+- Update from version 18 while an upload is running: the upload completes in the same run, lists and schedule are kept
+- then daily, cloud and external (ext4 and VeraCrypt): no false alarm, the snapshots continue from the old ones
+- `sicherung.sh schutz` without ❌
+- Going back to version 18 (see below): settings identical byte for byte, daily and cloud keep backing up to the same archive
+- then to version 19 again: the settings are taken over again
+- Restart, then the daily backup, and a second update: settings and lists stay identical byte for byte
+- Cleaning up in the cloud with `CLOUD_BEHALTEN=(--keep-daily 1)`: one snapshot per source remains, the space is freed, and the archive
+  is free of errors afterwards. Only checked over SFTP, not with Google Drive
+- The emergency sheet in the terminal contains the configured password, which does not appear in the system log
+
+With earlier test versions, not repeated since:
+- fresh system with only an internal drive, assistant in the terminal
+- internal drive as NTFS, newly formatted and on the system drive, external drive with FAT32
+- decoy and volume alarm, all-clear, trial restore, report
+- catching up after an abort, waiting without drives, on battery and on a metered network
+- standby in the middle of an upload
+- restoring the home folder on a second system
+
+## Not tested
+- Setting up a real Storage Box with test version 18, in the app only checked with mock-ups
+- Ransomware alarm during a real update of a program with a large cache
+- New exclusions for caches in a freshly created list, only checked individually with restic (`tests/alarm.sh`)
+- Up-to-date free space for an archive on the system drive, only checked with mock-ups (`tests/platz.sh`). For a drive that the helper
+  mounts by PARTUUID, the value can be up to an hour old: the user has no access there
+- Desktop with version 19: completion of the large upload, daily backup. Waking from standby on real hardware
+- Google Drive with large amounts of data, with full storage and after the login has expired
+- External drive on the laptop with test version 11 or newer
+- Settings `EXTERN_FRAGEN` and `EXTERN_ABSCHALTEN` with a real drive
+- Printing on paper. Only checked as a PDF with an example password
+- Complete restore including the system part on real hardware
+- Reports and commands via Telegram
+- Other cloud providers (S3, Backblaze), using the English app on a real computer
+
+## Going back to version 18
+Archives stay readable and unchanged. Anything configured since the update is lost.
+1. `sudo cp /etc/sicherung/sicherung.conf.fassung-18.bak /etc/sicherung/sicherung.conf`
+2. in the unpacked package of version 18: `bash install.sh`
+3. `sicherung.sh schutz`

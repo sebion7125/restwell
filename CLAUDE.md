@@ -4,7 +4,7 @@ Backup-Werkzeug auf Basis von restic, Shell und Python (PyQt6). Ziel: „einrich
 auch für Freunde und Familie. Linux mit systemd und `apt`, `dnf`, `pacman` oder `zypper`, am besten mit KDE.
 Echt erprobt nur Kubuntu 26.04. Windows wird nicht unterstützt.
 
-Der Teststand steht in `docs/abnahme.md`, Offenes in `docs/offen.md`. Vor Änderungen lesen: `docs/schnittstellen.md`.
+Der Teststand steht in `docs/abnahme.md` (Übersetzung `docs/abnahme.en.md` immer mit nachführen), Offenes in `docs/offen.md`. Vor Änderungen lesen: `docs/schnittstellen.md`.
 
 Hilfe auf einem eingerichteten Rechner (nicht Entwicklung): `docs/support.md`, dort stehen auch die Grenzen.
 

@@ -1,5 +1,7 @@
 # Abnahme von Fassung 19
 
+[English](abnahme.en.md)
+
 Stand 28.12.2026, Testversion 22. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.

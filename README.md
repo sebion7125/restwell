@@ -14,6 +14,45 @@ Trojaner-Alarm und Wiederherstellung des ganzen Systems.
 Bitte nicht als einzige Sicherung benutzen und das Zurückholen selbst ausprobieren. Einzelheiten zum Test:
 [docs/abnahme.md](docs/abnahme.md).
 
+## Verschlüsselung
+
+Alle Archive sind normale restic-Archive und damit immer verschlüsselt, auf internen und externen Platten und in der Cloud. Verschlüsselt
+wird auf deinem Rechner, bevor etwas hochgeladen wird. Der Cloud-Anbieter sieht weder Inhalte noch Dateinamen.
+
+Das Passwort liegt auf dem Rechner, damit die Sicherungen von selbst laufen. Lesen können es nur root und der eigene Dienstbenutzer.
+**Ohne das Passwort kommt niemand mehr an die Daten, auch du nicht.** Deshalb gibt es ein Notfallblatt zum Ausdrucken. Die Archive
+lassen sich auch ohne Restwell öffnen, dafür genügen restic und das Passwort.
+
+## Wie Restwell entsteht
+
+Restwell ist aus meinem eigenen Bedarf entstanden, nicht aus einem einzelnen Prompt. Den größten Teil von Code, Tests und Texten schreibt
+Claude, eine KI von Anthropic. Was das Programm können muss, wo seine Grenzen liegen und welcher Entwurf gebaut wird, entscheide ich.
+Bevor ich die erste Fassung installiert habe, haben wir sie durchgesprochen: Verschlüsselung und Schlüssel, Aufbewahrung, Schutz vor
+Trojanern, Wiederherstellung. Seitdem läuft es auf meinen Rechnern mit meinen Daten, und was dort auffällt, ändert den Entwurf.
+
+Einige Beispiele:
+
+- **Kein root für die Sicherung.** Um das Passwort vor anderen Programmen zu verstecken, schlug Claude einen Dienst mit root-Rechten vor.
+  Das wollte ich nicht. Jetzt sichert ein eigener Benutzer mit genau einem Sonderrecht: alles lesen. Root haben nur die Teile, die es
+  wirklich brauchen, und normale Programme können sie nicht verändern.
+- **Das Passwort bleibt beim Dienst.** Ein Dienst, der es auf Anfrage herausgibt, schützt nichts. Ohne Linux-Passwort lassen sich
+  deshalb nur feste, harmlose Aufträge auslösen.
+- **Updates lassen Einstellungen in Ruhe.** Anfangs fragte der Installer, ob er sie ersetzen soll, und die falsche Antwort hätte
+  eingetragene Platten vergessen. Ich habe nachgehakt, seitdem bleiben sie immer erhalten.
+- **Eine ehrliche Anzeige.** Meine Vorgabe: Gemessenes und Geschätztes unterscheiden und kein künstliches Weiterlaufen. Geht nichts hoch,
+  steht der Balken. Reichen die Messwerte nicht, steht dort „wird ermittelt“ statt einer erfundenen Restzeit.
+- **Nachts wecken, aber niemanden stören.** Auf Wunsch wacht der Rechner zum Sichern auf und schläft danach wieder ein, außer jemand hat ihn
+  inzwischen benutzt.
+- **Bewusst weggelassen.** Kein Windows, und interne verschlüsselte Laufwerke richtet der Assistent nicht ein. Über Telegram kann man
+  Berichte und Sicherungen anstoßen, aber nichts löschen, zurückholen oder einstellen.
+
+Die festen Regeln stehen in [CLAUDE.md](CLAUDE.md), die Zusagen an eigene Skripte in [docs/schnittstellen.md](docs/schnittstellen.md).
+
+**Was das nicht heißt:** Ich habe nicht jede Zeile Code selbst gelesen, und auch die Prüfungen des Codes kamen bisher von KI.
+Deshalb wird viel ausprobiert, auch der Ernstfall: Abbrüche mitten im Upload, falsche Passwörter, ein frisches System aus der Sicherung.
+Was geprüft ist und was nicht, steht in [docs/abnahme.md](docs/abnahme.md), die Tests liegen in [tests/](tests). Über Hinweise von
+Leuten, die den Code lesen, freue ich mich, besonders zu Rechten, Löschen und Wiederherstellen.
+
 ## Wo es läuft
 
 Nötig sind systemd und eine der Paketverwaltungen `apt`, `dnf`, `pacman` oder `zypper`. Fehlende Programme installiert Restwell selbst.

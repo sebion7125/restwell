@@ -11,7 +11,47 @@ commands, its own service user, an alarm for ransomware-like changes, and a rest
 
 **Status: open beta.** Version 19 is still a test version. **On real computers it has only been tried with Kubuntu 26.04 so far.**
 Please do not use it as your only backup, and try restoring files yourself. Test details:
-[docs/abnahme.md](docs/abnahme.md) (German).
+[docs/abnahme.en.md](docs/abnahme.en.md).
+
+## Encryption
+
+All archives are standard restic repositories and therefore always encrypted, on internal and external drives and in the cloud. The data
+is encrypted on your computer before anything is uploaded. The cloud provider sees neither contents nor file names.
+
+The password is stored on the computer so that backups can run by themselves. Only root and the dedicated service user can read it.
+**Without the password nobody can get to the data, and that includes you.** That is why there is an emergency sheet to print. The
+archives can also be opened without Restwell: restic and the password are enough.
+
+## How Restwell is made
+
+Restwell grew out of my own needs, not out of a single prompt. Most of the code, tests and texts are written by Claude, an AI made by
+Anthropic. I decide what the program has to do, where its limits are and which design gets built. Before I installed the first version, we
+talked it through: encryption and keys, retention, protection against ransomware, restoring. Since then it has been running on my computers
+with my data, and what I notice there changes the design.
+
+Some examples:
+
+- **No root for the backup.** To hide the password from other programs, Claude suggested a service running as root. I did not want that.
+  Now a dedicated user does the backup with exactly one special permission: reading everything. Only the parts that really need root have
+  it, and ordinary programs cannot modify them.
+- **The password stays with the service.** A service that hands it out on request protects nothing. Without the Linux password, only
+  fixed, harmless jobs can be started.
+- **Updates leave settings alone.** At first the installer asked whether to replace them, and the wrong answer would have made it forget
+  configured drives. I questioned that, and since then they are always kept.
+- **An honest progress display.** My requirement: keep measured and estimated values apart, and never fake progress. If nothing is being
+  uploaded, the bar stands still. If there are not enough measurements yet, it says so instead of inventing a remaining time.
+- **Wake up at night without getting in the way.** If you want, the computer wakes up for the backup and goes back to sleep afterwards, unless someone
+  has used it in the meantime.
+- **Left out on purpose.** No Windows, and the assistant does not set up internal encrypted drives. Telegram can trigger reports and
+  backups, but cannot delete, restore or change settings.
+
+The fixed rules are in [CLAUDE.md](CLAUDE.md), the guarantees for custom scripts in [docs/schnittstellen.md](docs/schnittstellen.md)
+(both in German).
+
+**What this does not mean:** I have not read every line of code myself, and the code reviews so far were done by AI as well. That is why a
+lot is tried out, including when things go wrong: interrupted uploads, wrong passwords, a fresh system restored from the backup. What has
+been tested and what has not is listed in [docs/abnahme.en.md](docs/abnahme.en.md), and the tests are in [tests/](tests). I welcome
+feedback from people who read the code, especially on permissions, deletion and restoring.
 
 ## Where it runs
 
