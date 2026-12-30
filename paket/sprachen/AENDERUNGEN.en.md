@@ -12,12 +12,16 @@ This test version thoroughly reworks turning back settings. It is now exact, can
   are today, or cancel. It never mixes old and new without your consent
 - New: Before undoing, Restwell warns about data loss, names all files that have changed since you turned the settings back and offers to back
   them up first. That state also goes to the storage area and can be applied again
+- New: Before turning back and before undoing, Restwell warns you if files have a second name in another place (hard links) and names them. Their
+  previous content stays safe in the storage area even if you change them in the other place
 - New: You can turn settings back several times in a row and undo it step by step
 - Important, fixed: If a program had deleted a settings file after you turned settings back, and the power then failed during the undo, the
   original file could be missing although Restwell reported success. Now it comes back in every case
 - Important, fixed: If a settings folder is only a link to another folder, for example to your documents, turning settings back could replace
   files there. Now Restwell refuses with an explanation
 - Fixed: If the chosen snapshot was incomplete, Restwell did not say so. Now it warns you
+- Fixed: If the system itself was looking for updates while Restwell was being installed, as it often does shortly after booting, the
+  installation on Ubuntu and Debian stopped with messages that were hard to understand. Now Restwell waits up to 10 minutes and says why
 - Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
   happened to you, this update puts the display right
 - Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed

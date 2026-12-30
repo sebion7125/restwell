@@ -43,6 +43,10 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     [ "$geheim" = "$soll" ] || abbruch "$(txt 'Das restic-Passwort stimmt nicht')"
     unset geheim soll
   fi
+  if [ -d /etc/sicherung/zurueck ]; then      # Die Sperre gilt bis zum Ende: Holen, Austauschen und Löschen dürfen sich damit nicht überschneiden
+    exec 8> /etc/sicherung/zurueck/sperre
+    flock -n 8 || abbruch "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+  fi
   if [ -e /etc/sicherung/zurueck/wartet ]; then
     if grep -q '"versuche": 0' /etc/sicherung/zurueck/wartet; then abbruch "$(txt 'Für den nächsten Neustart ist noch ein Austausch von Einstellungen vorgemerkt. Du kannst ihn unter „Zurückholen“ mit „Verwerfen“ abbestellen (im Terminal: sicherung.sh zurueckdrehen-verwerfen) oder neu starten und ihn ausführen lassen')"; fi
     abbruch "$(txt 'Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt')"

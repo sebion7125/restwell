@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sys
+import subprocess
 import tarfile
 import tempfile
 import traceback
@@ -64,11 +65,11 @@ def aufbau():
     os.symlink("/etc/hosts", ORT + "/neu/.verweis")
     leg(ORT + "/plan.json", json.dumps({"basis": HOME, "punkte": PUNKTE, "behalten": BEHALTEN}))
     os.chdir(ORT)
+    leg("./behalten.json", json.dumps({k: z.inhalt(f"{HOME}/{k}") for k in BEHALTEN}))
     z.kopieren([(f"{HOME}/{k}", "./neu/" + k) for k in BEHALTEN])
-    z.merken("neu")
 
 
-WO = {n: os for n in ("replace", "fsync", "open", "mkdir", "unlink", "symlink", "sync")} | {"umbenennen": z}
+WO = {n: os for n in ("replace", "fsync", "open", "mkdir", "unlink", "rmdir", "link", "symlink", "sync")} | {"umbenennen": z}
 echt = {n: getattr(m, n) for n, m in WO.items()}
 
 
@@ -78,6 +79,8 @@ def mit_stopp(tun, stopp=0, vorher=True, art=Strom):
 
     def ersatz(name):
         def f(*a, **k):
+            if name == "open" and not a[1] & os.O_CREAT:      # Nur Lesen ändert nichts, ein Abbruch dort ist derselbe wie beim nächsten Handgriff
+                return echt[name](*a, **k)
             zahl[0] += 1
             if zahl[0] == stopp and vorher:
                 raise art("weg")
@@ -146,6 +149,7 @@ hin, grund = lauf("vor")
 gleich("Zurückdrehen: genau der Stand von damals und das ausdrücklich Behaltene", (grund, bild()), ("", A))
 gleich("Das Bisherige liegt vollständig in der Ablage", bild(ORT + "/alt"), OHNE)
 gleich("Noch einmal ändert nichts", (lauf("vor")[1], bild()), ("", A))
+z.zeigen("ja")
 
 
 def benutzen():
@@ -161,14 +165,13 @@ def benutzen():
 
 benutzen()
 A2 = bild()
-gleich("Was sich geändert hat, wird genannt", sorted(z.geaendert(HOME, z.lesen("./inhalt-neu.json"))), [
+gleich("Was sich geändert hat, wird genannt", sorted(z.geaendert(HOME, z.lesen("./inhalt-jetzt.json"))), [
     (".app/geheim/1", "gelöscht"), (".app/geheim/2", "geändert"), (".app/neuer", "neu"), (".config/a", "geändert"), (".config/spaeter-dazu", "neu"), (".neu/tief/b", "gelöscht")])
-z.merken("alt")
 her, grund = lauf("zurueck")
 gleich("Rückgängig: genau wie vor dem Zurückdrehen, auch wenn etwas gelöscht oder in der Datei geändert wurde", (grund, bild()), ("", B))
 gleich("Das zuletzt Benutzte liegt vollständig in der Ablage", bild(ORT + "/neu"), {k: v for k, v in A2.items() if k != "Dokumente/brief"})
-gleich("Seit dem Rückgängigmachen nichts geändert", z.geaendert(HOME, z.lesen("./inhalt-alt.json")), [])
-z.merken("neu")
+z.zeigen("ja")
+gleich("Seit dem Rückgängigmachen nichts geändert", z.geaendert(HOME, z.lesen("./inhalt-jetzt.json")), [])
 wieder, grund = lauf("vor")
 gleich("Wieder anwenden bringt das zuletzt Benutzte", (grund, bild(), bild(ORT + "/alt")), ("", A2, OHNE))
 gleich("Und noch einmal zurück", (lauf("zurueck")[1], bild()), ("", B))
@@ -234,12 +237,13 @@ kopieren_echt = shutil.copyfileobj
 
 def dazwischen_geschrieben(a, b, *rest):
     kopieren_echt(a, b, *rest)
-    if a.name.endswith("/1"):
+    if os.readlink(f"/proc/self/fd/{a.fileno()}").endswith("/1"):
         leg(HOME + "/.app/geheim/1", "NUR HIER")      # gleich lang, erst nach dem Lesen
 
 
 shutil.copyfileobj = dazwischen_geschrieben
 fcntl_echt, z.fcntl.ioctl = z.fcntl.ioctl, lambda *a: (_ for _ in ()).throw(OSError())
+leg("./behalten.json", json.dumps({k: z.inhalt(f"{HOME}/{k}") for k in BEHALTEN}))
 z.kopieren([(HOME + "/.app/geheim", "./neu/.app/geheim")])
 shutil.copyfileobj, z.fcntl.ioctl = kopieren_echt, fcntl_echt
 gleich("Beim Kopieren geschrieben", (lauf("vor")[1], bild()), ("", {**A, ".app/geheim/1": "NUR HIER"}))
@@ -343,6 +347,172 @@ for p in ("../x", "/etc/passwd", "a/../../b", "", "a//b"):
     except z.Problem:
         pass
 
+
+# --- Verknüpfungen erweitern nie, was sich ändert -----------------------------------------------------
+def fremdes():
+    """Alles außerhalb der ausgewählten Pfade, samt Zeiten"""
+    return z.inhalt(HOME + "/Dokumente")
+
+
+def ordner_zu_verweis(k, ziel):
+    shutil.rmtree(f"{HOME}/{k}")
+    os.symlink(ziel, f"{HOME}/{k}")
+
+
+def verweis_zu_ordner(k):
+    os.unlink(f"{HOME}/{k}")
+    leg(f"{HOME}/{k}/unter/1", "wieder ein Ordner")
+
+
+for ziel in (HOME + "/Dokumente", "../Dokumente", "gibt/es/nicht", "geheim", "/etc/hosts"):      # absolut, relativ, ins Leere, im Kreis, Datei
+    for i in range(0, 40, 3):
+        aufbau()
+        for k in ("1", "2", "unter/tief"):
+            leg(f"{HOME}/Dokumente/{k}", "einzige Kopie " + k)
+        fremd = fremdes()
+        ordner_zu_verweis(".app/geheim", ziel)
+        lauf("vor", i)
+        lauf("vor")
+        gleich(f"Behaltener Ordner wird zum Verweis auf {ziel}", (os.readlink(HOME + "/.app/geheim"), fremdes()), (ziel, fremd))
+        lauf("zurueck")
+        gleich("Und zurück", (os.readlink(HOME + "/.app/geheim"), fremdes()), (ziel, fremd))
+        n += 1
+aufbau()      # mehrmals hin und her, und das Ziel wechselt jedes Mal
+leg(HOME + "/Dokumente/1", "einzige Kopie")
+fremd = fremdes()
+for ziel in ("../Dokumente", HOME + "/Dokumente", "nirgends"):
+    lauf("vor")
+    if os.path.islink(HOME + "/.app/geheim"):
+        os.unlink(HOME + "/.app/geheim")
+    else:
+        shutil.rmtree(HOME + "/.app/geheim")
+    os.symlink(ziel, HOME + "/.app/geheim")
+    lauf("zurueck")
+    gleich("Wechselnde Ziele", (bild(), fremdes(), os.readlink("neu/.app/geheim")), ({**B, "Dokumente/1": "einzige Kopie"}, fremd, ziel))
+lauf("vor")
+verweis_zu_ordner(".app/geheim")
+lauf("zurueck")
+gleich("Aus einem Verweis wird ein Ordner", (fremdes(), open("neu/.app/geheim/unter/1", encoding="utf-8").read()), (fremd, "wieder ein Ordner"))
+for tun in (lambda p: z.loeschen(p + "/1"), lambda p: z.kopieren([(T + "/q/a", p + "/neu")]), lambda p: z.kopieren([(p + "/1", "./heraus")]), lambda p: z.umbenennen(p + "/1", "./heraus")):
+    aufbau()
+    leg(T + "/q/a", "a")
+    leg(HOME + "/Dokumente/1", "einzige Kopie")
+    fremd = fremdes()
+    ordner_zu_verweis(".app/geheim", HOME + "/Dokumente")
+    try:
+        tun(HOME + "/.app/geheim")
+        sys.exit("einer Verknüpfung auf dem Weg gefolgt")
+    except z.Problem:
+        gleich("Keine der Dateifunktionen folgt einer Verknüpfung auf dem Weg", (fremdes(), os.path.lexists("heraus")), (fremd, False))
+z.loeschen(HOME + "/.app/geheim")
+gleich("Eine Verknüpfung löschen heißt nur sie selbst", (os.path.lexists(HOME + "/.app/geheim"), fremdes()), (False, fremd))
+
+# Genau zwischen Nachsehen und Öffnen wird aus dem Ordner ein Verweis
+for i in range(0, 25):      # Mitten im Erneuern abgebrochen, und beim nächsten Mal gibt es die neue Datei schon wieder nicht mehr
+    aufbau()
+    leg(HOME + "/.app/geheim/kurz", "x")
+    lauf("vor", i)
+    if not os.path.exists("beginn.json") and not os.path.exists("ergebnis.json"):
+        os.unlink(HOME + "/.app/geheim/kurz")
+        lauf("vor")
+        gleich(f"Zweimal geändert, Strom weg bei {i}", bild(), A)
+aufbau()
+leg(HOME + "/Dokumente/1", "einzige Kopie")
+fremd, open_echt, einmal = fremdes(), os.open, []
+
+
+def oeffnen_dazwischen(pfad, *a, **k):
+    if pfad == "geheim" and not einmal:
+        einmal.append(1)
+        ordner_zu_verweis(".app/geheim", HOME + "/Dokumente")
+    return open_echt(pfad, *a, **k)
+
+
+for tun in (lambda: z.loeschen(HOME + "/.app/geheim"), lambda: z.kopieren([(HOME + "/.app/geheim", "./heraus")])):
+    einmal.clear()
+    os.open = oeffnen_dazwischen
+    try:
+        tun()
+        sys.exit("umgelenkt")
+    except OSError:
+        pass
+    finally:
+        os.open = open_echt
+    gleich("Zwischen Nachsehen und Öffnen umgelenkt", (einmal, fremdes(), os.path.lexists("heraus/1")), ([1], fremd, False))
+    os.unlink(HOME + "/.app/geheim")
+    leg(HOME + "/.app/geheim/1", "x")
+
+
+# --- Ein zweiter Name für dieselbe Datei (Hardlink) ---------------------------------------------------
+def hardlinks():
+    aufbau()
+    os.link(HOME + "/.config/a", HOME + "/Dokumente/zweiter-name")
+    os.link(HOME + "/.config/ordner/x", HOME + "/Dokumente/dritter-name")
+    os.link(HOME + "/.config/ordner/x", HOME + "/.config/ordner/innen")
+    os.link(HOME + "/.config/ordner/nur-heute", HOME + "/.app/partner")      # beide Namen im ausgewählten Bereich, in zwei Ordnern
+
+
+hardlinks()
+H = {**B, ".config/ordner/innen": "heute x", ".app/partner": "x"}
+heute_nur = {k: v for k, v in H.items() if k != "Dokumente/brief"}
+schritte = lauf("vor")[0]
+gleich("Nur wo es nötig ist, gibt es eine eigene Kopie", sorted(bild(ORT + "/fest/alt")), [".config/a", ".config/ordner/innen", ".config/ordner/x"])
+gleich("Vor dem Rückgängigmachen lassen sie sich nennen", json.loads(z.zeigen("ja"))["hardlinks"], [".config/a", ".config/ordner/innen", ".config/ordner/x"])
+zurueck_schritte = lauf("zurueck")[0]
+gleich("Vor dem Zurückdrehen auch, rein interne nicht", z.hardlinks_heute(HOME, [".config/a", ".config/ordner", ".app", "/etc/cups"]), [".config/a", ".config/ordner/innen", ".config/ordner/x"])
+os.unlink(HOME + "/Dokumente/dritter-name")
+gleich("Alle Namen im ausgewählten Bereich sind kein Anlass, erst wenn einer nicht ausgewählt ist", [z.hardlinks_heute(HOME, x) for x in ([".config/ordner", ".app"], [".config/ordner"])], [[], [".config/ordner/nur-heute"]])
+gleich("Nichts geändert: Die Verbindungen bleiben, nach außen und untereinander", [os.path.samefile(f"{HOME}/{a}", f"{HOME}/{b}") for a, b in (
+    (".config/a", "Dokumente/zweiter-name"), (".config/ordner/nur-heute", ".app/partner"))], [True, True])
+for i in range(0, zurueck_schritte + 1):
+    hardlinks()
+    lauf("vor", i % (schritte + 1))
+    lauf("vor")
+    leg(HOME + "/Dokumente/zweiter-name", "über den anderen Namen geändert")
+    leg(HOME + "/Dokumente/dritter-name", "auch")
+    if i % 2:
+        os.unlink(HOME + "/Dokumente/zweiter-name")
+    lauf("zurueck", i)
+    lauf("zurueck")
+    ist = {k: v for k, v in bild().items() if not k.startswith("Dokumente/")}
+    gleich(f"Über einen anderen Namen geändert, Strom weg bei {i}: trotzdem genau wie vorher", ist, heute_nur)
+    gleich("Das Geänderte gibt es auch noch", "über den anderen Namen geändert" in [*bild(ORT + "/spaeter").values(), *bild(HOME + "/Dokumente").values()], True)
+    n += 1
+
+# --- Änderungen erkennen ------------------------------------------------------------------------------
+aufbau()
+damals = {".app": z.inhalt(HOME + "/.app")}
+s = os.stat(HOME + "/.app/rc")
+leg(HOME + "/.app/rc", "HEUTE")
+os.utime(HOME + "/.app/rc", ns=(s.st_atime_ns, s.st_mtime_ns))
+gleich("Gleich lang und Zeit zurückgestellt: trotzdem erkannt", z.geaendert(HOME, damals), [(".app/rc", "geändert")])
+stat_echt = os.stat
+
+
+def nicht_lesbar(p, *a, **k):
+    if p == "geheim":
+        raise PermissionError(13, "x")
+    return stat_echt(p, *a, **k)
+
+
+os.stat = nicht_lesbar
+gleich("Nicht lesbar heißt unklar, nie unverändert", ((".app/geheim", "unklar") in z.geaendert(HOME, damals), (".app/geheim", "unklar") in z.geaendert(HOME, {".app": z.inhalt(HOME + "/.app")})), (True, True))
+os.stat = stat_echt
+
+
+def anderes_laufwerk(p, *a, **k):
+    s = stat_echt(p, *a, **k)
+    return os.stat_result([*s[:2], s.st_dev + 1, *s[3:]]) if p == "tief" else s
+
+
+os.stat = anderes_laufwerk
+try:
+    z.Austausch(".").laufen("vor")
+    sys.exit("eingehängtes Laufwerk mitgenommen")
+except z.Problem as x:
+    gleich("Eingehängtes Laufwerk im Programmordner: abgelehnt", "anderen Laufwerk" in str(x), True)
+os.stat = stat_echt
+
 # --- Der ganze Start mit Liste, Anzeige und Vormerkung ------------------------------------------------
 def einrichten():
     x = T + "/etc"
@@ -411,13 +581,14 @@ def start_unterbrechen(vorher, rest):
         gleich(f"Start, Strom weg bei {i}", (wo_es_steht(), bild()), (("eingespielt", False, ["eingespielt"]), A))
         benutzen()
         e = z.eintrag(os.path.basename(ORT))
-        gleich(f"Strom weg bei {i}: Änderungen sind bekannt", len(z.aenderungen(e)), 6)
+        aend = z.aenderungen(e)      # Nach einem zweiten Versuch war vielleicht schon jemand angemeldet, dann steht es nicht fest
+        gleich(f"Strom weg bei {i}: Änderungen sind bekannt oder unklar, nie leer", aend is None or len(aend) == 6, True)
         mit_stopp(lambda: z.wechseln(e["id"], ""), i % 25, vorher)
         if not os.path.exists(z.MARKE):
             z.wechseln(e["id"], "")
         mit_stopp(z.start, i, vorher)
         ende(z.start)
-        gleich(f"Rückgängig, Strom weg bei {i}", (wo_es_steht(), bild(), z.aenderungen(z.register()[0])), (("zurueck", False, ["zurueck"]), B, []))
+        gleich(f"Rückgängig, Strom weg bei {i}", (wo_es_steht(), bild(), z.aenderungen(z.register()[0]) or []), (("zurueck", False, ["zurueck"]), B, []))
         mit_stopp(lambda: z.entfernen(e["id"]), i % 30, vorher)
         if z.register() and not os.path.exists(ORT + "/plan.json"):
             sys.exit("halb gelöschter Eintrag steht noch in der Liste")
@@ -433,11 +604,12 @@ vormerkung()
 ganz = mit_stopp(z.start)[0][0]
 nebeneinander(start_unterbrechen, *[(vorher, rest) for vorher in (True, False) for rest in range(3)])
 
-# Scheitert es, ist alles wie vorher, und es steht kein Eintrag in der Liste
+# Scheitert es, ist alles wie vorher. Lag dabei schon etwas in der Ablage, steht es in der Liste und bleibt, bis der Benutzer es löscht
 vormerkung()
 leg(ORT + "/alt/.config/a", "im Weg")
 z.start()
-gleich("Gescheitert", (wo_es_steht(), bild()), (("gescheitert", False, []), B))
+gleich("Gescheitert", (wo_es_steht(), bild()), (("gescheitert", False, ["zurueck"]), B))
+gleich("Gescheitertes ist so benannt", ["nicht geklappt" in z.eintrag_text(e)[0] for e in z.register()], [True])
 gleich("Was im Weg war, bleibt liegen", os.path.exists(ORT + "/alt/.config/a"), True)
 vormerkung()
 z.verwerfen()
@@ -454,7 +626,6 @@ for anzeige, soll in (("eingespielt", "eingespielt"), ("wartet", "eingespielt"))
     os.makedirs(os.path.dirname(alt_ort))
     os.rename(ORT, alt_ort)
     os.chdir(alt_ort)
-    os.unlink("inhalt-neu.json")
     leg("./plan.json", json.dumps({"basis": HOME, "punkte": [{**p, "ganz": True} for p in PUNKTE], "ausschluss": "x"}))
     z.Austausch(".").laufen("vor")
     leg("./beginn.json", json.dumps({p["pfad"]: True for p in PUNKTE}))
@@ -468,6 +639,74 @@ for anzeige, soll in (("eingespielt", "eingespielt"), ("wartet", "eingespielt"))
     z.wechseln(e["id"], "")
     z.start()
     gleich("Alter Eintrag rückgängig", (z.lage()["lage"], bild()), ("zurueck", B))
+vormerkung()      # Hängt der Austausch, kommt die Anmeldung trotzdem. Was dann geändert wird, darf das Aufräumen nicht löschen
+z.Austausch(ORT).laufen("vor")
+leg(HOME + "/.neu/tief/b", "nach der Anmeldung geschrieben")
+z.schreiben(z.MARKE, json.dumps({**z.lesen(z.MARKE), "versuche": 1, "gescheitert": True, "grund": "hing"}))
+z.start()
+gleich("Gescheitert, aber dazwischen gearbeitet: alles wie vorher, das Neue liegt in der Ablage", (bild(), open(ORT + "/neu/.neu/tief/b", encoding="utf-8").read(), [x["id"] for x in z.register()]),
+       (B, "nach der Anmeldung geschrieben", [os.path.basename(ORT)]))
+z.herausholen(os.path.basename(ORT))
+gleich("Und lässt sich herausholen", [t for t in bild(HOME + "/Wiederhergestellt").values() if "Anmeldung" in t], ["nach der Anmeldung geschrieben"])
+
+# Nach einem zweiten Versuch steht nicht fest, ob schon jemand angemeldet war
+for versuche, soll in ((0, True), (1, False)):
+    vormerkung()
+    os.link(HOME + "/.config/a", HOME + "/Dokumente/zweiter-name")
+    z.schreiben(z.MARKE, json.dumps({**z.lesen(z.MARKE), "versuche": versuche}))
+    z.start()
+    gleich("Vergleich nur, wenn er sicher ist, Hardlinks immer", (z.aenderungen(z.register()[0]) == [], z.aenderungen(z.register()[0]) is None, z.hardlinks(z.register()[0])), (soll, not soll, [".config/a"]))
+
+# Aufräumen und Austausch gleichzeitig: Selbst wenn der andere genau nach dem Prüfen tauscht, bleibt das Bisherige
+vormerkung()
+listdir_echt, einmal = os.listdir, []
+
+
+def dazwischen_getauscht(*a):
+    aus = listdir_echt(*a)
+    if not einmal:
+        einmal.append(1)
+        z.Austausch(ORT).laufen("vor")
+    return aus
+
+
+os.listdir = dazwischen_getauscht
+z.ort_loeschen(ICH, "home", ORT, nur_geholtes=True)
+os.listdir = listdir_echt
+gleich("Aufräumen löscht nie, was gerade in die Ablage kam", bild(ORT + "/alt"), OHNE)
+
+# Eine Sperre für alles, auch für den Start
+vormerkung()
+z.SPERRE_WARTEN, vorher = 0, bild()
+with open(z.MARKE_ORT + "/sperre", "w", encoding="ascii") as f:
+    z.fcntl.flock(f, z.fcntl.LOCK_EX)
+    for befehl in (["start"], ["heilen"], ["reste", ICH], ["verwerfen"], ["wechseln", "x"], ["entfernen", "x"], ["herausholen", "x"], ["holen", ICH, "x", "home", "{}"], ["vormerken", ICH, "x", "{}", "", ""]):
+        sys.argv = ["x", *befehl]
+        try:
+            z.main()
+            sys.exit(f"{befehl[0]} lief trotz Sperre")
+        except SystemExit as x:
+            gleich(f"{befehl[0]} wartet auf den anderen Auftrag", ("schon ein anderer Auftrag" in str(x.code), bild(), os.path.exists(z.MARKE)), (True, vorher, True))
+    # verwalten.sh hält die Sperre als Nummer 8 und ruft damit mehrere Programme auf
+    code = f"import sys; sys.path.insert(0, {os.path.dirname(z.HIER)!r}); import zurueckdrehen as z; z.MARKE_ORT = {z.MARKE_ORT!r}; z.SPERRE_WARTEN = 0; z.sperren()"
+    gleich("Mit weitergegebener Sperre geht es, ohne nicht", [subprocess.run(["bash", "-c", f'exec {a} "$0" -c "$1"', sys.executable, code], pass_fds=[f.fileno()], stderr=subprocess.DEVNULL, check=False).returncode
+                                                              for a in (f"8>&{f.fileno()}", "")], [0, 1])
+sys.argv = ["x", "start"]
+z.main()
+gleich("Danach läuft der Start", (wo_es_steht(), bild()), (("eingespielt", False, ["eingespielt"]), A))
+os.close(z.GESPERRT.pop())
+
+# Gelöschtes zählt weiter für die Reihenfolge
+kurz = {"benutzer": ICH, "orte": {}, "namen": ["Kate"], "stand": "1.1.", "groesse": 0}
+for nr, pfade, t in (("1", ["a"], 1), ("2", ["a/b"], 2), ("3", ["c"], 3)):
+    z.offen_schreiben(z.REGISTER, [*(z.register(True) if nr != "1" else []), {**kurz, "id": nr, "pfade": pfade, "lage": "eingespielt", "angelegt": t, "wechsel": t}])
+e1, e2, e3 = z.register()
+gleich("Vor dem Löschen", ["an der Reihe" in z.sperrgrund(e1), z.sperrgrund(e2), "nur noch herausholen" in z.loeschen_folgen(e2), z.loeschen_folgen(e3)], [True, "", True, ""])
+z.entfernen("2")
+gleich("Schritt dazwischen gelöscht: Der frühere bleibt gesperrt", (["wurde aus der Ablage gelöscht" in z.sperrgrund(e1), z.sperrgrund(e3)], [x["id"] for x in z.register()], [x["id"] for x in z.register(True)]),
+       ([True, ""], ["1", "3"], ["1", "2", "3"]))
+z.entfernen("1")
+gleich("Ist auch der frühere weg, braucht es den Vermerk nicht mehr", [x["id"] for x in z.register(True)], ["3"])
 os.chown, z.im_ort = chown_echt, im_ort_echt
 
 # --- Mehrmals zurückgedreht ---------------------------------------------------------------------------
@@ -615,4 +854,22 @@ S = [{"id": i, "time": f"2026-12-{t}+01:00", "hostname": h, "tags": [g]} for i, 
     ("h1", "10T05:00:00.123456789", "a", "home"), ("s1", "10T05:01:00", "a", "system"), ("s2", "10T05:00:30", "b", "system"), ("s3", "12T05:01:00", "a", "system"), ("h2", "14T05:00:00", "a", "home"),
     ("h0", "01T05:00:00", "a", "home"))]
 gleich("Systemteil", [z.systemstand(S, i) for i in ("h1", "h2", "h0")], ["s1", "s3", ""])
+
+
+def listen_bei(mtime, container=0):
+    """Listen im Systemteil s1 mit dieser Änderungszeit, der Stand h1 begann um 05:00:00"""
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for x, zeit in zip(ALLE_LISTEN, (mtime, container, 9e9)):
+            i = tarfile.TarInfo(x)
+            i.size, i.mtime = 3, zeit
+            t.addfile(i, io.BytesIO(b"/x\n"))
+    b.seek(0)
+    return z.listen_lesen(b)
+
+
+BEGINN = int(z.zeitpunkt(S[0]).timestamp())
+gleich("Listen gelten nur, wenn sie seit dem Beginn der Sicherung unverändert sind", [bool(z.listen_aus(listen_bei(*x), S, "h1", "s1")) for x in (
+    (BEGINN - 100,), (BEGINN,), (BEGINN + 30,), (BEGINN - 100, BEGINN + 30))], [True, False, False, False])
+gleich("Nicht aus einem anderen Lauf, nicht ohne Angabe", [z.listen_aus(listen_bei(BEGINN - 100), S, *x) for x in (("h2", "s3"), ("h1", "s3"), ("h1", ""))] + [z.listen_aus('{"listen": {"ausschluss.txt": []}}', S, "h1", "s1")], [None] * 4)
 print(f"alles in Ordnung, {n} Abbrüche an jeder Stelle")

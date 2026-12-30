@@ -67,14 +67,15 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
 Testversion 32, Zwischenstand. Das Zurückdrehen ist danach neu gebaut worden (`docs/zurueckdrehen.md`):
-- Vor dem Umbau: alle Abläufe in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch, je System 130
-  oder 131 Punkte. **Für den Umbau ist das noch nicht wiederholt**
-- Nach dem Umbau in VMs mit Ubuntu 24.04 und 26.04 und Fedora 44, `tests/vm/zurueckdrehen.sh`, noch nicht bis zum Ende gelaufen. Bisher gut:
-  genau wie gesichert, geschützte Ablage, geänderte Dateien nennen, rückgängig, wieder anwenden, Strom weg beim Austausch, hängender Austausch
-- Dabei gefunden und behoben: Ließ sich ein Sicherungsstand nicht vollständig auflisten, arbeitete Restwell mit der lückenhaften Liste weiter
-- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 8244 Stellen ab, dazu Eingriffe mitten im Vorgang, mehrmals hintereinander, Warnungen.
-  Die neuen Fenster mit einer Attrappe (`tests/oberflaeche.py`). Außerdem beschädigte Systemeinstellungen, unvollständige Stände, eine Cloud mit
-  nur einzelnen Ordnern, ganz `/home` als Quelle (`tests/benutzer.sh`)
+- Alle übrigen Abläufe (Installation, weitere Benutzer, Stände öffnen, Wiederherstellung, harter Abbruch, Stromausfall) in frischen VMs mit
+  Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: ohne Fehler
+- Zurückdrehen nach dem ersten Umbau, `tests/vm/zurueckdrehen.sh`, vollständig auf Ubuntu 24.04 und 26.04, Fedora 44 und openSUSE. Danach fand ein
+  Review zwei Wege zum Datenverlust und weitere Lücken (Symlinks, gleichzeitiges Aufräumen, Hardlinks, Erkennen von Änderungen). **Die
+  Korrekturen sind in VMs noch nicht geprüft**
+- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 3353 Stellen ab. Früher waren es mehr, weil auch jedes bloße Lesen zählte. Dazu Eingriffe
+  mitten im Vorgang, wechselnde Symlinks, Hardlinks, gleichzeitige Aufträge, mehrmals hintereinander, Warnungen. Die Fenster mit einer
+  Attrappe (`tests/oberflaeche.py`)
+- Die Installation wartet auf eine gesperrte Paketverwaltung: in einer VM mit Ubuntu 24.04 mit künstlicher Sperre geprüft
 - Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
   galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25
 - Nicht getestet: dasselbe wie bei Testversion 31

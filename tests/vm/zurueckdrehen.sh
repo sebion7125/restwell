@@ -44,7 +44,7 @@ damals = z.aus_ls(text, heim)
 g = z.gruppen(damals, z.heute(heim))
 print([x["id"] for x in g], file=sys.stderr)
 w = [x for x in g if x["id"] in ("plasma", "prog:kate", "daten:mozilla")]
-listen = z.listen_aus(text) if z.gleicher_lauf(staende, stand, sysstand) else None
+listen = z.listen_aus(text, staende, stand, sysstand)
 ab = z.abweichungen(heim, w, ["netz"], {k for k, _ in damals}, listen, False)
 print("Listen", "da" if listen else "fehlen", "fragen", ab["fragen"], "weg", ab["weg"], file=sys.stderr)
 print(json.dumps(z.plan_machen(w, ["netz"], stand, "damals", sysstand, modus, [k for k, _ in ab["fragen"]] if modus == "behalten" else [])))
@@ -52,6 +52,14 @@ P
     $V zurueckdrehen-holen "$ziel" < /root/plan.json ;;
   benutzen) als 'echo spaeter > .config/kate/x; echo spaeter > .config/kate/spaeter; rm .config/katerc; echo spaeter >> .mozilla/firefox/p/places.sqlite'; if [ "${2:-}" = netz ]; then echo spaeter-netz > $NM/heim.nmconnection; fi ;;
   geaendert) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; e = z.register()[-1]; print(z.aenderungen(e))'" ;;
+  hardlink) als 'echo heute > .config/katerc; ln -f .config/katerc Dokumente/zweiter-name' ;;
+  hartlesen) als 'cat .config/katerc Dokumente/zweiter-name' | paste -sd ' ' ;;
+  hartaendern) als 'echo "woanders geändert" > Dokumente/zweiter-name' ;;
+  hartnennen) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; print(z.hardlinks(z.register()[-1]))'" ;;
+  proc) # ein Prozess mit den Rechten des Benutzers in der Ablage, ein anderer Prozess des Benutzers will hinterher
+    cd "$(ls -d "$H"/.local/state/sicherung/ablage/2* | head -n 1)" || exit 1
+    python3 -I -c "import sys, time; sys.path.insert(0, '$LIB'); import zurueckdrehen as z; z.rechte_ablegen('test'); open('plan.json').read(); print('drin', flush=True); time.sleep(4)" & sleep 1.5
+    runuser -u test -- ls "/proc/$!/cwd/" 2>&1; wait ;;
   ablage) python3 -I $LIB/zurueckdrehen.py ablage ;;
   geschuetzt) als 'ls .local/state/sicherung/ablage; rm -rf .local/state/sicherung/ablage; echo x > .local/state/sicherung/ablage/x' 2>&1; stat -c '%U %a' "$H/.local/state/sicherung/ablage"; stat -c '%U %a' "$H"/.local/state/sicherung/ablage/2* ;;
   heraus) aus="$($V zurueckdrehen-herausholen "$(kennung)")" || exit 1; als "cat '$aus/config/katerc' '$aus/config/kate/'*; stat -c %U '$aus'" | paste -sd ' ' ;;
@@ -139,23 +147,29 @@ soll "verlangsamt" "$(t langsam)" 1; a="$(t los 7)"; echo "        mitten drin: 
 soll "Sicherungen warten so lange" "$a" "Sicherungen: inactive inactive inactive inactive"
 vm qmp "$N" '{"execute":"quit"}' > /dev/null; sleep 2; vm an "$N" || exit 1; bereit
 a="$(t stand)"; soll "Strom weg: fortgesetzt" "$a" "$DAMALS"; soll "Strom weg: Systemteil" "$a" damals-netz; soll "Strom weg: Meldung" "$(t lage)" "Zurückgedreht: "
-soll "der ältere Schritt lässt sich nicht mehr anwenden" "$(t weg 0)" "Zuerst ist ein anderer Schritt an der Reihe"
-t echt; t weg > /dev/null; soll "hängt" "$(t haengt)" 1; s=$SECONDS; neustart
+soll "der ältere Schritt lässt sich nicht mehr anwenden" "$(t weg 0)" "Seitdem wurde an denselben Einstellungen"
+soll "nach zweitem Versuch: Änderungen unklar statt keine" "$(t geaendert)" None
+t echt; t weg -1 bestaetigt > /dev/null; soll "hängt" "$(t haengt)" 1; s=$SECONDS; neustart
 echo "        Neustart mit hängendem Austausch: $((SECONDS - s)) s"
 a="$(t anmeldung)"; soll "hängt: Anmeldung kommt trotzdem" "$a" "active offen"; echo "        $((SECONDS - s)) s, ${a//$'\n'/ }"; soll "hängt: Meldung" "$(t lage)" "nächste Neustart versucht es noch einmal"
 soll "hängt: nichts kaputt" "$(t stand)" "$DAMALS"
 for _ in 1 2 3; do neustart; done
 soll "nach drei Versuchen aufgegeben" "$(t lage)" "aufgegeben"; soll "keine Vormerkung mehr" "$(t lage)" "Marke weg"
-t echt; soll "danach rückgängig" "$(t weg)" "Vorgemerkt."; neustart; soll "danach alles wie vorher" "$(t stand)" "$HEUTE"
+t echt; soll "danach rückgängig" "$(t weg -1 bestaetigt)" "Vorgemerkt."; neustart; soll "danach alles wie vorher" "$(t stand)" "$HEUTE"
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"
 soll "Einstellung war ausgeschlossen: sichern" "$(t ausschliessen)" success; a="$(t holen)"; soll "danach wird gefragt, nach dem Neuen nicht" "$a" "fragen [('.config/kate/nurhier', 'war von der Sicherung ausgeschlossen'), ('.config/kwinrulesrc', 'war von der Sicherung ausgeschlossen')] weg ['.config/kate/dazu2']"
-neustart; soll "genau wie gesichert" "$(t drin)" ".config/kate: dazu x"; soll "vormerken" "$(t weg)" "Vorgemerkt."; neustart; soll "rückgängig: Ausgeschlossenes wieder da" "$(t drin)" ".config/kwinrulesrc .config/kate: dazu2 nurhier x"
-soll "auf Wunsch behalten" "$(t holen behalten)" "Bereit. "; soll "die Mischung steht da" "$(t lage)" "Alt und Neu sind also gemischt"; neustart; soll "Ausgeschlossenes blieb, Neueres nicht" "$(t drin)" ".config/kwinrulesrc .config/kate: dazu nurhier x"
+neustart; soll "genau wie gesichert" "$(t drin)" ".config/kate: dazu x"; soll "vormerken" "$(t weg)" "Vorgemerkt."; neustart; soll "rückgängig: Ausgeschlossenes wieder da" "$(t drin)" ".config/kwinrulesrc  .config/kate: dazu2 nurhier x"
+soll "auf Wunsch behalten" "$(t holen behalten)" "Bereit. "; soll "die Mischung steht da" "$(t lage)" "Alt und Neu sind also gemischt"; neustart; soll "Ausgeschlossenes blieb, Neueres nicht" "$(t drin)" ".config/kwinrulesrc  .config/kate: dazu nurhier x"
 # Zweimal hintereinander, dann rückwärts
 t benutzen; soll "zweites Mal darüber" "$(t holen)" "Bereit. "; neustart; soll "wieder der gesicherte Stand" "$(t stand)" "heute heute heute heute"; soll "zuerst das Letzte" "$(t weg -2)" "Zuerst ist ein anderer Schritt an der Reihe"
 soll "ein Schritt zurück" "$(t weg)" "Vorgemerkt."; neustart; soll "samt dem, was dazwischen geändert war" "$(t stand)" "spaeter"; soll "noch einer" "$(t weg -2)" "Vorgemerkt."; neustart; soll "ganz am Anfang" "$(t drin)" "dazu2 nurhier x"
 a="$(t loeschen; t reste)"; soll "gelöscht wird nur, was man auswählt" "$a" "Gelöscht."; soll "das Aktive bleibt" "$(t drin)" "dazu2 nurhier x"
+soll "andere Programme kommen auch über /proc nicht hinein" "$(t proc)" "Permission denied"
+# Ein zweiter Name für eine Datei (Hardlink)
+t hardlink; soll "Hardlink: zurückgedreht" "$(t holen)" "Bereit. "; neustart; soll "Hardlink: zurückgedreht, anderer Name unberührt" "$(t hartlesen)" "damals heute"
+soll "Hardlink wird genannt" "$(t hartnennen)" "['.config/katerc']"; t hartaendern; soll "Hardlink: rückgängig" "$(t weg -1 bestaetigt)" "Vorgemerkt."; neustart
+soll "Hardlink: hier gilt der alte Inhalt, dort der neue" "$(t hartlesen)" "heute woanders geändert"
 soll "noch einmal vormerken" "$(t holen)" "Bereit. "
 t umlenken; neustart; soll "Verknüpfung auf Dokumente: abgelehnt" "$(t lage)" "Verknüpfung auf einen anderen Ordner"; soll "Dokumente unberührt" "$(t umgelenkt)" "brief brief brief Dokumente/echt"
 soll "keine Vormerkung übrig" "$(t lage)" "Marke weg"; t geradeaus

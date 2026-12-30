@@ -1322,7 +1322,7 @@ class Liste(Dialog):
         b.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for i in range(1, len(kopf)):
             b.header().setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
-        b.setMinimumHeight(min(260, 60 + 24 * len(zeilen)))
+        b.setMinimumHeight(min(200, 60 + 24 * len(zeilen)))
         self.v.insertWidget(self.v.count() - 1, b, 1)
         return b
 
@@ -1398,20 +1398,17 @@ class Ablage(Dialog):
         e = self.gewaehlt()
         w = zurueckdrehen.lage()
         wartet = bool(w and w["lage"] in ("wartet", "unfertig"))
-        vorher = zurueckdrehen.im_weg(e, self.alle) if e else None
+        grund = zurueckdrehen.sperrgrund(e) if e else ""
         self.weg.setEnabled(bool(e) and not wartet)
         self.heraus.setEnabled(bool(e) and "home" in e["orte"])
-        self.tausch.setEnabled(bool(e) and not vorher and not wartet)
+        self.tausch.setEnabled(bool(e) and not grund and not wartet)
         self.tausch.setText(txt("Wieder anwenden ...") if e and e["lage"] == "zurueck" else txt("Rückgängig ..."))
         if not e:
             text = txt("In der Ablage liegt nichts.")
         elif wartet:
             text = txt("Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.")
-        elif vorher:
-            text = txt("Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})").format(", ".join(vorher["namen"]), vorher["stand"]) \
-                if e["lage"] == "eingespielt" else txt("Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon.")
         else:
-            text = ""
+            text = grund
         self.warum.setText(text)
 
     def rufen(self, *befehl, danach=None):
@@ -1437,7 +1434,7 @@ class Ablage(Dialog):
     def loeschen(self):
         e = self.gewaehlt()
         if QMessageBox.warning(self, txt("Endgültig löschen?"), f"{', '.join(e['namen'])}\n{zurueckdrehen.eintrag_text(e)[1]}\n\n" + txt(
-                "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."),
+                "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt.") + "\n\n" + zurueckdrehen.loeschen_folgen(e),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes:
             self.rufen("zurueckdrehen-entfernen", e["id"])
 
@@ -1451,6 +1448,10 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen=""):
     k.absatz(zurueckdrehen.warnung(e, liste))
     if liste:
         k.liste([(p, zurueckdrehen.ART[a]) for p, a in liste], (txt("Datei oder Ordner"), txt("Seitdem")))
+    doppelt = zurueckdrehen.hardlinks(e)
+    if doppelt:
+        k.absatz(zurueckdrehen.hardlink_warnung(True))
+        k.liste([(p,) for p in doppelt], (txt("Datei oder Ordner"),))
     k.knopf(txt("Abbrechen"), "", vorgabe=True)
     if liste or liste is None:
         k.absatz(zurueckdrehen.hinweis_ablage())
@@ -1553,9 +1554,10 @@ class Zurueckdrehen(Dialog):
     def modus(self):
         """Was fehlt im Stand? Ohne Antwort des Benutzers wird nie gemischt. Rückgabe (modus, behalten) oder None"""
         ab = zurueckdrehen.abweichungen(HEIM, *self.gewaehlt(), self.damals, self.listen, self.halb)
-        if not ab["fragen"] and not ab["weg"]:
+        doppelt = zurueckdrehen.hardlinks_heute(HEIM, [p for g in self.gewaehlt()[0] for p in g["pfade"] + g["weg"]])
+        if not ab["fragen"] and not ab["weg"] and not doppelt:
             return "exakt", []
-        k = Liste(self, txt("Was in der Sicherung fehlt"))
+        k = Liste(self, txt("Bitte vorher ansehen"))
         if ab["fragen"]:
             k.absatz(txt("⚠️ Diese Dateien fehlen in der Sicherung. Genau wie damals wird es nur, wenn sie in die Ablage kommen. Bleiben sie, bekommt das Programm eine Mischung aus "
                          "Alt und Neu und kann damit Probleme haben."))
@@ -1563,6 +1565,9 @@ class Zurueckdrehen(Dialog):
         if ab["weg"]:
             k.absatz(txt("Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"))
             k.liste([(a,) for a in ab["weg"]], (txt("Datei oder Ordner"),))
+        if doppelt:
+            k.absatz(zurueckdrehen.hardlink_warnung())
+            k.liste([(a,) for a in doppelt], (txt("Datei oder Ordner"),))
         k.knopf(txt("Abbrechen"), "", vorgabe=True)
         if ab["fragen"]:
             k.knopf(txt("Auf dem heutigen Stand behalten"), "behalten")
@@ -1706,7 +1711,7 @@ class Zurueckholen(QWidget):
         self.lage.setText(zurueckdrehen.lage_text(w) or txt("Programme oder den Desktop auf die Einstellungen eines früheren Tages bringen:"))
         alle = zurueckdrehen.register()
         self.ablage.setVisible(bool(alle))
-        geht = [e for e in alle if e["lage"] == "eingespielt" and not zurueckdrehen.im_weg(e, alle)]
+        geht = [e for e in alle if e["lage"] == "eingespielt" and not zurueckdrehen.sperrgrund(e)]
         self.letztes = max(geht, key=lambda e: e["wechsel"]) if geht else None
         self.wartet = bool(w and w["lage"] == "wartet")
         self.zurueck_weg.setText(txt("Verwerfen") if self.wartet else txt("Rückgängig ..."))
@@ -1749,7 +1754,7 @@ class Zurueckholen(QWidget):
             text = "\n".join(teile)
             damals = zurueckdrehen.aus_ls(text, HEIM)
             gruppen = zurueckdrehen.gruppen(damals, zurueckdrehen.heute(HEIM))
-            listen = zurueckdrehen.listen_aus(text) if zurueckdrehen.gleicher_lauf(self.staende, s["id"], sysstand) else None
+            listen = zurueckdrehen.listen_aus(text, self.staende, s["id"], sysstand)
             if not teile or not gruppen and not sysstand:
                 QMessageBox.information(self, txt("Einstellungen zurückdrehen"), fehler.strip()[-500:] or txt("In diesem Stand sind keine Einstellungen enthalten."))
                 return

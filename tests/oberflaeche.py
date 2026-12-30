@@ -182,6 +182,11 @@ for knopf, soll in (("", None), ("Auf dem heutigen Stand", ("behalten", [".mozil
 d.listen["ausschluss.txt"] = []
 druecken("Weiter")
 pruefe("Nur Neueres: wird gezeigt, ohne Frage nach einer Mischung", d.modus() == ("exakt", []) and not any("Mischung" in x for x in gesehen))
+d.listen["ausschluss.txt"] = ["*/geheim"]
+os.link(T + "/.config/kwinrc", T + "/zweiter-name")
+druecken("", "hardlinks")
+pruefe("Hardlinks: Warnung mit Namen", d.modus() is None and any("Hardlinks" in x for x in gesehen) and ".config/kwinrc" in gesehen)
+os.unlink(T + "/zweiter-name")
 d.close()
 
 # Vor dem Rückgängigmachen: warnen, Dateien nennen, Sicherung anbieten
@@ -194,7 +199,7 @@ with open(T + "/register.json", "w", encoding="utf-8") as g:
 with open(T + "/lage.json", "w", encoding="utf-8") as g:
     json.dump({"lage": "eingespielt", "grund": "", "namen": ["KDE Plasma"], "stand": "10.12.2026 05:00", "richtung": "vor", "zeit": 1}, g)
 with open(T + "/inhalt/2026-12-22_100000.json", "w", encoding="utf-8") as g:
-    json.dump({".config/kwinrc": {"": ["d", 99, 1]}}, g)
+    json.dump({"inhalt": {".config/kwinrc": {"": ["d", 99, 1, 1]}}, "hardlinks": [".config/kwinrulesrc"]}, g)
 echt, gerufen = oberflaeche.skript, []
 
 
@@ -215,7 +220,7 @@ f.zurueck.lage_zeigen()
 pruefe("Knöpfe für Rückgängig und Ablage", not f.zurueck.zurueck_weg.isHidden() and not f.zurueck.ablage.isHidden() and f.zurueck.letztes["id"] == "2026-12-22_100000")
 druecken("", "rueckgaengig")
 f.zurueck.zurueck_aendern()
-pruefe(f"Rückgängig: Warnung, Datei, Vorgabe Abbrechen, sonst nichts: {gerufen}", any("Datenverlust" in x for x in gesehen) and ".config/kwinrc" in gesehen and vorgabe == ["Abbrechen"] and not gerufen)
+pruefe(f"Rückgängig: Warnung, Datei, Vorgabe Abbrechen, sonst nichts: {gerufen}", any("Datenverlust" in x for x in gesehen) and any("Hardlinks" in x for x in gesehen) and {".config/kwinrc", ".config/kwinrulesrc"} <= set(gesehen) and vorgabe == ["Abbrechen"] and not gerufen)
 druecken("Ohne Sicherung")
 f.zurueck.zurueck_aendern()
 pruefe(f"Rückgängig ohne Sicherung: {gerufen}", gerufen == [("zurueckdrehen-wechseln", "2026-12-22_100000", "")])

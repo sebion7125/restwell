@@ -1741,8 +1741,8 @@ msgid "Einstellungen zurückdrehen"
 msgstr "Turn back settings"
 
 #: oberflaeche.py
-msgid "Was in der Sicherung fehlt"
-msgstr "What is missing in the backup"
+msgid "Bitte vorher ansehen"
+msgstr "Please look at this first"
 
 #: oberflaeche.py
 msgid "Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."
@@ -2833,10 +2833,6 @@ msgid "Zum Nachsehen herausholen"
 msgstr "Take out a copy to look at"
 
 #: oberflaeche.py
-msgid "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."
-msgstr "This state cannot be brought back afterwards. What is currently in use stays."
-
-#: oberflaeche.py
 msgid "Beim nächsten Neustart gilt wieder: {0}"
 msgstr "After the next restart this applies again: {0}"
 
@@ -3085,10 +3081,6 @@ msgid "Unbekannter Fehler."
 msgstr "Unknown error."
 
 #: oberflaeche.py
-msgid "Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon."
-msgstr "The same settings have been turned back again since. That is why this cannot be applied again, but you can take out a copy."
-
-#: oberflaeche.py
 msgid "⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, liegt dann nur noch in der Ablage."
 msgstr "⚠️ For {0}, everything goes back to {1}. What was added since will then only be in the storage area."
 
@@ -3217,6 +3209,10 @@ msgid "Vollprüfung: {0}"
 msgstr "Full check: {0}"
 
 #: oberflaeche.py
+msgid "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."
+msgstr "This state cannot be brought back afterwards. What is currently in use stays."
+
+#: oberflaeche.py
 msgid "Es wurde nichts geändert."
 msgstr "Nothing was changed."
 
@@ -3319,10 +3315,6 @@ msgstr "Release internal drive"
 #: oberflaeche.py
 msgid "Test-Wiederherstellung: {0}"
 msgstr "Test restore: {0}"
-
-#: oberflaeche.py
-msgid "Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})"
-msgstr "Another step comes first because it affects the same settings: {0} (snapshot of {1})"
 
 #: oberflaeche.py
 msgid "Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst."
@@ -3597,6 +3589,10 @@ msgid "gelöscht"
 msgstr "deleted"
 
 #: zurueckdrehen.py
+msgid "lässt sich nicht feststellen"
+msgstr "cannot be determined"
+
+#: zurueckdrehen.py
 msgid "Sichere sie deshalb am besten zuerst. Restwell legt sie außerdem in die Ablage. Dort kommst du nur noch über Restwell heran, und eine Sicherung ist sie nicht. Was du bis zum Neustart noch änderst, kommt ebenfalls dorthin."
 msgstr "So it is best to back them up first. Restwell also puts them in the storage area. There you can only reach them through Restwell, and it is not a backup. Anything you change before the restart goes there as well."
 
@@ -3621,12 +3617,20 @@ msgid "Drucker"
 msgstr "Printers"
 
 #: zurueckdrehen.py
+msgid "Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist."
+msgstr "Another task for turning back settings is already running. Please wait until it has finished."
+
+#: zurueckdrehen.py
+msgid "Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon."
+msgstr "The same settings have been turned back again since. That is why this cannot be applied again, but you can take out a copy."
+
+#: zurueckdrehen.py
 msgid "Rückgängig gemacht"
 msgstr "Undone"
 
 #: zurueckdrehen.py
-msgid "Seit dem letzten Austausch hat sich an diesen Einstellungen nichts geändert."
-msgstr "Nothing about these settings has changed since the last swap."
+msgid "Diese Dateien haben an einem anderen Ort noch einen zweiten Namen (Hardlinks). Bisher wirkt jede Änderung an beiden Stellen. Beim Zurückdrehen löst Restwell diese Verbindung: Der andere Ort behält den heutigen Inhalt, und Änderungen kommen dort nicht mehr an. Programme, die beide Stellen nutzen, können sich dadurch anders verhalten:"
+msgstr "These files have a second name in another place (hard links). Until now, every change applies in both places. When turning back, Restwell separates them: the other place keeps today's content, and changes no longer reach it. Programs that use both places may therefore behave differently:"
 
 #: zurueckdrehen.py
 msgid "Welcher Stand? Nummer:"
@@ -3673,6 +3677,10 @@ msgid "Diesen Eintrag gibt es in der Ablage nicht."
 msgstr "There is no such entry in the storage area."
 
 #: zurueckdrehen.py
+msgid "Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})"
+msgstr "Another step comes first because it affects the same settings: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
 msgid "Es ist nichts mehr vorgemerkt, nur die Anzeige war veraltet. Jetzt stimmt sie wieder."
 msgstr "Nothing is scheduled any more, only the display was out of date. It is correct again now."
 
@@ -3689,8 +3697,28 @@ msgid "Dieser Eintrag enthält nur WLAN-, VPN- oder Druckereinstellungen. Sie la
 msgstr "This entry only contains Wi-Fi, VPN or printer settings. They can only be applied again as a whole."
 
 #: zurueckdrehen.py
+msgid "Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."
+msgstr "There is nothing in it to take out: these settings did not exist back then."
+
+#: zurueckdrehen.py
+msgid "Hat nicht geklappt, es gilt der Zustand von vorher"
+msgstr "Did not work, the previous state applies"
+
+#: zurueckdrehen.py
+msgid "Restwell hat keine Änderungen seit dem letzten Austausch gefunden. Was du bis zum Neustart noch änderst, ist danach nicht mehr aktiv, sondern liegt in der Ablage."
+msgstr "Restwell found no changes since the last swap. Anything you still change before the restart is no longer active afterwards, but is in the storage area."
+
+#: zurueckdrehen.py
 msgid "⚠️ ACHTUNG, möglicher Datenverlust: Seit dem letzten Austausch hat sich etwas geändert (Dateien und Ordner: {0}). Danach gilt wieder der ältere Zustand, und diese Änderungen sind nicht mehr da, zum Beispiel neue Lesezeichen oder Mails."
 msgstr "⚠️ WARNING, possible data loss: something has changed since the last swap (files and folders: {0}). Afterwards the older state applies again and these changes are gone, for example new bookmarks or mails."
+
+#: zurueckdrehen.py
+msgid "Diese Dateien haben oder hatten an einem anderen Ort noch einen zweiten Namen (Hardlinks). Wurden sie dort seit dem letzten Austausch geändert, gilt hier trotzdem der ältere Inhalt. Restwell löst dann die Verbindung, und Programme, die beide Stellen nutzen, können sich anders verhalten. Sieh am besten vorher an dem anderen Ort nach:"
+msgstr "These files have or had a second name in another place (hard links). If they were changed there since the last swap, the older content still applies here. Restwell then separates them, and programs that use both places may behave differently. It is best to check the other place first:"
+
+#: zurueckdrehen.py
+msgid "⚠️ Achtung: Gemeinsam genutzte Dateien erkannt"
+msgstr "⚠️ Warning: shared files found"
 
 #: zurueckdrehen.py
 msgid "Hier gibt es noch keinen Stand von deinem Home."
@@ -3711,6 +3739,14 @@ msgstr "1 or 2, empty = cancel:"
 #: zurueckdrehen.py
 msgid "Auf diesem Dateisystem lassen sich Einstellungen nicht sicher austauschen."
 msgstr "Settings cannot be swapped safely on this file system."
+
+#: zurueckdrehen.py
+msgid "Ein späterer Schritt an denselben Einstellungen wurde aus der Ablage gelöscht: {0} (Stand vom {1}). Deshalb geht das hier nicht mehr, herausholen schon."
+msgstr "A later step on the same settings was deleted from the storage area: {0} (snapshot of {1}). That is why this no longer works here, but you can take out a copy."
+
+#: zurueckdrehen.py
+msgid "⚠️ Danach lassen sich auch frühere Schritte an denselben Einstellungen nicht mehr rückgängig machen oder wieder anwenden, nur noch herausholen: {0}"
+msgstr "⚠️ Afterwards, earlier steps on the same settings can no longer be undone or applied again either, you can only take out a copy: {0}"
 
 #: zurueckdrehen.py
 msgid "Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt"
@@ -3761,12 +3797,24 @@ msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
 msgstr "This snapshot does not contain {0}. Nothing was changed."
 
 #: zurueckdrehen.py
+msgid "Währenddessen entstanden"
+msgstr "Created in the meantime"
+
+#: zurueckdrehen.py
+msgid "Stand vom {0}"
+msgstr "Snapshot of {0}"
+
+#: zurueckdrehen.py
 msgid "Es gilt der Stand vom {0}"
 msgstr "The snapshot of {0} is in use"
 
 #: zurueckdrehen.py
 msgid "Zustand von vor dem Zurückdrehen am {0}"
 msgstr "State before turning back on {0}"
+
+#: zurueckdrehen.py
+msgid "Bei WLAN, VPN und Druckern sieht Restwell erst nach deinem Linux-Passwort nach."
+msgstr "For Wi-Fi, VPN and printers, Restwell only checks after you enter your Linux password."
 
 #: zurueckdrehen.py
 msgid "Was du zuletzt daran geändert hattest, liegt in Restwell unter „Zurückholen“ in der Ablage."
@@ -3835,10 +3883,6 @@ msgstr "unclear whether it existed back then"
 #: zurueckdrehen.py
 msgid "Weiter?"
 msgstr "Continue?"
-
-#: zurueckdrehen.py
-msgid "Vorher ist {0} an der Reihe"
-msgstr "{0} comes first"
 
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
@@ -4961,6 +5005,14 @@ msgid "Restwell braucht systemd. Auf diesem System läuft es nicht. Es wurde nic
 msgstr "Restwell needs systemd. It does not run on this system. Nothing was changed."
 
 #: install.sh
+msgid "Gerade installiert oder sucht ein anderes Programm Updates, zum Beispiel dein System selbst. Restwell wartet, bis es fertig ist, höchstens 10 Minuten ..."
+msgstr "Another program is currently installing or looking for updates, for example your system itself. Restwell waits until it has finished, 10 minutes at most ..."
+
+#: install.sh
+msgid "Das andere Programm ist noch nicht fertig. Bitte warte, bis die Updates durch sind, und starte die Installation dann noch einmal. Es wurde nichts geändert."
+msgstr "The other program has not finished yet. Please wait until the updates are done, then start the installation again. Nothing was changed."
+
+#: install.sh
 msgid "Das hat nicht geklappt. Meist hilft es, zuerst das System zu aktualisieren: sudo pacman -Syu"
 msgstr "That did not work. Usually it helps to update the system first: sudo pacman -Syu"
 
@@ -5819,10 +5871,6 @@ msgstr "The existing archive is still in use"
 #: verwalten.sh
 msgid "Eingetragen, aber der Dienst darf dort noch nicht schreiben. Bitte das Laufwerk einmal neu einhängen (ab- und wieder anmelden)."
 msgstr "Registered, but the service is not allowed to write there yet. Please mount the drive again (log out and in)."
-
-#: verwalten.sh
-msgid "Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist."
-msgstr "Another task for turning back settings is already running. Please wait until it has finished."
 
 #: verwalten.sh
 msgid "Hole die Einstellungen aus dem Archiv ..."

@@ -69,14 +69,15 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
 Test version 32, interim state. Turning back settings was rebuilt afterwards (`docs/zurueckdrehen.md`):
-- Before the rebuild: all runs in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch, 130 or 131 checks
-  per system. **Not repeated yet for the rebuild**
-- After the rebuild in VMs with Ubuntu 24.04 and 26.04 and Fedora 44, `tests/vm/zurueckdrehen.sh`, not yet run to the end. Good so far: exactly
-  as backed up, protected storage area, naming changed files, undo, apply again, power cut during the swap, hanging swap
-- Found and fixed on the way: if a snapshot could not be listed completely, Restwell carried on with the incomplete list
-- Only simulated: `tests/zurueckdrehen.py` interrupts at 8244 points, plus interference in the middle of a run, several times in a row, warnings.
-  The new windows with a dummy (`tests/oberflaeche.py`). Also damaged system settings, incomplete snapshots, a cloud with only some folders, all
-  of `/home` as a source (`tests/benutzer.sh`)
+- All other runs (installation, other users, opening snapshots, restore, hard abort, power cut) in fresh VMs with Ubuntu 24.04 and 26.04, Debian
+  13, Fedora 44, openSUSE Tumbleweed and Arch: no errors
+- Turning back settings after the first rebuild, `tests/vm/zurueckdrehen.sh`, complete on Ubuntu 24.04 and 26.04, Fedora 44 and openSUSE. A review
+  then found two ways to lose data and further gaps (symlinks, cleaning up at the same time, hard links, detecting changes). **The corrections
+  have not been checked in VMs yet**
+- Only simulated: `tests/zurueckdrehen.py` interrupts at 3353 points. It used to be more because every mere read counted as well. Plus
+  interference in the middle of a run, changing symlinks, hard links, simultaneous tasks, several times in a row, warnings. The windows with a
+  dummy (`tests/oberflaeche.py`)
+- The installation waits for a locked package manager: checked in a VM with Ubuntu 24.04 with an artificial lock
 - Found and fixed: On Ubuntu 24.04 the backup right after formatting an external drive failed because the drive was taken for encrypted.
   Measured there: before in 25 of 25 attempts, afterwards in none of 25
 - Not tested: the same as with test version 31

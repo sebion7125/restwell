@@ -84,7 +84,20 @@ sfdisk $fdisk
 mkfs.ext4 e2fsprogs"
 if [ ${#pakete[@]} -gt 0 ]; then
   case "$art" in
-    apt) sudo apt-get update -q || true; sudo apt-get install -y "${pakete[@]}" ;;
+    apt)
+      # Kurz nach dem Hochfahren sucht das System oft selbst nach Updates und sperrt so lange die Paketverwaltung
+      frei() { sudo /usr/bin/python3 -Ic 'import fcntl, sys
+for p in ("/var/lib/apt/lists/lock", "/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"):
+    try:
+        with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError: pass
+    except OSError: sys.exit(1)'; }
+      if ! frei; then
+        sag 'Gerade installiert oder sucht ein anderes Programm Updates, zum Beispiel dein System selbst. Restwell wartet, bis es fertig ist, höchstens 10 Minuten ...'
+        for _ in {1..120}; do if frei; then break; fi; sleep 5; done
+        frei || { sag 'Das andere Programm ist noch nicht fertig. Bitte warte, bis die Updates durch sind, und starte die Installation dann noch einmal. Es wurde nichts geändert.'; exit 1; }
+      fi
+      sudo apt-get update -q || true; sudo apt-get -o DPkg::Lock::Timeout=300 install -y "${pakete[@]}" ;;
     dnf) sudo dnf install -y "${pakete[@]}" ;;
     # Bewusst ohne -y: Neue Pakete auf einem sonst alten System können es unter Arch beschädigen
     pacman) sudo pacman -S --needed --noconfirm "${pakete[@]}" \

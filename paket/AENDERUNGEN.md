@@ -10,12 +10,16 @@ Diese Testversion überarbeitet das Zurückdrehen von Einstellungen gründlich. 
   Stand behalten oder abbrechen. Alt und Neu mischt es nie ohne deine Zustimmung
 - Neu: Vor dem Rückgängigmachen warnt Restwell vor Datenverlust, nennt alle Dateien, die sich seit dem Zurückdrehen geändert haben, und bietet
   an, sie zuerst zu sichern. Auch dieser Zustand kommt in die Ablage und lässt sich wieder anwenden
+- Neu: Restwell warnt vor dem Zurückdrehen und Rückgängigmachen, wenn Dateien an einem anderen Ort noch einen zweiten Namen haben (Hardlinks),
+  und nennt sie. Ihr bisheriger Inhalt bleibt in der Ablage auch dann erhalten, wenn du sie an dem anderen Ort änderst
 - Neu: Du kannst mehrmals hintereinander zurückdrehen und es Schritt für Schritt rückgängig machen
 - Wichtig, behoben: Hatte ein Programm nach dem Zurückdrehen eine Einstellungsdatei gelöscht und fiel dann beim Rückgängigmachen der Strom aus,
   konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück
 - Wichtig, behoben: Ist ein Einstellungsordner nur eine Verknüpfung auf einen anderen Ordner, zum Beispiel auf deine Dokumente, konnte das
   Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab
 - Behoben: War der gewählte Sicherungsstand unvollständig, sagte Restwell das nicht. Jetzt warnt es davor
+- Behoben: Suchte das System bei der Installation von Restwell gerade selbst nach Updates, wie oft kurz nach dem Hochfahren, brach die
+  Installation unter Ubuntu und Debian mit schwer verständlichen Meldungen ab. Jetzt wartet Restwell bis zu 10 Minuten und sagt, worauf
 - Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
   schon passiert, bringt dieses Update die Anzeige in Ordnung
 - Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er

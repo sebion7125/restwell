@@ -11,7 +11,9 @@ Arbeitsverzeichnis. Darin:
   neu/            der Zustand von damals. Nach dem Rückgängigmachen das, was zuletzt daraus geworden war
   alt/            der Zustand von vor dem Zurückdrehen
   spaeter/        was während eines gescheiterten Austauschs im Weg war
-  inhalt-neu.json, inhalt-alt.json   was darin lag, als es eingesetzt wurde. Daran sieht man später, was sich geändert hat
+  fest/           Kopien von Dateien aus neu und alt, die außerhalb noch einen zweiten Namen haben (Hardlink), siehe festhalten()
+  inhalt-jetzt.json   was nach dem letzten Austausch aktiv war. Daran sieht man später, was sich geändert hat
+  behalten.json   woraus die Kopien von dem entstanden, was auf Wunsch heutig bleibt
   beginn.json     nur während eines Austauschs: Ziel, Richtung und was es vorher gab
   ergebnis.json   welcher Zustand gerade gilt
 
@@ -73,7 +75,7 @@ def lesen(pfad, vorgabe=None):
 
 def ordner_oeffnen(pfad, anlegen=False):
     """Schritt für Schritt, ohne je einer Verknüpfung zu folgen: Auch wer genau jetzt einen Ordner austauscht, lenkt nichts um"""
-    fd = os.open("/" if pfad.startswith("/") else ".", os.O_RDONLY | os.O_DIRECTORY)
+    fd = os.open("/" if pfad.startswith("/") else ".", os.O_PATH | os.O_DIRECTORY)      # O_PATH: Hindurchgehen genügt, lesen muss man /home nicht dürfen
     try:
         for teil in pfad.split("/"):
             if teil in ("", "."):
@@ -81,16 +83,38 @@ def ordner_oeffnen(pfad, anlegen=False):
             if anlegen:
                 with contextlib.suppress(FileExistsError):
                     os.mkdir(teil, 0o700, dir_fd=fd)
-                    os.fsync(fd)
-            neu = os.open(teil, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                    oben = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+                    try:
+                        os.fsync(oben)
+                    finally:
+                        os.close(oben)
+            neu = os.open(teil, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = neu
-        return fd
+        neu = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+        os.close(fd)
+        return neu
     except OSError as x:
         os.close(fd)
         if x.errno in (errno.ELOOP, errno.ENOTDIR):
             raise Problem(txt("{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen.").format(pfad)) from x
         raise
+
+
+# Alles, was im Home oder in der Ablage liest, kopiert, löscht oder umbenennt, geht über die folgenden Funktionen. Sie öffnen jeden Ordner
+# einzeln und ohne Verknüpfungen zu folgen und arbeiten dann nur noch in diesem geöffneten Ordner. Nichts daneben mit Pfaden bauen
+@contextlib.contextmanager
+def darueber(pfad, anlegen=False):
+    """(geöffneter Ordner, Name darin)"""
+    fd = ordner_oeffnen(os.path.dirname(pfad), anlegen)
+    try:
+        yield fd, os.path.basename(pfad)
+    finally:
+        os.close(fd)
+
+
+def unter(pfad, rel):
+    return os.path.join(pfad, rel) if rel else pfad
 
 
 def umbenennen(von, nach):
@@ -124,64 +148,157 @@ def verschieben(von, nach):
 
 def kopieren(paare):
     """[(von, nach)] mit allem darunter. Immer eine echte Kopie, nie ein zweiter Name für dieselbe Datei"""
-    ordner, offen = [], list(paare)
-    while offen:
-        von, nach = offen.pop()
-        s = os.lstat(von)
-        if stat.S_ISDIR(s.st_mode):
-            os.makedirs(nach, 0o700, exist_ok=True)
-            ordner.append((von, nach, s))
-            offen += [(os.path.join(von, n), os.path.join(nach, n)) for n in os.listdir(von)]
-            continue
-        os.makedirs(os.path.dirname(nach), 0o700, exist_ok=True)
-        if stat.S_ISREG(s.st_mode):
-            with open(von, "rb") as a, open(nach, "xb") as b:
-                try:
-                    fcntl.ioctl(b.fileno(), 0x40049409, a.fileno())      # ohne zusätzlichen Platz, wo das Dateisystem es kann (FICLONE)
-                except OSError:
-                    shutil.copyfileobj(a, b, 1 << 20)
-            eigenschaften(von, nach, s)
-        elif stat.S_ISLNK(s.st_mode):
-            os.symlink(os.readlink(von), nach)
-            eigenschaften(von, nach, s)
-        # Anderes (Sockets, Pipes) legen Programme beim Start selbst an
-    for von, nach, s in reversed(ordner):      # Rechte und Zeiten erst, wenn der Inhalt drin ist
-        eigenschaften(von, nach, s)
+    for von, nach in paare:
+        with darueber(von) as (a, n), darueber(nach, anlegen=True) as (b, m):
+            kopieren_in(a, n, b, m)
+
+
+def kopieren_in(a, n, b, m):
+    """n aus dem geöffneten Ordner a als m nach b"""
+    s = os.stat(n, dir_fd=a, follow_symlinks=False)
+    if stat.S_ISLNK(s.st_mode):
+        os.symlink(os.readlink(n, dir_fd=a), m, dir_fd=b)
+        if os.geteuid() == 0:
+            os.chown(m, s.st_uid, s.st_gid, dir_fd=b, follow_symlinks=False)
+        os.utime(m, ns=(s.st_atime_ns, s.st_mtime_ns), dir_fd=b, follow_symlinks=False)
+        return
+    ordner = stat.S_ISDIR(s.st_mode)
+    if not ordner and not stat.S_ISREG(s.st_mode):
+        return      # Sockets und Pipes legen Programme beim Start selbst an
+    q = os.open(n, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if ordner else 0), dir_fd=a)
+    z = -1
+    try:
+        s = os.fstat(q)      # ab hier zählt, was wirklich geöffnet ist
+        if ordner:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(m, 0o700, dir_fd=b)
+            z = os.open(m, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=b)
+            for k in sorted(os.listdir(q)):
+                with contextlib.suppress(FileNotFoundError):      # gerade verschwunden
+                    kopieren_in(q, k, z, k)
+        elif stat.S_ISREG(s.st_mode):
+            z = os.open(m, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=b)
+            try:
+                fcntl.ioctl(z, 0x40049409, q)      # ohne zusätzlichen Platz, wo das Dateisystem es kann (FICLONE)
+            except OSError:
+                with open(q, "rb", closefd=False) as x, open(z, "wb", closefd=False) as y:
+                    shutil.copyfileobj(x, y, 1 << 20)
+        else:
+            return
+        if os.geteuid() == 0:      # Rechte und Zeiten erst, wenn der Inhalt drin ist
+            os.fchown(z, s.st_uid, s.st_gid)
+        shutil.copystat(q, z)
+        os.utime(z, ns=(s.st_atime_ns, s.st_mtime_ns))      # die Zeiten von vor dem Lesen
+    finally:
+        os.close(q)
+        if z >= 0:
+            os.close(z)
 
 
 def loeschen(pfad):
-    if os.path.isdir(pfad) and not os.path.islink(pfad):
-        shutil.rmtree(pfad)
-    elif os.path.lexists(pfad):
-        os.unlink(pfad)
+    with contextlib.suppress(FileNotFoundError), darueber(pfad) as (fd, n):
+        loeschen_in(fd, n)
+
+
+def loeschen_in(ab, n):
+    """n im geöffneten Ordner ab mit allem darunter löschen. Verknüpfungen selbst, nie ihr Ziel, und nie über ein Laufwerk hinaus.
+    shutil.rmtree kann das in einem geöffneten Ordner erst ab Python 3.11"""
+    if not stat.S_ISDIR(os.stat(n, dir_fd=ab, follow_symlinks=False).st_mode):
+        os.unlink(n, dir_fd=ab)
+        return
+    fd = os.open(n, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ab)
+    try:
+        if os.fstat(fd).st_dev != os.fstat(ab).st_dev:
+            raise OSError(errno.EXDEV, os.strerror(errno.EXDEV), n)
+        with contextlib.suppress(OSError):
+            os.fchmod(fd, 0o700)      # aus einem schreibgeschützten Ordner ließe sich nichts löschen
+        for k in os.listdir(fd):
+            loeschen_in(fd, k)
+    finally:
+        os.close(fd)
+    os.rmdir(n, dir_fd=ab)
+
+
+def alles_in(pfad):
+    """Der Pfad selbst und alles darunter: (Pfad darunter, stat, geöffneter Ordner, Name darin). stat None = nicht lesbar"""
+    try:
+        fd = ordner_oeffnen(os.path.dirname(pfad))
+    except FileNotFoundError:
+        return
+    except (OSError, Problem):
+        yield "", None, -1, ""
+        return
+    try:
+        yield from alles_unter(fd, os.path.basename(pfad), "")
+    finally:
+        os.close(fd)
+
+
+def alles_unter(ab, n, rel):
+    fd = -1
+    try:
+        s = os.stat(n, dir_fd=ab, follow_symlinks=False)
+        if stat.S_ISDIR(s.st_mode):
+            fd = os.open(n, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ab)
+        namen = sorted(os.listdir(fd)) if fd >= 0 else []
+    except FileNotFoundError:
+        return
+    except OSError:
+        if fd >= 0:
+            os.close(fd)
+        yield rel, None, ab, n
+        return
+    try:
+        yield rel, s, ab, n
+        for k in namen:
+            yield from alles_unter(fd, k, unter(rel, k) if rel else k)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+UNLESBAR = ["?"]
 
 
 def inhalt(pfad):
-    """{Pfad darunter: Kennzeichen}, für Dateien Größe und Zeit. Leer = gibt es nicht"""
-    aus, offen = {}, [""]
-    while offen:
-        rel = offen.pop()
-        p = os.path.join(pfad, rel) if rel else pfad
-        try:
-            s = os.lstat(p)
-            if stat.S_ISDIR(s.st_mode):
-                aus[rel] = ["o"]
-                offen += [os.path.join(rel, n) for n in os.listdir(p)]
-            elif stat.S_ISLNK(s.st_mode):
-                aus[rel] = ["v", os.readlink(p)]
-            elif stat.S_ISREG(s.st_mode):
-                aus[rel] = ["d", s.st_size, s.st_mtime_ns]
-        except OSError:
-            continue
+    """{Pfad darunter: Kennzeichen}. Für Dateien Größe, Zeit und ctime. Die ctime setzt der Kernel bei jeder Änderung selbst, kein Programm kann
+    sie zurückstellen. Gleiches Kennzeichen heißt deshalb unverändert, ohne den Inhalt zu lesen. Leer = gibt es nicht"""
+    aus = {}
+    for rel, s, ab, n in alles_in(pfad):
+        if s is None:
+            aus[rel] = UNLESBAR
+        elif stat.S_ISDIR(s.st_mode):
+            aus[rel] = ["o"]
+        elif stat.S_ISLNK(s.st_mode):
+            try:
+                aus[rel] = ["v", os.readlink(n, dir_fd=ab)]
+            except OSError:
+                aus[rel] = UNLESBAR
+        elif stat.S_ISREG(s.st_mode):
+            aus[rel] = ["d", s.st_size, s.st_mtime_ns, s.st_ctime_ns]
     return aus
 
 
-def eigenschaften(von, nach, s):
-    if os.geteuid() == 0:
-        os.chown(nach, s.st_uid, s.st_gid, follow_symlinks=False)
-    shutil.copystat(von, nach, follow_symlinks=False)
-    # Die Zeit von vor dem Kopieren: Schrieb währenddessen jemand, unterscheidet sich die Kopie und wird später erneuert
-    os.utime(nach, ns=(s.st_atime_ns, s.st_mtime_ns), follow_symlinks=False)
+def zweite_namen(pfade):
+    """[(Pfad, Datei darin)] für Dateien, die außerhalb all dieser Pfade noch einen zweiten Namen haben (Hardlink). Liegen alle Namen
+    darin, wandern sie gemeinsam, und niemand kommt von außen heran"""
+    zahl, doppelt = {}, []
+    for p in dict.fromkeys(pfade):
+        for x, s, _, _ in alles_in(p):
+            if s and stat.S_ISREG(s.st_mode) and s.st_nlink > 1:
+                zahl[s.st_ino] = zahl.get(s.st_ino, 0) + 1
+                doppelt.append((p, x, s))
+    return [(p, x) for p, x, s in doppelt if s.st_nlink > zahl[s.st_ino]]
+
+
+def menge(pfade):
+    return sum(x[1] for p in pfade for x in inhalt(p).values() if x[0] == "d")
+
+
+def darunter(x, oben):
+    """Liegt x unter einem der Pfade in oben, oder ist es einer davon? "" steht für alles"""
+    t = x.split("/")
+    return "" in oben or any("/".join(t[:i]) in oben for i in range(1, len(t) + 1))
 
 
 def pfad_gut(p):
@@ -200,6 +317,7 @@ class Austausch:
             raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
         self.basis, self.pfade, self.behalten = plan["basis"], [p["pfad"] for p in plan["punkte"]], [k for k in plan.get("behalten", []) if pfad_gut(k)]
         self.muss = {p["pfad"] for p in plan["punkte"] if p["neu"]}
+        self.aussen = None      # Inodes mit einem zweiten Namen außerhalb, siehe festhalten()
 
     def wo(self, art, p):
         return os.path.join(self.basis if art == "jetzt" else os.path.join(self.ort, art), p)
@@ -228,8 +346,10 @@ class Austausch:
             jetzt, von, nach = (self.wo(a, p) for a in ("jetzt", rein, raus))
             offen = b["hinein"][p] and os.path.lexists(von)
             if b["jetzt"][p] and not os.path.lexists(nach):
+                self.festhalten(raus, p)
                 verschieben(jetzt, nach)
             if offen:
+                self.festes_einsetzen(rein, p)
                 verschieben(von, jetzt)
 
     def her(self, b):
@@ -237,14 +357,56 @@ class Austausch:
         for p in reversed(self.pfade):
             jetzt, von, nach = (self.wo(a, p) for a in ("jetzt", rein, raus))
             if b["hinein"][p] and not os.path.lexists(von) and os.path.lexists(jetzt):
+                try:
+                    self.festhalten(rein, p)
+                except OSError:      # Zurück muss es in jedem Fall gehen
+                    loeschen(self.wo("fest/" + rein, p))
                 verschieben(jetzt, von)
             if b["jetzt"][p] and os.path.lexists(nach):
                 if os.path.lexists(jetzt):      # entstand erst währenddessen
-                    weg, i = self.wo("spaeter", p), 2
-                    while os.path.lexists(weg):
-                        weg, i = f"{self.wo('spaeter', p)}.{i}", i + 1
-                    verschieben(jetzt, weg)
+                    verschieben(jetzt, self.frei("spaeter", p))
                 verschieben(nach, jetzt)
+
+    def festhalten(self, art, p):
+        """Bevor p nach art kommt: Hat eine Datei darin noch einen zweiten Namen außerhalb, könnte sie darüber auch in der Ablage geändert
+        werden. Deshalb kommt eine eigene Kopie nach fest/. Das Original geht trotzdem mit, sonst wäre die Verbindung nach dem
+        Rückgängigmachen weg"""
+        loeschen(self.wo("fest/" + art, p))
+        if self.aussen is None:      # Ein Teil kann schon in der Ablage liegen, gezählt wird deshalb überall
+            self.aussen = {os.lstat(unter(q, x)).st_ino for q, x in zweite_namen(self.wo(a, k) for a in ("jetzt", "neu", "alt") for k in self.pfade)}
+        paare = [(unter(self.wo("jetzt", p), x), unter(self.wo("fest/" + art, p), x)) for x, s, _, _ in alles_in(self.wo("jetzt", p)) if s and stat.S_ISREG(s.st_mode) and s.st_ino in self.aussen]
+        if paare:
+            kopieren(paare)
+            os.sync()
+
+    def festes_einsetzen(self, art, p):
+        """Bevor p aus art wieder gilt: Was über einen zweiten Namen geändert wurde, durch die Kopie von damals ersetzen"""
+        for x in [x for x, s, _, _ in alles_in(self.wo("fest/" + art, p)) if s and stat.S_ISREG(s.st_mode)]:
+            fest, datei = unter(self.wo("fest/" + art, p), x), unter(self.wo(art, p), x)
+            with darueber(fest) as (a, n), darueber(datei) as (b, m):
+                if gleiche_datei(a, n, b, m):
+                    continue
+                if os.stat(m, dir_fd=b, follow_symlinks=False).st_nlink == 1:      # Der andere Name ist weg, das Geänderte gibt es nur noch hier
+                    with darueber(self.frei("spaeter", unter(p, x)), anlegen=True) as (c, k):
+                        os.link(m, k, src_dir_fd=b, dst_dir_fd=c, follow_symlinks=False)
+                        os.fsync(c)
+                os.replace(n, m, src_dir_fd=a, dst_dir_fd=b)
+                os.fsync(b)
+
+    def frei(self, art, p):
+        """Ein Name, den es dort noch nicht gibt"""
+        weg, i = self.wo(art, p), 2
+        while os.path.lexists(weg):
+            weg, i = f"{self.wo(art, p)}.{i}", i + 1
+        return weg
+
+    def laufwerke_pruefen(self):
+        """Ein Laufwerk, das in einem der Ordner eingehängt ist, käme beim Umbenennen mit in die Ablage"""
+        hier = os.stat(self.ort).st_dev
+        for p in self.pfade:
+            for x, s, _, _ in alles_in(self.wo("jetzt", p)):
+                if s and stat.S_ISDIR(s.st_mode) and s.st_dev != hier:
+                    raise Problem(txt("{0} liegt auf einem anderen Laufwerk. Das lässt sich so nicht zurückdrehen.").format(unter(p, x)))
 
     def wege_pruefen(self):
         """Führt ein Ordner auf dem Weg woandershin, träfe der Austausch fremde Dateien, zum Beispiel Dokumente"""
@@ -260,21 +422,28 @@ class Austausch:
                     o = os.path.dirname(o)
 
     def auffrischen(self):
-        """Was auf Wunsch heutig bleibt, kann sich seit dem Holen geändert haben. Beliebig oft wiederholbar"""
-        for k in self.behalten:
-            ist, soll = self.wo("neu", k), self.wo("jetzt", k)
-            a, b = inhalt(ist), inhalt(soll)
-            for x in sorted(x for x in a.keys() | b.keys() if a.get(x) != b.get(x)):
-                z = os.path.join(ist, x) if x else ist
-                loeschen(z)
-                if x in b:
-                    kopieren([(os.path.join(soll, x) if x else soll, z)])
-        if self.behalten:
-            merk = lesen(self.datei("inhalt-neu.json"), {})
-            for p in {p for p in self.pfade for k in self.behalten if (k + "/").startswith(p + "/")}:
-                merk[p] = inhalt(self.wo("neu", p))
-            schreiben(self.datei("inhalt-neu.json"), json.dumps(merk))
+        """Was auf Wunsch heutig bleibt, kann sich seit dem Holen geändert haben. Beliebig oft wiederholbar. Was sich unterscheidet, wird mit
+        allem darunter ersetzt und danach nicht mehr einzeln angesehen: Aus einem Ordner kann inzwischen eine Verknüpfung geworden sein"""
+        if not self.behalten:
+            return
+        merk = lesen(self.datei("behalten.json"), {})
+        neu = {k: inhalt(self.wo("jetzt", k)) for k in self.behalten}
+        anders = {}
+        for k, b in neu.items():
+            a, anders[k] = merk.get(k, {}), []
+            for x in sorted(a.keys() | b.keys()):
+                if (a.get(x) != b.get(x) or b.get(x) == UNLESBAR) and not darunter(x, anders[k]):
+                    anders[k].append(x)
+        if any(anders.values()):
+            # Zuerst vermerken, was erneuert wird. Bricht es ab, fängt der nächste Lauf damit an, auch wenn es bis dahin wieder wie früher ist
+            schreiben(self.datei("behalten.json"), json.dumps({k: {**merk.get(k, {}), **{x: ["erneuern"] for x in anders[k]}} for k in self.behalten}))
+            for k, liste in anders.items():
+                for x in liste:
+                    loeschen(unter(self.wo("neu", k), x))
+                    if x in neu[k]:
+                        kopieren([(unter(self.wo("jetzt", k), x), unter(self.wo("neu", k), x))])
             os.sync()
+            schreiben(self.datei("behalten.json"), json.dumps(neu))
 
     def laufen(self, ziel):
         """Bringt den gewünschten Zustand oder setzt es fort. Leer = Ziel erreicht, sonst der Grund, und alles ist wie vorher"""
@@ -283,6 +452,7 @@ class Austausch:
             if self.stand() == ziel:
                 return ""
             self.wege_pruefen()      # unmittelbar vorher, denn seit dem Holen kann sich das geändert haben
+            self.laufwerke_pruefen()
             rein, raus = ("neu", "alt") if ziel == "vor" else ("alt", "neu")
             if ziel == "vor" and not os.path.exists(self.datei("ergebnis.json")):
                 for p in self.pfade:
@@ -314,21 +484,40 @@ class Austausch:
         os.unlink(self.datei("beginn.json"))
 
 
+def gleiche_datei(a, n, b, m):
+    x = os.open(n, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=a)
+    try:
+        y = os.open(m, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=b)
+    except OSError:
+        os.close(x)
+        return False
+    with open(x, "rb") as f, open(y, "rb") as g:
+        s, t = os.fstat(x), os.fstat(y)
+        if (s.st_size, s.st_mode, s.st_mtime_ns) != (t.st_size, t.st_mode, t.st_mtime_ns):
+            return False
+        while (teil := f.read(1 << 20)) == g.read(1 << 20):
+            if not teil:
+                return True
+    return False
+
+
 def geaendert(basis, damals):
-    """Was anders ist als beim Einsetzen: [(Pfad, neu | geändert | gelöscht)]. damals: {Pfad: inhalt(...)}. Zwischenspeicher zählen nicht, denn
-    die baut jedes Programm von selbst neu"""
+    """Was anders ist als beim Einsetzen: [(Pfad, neu | geändert | gelöscht | unklar)]. damals: {Pfad: inhalt(...)}. Zwischenspeicher zählen
+    nicht, denn die baut jedes Programm von selbst neu. Was sich nicht lesen lässt, ist unklar und nie unverändert"""
     aus = []
     for p, vorher in damals.items():
         jetzt, weg = inhalt(os.path.join(basis, p)), []
         for x in sorted(vorher.keys() | jetzt.keys()):
-            k = os.path.join(p, x) if x else p
-            if vorher.get(x) == jetzt.get(x) or any((k + "/").startswith(w + "/") for w in weg):
+            k = unter(p, x)
+            a, b = vorher.get(x), jetzt.get(x)
+            unklar = UNLESBAR in (a, b)
+            if a == b and not unklar or darunter(k, weg):
                 continue
             if zwischenspeicher(basis, k) or any(zwischenspeicher(basis, "/".join(k.split("/")[:i])) for i in range(2, k.count("/") + 1)):
                 continue
-            if x not in jetzt or x not in vorher:      # ein ganzer Ordner wird nur einmal genannt
+            if unklar or a is None or b is None or "o" in (a[0], b[0]):      # ein ganzer Ordner wird nur einmal genannt
                 weg.append(k)
-            aus.append((k, "gelöscht" if x not in jetzt else "neu" if x not in vorher else "geändert"))
+            aus.append((k, "unklar" if unklar else "gelöscht" if b is None else "neu" if a is None else "geändert"))
     return sorted(aus, key=lambda e: (not DATEN.search(e[0]), e[0]))      # Lesezeichen, Mails und Ähnliches zuerst
 
 
@@ -434,6 +623,7 @@ REGISTER = "/etc/sicherung/zurueck-ablage.json"      # was in der Ablage liegt, 
 INHALT = "/etc/sicherung/zurueck-inhalt"      # je Eintrag, was beim Einsetzen in den Ordnern lag. Nur für den Benutzer lesbar
 ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}")
 KENNUNG = re.compile(r"[0-9a-f]{8,64}")
+GETAUSCHT = {"alt", "spaeter", "beginn.json", "ergebnis.json"}      # Liegt so etwas in einem Eintrag, hat ein Austausch begonnen
 HIER = os.path.realpath(__file__)
 
 
@@ -459,6 +649,47 @@ def plan_pruefen(text):
 
 
 # --- Ablage (root) ------------------------------------------------------------------------------------
+GESPERRT = []
+
+
+def sperren():
+    """Holen, Vormerken, Austauschen, Aufräumen und Löschen dürfen sich nie überschneiden. Gilt, bis dieses Programm endet. verwalten.sh hält die
+    Sperre schon für einen ganzen Ablauf und gibt sie als Nummer 8 weiter"""
+    if GESPERRT:
+        return
+    os.makedirs(MARKE_ORT, 0o700, exist_ok=True)
+    fd = os.open(os.path.join(MARKE_ORT, "sperre"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with contextlib.suppress(OSError):
+        if os.path.sameopenfile(8, fd) and fd != 8:
+            os.close(fd)
+            fd = 8
+    for i in range(SPERRE_WARTEN * 2 + 1):
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            GESPERRT.append(fd)
+            return
+        except BlockingIOError:
+            if i < SPERRE_WARTEN * 2:
+                time.sleep(0.5)
+    if fd != 8:
+        os.close(fd)
+    raise Problem(txt("Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist."))
+
+
+SPERRE_WARTEN = 20      # Sekunden
+
+
+def rechte_ablegen(benutzer):
+    """Ab hier mit den Rechten des Benutzers. Seine anderen Programme kommen trotzdem nicht über /proc an das Arbeitsverzeichnis dieses Prozesses
+    in der Ablage: Er war nie mit ihren Rechten und zugleich einsehbar"""
+    k = pwd.getpwnam(benutzer)
+    os.setgroups([])
+    os.setresgid(k.pw_gid, k.pw_gid, k.pw_gid)
+    os.setresuid(k.pw_uid, k.pw_uid, k.pw_uid)
+    if ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0):      # PR_SET_DUMPABLE
+        raise OSError(ctypes.get_errno(), "prctl")
+
+
 def oeffnen(pfad, ab=None, wer=(0,)):
     """Ordner öffnen, ohne einer Verknüpfung zu folgen. wer: wem er gehören darf"""
     fd = os.open(pfad, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ab)
@@ -502,31 +733,59 @@ def im_ort(benutzer, art, ort, *befehl, **k):
     """Ruft dieses Programm im Ordner eines Eintrags auf, mit den Rechten dessen, dem dieser Teil gehört. Hinein kommt er nur, weil root den
     Ordner öffnet und als Arbeitsverzeichnis mitgibt"""
     oben = oben_oeffnen(benutzer, art, ort)
-    wer = als(benutzer if art == "home" else "")
+    wer = pwd.getpwnam(benutzer) if art == "home" else None
+    env = {"env": {"PATH": "/usr/bin:/bin", "HOME": wer.pw_dir, "LC_ALL": "C.UTF-8", "RESTWELL_SPRACHE": os.environ.get("RESTWELL_SPRACHE", "de")}} if wer else {}
     fd = -1
     try:
-        fd = oeffnen(os.path.basename(ort), oben, (wer.get("user", 0),))
-        return subprocess.run([sys.executable, "-I", HIER, *befehl], **{"text": True, "check": False, **wer, "cwd": f"/proc/self/fd/{fd}", **k})
+        fd = oeffnen(os.path.basename(ort), oben, (wer.pw_uid if wer else 0,))
+        return subprocess.run([sys.executable, "-I", HIER, "als", benutzer if wer else "", *befehl], **{"text": True, "check": False, **env, "cwd": f"/proc/self/fd/{fd}", **k})
     finally:
         os.close(oben)
         if fd >= 0:
             os.close(fd)
 
 
+def spuren(benutzer, art, ort):
+    """Was in einem Eintrag davon zeugt, dass ein Austausch begonnen hat. Dann kann darin etwas liegen, das es sonst nirgends gibt"""
+    try:
+        oben = oben_oeffnen(benutzer, art, ort)
+    except FileNotFoundError:
+        return set()
+    try:
+        fd = os.open(os.path.basename(ort), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=oben)
+        try:
+            return GETAUSCHT & set(os.listdir(fd))
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        return set()
+    finally:
+        os.close(oben)
+
+
 def ort_loeschen(benutzer, art, ort, *, nur_geholtes=False):
-    """nur_geholtes: Es kam nie zum Austausch, darin liegt nur, was auch im Archiv ist. Außer es war etwas im Weg, dann bleibt es"""
+    """nur_geholtes: Es kam nie zum Austausch, darin liegt nur, was auch im Archiv ist. Sonst bleibt alles. Gelöscht wird auch dann nur
+    einzeln, was sicher geholt ist, nie der Ordner samt allem, was gerade darin liegt"""
     try:
         oben = oben_oeffnen(benutzer, art, ort)
     except FileNotFoundError:
         return
+    name = os.path.basename(ort)
     try:
-        if nur_geholtes:
-            fd = os.open(os.path.basename(ort), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=oben)
+        if not nur_geholtes:
+            loeschen_in(oben, name)
+            return
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=oben)
+        try:
             namen = os.listdir(fd)
-            os.close(fd)
-            if {"alt", "spaeter"} & set(namen):
+            if GETAUSCHT & set(namen):
                 return
-        shutil.rmtree(os.path.basename(ort), dir_fd=oben)
+            for n in namen:
+                loeschen_in(fd, n)
+        finally:
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            os.rmdir(name, dir_fd=oben)
     except FileNotFoundError:
         pass
     finally:
@@ -540,7 +799,10 @@ def fertig_machen(basis, plan, pfade, weg, behalten):
     schreiben("./plan.json", json.dumps({"basis": basis, "punkte": punkte, "behalten": behalten, "stand": plan["stand"]}))
     a = Austausch(".")
     a.wege_pruefen()
+    a.laufwerke_pruefen()
+    quelle = {k: inhalt(a.wo("jetzt", k)) for k in behalten}      # vor dem Kopieren: Was währenddessen geschrieben wird, fällt beim Start auf
     kopieren([(a.wo("jetzt", k), a.wo("neu", k)) for k in behalten if os.path.lexists(a.wo("jetzt", k))])
+    schreiben("./behalten.json", json.dumps(quelle))
     for x in punkte:
         if x["neu"] and not os.path.lexists(a.wo("neu", x["pfad"])):
             raise Problem(txt("Aus dem Archiv kam nicht alles an, es fehlt {0}.").format(x["pfad"]))
@@ -552,21 +814,33 @@ def fertig_machen(basis, plan, pfade, weg, behalten):
     schreiben("./probe", "")      # Geht sicheres Umbenennen hier gar nicht, lieber jetzt scheitern als beim Start
     umbenennen("./probe", "./probe.weg")
     os.unlink("./probe.weg")
-    print(merken("neu"))
+    print(platz())
     os.sync()      # Vorgemerkt wird erst, wenn die Daten wirklich auf der Platte sind
 
 
-def merken(art):
-    """Festhalten, was in neu oder alt liegt, bevor es aktiv wird. Rückgabe: wie viel Platz das jetzt Aktive in der Ablage brauchen wird"""
+def platz():
+    """Wie viel Platz das jetzt Aktive in der Ablage brauchen wird"""
     a = Austausch(".")
-    schreiben(f"./inhalt-{art}.json", json.dumps({p: inhalt(a.wo(art, p)) for p in a.pfade}))
-    return sum(x[1] for p in a.pfade for x in inhalt(a.wo("jetzt", p)).values() if x[0] == "d")
+    return menge(a.wo("jetzt", p) for p in a.pfade)
+
+
+def zeigen(sicher):
+    """Direkt nach dem Austausch: festhalten, was jetzt aktiv ist. sicher leer = es könnte sich schon jemand angemeldet haben"""
+    a, jetzt = Austausch("."), None
+    if sicher:
+        jetzt = {p: inhalt(a.wo("jetzt", p)) for p in a.pfade}
+        schreiben("./inhalt-jetzt.json", json.dumps(jetzt))
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink("./inhalt-jetzt.json")
+    fest = "fest/" + ("alt" if a.stand() == "vor" else "neu")
+    return json.dumps({"inhalt": jetzt, "hardlinks": [unter(p, x) for p in a.pfade for x, s, _, _ in alles_in(a.wo(fest, p)) if s and stat.S_ISREG(s.st_mode)]})
 
 
 def empfangen(text):
     """Läuft als der Benutzer selbst im neuen Ordner der Ablage: tar von stdin. Gibt aus, wie viel Platz das Bisherige braucht"""
     p, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
-    dazu = sum(x[1] for k in p["behalten"] for x in inhalt(os.path.join(heim, k)).values() if x[0] == "d")
+    dazu = menge(os.path.join(heim, k) for k in p["behalten"])
     frei = os.statvfs(".")
     if frei.f_bavail * frei.f_frsize < (p["groesse"] + dazu) * 1.1 + 1e9:
         raise Problem(txt("Im Home ist dafür nicht genug Platz frei."))
@@ -622,13 +896,6 @@ def system_empfangen(text):
 
 
 # --- Vormerken und beim Start ausführen (root) --------------------------------------------------------
-def als(name):
-    if not name:
-        return {}
-    k = pwd.getpwnam(name)
-    return {"user": k.pw_uid, "group": k.pw_gid, "extra_groups": [], "env": {"PATH": "/usr/bin:/bin", "HOME": k.pw_dir, "LC_ALL": "C.UTF-8", "RESTWELL_SPRACHE": os.environ.get("RESTWELL_SPRACHE", "de")}}
-
-
 def holen(benutzer, nr, art, text):
     """Eintrag in der Ablage anlegen und füllen, tar kommt von stdin"""
     if not ID.fullmatch(nr):
@@ -671,8 +938,9 @@ def vormerken(benutzer, nr, text, groesse_home, groesse_system):
 
 
 def register(alles=False):
+    """alles: auch Einträge, deren Dateien der Benutzer gelöscht hat (weg: laeuft oder ja). Dass es den Schritt gab, zählt weiter für die Reihenfolge"""
     try:
-        return [e for e in lesen(REGISTER, []) if alles or e["lage"] != "loeschen"]
+        return [e for e in lesen(REGISTER, []) if alles or not e.get("weg")]
     except PermissionError:
         return []
 
@@ -688,7 +956,7 @@ def eintragen(w, lage):
     alle = register(True)
     alt = next((e for e in alle if e["id"] == w["id"]), {})
     jetzt = time.time()
-    e = {"angelegt": jetzt, **alt, **{k: w[k] for k in ("id", "benutzer", "orte", "namen", "stand", "pfade", "groesse", "gemischt") if k in w}, "lage": lage, "wechsel": jetzt}
+    e = {"angelegt": jetzt, **alt, **{k: w[k] for k in ("id", "benutzer", "orte", "namen", "stand", "pfade", "groesse", "gemischt") if k in w}, "lage": lage, "wechsel": jetzt, "gescheitert": bool(w.get("gescheitert"))}
     offen_schreiben(REGISTER, sorted([x for x in alle if x["id"] != w["id"]] + [e], key=lambda x: x["angelegt"]))
 
 
@@ -700,12 +968,33 @@ def betrifft(a, b):
 
 def im_weg(e, alle):
     """Welcher Eintrag zuerst an der Reihe ist, None = dieser geht. Mehrmals zurückgedreht wird rückwärts aufgelöst, sonst käme etwas durcheinander"""
-    andere = [x for x in alle if x["id"] != e["id"] and betrifft(x, e)]
+    andere = [x for x in alle if x["id"] != e["id"] and not x.get("gescheitert") and betrifft(x, e)]
     if e["lage"] == "eingespielt":
         zuerst = [x for x in andere if x["lage"] == "eingespielt" and x["wechsel"] > e["wechsel"]]
     else:      # wieder anwenden: nur, solange nicht neu zurückgedreht wurde, und das zuletzt Rückgängiggemachte zuerst
         zuerst = [x for x in andere if x["angelegt"] > e["wechsel"] or x["lage"] == "zurueck" and x["wechsel"] > e["wechsel"]]
     return max(zuerst, key=lambda x: x["wechsel"]) if zuerst else None
+
+
+def sperrgrund(e):
+    """Warum sich ein Eintrag gerade nicht wechseln lässt, leer = es geht"""
+    alle = register(True)
+    x = im_weg(e, alle)
+    if not x:
+        return ""
+    was = ", ".join(x["namen"]), x["stand"]
+    if e["lage"] != "eingespielt" and any(betrifft(y, e) and y["angelegt"] > e["wechsel"] and not y.get("gescheitert") for y in alle if y["id"] != e["id"]):
+        return txt("Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon.")
+    if x.get("weg"):
+        return txt("Ein späterer Schritt an denselben Einstellungen wurde aus der Ablage gelöscht: {0} (Stand vom {1}). Deshalb geht das hier nicht mehr, herausholen schon.").format(*was)
+    return txt("Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})").format(*was)
+
+
+def loeschen_folgen(e):
+    """Was außerdem nicht mehr geht, wenn der Benutzer diesen Eintrag löscht. Leer = nichts"""
+    fest = [x for x in register() if x["id"] != e["id"] and im_weg(x, [e])]
+    return txt("⚠️ Danach lassen sich auch frühere Schritte an denselben Einstellungen nicht mehr rückgängig machen oder wieder anwenden, nur noch herausholen: {0}").format(
+        ", ".join(dict.fromkeys(f"{', '.join(x['namen'])} ({txt('Stand vom {0}').format(x['stand'])})" for x in fest))) if fest else ""
 
 
 def aenderungen(e):
@@ -714,7 +1003,22 @@ def aenderungen(e):
         damals = lesen(os.path.join(INHALT, e["id"] + ".json"))
     except (OSError, ValueError):
         return None
-    return None if damals is None else geaendert(os.path.realpath(os.path.expanduser("~")), damals)
+    if not damals or damals.get("inhalt") is None:
+        return None
+    return geaendert(os.path.realpath(os.path.expanduser("~")), damals["inhalt"])
+
+
+def hardlinks(e):
+    """Als der Benutzer: Dateien dieses Eintrags mit einem zweiten Namen außerhalb, die jetzt aktiven und die in der Ablage"""
+    try:
+        damals = lesen(os.path.join(INHALT, e["id"] + ".json")) or {}
+    except (OSError, ValueError):
+        damals = {}
+    return sorted({*damals.get("hardlinks", []), *hardlinks_heute(os.path.realpath(os.path.expanduser("~")), e["pfade"])})
+
+
+def hardlinks_heute(heim, pfade):
+    return [unter(p, x)[len(heim) + 1:] for p, x in zweite_namen(os.path.join(heim, p) for p in pfade if not p.startswith("/"))]
 
 
 def wechseln(nr, gesehen):
@@ -724,24 +1028,26 @@ def wechseln(nr, gesehen):
     e = eintrag(nr)
     if os.path.exists(MARKE):
         raise Problem(txt("Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."))
-    vorher = im_weg(e, register())
-    if vorher:
-        raise Problem(txt("Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})").format(", ".join(vorher["namen"]), vorher["stand"]))
+    grund = sperrgrund(e)
+    if grund:
+        raise Problem(grund)
     ziel = "zurueck" if e["lage"] == "eingespielt" else "vor"
     if "system" in e["orte"]:
-        p = im_ort(e["benutzer"], "system", e["orte"]["system"], "geaendert", ANDERE[ziel], capture_output=True)
+        p = im_ort(e["benutzer"], "system", e["orte"]["system"], "geaendert", capture_output=True)
+        if p.returncode:
+            raise Problem((p.stdout + p.stderr).strip()[-300:] or txt("Unbekannter Fehler."))
         summe = hashlib.sha256(p.stdout.encode()).hexdigest()[:16]
         if p.stdout.strip() and summe != gesehen:
             print(summe)
             print(p.stdout, end="")
             sys.exit(4)
-    platz = 0
+    summe = 0
     for art, ort in e["orte"].items():
-        p = im_ort(e["benutzer"], art, ort, "merken", "alt" if ziel == "zurueck" else "neu", stdout=subprocess.PIPE)
+        p = im_ort(e["benutzer"], art, ort, "platz", stdout=subprocess.PIPE)
         if p.returncode:
             sys.exit(1)
-        platz += int(p.stdout)
-    w = {**{k: e.get(k) for k in ("id", "benutzer", "orte", "namen", "stand", "pfade", "gemischt")}, "versuche": 0, "richtung": ziel, "groesse": platz}
+        summe += int(p.stdout)
+    w = {**{k: e.get(k) for k in ("id", "benutzer", "orte", "namen", "stand", "pfade", "gemischt")}, "versuche": 0, "richtung": ziel, "groesse": summe}
     schreiben(MARKE, json.dumps(w))
     lage_schreiben("wartet", w)
 
@@ -769,18 +1075,23 @@ def entfernen(nr):
     if (lesen(MARKE) or {}).get("id") == nr:
         raise Problem(txt("Dieser Eintrag ist für den nächsten Neustart vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."))
     # Erst vermerken, dann löschen: Ein halb gelöschter Eintrag darf nie wieder angewendet werden
-    offen_schreiben(REGISTER, [{**x, "lage": "loeschen"} if x["id"] == nr else x for x in register(True)])
+    offen_schreiben(REGISTER, [{**x, "weg": "laeuft"} if x["id"] == nr else x for x in register(True)])
     reste_weg(e["benutzer"])
 
 
 def reste_weg(benutzer):
     """Bringt ein unterbrochenes Löschen zu Ende und räumt weg, was ein abgebrochenes Holen hinterließ"""
-    for e in [e for e in register(True) if e["lage"] == "loeschen"]:
+    for e in [e for e in register(True) if e.get("weg") == "laeuft"]:
         for art, ort in e["orte"].items():
             ort_loeschen(e["benutzer"], art, ort)
         with contextlib.suppress(FileNotFoundError):
             os.unlink(os.path.join(INHALT, e["id"] + ".json"))
-        offen_schreiben(REGISTER, [x for x in register(True) if x["id"] != e["id"]])
+        offen_schreiben(REGISTER, [{**x, "weg": "ja"} if x["id"] == e["id"] else x for x in register(True)])
+    # Dass es einen gelöschten Schritt gab, muss nur so lange dastehen, wie noch ein anderer dieselben Einstellungen betrifft
+    da = register()
+    noetig = [x for x in register(True) if x.get("weg") != "ja" or any(betrifft(x, y) for y in da)]
+    if len(noetig) < len(register(True)):
+        offen_schreiben(REGISTER, noetig)
     bekannt = {e["id"] for e in register(True)} | {(lesen(MARKE) or {}).get("id")}
     for art in "home", "system":
         try:
@@ -804,15 +1115,20 @@ def herausholen(nr):
 
 
 def heraus_kopieren(art):
-    oben = os.path.join(os.path.realpath(os.path.expanduser("~")), txt("Wiederhergestellt"))
+    oben = os.path.realpath(os.path.join(os.path.expanduser("~"), txt("Wiederhergestellt")))
     ziel, i = os.path.join(oben, time.strftime("%Y-%m-%d %H.%M")), 2
     while os.path.lexists(ziel):
         ziel, i = f"{os.path.join(oben, time.strftime('%Y-%m-%d %H.%M'))} ({i})", i + 1
-    menge = sum(x[1] for x in inhalt(art).values() if x[0] == "d")
+    # ohne Punkt, sonst sähe der Ordner leer aus
+    paare = [(f"./{art}/{n}", os.path.join(ziel, n.lstrip(".") or n)) for n in (os.listdir(art) if os.path.isdir(art) else [])]
+    if os.path.isdir("spaeter"):      # was bei einem gescheiterten Austausch im Weg war
+        paare.append(("./spaeter", os.path.join(ziel, txt("Währenddessen entstanden"))))
+    if not paare:
+        raise Problem(txt("Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."))
     frei = os.statvfs(os.path.expanduser("~"))
-    if frei.f_bavail * frei.f_frsize < menge * 1.1 + 1e9:
+    if frei.f_bavail * frei.f_frsize < menge(von for von, _ in paare) * 1.1 + 1e9:
         raise Problem(txt("Im Home ist dafür nicht genug Platz frei."))
-    kopieren([(os.path.join(art, n), os.path.join(ziel, n.lstrip(".") or n)) for n in os.listdir(art)])      # ohne Punkt, sonst sähe der Ordner leer aus
+    kopieren(paare)
     print(ziel)
 
 
@@ -823,7 +1139,7 @@ def heilen():
     if os.path.exists(MARKE) or not w or w["lage"] in ("verworfen", "gescheitert") or not w.get("orte"):
         return False
     w.setdefault("id", os.path.basename(next(iter(w["orte"].values()))))
-    bekannt = w["id"] in [e["id"] for e in register()]
+    bekannt = w["id"] in [e["id"] for e in register(True)]
     if bekannt and w["lage"] not in ("wartet", "unfertig"):
         return False
     aus, pfade = set(), []
@@ -867,20 +1183,26 @@ GRENZE = 30
 
 
 def inhalt_zeigen(w):
-    """Damit der Benutzer später ohne Passwort sieht, was sich seit dem Austausch geändert hat"""
-    ziel = os.path.join(INHALT, w["id"] + ".json")
+    """Damit der Benutzer später ohne Passwort sieht, was sich seit dem Austausch geändert hat. Nach einem zweiten Versuch war vielleicht schon
+    jemand angemeldet. Dann lieber "lässt sich nicht feststellen" als ein falscher Vergleich"""
+    unklar = json.dumps({"inhalt": None})
+    ziel, text = os.path.join(INHALT, w["id"] + ".json"), json.dumps({"inhalt": {}})
+    for art, ort in w["orte"].items():
+        try:
+            p = im_ort(w["benutzer"], art, ort, "zeigen", "ja" if w["versuche"] <= 1 else "", capture_output=True, timeout=GRENZE)
+            aus = unklar if p.returncode else p.stdout
+        except (OSError, subprocess.SubprocessError, KeyError, Problem):
+            aus = unklar
+        if art == "home":
+            text = aus
     try:
         os.makedirs(INHALT, 0o755, exist_ok=True)
-        p = im_ort(w["benutzer"], "home", w["orte"]["home"], "zeigen", "neu" if w["richtung"] == "vor" else "alt", capture_output=True, timeout=GRENZE) if "home" in w["orte"] else None
-        if p is None or not p.returncode:
-            schreiben(ziel, p.stdout if p else "{}")
-            os.chown(ziel, 0, pwd.getpwnam(w["benutzer"]).pw_gid)
-            os.chmod(ziel, 0o640)
-            return
-    except (OSError, subprocess.SubprocessError, KeyError, Problem):
-        pass
-    with contextlib.suppress(OSError):      # lieber "lässt sich nicht feststellen" als ein falscher Vergleich
-        os.unlink(ziel)
+        schreiben(ziel, text)
+        os.chown(ziel, 0, pwd.getpwnam(w["benutzer"]).pw_gid)
+        os.chmod(ziel, 0o640)
+    except (OSError, KeyError):
+        with contextlib.suppress(OSError):
+            os.unlink(ziel)
 
 
 def start():
@@ -917,11 +1239,14 @@ def start():
     else:
         inhalt_zeigen(w)
         eintragen(w, "eingespielt" if ziel == "vor" else "zurueck")
+    behalten = bool(w.get("gescheitert") and not bisher and any(spuren(w["benutzer"], art, ort) for art, ort in w["orte"].items()))
+    if behalten:      # Zwischendurch galt es vielleicht schon, und jemand hat darin gearbeitet. Löschen darf das nur der Benutzer
+        eintragen(w, "zurueck")
     # Erst das Ergebnis, dann die Vormerkung weg. Bricht es dazwischen ab, läuft der Austausch noch einmal und findet nichts mehr zu tun
     lage_schreiben("gescheitert" if w.get("gescheitert") else "eingespielt" if ziel == "vor" else "zurueck", w, w.get("grund", ""))
     os.unlink(MARKE)
     ordner_sichern(MARKE_ORT)
-    if w.get("gescheitert") and not bisher:
+    if w.get("gescheitert") and not bisher and not behalten:
         for art, ort in w["orte"].items():
             with contextlib.suppress(OSError, Problem):
                 ort_loeschen(w["benutzer"], art, ort, nur_geholtes=True)
@@ -965,12 +1290,14 @@ def lage_text(w):
 def eintrag_text(e):
     """(was gerade gilt, was in der Ablage liegt)"""
     tag = datetime.fromtimestamp(e["angelegt"]).strftime(txt("%d.%m.%Y, %H:%M Uhr"))
+    if e.get("gescheitert"):
+        return txt("Hat nicht geklappt, es gilt der Zustand von vorher"), txt("Stand vom {0}").format(e["stand"])
     if e["lage"] == "eingespielt":
         return txt("Es gilt der Stand vom {0}").format(e["stand"]), txt("Zustand von vor dem Zurückdrehen am {0}").format(tag)
     return txt("Rückgängig gemacht"), txt("Stand vom {0} mit allem, was du daran bis zum Rückgängigmachen geändert hast").format(e["stand"])
 
 
-ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht")}
+ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen")}
 
 
 def warnung(e, geaendertes):
@@ -978,9 +1305,21 @@ def warnung(e, geaendertes):
     if geaendertes is None:
         return txt("⚠️ Es lässt sich nicht feststellen, was sich seit dem letzten Austausch geändert hat. Alles Neuere an diesen Einstellungen und Daten ist danach nicht mehr da: {0}").format(", ".join(e["namen"]))
     if not geaendertes:
-        return txt("Seit dem letzten Austausch hat sich an diesen Einstellungen nichts geändert.")
+        return txt("Restwell hat keine Änderungen seit dem letzten Austausch gefunden. Was du bis zum Neustart noch änderst, ist danach nicht mehr aktiv, sondern liegt in der Ablage.") \
+            + (" " + txt("Bei WLAN, VPN und Druckern sieht Restwell erst nach deinem Linux-Passwort nach.") if "system" in e.get("orte", {}) else "")
     return txt("⚠️ ACHTUNG, möglicher Datenverlust: Seit dem letzten Austausch hat sich etwas geändert (Dateien und Ordner: {0}). Danach gilt wieder der ältere Zustand, und diese Änderungen sind nicht mehr da, "
                "zum Beispiel neue Lesezeichen oder Mails.").format(len(geaendertes))
+
+
+def hardlink_warnung(rueckgaengig=False):
+    """Steht über einer Liste von Dateien"""
+    if rueckgaengig:
+        return txt("⚠️ Achtung: Gemeinsam genutzte Dateien erkannt") + "\n" + txt(
+            "Diese Dateien haben oder hatten an einem anderen Ort noch einen zweiten Namen (Hardlinks). Wurden sie dort seit dem letzten Austausch geändert, gilt hier trotzdem der ältere Inhalt. "
+            "Restwell löst dann die Verbindung, und Programme, die beide Stellen nutzen, können sich anders verhalten. Sieh am besten vorher an dem anderen Ort nach:")
+    return txt("⚠️ Achtung: Gemeinsam genutzte Dateien erkannt") + "\n" + txt(
+        "Diese Dateien haben an einem anderen Ort noch einen zweiten Namen (Hardlinks). Bisher wirkt jede Änderung an beiden Stellen. Beim Zurückdrehen löst Restwell diese Verbindung: "
+        "Der andere Ort behält den heutigen Inhalt, und Änderungen kommen dort nicht mehr an. Programme, die beide Stellen nutzen, können sich dadurch anders verhalten:")
 
 
 def hinweis_ablage():
@@ -1153,31 +1492,33 @@ LISTEN = ("ausschluss.txt", "container.txt", "system-ausnahmen.txt")
 
 def listen_lesen(strom):
     """Die Listen von damals aus dem Systemteil (tar), als JSON-Zeile. Sie stehen weit vorn, danach ist Schluss. Aus der Cloud käme sonst alles"""
-    aus = {}
+    aus, seit = {}, 0
     try:
         with tarfile.open(fileobj=strom, mode="r|") as t:
             for i in t:
                 n = i.name.removeprefix("./")
                 if n.startswith("etc/sicherung/") and n[14:] in LISTEN and i.isfile():
                     aus[n[14:]] = [z.strip() for z in t.extractfile(i).read().decode("utf-8", "replace").splitlines() if z.strip() and not z.startswith("#")]
+                    if n[14:] != "system-ausnahmen.txt":
+                        seit = max(seit, int(i.mtime))
                 elif n > "etc/sicherung0" and aus:      # sammeln.sh sortiert
                     break
     except (tarfile.TarError, OSError):
         return json.dumps({"listen": None})
-    return json.dumps({"listen": {n: aus.get(n, []) for n in LISTEN} if "ausschluss.txt" in aus and "container.txt" in aus else None})
+    return json.dumps({"listen": {n: aus.get(n, []) for n in LISTEN} if "ausschluss.txt" in aus and "container.txt" in aus else None, "seit": seit})
 
 
-def listen_aus(text):
+def listen_aus(text, staende, stand, systemstand_id):
+    """Die Listen, mit denen dieser Stand entstand, None = steht nicht fest. Sie liegen im Systemteil, und der entsteht erst nach dem Home.
+    Fest steht es deshalb nur, wenn sie im Systemteil älter sind als der Beginn der Sicherung des Homes"""
+    s, y = (next((x for x in staende if x["id"] == i), None) for i in (stand, systemstand_id))
+    if not s or not y or unvollstaendig(y, staende) or not 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400:
+        return None
     for z in text.splitlines():
         if z.startswith('{"listen"'):
-            return json.loads(z)["listen"]
+            d = json.loads(z)
+            return d["listen"] if 0 < d.get("seit", 0) < zeitpunkt(s).timestamp() else None
     return None
-
-
-def gleicher_lauf(staende, stand, systemstand_id):
-    """Nur dann gelten die Listen aus dem Systemteil auch für diesen Stand"""
-    s, y = (next((x for x in staende if x["id"] == i), None) for i in (stand, systemstand_id))
-    return bool(s and y) and not unvollstaendig(y, staende) and 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400
 
 
 def rekursiv(text, heim):
@@ -1258,7 +1599,7 @@ def fragen(ziel):
     zeit = zeitpunkt(s).astimezone().strftime("%d.%m.%Y %H:%M")
     wahl = [g[i] for i in w if i < len(g)], [system[i - len(g)] for i in w if i >= len(g)]
     print("\n" + txt("Sehe nach, was sich seitdem geändert hat ..."))
-    ab = abweichungen(heim, *wahl, {k for k, _ in damals}, listen_aus(text) if gleicher_lauf(alle, s["id"], sysstand) else None, unvollstaendig(s, alle))
+    ab = abweichungen(heim, *wahl, {k for k, _ in damals}, listen_aus(text, alle, s["id"], sysstand), unvollstaendig(s, alle))
     modus, behalten = "exakt", []
     if ab["weg"]:
         print(txt("Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"))
@@ -1274,6 +1615,10 @@ def fragen(ziel):
         if w[0] == 1:
             modus, behalten = "behalten", [k for k, _ in ab["fragen"] if not k.startswith("/")]
     plan = plan_machen(*wahl, s["id"], zeit, sysstand, modus, behalten)
+    doppelt = hardlinks_heute(os.path.realpath(heim), plan["pfade"] + plan["weg"])
+    if doppelt:
+        print("\n" + hardlink_warnung())
+        aufzaehlen(doppelt)
     print("\n" + ", ".join(plan["namen"]))
     print(txt("Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."))
     if input(txt("Weiter?") + " [j/N] ")[:1].lower() not in ("j", "y"):
@@ -1299,17 +1644,17 @@ def ablage_zeigen():
         print(txt("In der Ablage liegt nichts."))
     for e in alle:
         gilt, liegt = eintrag_text(e)
-        zuerst = im_weg(e, alle)
+        grund = sperrgrund(e)
         print(f"{e['id']}  {', '.join(e['namen'])}\n    {gilt}\n    {txt('In der Ablage')}: {liegt}" + (f", {groesse(e['groesse'])}" if e["groesse"] else ""))
-        if zuerst:
-            print("    " + txt("Vorher ist {0} an der Reihe").format(zuerst["id"]))
+        if grund:
+            print("    " + grund)
 
 
 def fragen_wechsel(nr):
     """Rückgängig oder wieder anwenden im Terminal: warnen, Betroffenes nennen, Sicherung anbieten"""
     alle = register()
     if not nr:
-        geht = [e for e in alle if e["lage"] == "eingespielt" and not im_weg(e, alle)]
+        geht = [e for e in alle if e["lage"] == "eingespielt" and not im_weg(e, register(True))]
         if not geht:
             sys.exit(txt("Hier gibt es nichts rückgängig zu machen."))
         nr = max(geht, key=lambda e: e["wechsel"])["id"]
@@ -1317,6 +1662,10 @@ def fragen_wechsel(nr):
     print(", ".join(e["namen"]) + "\n" + eintrag_text(e)[0])
     liste = aenderungen(e)
     while True:
+        doppelt = hardlinks(e)
+        if doppelt:
+            print("\n" + hardlink_warnung(True))
+            aufzaehlen(doppelt)
         print("\n" + warnung(e, liste))
         if liste or liste is None:
             aufzaehlen([f"{k} ({ART[a]})" for k, a in liste or []])
@@ -1343,6 +1692,14 @@ def systemteil_geaendert(text):
 def main():
     was, rest = (sys.argv[1:] + [""])[0], sys.argv[2:]
     try:
+        if was == "als" and len(rest) > 1:      # von im_ort()
+            if rest[0]:
+                rechte_ablegen(rest[0])
+            was, rest = rest[1], rest[2:]
+        if was == "heilen" and not os.path.exists(LAGE):
+            return
+        if was in ("start", "holen", "vormerken", "reste", "heilen", "wechseln", "verwerfen", "entfernen", "herausholen"):
+            sperren()
         # Im Ordner eines Eintrags, aufgerufen von im_ort()
         if was == "tauschen" and len(rest) == 1:
             tauschen(rest[0])
@@ -1350,14 +1707,13 @@ def main():
             empfangen(rest[0])
         elif was == "system-empfangen" and len(rest) == 1:
             system_empfangen(rest[0])
-        elif was == "merken" and len(rest) == 1:
-            print(merken(rest[0]))
-            os.sync()
+        elif was == "platz":
+            print(platz())
         elif was == "zeigen" and len(rest) == 1:
-            print(json.dumps(lesen(f"./inhalt-{rest[0]}.json")))
-        elif was == "geaendert" and len(rest) == 1:      # was seit dem Einsetzen anders ist
-            damals = lesen("./inhalt-" + {"vor": "neu", "zurueck": "alt"}[rest[0]] + ".json")
-            for k, art in geaendert("/", damals) if damals is not None else []:
+            print(zeigen(rest[0]))
+        elif was == "geaendert":      # am Systemteil, seit dem letzten Austausch
+            damals = lesen("./inhalt-jetzt.json")
+            for k, art in geaendert("/", damals) if damals is not None else [(p, "unklar") for p in Austausch(".").pfade]:
                 print(json.dumps(["/" + k, art]))
         elif was == "kopieren" and len(rest) == 1:
             heraus_kopieren(rest[0])
@@ -1400,6 +1756,8 @@ def main():
         elif was == "loeschen" and len(rest) == 1:
             e = eintrag(rest[0])
             print(", ".join(e["namen"]) + "\n" + txt("In der Ablage") + ": " + eintrag_text(e)[1])
+            if loeschen_folgen(e):
+                print(loeschen_folgen(e))
             if not ja(txt("⚠️ Endgültig löschen? Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt.")):
                 sys.exit(txt("Nichts geändert."))
             sys.exit(subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-entfernen", rest[0]], check=False).returncode)
