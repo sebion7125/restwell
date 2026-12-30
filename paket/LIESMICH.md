@@ -359,6 +359,24 @@ Abgelegt wird es in `/var/lib/sicherung-system`, für normale Programme nicht le
 Nicht automatisch zurück kommen: Modelle und Python-Umgebungen (Listen liegen dann im Home),
 Docker-Container (nur ihre Daten und Startwerte), NVIDIA-Treiber von Hand, Kernel-Parameter.
 
+### Auf eine andere Distribution umziehen
+
+Geht auch, aber nicht so vollständig. Der Benutzername muss gleich sein.
+- **Home** kommt ganz zurück. Am besten passt es mit demselben Desktop und mindestens gleich neuen Programmen.
+- **Pakete:** Das Skript sucht gleiche Namen und gleiche Programme, zeigt die Liste und installiert erst nach deinem OK. Sieh sie dir an:
+  Gleiche Namen können etwas anderes bedeuten. Was fehlt, steht in `~/pakete-manuell.txt`.
+- **Systemeinstellungen:** besser Nein wählen und Einzelnes von Hand holen.
+
+## Mehrere Benutzer an einem Rechner
+
+Einer verwaltet die Sicherung für alle. Andere Benutzer werden nur mitgesichert, wenn du es so einstellst: im Assistenten, unter
+„Einstellungen“, „Weitere Benutzer“ oder mit `sicherung.sh benutzer-neu NAME`. Übersicht: `sicherung.sh benutzer`.
+- **Privatsphäre:** Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. Vorher absprechen.
+- **Ziele:** Das Home kommt auf jede Platte, auf der auch deins liegt, und mit den gleichen Ordnern in die Cloud wie deins.
+- **Einzelnes zurückgeben:** unter „Zurückholen“ auswählen und „An NAME zurückgeben“, oder `sicherung.sh benutzer-holen NAME ZIEL PFAD`.
+  Alles landet in einem neuen Ordner in seinem Home, überschrieben wird nichts.
+- **Neu aufgesetzt:** `wiederherstellen.sh` legt die Benutzer nach Rückfrage an. Passwort und besondere Rechte vergibst du neu.
+
 ## Nur einzelne Daten zurückholen
 
 Auf diesem Rechner am einfachsten über die Oberfläche. Auf einem fremden sind nur restic,

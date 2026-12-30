@@ -15,11 +15,16 @@ sys.path[:0] = [PAKET]
 einrichtung_finger = "SHA256:XqONwb1S0zuj5A1CDxpOSuD2hnAArV1A3wKY7Z3sdgM"      # so meldet sich eine Storage Box
 BILDER = sys.argv[1] if len(sys.argv) > 1 else ""
 T = tempfile.mkdtemp()
+U = tempfile.mkdtemp()      # Homes anderer Benutzer
+os.makedirs(U + "/anna")
+os.makedirs(U + "/paul")
 os.makedirs(T + "/konf")
 os.makedirs(T + "/anzeige")
 os.makedirs(T + "/bin")
 os.environ.setdefault("RESTWELL_SPRACHE", "de")       # verglichen werden deutsche Texte, für Bilder geht auch en
-os.environ.update(HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_ANZEIGE=T + "/anzeige", SICHERUNG_KONF=T + "/konf",
+with open(T + "/passwd", "w", encoding="utf-8") as f_passwd:
+    f_passwd.write(f"test:x:1000:1000::{T}:/bin/bash\nanna:x:1001:1001:Anna Muster:{U}/anna:/bin/bash\npaul:x:1002:1002::{U}/paul:/bin/bash\n")
+os.environ.update(RESTWELL_TESTPASSWD=T + "/passwd", HOME=T, SICHERUNG_SKRIPT=T + "/bin/sicherung.sh", SICHERUNG_ANZEIGE=T + "/anzeige", SICHERUNG_KONF=T + "/konf",
                   XDG_CONFIG_HOME=T + "/config", QT_QPA_PLATFORM="offscreen", QT_LOGGING_RULES="*.debug=false", PATH=T + "/bin:" + os.environ["PATH"])
 for name, inhalt in (("sicherung.sh", f"""case "$1 ${{2:-}}" in "status cloud") cat {T}/cloud.json ;; "status ") cat {T}/status.json ;;
   sftp-finger*) case "$2" in *aus*) echo "antwortet nicht"; exit 1 ;; u1.*) echo "{einrichtung_finger}" ;; *) echo "SHA256:{'B' * 43}" ;; esac ;;
@@ -40,6 +45,7 @@ try:
     from PyQt6.QtWidgets import QApplication
 except ImportError:
     shutil.rmtree(T)
+    shutil.rmtree(U)
     print("übersprungen, PyQt6 fehlt")
     sys.exit(0)
 import einrichtung  # noqa: E402
@@ -111,6 +117,41 @@ f.einst.wolke_weg.setChecked(True)
 pruefe(f"einstellungen: {f.einst.aenderungen()}", f.einst.aenderungen() == {
     "conf": {"CLOUD_AKKU": "nein", "CLOUD_BEHALTEN": "(--keep-daily 90 --keep-monthly unlimited)"}, "grenzen": {"home": "1234"}})
 
+# Andere Benutzer: Übersicht in den Einstellungen, und Zurückgeben an sie
+def beschriftet(w):
+    return [k.text() for k in w.findChildren(QPushButton)]
+
+
+from PyQt6.QtWidgets import QLabel, QPushButton  # noqa: E402
+halt = f.einst.benutzer_ort.itemAt(0).widget()
+pruefe(f"Weitere Benutzer: {beschriftet(halt)}", "Anna Muster" in halt.findChildren(QLabel)[0].text() and beschriftet(halt) == ["Mitsichern", "Nicht mitsichern"])
+gerufen, echt = [], oberflaeche.skript
+oberflaeche.skript = lambda e, *a: gerufen.append(a) or oberflaeche.Befehl(e, "/bin/true")
+f.einst.laden()
+f.einst.benutzer_setzen("benutzer-neu", "anna")
+pruefe(f"Mitsichern ruft {gerufen}", gerufen == [("benutzer-neu", "anna")])
+QTest.qWait(200)
+oberflaeche.skript = echt
+
+# Der Empfänger meldet "bereit", erst dann wird geladen. Ohne das (Passwort abgebrochen) wird gar nichts angefordert
+import io  # noqa: E402
+for name, inhalt, soll_rc, soll_auftrag in (("gut", f"echo bereit; cat > {U}/bekommen", 0, True), ("abbruch", "echo nein >&2; exit 126", 1, False)):
+    with open(f"{T}/bin/{name}", "w", encoding="utf-8") as g:
+        g.write("#!/bin/bash\n" + inhalt + "\n")
+    os.chmod(f"{T}/bin/{name}", 0o755)
+    antworten = []
+
+    class Halter:
+        geholt = type("S", (), {"emit": staticmethod(lambda n: None)})
+        antwort = type("S", (), {"emit": staticmethod(lambda *a: antworten.append(a))})
+        p = type("P", (), {"stdin": io.BytesIO(), "stdout": io.BytesIO(b"A 5\nhalloE 1\n0")})
+        _block = oberflaeche.Sitzung._block
+    h = Halter()
+    oberflaeche.Sitzung._einer(h, ["tar", "x", "/y"], None, ([f"{T}/bin/{name}"], None, None))
+    pruefe(f"Zurückgeben, {name}: {antworten}", antworten[0][1] == soll_rc and bool(h.p.stdin.getvalue()) == soll_auftrag)
+with open(U + "/bekommen", encoding="utf-8") as g:
+    pruefe("Zurückgeben: Inhalt", g.read() == "hallo")
+
 # Assistent
 PLATTEN = [
     {"pfad": "/dev/sdb", "name": "USB-Platte", "groesse": 2e12, "serie": "SERIE1", "usb": True, "system": False, "benutzt": False, "leer": True, "art": "",
@@ -144,6 +185,8 @@ def weiter():
 
 
 a.s_was.dazu("/mnt")
+pruefe("andere Benutzer: keiner ist vorher angekreuzt", list(a.s_was.benutzer) == ["anna", "paul"] and not any(h.isChecked() for h in a.s_was.benutzer.values()))
+a.s_was.benutzer["anna"].setChecked(True)
 weiter()
 for h in a.s_wohin.haken.values():
     h.setChecked(True)
@@ -200,7 +243,8 @@ soll = {"quellen": [{"name": "mnt", "pfad": "/mnt"}], "passwort": "nur ein Test"
         "intern": {"art": "setzen", "name": "intern", "wo": plan["intern"]["wo"], "quellen": ["home", "mnt"]},
         "rclone": {"name": "gdrive", "text": "[gdrive]\ntype = drive\n"},
         "einstellen": {"conf": {"CLOUD_ARCHIV": "rclone:gdrive:restic-archiv", "CLOUD_GETAKTET": "nein", "CLOUD_AKKU": "nein"},
-                       "zeitplan": {"TAEGLICH": "ja", "ZEIT": "12:00", "WECKEN": "nein", "CLOUD": "ja", "CLOUDZEIT": "12:10"}, "listen": {}}}
+                       "zeitplan": {"TAEGLICH": "ja", "ZEIT": "12:00", "WECKEN": "nein", "CLOUD": "ja", "CLOUDZEIT": "12:10"}, "listen": {}},
+        "benutzer": ["anna"], "ohne_benutzer": ["paul"]}
 pruefe(f"Plan: {plan}", plan == soll and plan["intern"]["wo"] == "u-2")
 
 
@@ -399,6 +443,7 @@ f.show()
 QTest.qWait(50)
 bild(f, "update")
 shutil.rmtree(T, ignore_errors=True)
+shutil.rmtree(U, ignore_errors=True)
 print("\n".join("❌ " + x for x in fehler) or "bestanden")
 sys.stdout.flush()
 os._exit(1 if fehler else 0)       # ohne das Aufräumen von Qt, das am Ende gern abstürzt

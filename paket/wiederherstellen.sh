@@ -90,8 +90,8 @@ sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollstä
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
-passend="$(python3 -Ic 'import datetime,json,re,sys
-wahl, quelle = sys.argv[1:]
+AUSWAHL='import datetime,json,re,sys
+wahl, quelle, *dazu = sys.argv[1:]
 alle = json.load(sys.stdin) or []
 for s in alle:
     s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
@@ -113,7 +113,7 @@ if not wahl and von(quelle) and von(quelle)[-1] is not s:
     print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
 # Zum selben Lauf gehört alles bis zum nächsten Stand derselben Quelle auf demselben Rechner
 ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
-for tag in ("system", "ausnahmen"):
+for tag in dazu:
     t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
     vor = [x for x in t if not ende or x["z"] < ende[0]]
     if t:
@@ -121,7 +121,8 @@ for tag in ("system", "ausnahmen"):
         x = ([y for y in vor if not halb(y)] or vor)[-1] if vor else ([y for y in t if not halb(y)] or t)[0]
         print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + ("" if vor else "spaeter"))
         if vor and vor[-1] is not x:
-            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])' "$STAND" "$QUELLE" <<< "$LISTE")"
+            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])'
+passend="$(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" system ausnahmen <<< "$LISTE")"
 case $? in
   0) ;;
   3) sag 'Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben.' >&2; exit 1 ;;
@@ -180,6 +181,88 @@ gleich=""; if [ "$(kennung "$L/os-release")" = "$(kennung /etc/os-release)" ]; t
 art=""; for p in apt-get dnf pacman zypper; do if command -v "$p" >/dev/null; then art="$p"; break; fi; done
 liste="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then liste="$L/apt-manuell"; fi
 
+ist_da() {
+  case "$art" in
+    apt-get) dpkg -s "$1" 2>/dev/null | grep -q '^Status: install ok installed' ;;
+    pacman) pacman -Qq "$1" >/dev/null 2>&1 ;;
+    *) rpm -q "$1" >/dev/null 2>&1 ;;
+  esac
+}
+einspielen() {      # ohne "ja zu allem": Die Paketverwaltung zeigt selbst noch einmal, was sie vorhat
+  case "$art" in
+    apt-get) sudo apt-get install "$@" ;;
+    dnf) sudo dnf install "$@" ;;
+    pacman) sudo pacman -S --needed "$@" ;;
+    zypper) sudo zypper install "$@" ;;
+  esac
+}
+verfuegbar() {      # Namen aller Pakete aus den Quellen dieses Systems
+  case "$art" in
+    apt-get) apt-cache dumpavail | sed -n 's/^Package: //p' ;;
+    dnf) dnf -q repoquery --available --queryformat '%{name}\n' ;;
+    pacman) pacman -Slq ;;
+    zypper) zypper --quiet --xmlout search --type package | sed -n 's/.*<solvable [^>]*name="\([^"]*\)".*/\1/p' ;;
+  esac | sort -u
+}
+einzeln_oder_ganz() {      # einzeln_oder_ganz PAKET...
+  local p
+  if [ $# -eq 0 ] || einspielen "$@"; then return 0; fi
+  sag 'Im Ganzen ging es nicht, versuche einzeln ...'
+  for p in "$@"; do ist_da "$p" || einspielen "$p" || true; done
+}
+
+# --- Umzug auf eine andere Distribution
+# Kern, Treiber, Startvorgang, Paketverwaltung, Anmeldung und Bibliotheken bringt das neue System selbst mit. Die vom alten könnten es beschädigen
+SYSTEMNAH='^(linux|kernel|grub2?|shim|systemd|dracut|initramfs|mkinitcpio|plymouth|nvidia|cuda|xserver|xorg|mesa|vulkan|firmware|intel|amd64|ubuntu|kubuntu|xubuntu|lubuntu|debian|fedora|arch|archlinux|opensuse|sle|suse|patterns|task|release|cloud|snapd|apt|dpkg|rpm|dnf5?|yum|pacman|zypper|libzypp|gpg-pubkey|base|basesystem|filesystem|glibc|openssh|cryptsetup|lvm2|mdadm|btrfs-progs|xfsprogs|e2fsprogs|efibootmgr|sudo|passwd|shadow|util-linux|selinux|apparmor|network-?manager|netplan|firewalld|ufw|iptables|nftables|sddm|gdm3?|lightdm|plasma|kde|gnome-(shell|session)|pam|polkit)([-_.0-9].*)?$|^lib([^r]|r[^e])|(^|-)(firmware|microcode|ucode|dkms|akmod)(-|$)'
+
+programm_paket() {      # programm_paket STARTDATEI: Paket, das dieses grafische Programm hier mitbringt
+  case "$art" in
+    apt-get) if command -v appstreamcli >/dev/null; then { appstreamcli get "$1"; appstreamcli get "${1%.desktop}"; } 2>/dev/null | sed -n 's/^Package: //p'; fi ;;
+    dnf) dnf -q repoquery --available --whatprovides "application($1)" --queryformat '%{name}\n' 2>/dev/null ;;
+    pacman) pacman -Fq "usr/share/applications/$1" 2>/dev/null | sed 's,.*/,,' ;;
+    zypper) zypper --quiet --xmlout search --provides --match-exact "application($1)" 2>/dev/null | sed -n 's/.*<solvable [^>]*name="\([^"]*\)".*/\1/p' ;;
+  esac | awk '!n || length($0) < n {n = length($0); p = $0} END {if (p) print p}'      # mehrere: das mit dem kürzesten Namen ist meist das eigentliche
+}
+
+umzug_pakete() {      # Gleiche Namen und gleiche Programme suchen, zeigen, warnen, erst nach dem OK installieren
+  local p s n neu=() rest="$HOME/pakete-manuell.txt"
+  sed 's/:.*//' "$liste" | sort -u > "$A/soll"
+  grep -iE "$SYSTEMNAH" "$A/soll" > "$A/systemnah"; grep -ivE "$SYSTEMNAH" "$A/soll" > "$A/gesucht"
+  sag 'Suche, welche Programme es hier auch gibt. Das kann einige Minuten dauern.'
+  case "$art" in
+    apt-get) sudo apt-get update ;;
+    dnf) sudo dnf makecache ;;
+    pacman) sudo pacman -Syu && sudo pacman -Fy ;;      # Arch verträgt keine neuen Pakete auf einem sonst alten System
+    zypper) sudo zypper refresh ;;
+  esac || { cp "$A/soll" "$rest"; offen "$(txt 'Es wurden keine Pakete installiert, weil die Paketquellen nicht erreichbar waren. Liste: %s' "$rest")"; return 0; }
+  verfuegbar > "$A/verfuegbar"
+  comm -12 "$A/gesucht" "$A/verfuegbar" | while read -r p; do printf '%s\t%s\n' "$p" "$p"; done > "$A/treffer"
+  while IFS=$'\t' read -r s p; do      # was unter seinem Namen fehlt: über das Programm suchen
+    if grep -qxF -- "$p" "$A/gesucht" && ! grep -qxF -- "$p" "$A/verfuegbar"; then
+      n="$(programm_paket "$s" < /dev/null)"; if [ -n "$n" ]; then printf '%s\t%s\n' "$p" "$n"; fi
+    fi
+  done < <(cat "$L/programme" 2>/dev/null) >> "$A/treffer"
+  mapfile -t neu < <(cut -f2 "$A/treffer" | sort -u | while read -r p; do ist_da "$p" || echo "$p"; done)
+  if [ ${#neu[@]} -gt 0 ]; then
+    echo; sag 'Hier gibt es davon, noch nicht installiert: %s' "${#neu[@]}"
+    printf '%s\n' "${neu[@]}" | paste -sd ' ' | fold -s -w 76 | sed 's/^/  /'
+    if [ -n "$(awk -F'\t' '$1 != $2' "$A/treffer")" ]; then
+      sag 'Unter anderem Namen gefunden:'; awk -F'\t' '$1 != $2 && !da[$0]++ {print "  " $1 " -> " $2}' "$A/treffer"
+    fi
+    echo; sag '⚠️ ACHTUNG: Das ist eine andere Distribution als vorher. Ein Paket mit gleichem Namen kann hier etwas anderes enthalten, eine ältere
+Fassung sein oder einen Dienst starten. Sieh dir die Liste an. Vor dem Installieren zeigt die Paketverwaltung noch einmal, was sie
+ändert. Will sie etwas entfernen, das du brauchst, lehne dort ab.'
+    if frage "$(txt 'Diese %s Pakete installieren?' "${#neu[@]}")"; then einzeln_oder_ganz "${neu[@]}"; fi
+  else sag 'Es gibt hier nichts davon, was noch fehlt.'; fi
+  # Was jetzt noch fehlt, steht in der Liste, getrennt nach Programmen und Systemnahem
+  while read -r p; do
+    n="$(awk -F'\t' -v p="$p" '$1 == p {print $2; exit}' "$A/treffer")"; ist_da "${n:-$p}" || echo "$p"
+  done < "$A/gesucht" > "$A/fehlt"
+  { sag '# Nicht installiert. Hier heißen sie anders, es gibt sie nicht, oder du wolltest sie nicht:'; cat "$A/fehlt"
+    echo; sag '# Gehören zum alten System, brauchst du hier normalerweise nicht:'; cat "$A/systemnah"; } > "$rest"
+  offen "$(txt 'Pakete ansehen, die es hier nicht gibt oder die nicht installiert wurden (%s). Liste: %s' "$(wc -l < "$A/fehlt")" "$rest")"
+}
+
 andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergeben. Den Rest nennt die Liste am Ende
   local pk=() p
   # Zusätzliche Paketquellen, vorhandene Dateien bleiben. pacman.conf wird nicht ersetzt, sie gilt für das ganze System.
@@ -187,34 +270,25 @@ andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergebe
   sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --skip-old-files --wildcards \
     'etc/yum.repos.d/*' 'etc/pki/rpm-gpg/*' 'etc/zypp/repos.d/*' 2>/dev/null
   grep -vE '^(kernel|gpg-pubkey)(-|$)' "$liste" | sort -u > "$A/soll"
-  einspielen() {
-    case "$art" in
-      dnf) sudo dnf install "$@" ;;
-      pacman) sudo pacman -S --needed "$@" ;;
-      zypper) sudo zypper install "$@" ;;
-    esac
-  }
-  ist_da() { if [ "$art" = pacman ]; then pacman -Qq "$1"; else rpm -q "$1"; fi >/dev/null 2>&1; }
   if [ "$art" = pacman ]; then      # Arch verträgt keine neuen Pakete auf einem sonst alten System, deshalb alles zusammen
     if ! sudo pacman -Syu; then
       cp "$A/soll" "$HOME/pakete-manuell.txt"
       offen "$(txt 'Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren' "$HOME/pakete-manuell.txt")"
       return 0
     fi
-    pacman -Slq | sort -u > "$A/verfuegbar"
-  elif [ "$art" = dnf ]; then dnf -q repoquery --available --queryformat '%{name}\n' | sort -u > "$A/verfuegbar"
-  else sudo zypper refresh; zypper --quiet --xmlout search --type package | sed -n 's/.*<solvable [^>]*name="\([^"]*\)".*/\1/p' | sort -u > "$A/verfuegbar"; fi
+  elif [ "$art" = zypper ]; then sudo zypper refresh; fi
+  verfuegbar > "$A/verfuegbar"
   mapfile -t pk < <(comm -12 "$A/soll" "$A/verfuegbar" | while read -r p; do ist_da "$p" || echo "$p"; done)
-  if [ ${#pk[@]} -gt 0 ] && ! einspielen "${pk[@]}"; then
-    sag 'Im Ganzen ging es nicht, versuche einzeln ...'
-    for p in "${pk[@]}"; do ist_da "$p" || einspielen "$p" || true; done
-  fi
+  einzeln_oder_ganz "${pk[@]}"
   while read -r p; do
     ist_da "$p" || offen "$(txt 'Paket nicht verfügbar: %s' "$p")"
   done < <(cat "$A/soll" "$L/pakete-fremd" 2>/dev/null)
 }
 
-if [ -z "$gleich" ] || [ -z "$art" ] || { [ "$art" = apt-get ] && [ ! -e "$L/apt-manuell" ]; }; then
+if [ -z "$gleich" ] && [ -n "$art" ] && [ -s "$liste" ]; then
+  if frage "$(txt 'Auf dem alten System lief eine andere Distribution. Nachsehen, welche der %s Pakete es hier auch gibt? Installiert wird noch nichts.' "$(wc -l < "$liste")")"; then umzug_pakete
+  else cp "$liste" "$HOME/pakete-manuell.txt"; offen "$(txt 'Pakete selbst installieren, Liste: %s' "$HOME/pakete-manuell.txt")"; fi
+elif [ -z "$gleich" ] || [ -z "$art" ] || { [ "$art" = apt-get ] && [ ! -e "$L/apt-manuell" ]; }; then
   sag 'Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht.'
   if [ -e "$liste" ]; then
     cp "$liste" "$HOME/pakete-manuell.txt"; offen "$(txt 'Pakete selbst installieren, Liste: %s' "$HOME/pakete-manuell.txt")"
@@ -276,6 +350,8 @@ fi
 titel "$(txt '3/6 Systemeinstellungen')"
 sag 'Übernommen werden: VPN- und Netzprofile, udev, sudo-Regeln, Drucker, eigene Dienste,'
 sag 'Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv.'
+if [ -z "$gleich" ]; then sag '⚠️ ACHTUNG: Sie stammen von einer anderen Distribution. Eigene Dienste, Drucker und sudo-Regeln passen hier oft nicht. Sicherer ist
+Nein. Einzelnes kannst du danach von Hand aus %s holen.' "$S/dateien.tar"; fi
 if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   sudo_gut=""; if sudo visudo -c >/dev/null 2>&1; then sudo_gut=1; fi
   # Jeder Durchlauf bekommt einen eigenen Ordner, sonst käme auch mit, was von einem früheren Versuch dort liegt
@@ -362,6 +438,48 @@ if frage "$(txt 'Home jetzt zurückspielen?')"; then
     restic restore "$AUSNAHMEN_ID" --target "${ZIEL_HOME:-/}" --include "$HOME" \
       || offen "$(txt 'Ausnahmen (trotzdem-sichern.txt) prüfen')"
   fi
+fi
+
+# --- Weitere Benutzer: Konto anlegen, wenn es fehlt, und das Home zurückholen
+benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLER_NAME
+  local name="$1" quelle="$2" heim="$3" nr="$4" schale="$5" voll="$6" stand="" was id zeit zusatz ziel opt=()
+  if ! [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_.-]{0,31}$ && "$nr" =~ ^[0-9]{4,}$ && "$heim" == /*/* ]] || [ "$name" = "$(id -un)" ]; then return 0; fi
+  if [ "$QUELLE" = cloud ]; then stand="$STAND"
+  else      # passend zum gewählten Stand, wie beim Systemteil
+    while read -r was id zeit _ zusatz; do
+      if [ "$was" != "$quelle" ]; then continue; fi
+      stand="$id"; sag '%s: Stand vom %s' "$name" "${zeit/_/ }"
+      [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen.'
+      [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
+    done < <(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" "$quelle" <<< "$LISTE")
+  fi
+  if [ -z "$stand" ]; then offen "$(txt 'Von %s gibt es in diesem Archiv keinen Stand' "$name")"; return 0; fi
+  if getent passwd "$name" >/dev/null; then
+    if [ "$(id -u "$name")" -lt 1000 ]; then offen "$(txt '%s ist hier ein Systemkonto, nichts zurückgeholt' "$name")"; return 0; fi
+    frage "$(txt 'Das Home von %s zurückholen? Gleichnamige Dateien dort werden ersetzt.' "$name")" || return 0
+  else
+    frage "$(txt 'Den Benutzer %s anlegen und sein Home zurückholen?' "$name${voll:+ ($voll)}")" || return 0
+    if ! getent passwd "$nr" >/dev/null; then opt=(-u "$nr"); fi
+    [ -x "$schale" ] || schale=/bin/bash
+    if ! sudo useradd -m -s "$schale" -c "$voll" "${opt[@]}" -- "$name"; then offen "$(txt 'Benutzer %s ließ sich nicht anlegen' "$name")"; return 0; fi
+    sag 'Bitte ein neues Passwort für %s vergeben:' "$name"
+    sudo passwd "$name" || offen "$(txt 'Passwort vergeben: sudo passwd %s' "$name")"
+    offen "$(txt '%s hat keine besonderen Rechte, auch keine Verwaltungsrechte. Bei Bedarf in den Systemeinstellungen vergeben' "$name")"
+  fi
+  ziel="$(getent passwd "$name" | cut -d: -f6)"
+  if ! sudo test -d "$ziel"; then offen "$(txt 'Das Home von %s fehlt: %s' "$name" "$ziel")"; return 0; fi
+  # Geschrieben wird als dieser Benutzer, nie als root. Sonst könnte ein Verweis in seinem Home root woandershin schreiben lassen
+  opt=(--strip-components="$(tr -cd / <<< "$heim" | wc -c)")
+  if restic dump --archive tar "$stand" "$heim" | sudo -u "$name" -- tar -x -p -C "$ziel" --no-same-owner --delay-directory-restore "${opt[@]}"; then
+    sag 'Fertig: %s' "$ziel"
+  else offen "$(txt 'Beim Zurückholen des Homes von %s gab es Fehler' "$name")"; fi
+  if command -v restorecon >/dev/null; then sudo restorecon -R "$ziel" 2>/dev/null; fi
+}
+if [ -s "$L/weitere-benutzer" ]; then
+  titel "$(txt 'Weitere Benutzer')"
+  while IFS=$'\t' read -r -u 8 b_name _ b_quelle b_heim b_nr b_schale b_voll; do
+    benutzer_zurueck "$b_name" "$b_quelle" "$b_heim" "$b_nr" "$b_schale" "$b_voll"
+  done 8< "$L/weitere-benutzer"
 fi
 
 # --- 6 Abschluss -------------------------------------------------------------

@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QTimeEdit, QVBoxLayout, QWidget, QWizard, QWizardPage)
 
 import assistent as plan_werkzeug
+import benutzer as weitere_benutzer
 import passwort as pw
 from sprache import txt
 
@@ -533,6 +534,14 @@ class Was(Seite):
             z.addWidget(k)
         z.addStretch()
         self.v.addLayout(z)
+        self.benutzer = {}
+        offen = [b for b in weitere_benutzer.liste() if b["lage"] == "offen"]
+        if offen:
+            self.v.addWidget(text(txt("Andere Benutzer dieses Rechners. Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der "
+                                      "anderen. Sprich es am besten vorher ab. Wen du nicht ankreuzt, dessen Dateien werden nicht gesichert:")))
+        for b in offen:
+            h = self.benutzer[b["name"]] = QCheckBox(txt("{0} mitsichern").format(f"{b['voll']} ({b['name']})" if b["voll"] else b["name"]))
+            self.v.addWidget(h)
 
     def dazu(self, pfad=None):
         pfad = pfad or QFileDialog.getExistingDirectory(self, txt("Welcher Ordner soll gesichert werden?"), "/mnt" if os.path.isdir("/mnt") else HEIM)
@@ -944,10 +953,18 @@ class Assistent(QWizard):
             if self.s_cloud.alles.isChecked():
                 listen["cloud.txt"] = HEIM + "\n"
         p["einstellen"] = {"conf": conf, "zeitplan": zeitplan, "listen": listen}
+        for k, an in (("benutzer", True), ("ohne_benutzer", False)):
+            namen = [n for n, h in self.s_was.benutzer.items() if h.isChecked() == an]
+            if namen:
+                p[k] = namen
         return p
 
     def zusammenfassung(self):
         z = [txt("Gesichert werden: ") + ", ".join(pfad for _, pfad in self.quellen())]
+        for k, t in ((True, txt("Mitgesichert werden auch die Dateien von: ")), (False, txt("Nicht gesichert werden die Dateien von: "))):
+            namen = [n for n, h in self.s_was.benutzer.items() if h.isChecked() == k]
+            if namen:
+                z.append(t + ", ".join(namen))
         for k, s, t in (("extern", self.s_extern, txt("Externe Platte")), ("intern", self.s_intern, txt("Interne Platte"))):
             if self.will(k):
                 art, wo, d = s.wahl.daten()

@@ -36,6 +36,8 @@ pruefe "Übernahme aus Fassung 18" bash tests/uebernahme.sh
 pruefe "Trojaner-Alarm" bash tests/alarm.sh
 pruefe "Freier Platz der internen Platte" bash tests/platz.sh
 pruefe "Nachholen der täglichen Sicherung" bash tests/nachholen.sh
+pruefe "Weitere Benutzer mitsichern und zurückholen" bash tests/benutzer.sh
+pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh
 pruefe "Update suchen und installieren" bash tests/update.sh

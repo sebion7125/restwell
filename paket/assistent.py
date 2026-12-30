@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import benutzer as weitere_benutzer  # noqa: E402
 from sprache import txt  # noqa: E402
 
 VERWALTEN = "/usr/local/sbin/sicherung-verwalten"
@@ -99,7 +100,7 @@ def sftp_finger(host, port):
 def ausfuehren():
     try:
         plan = json.loads(sys.stdin.read(2_000_000))
-        erlaubt = {"passwort", "quellen", "intern", "extern", "rclone", "sftp", "einstellen"}
+        erlaubt = {"passwort", "quellen", "intern", "extern", "rclone", "sftp", "einstellen", "benutzer", "ohne_benutzer"}
         if not isinstance(plan, dict) or not set(plan) <= erlaubt:
             raise ValueError
         schritte = []
@@ -126,6 +127,11 @@ def ausfuehren():
             schritte.append((txt("Einstellungen"), ["einstellen"], json.dumps(plan["einstellen"])))
             if plan.get("sftp"):        # passt das Passwort zu einem Archiv, das dort schon liegt?
                 schritte.append((txt("Probe der Verbindung"), ["abfrage", "cloud-test"], ""))
+        # zuletzt, denn sie kommen auf jedes Ziel, auf dem auch das eigene Home liegt
+        for b in plan.get("benutzer") or []:
+            schritte.append((txt("Benutzer {0}").format(b), ["benutzer-neu", b], ""))
+        for b in plan.get("ohne_benutzer") or []:
+            schritte.append((txt("Benutzer {0}").format(b), ["benutzer-ohne", b], ""))
         if any(not isinstance(a, str) for _, b, _ in schritte for a in b):
             raise ValueError
     except (ValueError, KeyError, TypeError):
@@ -309,6 +315,12 @@ def fragen(nur_sftp=False):
                  [*namen, "h", "intern", "cloud", "container", "ausnahmen", "system", "bericht"])
         namen.append(n)
         plan["quellen"].append({"name": n, "pfad": pfad})
+
+    for b in weitere_benutzer.liste():
+        if b["lage"] == "offen":
+            sagen(txt("Auf diesem Rechner gibt es auch {0}. Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. "
+                      "Sprich es am besten vorher ab.").format(b["voll"] or b["name"]))
+            plan.setdefault("benutzer" if ja(txt("{0} mitsichern?").format(b["name"])) else "ohne_benutzer", []).append(b["name"])
 
     sagen(txt("\n2. Wohin? Du kannst mehreres kombinieren, eins genügt. Am sichersten sind zwei verschiedene."))
     serien = []

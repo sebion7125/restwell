@@ -1,5 +1,19 @@
 # Änderungen
 
+## Fassung 19 (Testversion 30)
+- Neu: Benutzen mehrere Personen den Rechner mit eigenem Konto, kannst du ihre Dateien mitsichern. Bisher sicherte Restwell nur dein eigenes
+  Home und sagte nichts zu den anderen. Der Assistent und die Einstellungen („Weitere Benutzer“) fragen jetzt danach, der Wochenbericht
+  erinnert daran, bis du dich entschieden hast. Ungefragt wird niemand mitgesichert, denn wer das restic-Passwort kennt, kann alles lesen
+- Neu: Dateien eines anderen Benutzers lassen sich direkt an ihn zurückgeben. Sie landen in einem neuen Ordner in seinem Home und gehören ihm
+- Neu: Nach dem Neuaufsetzen legt das Wiederherstellungsskript mitgesicherte Benutzer nach Rückfrage wieder an und holt ihr Home zurück. Ihr
+  Passwort wird neu vergeben, Verwaltungsrechte bekommen sie nicht von selbst
+
+## Fassung 19 (Testversion 29)
+- Neu: Holst du deine Sicherung auf einer anderen Linux-Distribution zurück, zum Beispiel auf Fedora statt Ubuntu, sucht Restwell dort nach
+  deinen Programmen, auch wenn das Paket anders heißt. Es zeigt die Liste mit einer Warnung und installiert erst nach deinem OK. Kern,
+  Treiber und Ähnliches vom alten System lässt es weg. Bisher bekamst du nur eine Liste zum Selbstinstallieren
+- Bei einem solchen Wechsel warnt Restwell auch vor dem Übernehmen der Systemeinstellungen, denn sie passen oft nicht
+
 ## Fassung 19 (Testversion 28)
 - Wichtig, behoben: Liefen die Cloudsicherung und eine Sicherung auf eine Platte gleichzeitig, konnten sie sich gegenseitig eine Notiz
   überschreiben (Fehler in Testversion 27). Im schlimmsten Fall wäre der Vergleich zur Erkennung von Trojanern ausgefallen, und

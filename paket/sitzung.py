@@ -5,6 +5,8 @@ Läuft als Dienst "sicherung". Über stdin kommt pro Zeile ein Auftrag als JSON-
 B = bereit, A = Ausgabe, F = Fehlertext, E = Rückgabewert. Das restic-Passwort wird nie
 herausgegeben. Endet stdin, endet auch die Sitzung.
 ["summe", STAND, ORDNER] zählt hier zusammen, was in einem Ordner liegt (für die Fortschrittsanzeige).
+["tar", STAND, PFAD...] gibt Ordner und Dateien mit ganzem Pfad als aneinandergehängte tar-Archive aus (zu lesen mit tar -i).
+Dasselbe geht ohne Sitzung direkt auf die Standardausgabe: sitzung.py --tar STAND PFAD... -- [ZUSATZ...]
 
 Mit --schluessel als erstem Argument geht stattdessen nur die Verwaltung der Passwörter:
 {"was": "liste"} | {"was": "erkennen", "passwort": P} | {"was": "neu", "passwort": P, "name": N}
@@ -13,7 +15,9 @@ import json
 import re
 import subprocess
 import sys
+import tarfile
 import threading
+from datetime import datetime
 
 ERLAUBT = {"snapshots", "ls", "find", "stats", "diff", "dump"}
 OPTIONEN = re.compile(r"--(json|long|recursive|tag=[\w-]+|archive=tar|latest=\d+)")
@@ -42,6 +46,49 @@ def zaehlen(rohr, _):
             n += 1
             menge += d.get("size") or 0
     block("A", json.dumps({"bytes": menge, "eintraege": n}).encode())
+
+
+def als_tar(zusatz, stand, pfade, raus, fehler):
+    """restic gibt eine einzelne Datei nur ohne Namen und Rechte aus. Der Kopf dafür entsteht deshalb hier."""
+    rc = 0
+    for p in pfade:
+        n = subprocess.run(["restic", *zusatz, "--no-lock", "ls", "--json", stand, p], stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        d = next((d for d in (json.loads(z) for z in n.stdout.splitlines() if z.startswith(b"{")) if d.get("path") == p), None)
+        if n.returncode or not d or d.get("type") not in ("dir", "file"):
+            fehler(n.stderr or f"{p}: nicht lesbar oder nur ein Verweis\n".encode())
+            rc = rc or n.returncode or 1
+            continue
+        q = subprocess.Popen(["restic", *zusatz, "--no-lock", "dump", *(["--archive=tar"] if d["type"] == "dir" else []), stand, p],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        f = threading.Thread(target=lambda rohr=q.stderr: fehler(rohr.read()))
+        f.start()
+        try:
+            if d["type"] == "file":
+                t = tarfile.TarInfo(p.lstrip("/"))
+                t.size, t.mode = d.get("size") or 0, (d.get("mode") or 0o600) & 0o777
+                t.mtime = int(datetime.fromisoformat(re.sub(r"\.\d+", "", d["mtime"]).replace("Z", "+00:00")).timestamp())
+                raus(t.tobuf(tarfile.GNU_FORMAT, "utf-8", "surrogateescape"))
+            menge = 0
+            while daten := q.stdout.read1(1 << 18):
+                menge += len(daten)
+                raus(daten)
+        except BaseException:      # Der Empfänger ist weg. Ohne das wartete restic ewig darauf, dass jemand weiterliest
+            q.kill()
+            raise
+        finally:
+            f.join()
+        rc = rc or q.wait()
+        if d["type"] == "file":
+            if menge != t.size:      # Das Archiv wäre ab hier verschoben
+                return rc or 1
+            raus(b"\0" * (-menge % 512))
+    raus(b"\0" * 1024)
+    return rc
+
+
+def tar_erlaubt(a):
+    return isinstance(a, list) and len(a) > 2 and a[0] == "tar" and all(isinstance(x, str) for x in a) \
+        and re.fullmatch(r"[0-9a-f]{8,64}", a[1]) and all(p.startswith("/") for p in a[2:])
 
 
 def lesend(a):
@@ -74,6 +121,11 @@ def passwoerter(a):
 def main():
     zusatz = sys.argv[1:]          # z. B. ssh-Einstellungen für die Cloud, kommt vom Dienst
     uebersetzen = lesend
+    if zusatz[:1] == ["--tar"]:
+        i = zusatz.index("--")
+        if not tar_erlaubt(["tar", *zusatz[1:i]]):
+            sys.exit("nicht erlaubt")
+        sys.exit(als_tar(zusatz[i + 1:], zusatz[1], zusatz[2:i], sys.stdout.buffer.write, sys.stderr.buffer.write))
     if zusatz[:1] == ["--schluessel"]:
         uebersetzen = passwoerter
         del zusatz[0]
@@ -81,6 +133,9 @@ def main():
     for zeile in sys.stdin.buffer:
         try:
             roh = json.loads(zeile)
+            if uebersetzen is lesend and tar_erlaubt(roh):
+                block("E", str(als_tar(zusatz, roh[1], roh[2:], lambda d: block("A", d), lambda d: d and block("F", d))).encode())
+                continue
             auftrag, summe = uebersetzen(roh), isinstance(roh, list) and roh[:1] == ["summe"]
         except (ValueError, TypeError):
             auftrag = None

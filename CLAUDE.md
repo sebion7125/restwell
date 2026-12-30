@@ -54,6 +54,7 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 | `dienst.sh` | `sicherung` | sichert, vergleicht, prüft, berichtet |
 | `helfer.sh` | root ohne Passwort | Platten ein-/aushängen, Aufträge starten, Standby |
 | `verwalten.sh`, `konfig.py`, `einstellen.py` | root mit Passwort | Einstellungen, Platten, Abfragen |
+| `benutzer.py` | alle / root mit Passwort | weitere Benutzer des Rechners erkennen und als Quelle eintragen |
 | `dienste.sh` | root | schreibt systemd-Dienste und Zeitgeber |
 | `sammeln.sh`, `wiederherstellen.sh` | root / du | System einsammeln und zurückholen |
 | `deinstallieren.sh` | root mit Passwort | Restwell entfernen. Archive löscht es nie |

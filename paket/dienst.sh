@@ -9,6 +9,7 @@ set -uo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 LIB="$(dirname "$(readlink -f "$0")")"
 KONF_DIR=/etc/sicherung
+AUSSCHLUSS=""      # um andere Benutzer ergänzte ausschluss.txt, siehe vorbereiten
 STATUS_DIR=/var/lib/sicherung/status      # nur für den Dienst
 ANZEIGE=/var/lib/sicherung/anzeige        # lesbar für dich: Zustand, Fortschritt, Meldungen
 LAUFZEIT=/run/sicherung                   # Einhängepunkte, für andere Programme unzugänglich
@@ -503,7 +504,7 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
   fi
   if alle="$(letzter_stand "$name-teil")" && [ -z "$alle" ]; then rm -f "$merk"; fi
   phase "$(txt 'Prüfe, wie viel neu ist: %s' "$name")"
-  python3 -I "$LIB/etappen.py" --neu "$liste" "$KONF_DIR/ausschluss.txt" "$seit" "$merk" "$d" "$grenze" || return 0
+  python3 -I "$LIB/etappen.py" --neu "$liste" "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" "$seit" "$merk" "$d" "$grenze" || return 0
   alle="$(find "$d" -name '???' | wc -l)"
   [ "$alle" -gt 0 ] || return 0
   log "$(txt '%s: viel Neues, Zwischenstände unterwegs: %s' "$name" "$alle")"
@@ -530,7 +531,7 @@ zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand en
 
 normal() {   # Quelle mit Ausschlussliste und ohne Container
   local name="$1" vorher fehler=${#FEHLER[@]} bisher=("${FEHLER[@]}"); shift
-  local opt=(--one-file-system --exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
+  local opt=(--one-file-system --exclude-caches --iexclude-file "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" --exclude-file "$TMP/container"
     --exclude-file "$TMP/fuse" "$@")
   vorher="$(letzter_stand "$name")" || vorher=unbekannt
   # Auf der externen Platte kann der letzte Stand Monate alt sein. Was schon beim
@@ -678,6 +679,8 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
 vorbereiten() {
   liste_lesen container.txt > "$TMP/container"
   liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"
+  # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer. Klappt das nicht, bleibt es bei der Liste selbst
+  if python3 -I "$LIB/benutzer.py" ausschluss "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
   fremde_mounts
 }
 
@@ -841,6 +844,8 @@ bericht_text() {
   echo
   z="$(stat -c %y "$SYSTEMTEIL/stand" 2>/dev/null)"
   alter "$z" 7; sag '%s Systemteil: %s' "$ZEICHEN" "$ALTER"
+  z="$(python3 -I "$LIB/benutzer.py" offen 2>/dev/null | paste -sd ' ')"
+  if [ -n "$z" ]; then echo; sag 'ℹ️ Nicht mitgesichert werden die Dateien dieser Benutzer: %s. Entscheiden kannst du das in den Einstellungen unter „Weitere Benutzer“.' "$z"; fi
   sperren_bericht
 }
 
@@ -961,7 +966,7 @@ cloud_etappen() {   # erster Upload: alle paar GB ein Zwischenstand, damit Pause
 try: print(json.dumps(json.load(sys.stdin)[0]["paths"]))
 except (ValueError,IndexError): print("[]")' > "$TMP/schon"
   mkdir "$TMP/etappen"
-  python3 -I "$LIB/etappen.py" "$TMP/cloud" "$KONF_DIR/ausschluss.txt" "$TMP/schon" "$TMP/etappen" "${CLOUD_ETAPPE:-5368709120}" || return 0
+  python3 -I "$LIB/etappen.py" "$TMP/cloud" "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" "$TMP/schon" "$TMP/etappen" "${CLOUD_ETAPPE:-5368709120}" || return 0
   FORTSCHRITT_GESAMT="$(cat "$TMP/etappen/gesamt")"; export FORTSCHRITT_GESAMT
   for f in "$TMP/etappen"/[0-9]*; do
     [ -e "$f" ] || break
@@ -1088,7 +1093,7 @@ lauf_cloud() {
   if [ -n "$neu" ]; then melden info "$(txt 'Sicherung in die Cloud läuft.')"; else log "$(txt 'Setze die Cloudsicherung fort.')"; fi
   netz_mounts "$TMP/cloud" > "$TMP/netz"
   if [ -s "$TMP/netz" ]; then log "$(txt 'Nicht mit in die Cloud, weil selbst aus dem Netz: %s' "$(paste -sd ' ' "$TMP/netz")")"; fi
-  CLOUD_OPT=(--exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
+  CLOUD_OPT=(--exclude-caches --iexclude-file "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" --exclude-file "$TMP/container"
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
   bestaetigen
   phase "$(txt 'Lies die vorhandenen Sicherungsstände in der Cloud')"
@@ -1297,5 +1302,10 @@ case "${1:-}" in
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     if [ "${3:-}" = schluessel ]; then zusatz=(--schluessel "${zusatz[@]}"); fi
     python3 -I "$LIB/sitzung.py" "${zusatz[@]}" ;;
+  ausgeben)  # ausgeben ZIEL QUELLE STAND PFAD...: als tar auf die Standardausgabe, für benutzer-holen in verwalten.sh
+    ziel "${2:-}" >&2; stand="${4:-}"
+    if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi
+    zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
+    python3 -I "$LIB/sitzung.py" --tar "$stand" "${@:5}" -- "${zusatz[@]}" ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

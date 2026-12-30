@@ -45,6 +45,8 @@ printf '%s\n' "$WER" > "$L/benutzer"
 id -u "$WER" > "$L/uid"
 id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
 uname -n > "$L/rechnername"
+# Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
+python3 -I "$(dirname "$(readlink -f "$0")")/benutzer.py" liste 2>/dev/null | awk -F'\t' '$2 == "dabei"' > "$L/weitere-benutzer"
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
 if hat apt-mark; then
@@ -62,6 +64,16 @@ elif hat zypper; then   # zypper merkt sich, was nur als Abhängigkeit kam
   rpm -qa --queryformat '%{NAME}\n' | sort -u | comm -23 - <(grep -v '^#' /var/lib/zypp/AutoInstalled 2>/dev/null | sort -u) > "$L/pakete-manuell" \
     && [ -s "$L/pakete-manuell" ] || abfrage_kaputt rpm
 fi
+# Welches grafische Programm aus welchem dieser Pakete kommt. Beim Umzug auf eine andere Distribution heißt das Paket dort oft anders,
+# die Startdatei des Programms (org.kde.kate.desktop) aber meist gleich.
+gewaehlt="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then gewaehlt="$L/apt-manuell"; fi
+find /usr/share/applications -maxdepth 1 -name '*.desktop' 2>/dev/null | sort > "$T/startdateien"
+if hat dpkg-query; then xargs -r -d '\n' dpkg-query -S < "$T/startdateien" 2>/dev/null | sed -nE 's,^([^:, ]+)[^/]*: /.*/([^/]+)$,\2\t\1,p'
+else while IFS= read -r f; do
+    if hat pacman; then p="$(pacman -Qoq "$f" 2>/dev/null)"; else p="$(rpm -qf --queryformat '%{NAME}\n' "$f" 2>/dev/null)"; fi || continue
+    printf '%s\t%s\n' "${f##*/}" "${p%%$'\n'*}"
+  done < "$T/startdateien"; fi \
+  | awk -F'\t' 'NR==FNR{sub(/:.*/, "", $1); da[$1]=1; next} $2 in da' "$gewaehlt" - > "$L/programme"
 hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap" || { ! hat snap || vorige_liste snap snap; }
 if hat flatpak; then
   flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" 2>/dev/null

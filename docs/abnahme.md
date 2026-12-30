@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 30.12.2026, Testversion 28. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 30.12.2026, Testversion 30. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,19 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 30 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
+- Alle Abläufe wie bei Testversion 27, dazu `tests/vm/benutzer.sh`: andere Benutzer erkennen, im Bericht nennen, mitsichern oder abwählen, ihnen
+  Dateien zurückgeben (gleicher Inhalt, gleiche Rechte, gehören ihnen). Leitet ein Benutzer den Zielordner nach `/etc` um, wird dort nichts
+  geschrieben, und es gibt eine Fehlermeldung
+- Gefunden und behoben: Brach der Empfänger ab, etwa bei voller Platte, blieb das Zurückgeben hängen
+- Auf Fedora scheiterten im ersten Durchlauf drei Punkte: SELinux lässt Abfragen des Archivs nicht zu, wenn sie über SSH ohne Terminal
+  gestartet werden. Im Terminal und auf dem Weg der Oberfläche geht es. Danach bestand Fedora in einer frischen VM
+- Umzug mit `tests/vm/umzug.sh`: Ubuntu 26.04 gesichert, auf Fedora, Debian, openSUSE und Arch zurückgeholt, ohne Systemeinstellungen. Vier
+  Programme installiert, darunter zwei grafische, Dateien gleich, kein Kern, Bootloader oder Ähnliches vorgeschlagen. Auf Fedora und Debian
+  außerdem ein weiterer Benutzer: Konto angelegt, Passwort vergeben, Home gleich, keine Verwaltungsrechte
+- Nicht getestet: weitere Benutzer mit Cloud oder externer Platte, Zurückgeben über die Oberfläche mit Passwortfenster (nur mit Attrappe),
+  Umzug mit grafischem Desktop und mit Systemeinstellungen, das alles auf echten Rechnern
 
 Testversion 28, nur in einer VM mit Ubuntu 26.04 (restic 0.18.1), auf den anderen Distributionen nicht wiederholt:
 - `distribution.sh`, danach `cloud-takt.sh`: Cloudsicherung über SFTP zu einem zweiten Benutzer mit künstlich langsamer Verbindung. Der Takt

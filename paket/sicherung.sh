@@ -60,6 +60,11 @@ Mit deinem Linux-Passwort:
   sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen
   sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen
   sicherung.sh ordner-weg NAME                Quelle wieder austragen
+  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)
+  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern
+  sicherung.sh benutzer-ohne NAME             nicht mitsichern und nicht mehr daran erinnern
+  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen
+                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus "liste"
   sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
                                WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
   sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen
@@ -94,6 +99,19 @@ abbruch() { log "$1" >&2; if [ ! -t 2 ]; then zeigen fehler "$1"; fi; exit 1; }
 mit_passwort() {   # im Terminal über sudo, sonst mit Passwortfenster
   if [ -t 0 ] || [ -t 1 ]; then sudo "$VERWALTEN" "$@"
   else grafik; pkexec "$VERWALTEN" "$@"; fi
+}
+
+benutzer_zeigen() {
+  local name lage quelle heim voll n=0
+  while IFS=$'\t' read -r name lage quelle heim _ _ voll; do
+    n=1
+    case "$lage" in
+      dabei) sag '✅ %s: wird mitgesichert, Quelle "%s" (%s)' "$name${voll:+ ($voll)}" "$quelle" "$heim" ;;
+      ohne) sag '➖ %s: wird nicht mitgesichert, so eingestellt' "$name${voll:+ ($voll)}" ;;
+      *) sag '❓ %s: wird nicht mitgesichert. Mitsichern: sicherung.sh benutzer-neu %s, sonst: sicherung.sh benutzer-ohne %s' "$name${voll:+ ($voll)}" "$name" "$name" ;;
+    esac
+  done < <(python3 -I "$LIB/benutzer.py" liste)
+  if [ "$n" = 0 ]; then sag 'Auf diesem Rechner gibt es keine weiteren Benutzer.'; fi
 }
 
 angesteckt() {   # angesteckt NAME
@@ -724,6 +742,16 @@ case "${1:-}" in
     sag '"%s" ist nicht mehr eingetragen. Das Archiv auf der Platte bleibt erhalten.' "$2" ;;
   ordner-neu)       [ $# -eq 3 ] || hilfe; mit_passwort ordner-neu "$2" "$(readlink -f -- "$3")" && helfer starten status && sag 'Angelegt: %s' "$2" ;;
   ordner-weg) [ $# -eq 2 ] || hilfe; mit_passwort "$@" && helfer starten status && sag 'Ausgetragen: %s. Vorhandene Stände bleiben erhalten.' "$2" ;;
+  benutzer)   benutzer_zeigen ;;
+  benutzer-neu) [ $# -eq 2 ] || hilfe
+    if [ -t 0 ]; then
+      sag 'Wer das restic-Passwort kennt, kann danach auch die gesicherten Dateien von %s lesen. Am besten vorher mit %s absprechen.' "$2" "$2"
+      ja_sagen "$(txt '%s mitsichern?' "$2")" || exit 1
+    fi
+    mit_passwort "$@" && helfer starten status ;;
+  benutzer-ohne) [ $# -eq 2 ] || hilfe; mit_passwort "$@" ;;
+  benutzer-geben) mit_passwort "$@" ;;      # für die Oberfläche, tar auf stdin
+  benutzer-holen) [ $# -ge 4 ] || hilfe; mit_ziel "$3" mit_passwort benutzer-holen "$2" "$3" "${5:-}" "$4" ;;
   intern-neu|intern-setzen) [ $# -ge 4 ] || hilfe; intern_eintragen "$@" ;;
   intern-weg) mit_passwort intern-weg && neu_lesen && sag 'Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten.' ;;
   h-loesen|intern-loesen) mit_passwort intern-loesen ;;

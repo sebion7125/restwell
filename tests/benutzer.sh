@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Weitere Benutzer: Wer wird erkannt, was ändert sich in den Einstellungen, was bleibt ausgeschlossen, wie kommen Dateien aus dem Archiv zurück?
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/../paket"
+T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
+soll() { [ "$2" = "$3" ] || { printf '%s: "%s" statt "%s"\n' "$1" "$2" "$3"; exit 1; }; }
+export RESTWELL_SPRACHE=de SICHERUNG_KONF="$T/konf" RESTWELL_TESTPASSWD="$T/passwd" PYTHONDONTWRITEBYTECODE=1
+mkdir -p "$T/konf" "$T"/heim/{ich,anna,'pa$ul',gast,cloud,dienst,karl}
+mkdir -p "$T"/heim/anna/{.config,Papiere,Bilder,Schreibtisch}
+# shellcheck disable=SC2016
+printf 'XDG_DOCUMENTS_DIR="$HOME/Papiere"\nXDG_PICTURES_DIR="$HOME/../ich"\n' > "$T/heim/anna/.config/user-dirs.dirs"
+{ echo "root:x:0:0:root:/root:/bin/bash"; echo "dienst:x:120:120::$T/heim/dienst:/bin/bash"; echo "ich:x:1000:1000:Ich:$T/heim/ich:/bin/bash"
+  echo "anna.m:x:1001:1001:Anna Muster,,,:$T/heim/anna:/bin/bash"; echo "paul:x:1002:1002::$T/heim/pa\$ul:/bin/bash"; echo "cloud:x:1003:1003::$T/heim/cloud:/bin/bash"
+  echo "gast:x:1004:1004::$T/heim/gast:/usr/sbin/nologin"; echo "weg:x:1005:1005::$T/heim/weg:/bin/bash"; echo "nobody:x:65534:65534::/:/bin/sh"
+  echo "karl:x:1006:1006::$T/heim/karl:/bin/bash"; } > "$T/passwd"
+einst() { for f in sicherung.conf cloud.txt ausschluss.txt; do sed -e "s|~HOME~|$T/heim/ich|g" -e 's|~BENUTZER~|ich|g' "$f" > "$T/konf/$f"; done
+  python3 - "$T/konf/sicherung.conf" <<'PY'
+import sys
+s = open(sys.argv[1]).read()
+s = s.replace('INTERN=""', 'INTERN="innen|abc-1|home"').replace('EXTERNE=(\n', 'EXTERNE=(\n  "usb|abc-2|home"\n  "fotos|abc-3|karl"\n')
+s = s.replace('|5000|auto"\n)', '|5000|auto"\n  "karl|%s/heim/karl||2000|auto"\n)' % sys.argv[1].removesuffix("/konf/sicherung.conf"))
+open(sys.argv[1], "w").write(s)
+PY
+}
+b() { python3 benutzer.py "$@"; }
+einst
+soll "Erkannt, ohne Dienste, Gäste und Fehlende" "$(b liste | cut -f1-3 | tr '\t\n' ' ,')" "anna.m offen -,paul offen -,cloud offen -,karl dabei karl,"
+soll "Voller Name" "$(b liste | head -n 1 | cut -f7)" "Anna Muster"
+soll "Unentschieden" "$(b offen | paste -sd ' ')" "anna.m paul cloud"
+b ausschluss "$T/konf/ausschluss.txt" > "$T/vorher"; soll "Ohne Mitgesicherte bleibt die Liste gleich" "$(cmp "$T/vorher" "$T/konf/ausschluss.txt" && echo gleich)" gleich
+b dazu anna.m > /dev/null
+# shellcheck source=/dev/null
+lies() { ( source "$T/konf/sicherung.conf"; echo "${QUELLEN[*]: -1}, $INTERN, ${EXTERNE[*]}, $WEITERE_BENUTZER, $OHNE_BENUTZER" ); }
+soll "Quelle auf allen Zielen mit dem eigenen Home" "$(lies)" "annam|$T/heim/anna||5000|auto, innen|abc-1|home annam, usb|abc-2|home annam fotos|abc-3|karl, anna.m, "
+soll "Cloud: ihre Ordner, aber nichts außerhalb ihres Homes" "$(grep -c "^$T/heim/anna" "$T/konf/cloud.txt") $(grep -cxF "$T/heim/anna/Papiere" "$T/konf/cloud.txt") $(grep -cxF "$T/heim/anna/Schreibtisch" "$T/konf/cloud.txt")" "2 1 1"
+b ausschluss "$T/konf/ausschluss.txt" > "$T/nachher"
+soll "Ausschlüsse gelten auch für sie" "$(grep -cxF "$T/heim/anna/.cache" "$T/nachher")" 1
+soll "Von Hand eingetragene Homes bleiben, wie sie waren" "$(grep -c "$T/heim/karl" "$T/nachher")" 0
+soll "zweimal geht nicht" "$(b dazu anna.m 2>&1 >/dev/null | grep -c 'wird schon gesichert')" 1
+soll "Unbekannte und Dienste nicht" "$( (b dazu dienst || b heim root || b ohne '../x') 2>&1 | grep -c 'gibt es hier nicht')" 3
+soll "Zeichen, die in die Einstellungen nicht passen" "$(b dazu paul 2>&1 | grep -c 'nicht als Quelle')" 1
+b ohne paul > /dev/null; b dazu cloud > /dev/null
+soll "Name, den es schon gibt; abgewählt bleibt abgewählt" "$(lies | cut -d'|' -f1) $(b offen) $(lies | sed 's/.*, \(.*\), \(.*\)$/\1;\2/')" "cloud2  anna.m cloud;paul"
+sed -i "s,^$T/heim/ich.*,$T/heim/ich," "$T/konf/cloud.txt"; einst; sed -i '/^[^#]/d' "$T/konf/cloud.txt"; echo "$T/heim/ich" >> "$T/konf/cloud.txt"; b dazu anna.m > /dev/null
+soll "Cloud mit ganzem Home" "$(tail -n 1 "$T/konf/cloud.txt")" "$T/heim/anna"
+python3 konfig.py "$T/konf/sicherung.conf" quellen usb home > /dev/null; python3 konfig.py "$T/konf/sicherung.conf" intern innen abc-1 home > /dev/null
+python3 konfig.py "$T/konf/sicherung.conf" ordner-weg annam > /dev/null; soll "Ausgetragen: nicht mehr daran erinnern" "$(b liste | head -n 1 | cut -f2)" ohne
+
+# Zurückholen: echtes Archiv, der echte Abschnitt aus verwalten.sh, nur runuser ist ersetzt
+export RESTIC_REPOSITORY="$T/archiv" RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$T/cache"
+H="$T/heim/anna"; mkdir -p "$H/Papiere/a b"; echo eins > "$H/Papiere/a b/ä.txt"; head -c 700 /dev/urandom > "$H/Papiere/einzeln"; chmod 640 "$H/Papiere/einzeln"
+touch -d '2020-01-02 03:04:05' "$H/Papiere/einzeln"; ln -s einzeln "$H/Papiere/verweis"; : > "$H/leer"
+restic init -q; restic backup -q "$H"; id="$(restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+# shellcheck source=/dev/null
+source texte.sh
+# shellcheck disable=SC2034
+LIB=.; runuser() { shift 3; "$@"; }; cd() { :; }
+# shellcheck source=/dev/null
+source <(sed -n '/^empfangen() /,/^}/p' verwalten.sh)
+wohin="$(python3 -I sitzung.py --tar "$id" "$H/Papiere/a b" "$H/Papiere/einzeln" "$H/leer" -- | empfangen anna.m)"
+soll "liegt in ihrem Home" "${wohin%/*}" "$H/Wiederhergestellt"
+soll "Inhalt, Rechte und Zeit" "$(cat "$wohin/Papiere/a b/ä.txt") $(cmp "$wohin/Papiere/einzeln" "$H/Papiere/einzeln" && stat -c '%a %Y' "$wohin/Papiere/einzeln") $(stat -c %s "$wohin/leer")" "eins 640 $(stat -c %Y "$H/Papiere/einzeln") 0"
+soll "Ordner nur für sie lesbar" "$(stat -c %a "$wohin")" 700
+zwei="$(python3 -I sitzung.py --tar "$id" "$H" -- | empfangen anna.m)"
+soll "Ganzes Home, eigener Ordner, Verweise bleiben" "$([ "$zwei" != "$wohin" ] && readlink "$zwei/Papiere/verweis") $(ls "$zwei" | tr '\n' ' ')" "einzeln Bilder Papiere Schreibtisch leer "
+soll "Fehlt etwas, ist es ein Fehler" "$(set +e; python3 -I sitzung.py --tar "$id" "$H/gibtsnicht" "$H/leer" -- 2>/dev/null | tar -t -i | wc -l; echo "${PIPESTATUS[0]}")" "1
+1"
+head -c 3000000 /dev/urandom > "$H/gross"; restic backup -q "$H"; gross="$(restic snapshots --json --latest 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+for p in "$H" "$H/gross"; do
+  soll "Bricht der Empfänger ab, hängt nichts" "$(set +e; timeout 30 python3 -I sitzung.py --tar "$gross" "$p" -- 2>/dev/null | true; [ "${PIPESTATUS[0]}" = 124 ] && echo hängt || echo beendet)" beendet
+done
+soll "Nur Kennung und ganze Pfade" "$(python3 -I sitzung.py --tar latest /x -- 2>&1; python3 -I sitzung.py --tar "$id" --repo=/x -- 2>&1)" "$(printf 'nicht erlaubt\nnicht erlaubt')"
+echo "alles in Ordnung"

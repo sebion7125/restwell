@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 30 Dec 2026, test version 28. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 30 Dec 2026, test version 30. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,19 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 30 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
+- All runs as with test version 27, plus `tests/vm/benutzer.sh`: detect other users, name them in the report, include or decline them, return
+  files to them (same content, same permissions, owned by them). If a user redirects the target folder to `/etc`, nothing is written there
+  and an error is shown
+- Found and fixed: If the receiving side stopped, for example because the disk was full, returning files hung
+- On Fedora, three checks failed in the first run: SELinux does not allow queries of the archive that are started over SSH without a
+  terminal. In a terminal and the way the interface does it, they work. Fedora then passed in a fresh VM
+- Move with `tests/vm/umzug.sh`: Ubuntu 26.04 backed up, restored on Fedora, Debian, openSUSE and Arch, without system settings. Four
+  programs installed, two of them graphical, files identical, no kernel, boot loader or similar suggested. On Fedora and Debian also
+  another user: account created, password set, home identical, no administrator rights
+- Not tested: other users with cloud or external drive, returning files through the interface with the password window (only with a dummy),
+  a move with a graphical desktop and with system settings, all of this on real computers
 
 Test version 28, only in one VM with Ubuntu 26.04 (restic 0.18.1), not repeated on the other distributions:
 - `distribution.sh`, then `cloud-takt.sh`: cloud backup over SFTP to a second user with an artificially slow connection. The regular check no

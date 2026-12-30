@@ -321,6 +321,10 @@ msgid "Der Server meldet sich mit dem Fingerabdruck\n  {0}"
 msgstr "The server identifies itself with the fingerprint\n  {0}"
 
 #: assistent.py
+msgid "Auf diesem Rechner gibt es auch {0}. Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. Sprich es am besten vorher ab."
+msgstr "This computer also has the user {0}. Anyone who knows the restic password can read all backed up files, including those of the others. It is best to agree on this beforehand."
+
+#: assistent.py
 msgid "kein Dateisystem zu erkennen, vielleicht VeraCrypt"
 msgstr "no file system recognised, maybe VeraCrypt"
 
@@ -355,6 +359,10 @@ msgstr " (will be formatted now)"
 #: assistent.py
 msgid "Ordner {0}"
 msgstr "Folder {0}"
+
+#: assistent.py
+msgid "Benutzer {0}"
+msgstr "User {0}"
 
 #: assistent.py
 msgid "{0}, {1}: lässt sich nicht so benutzen, wie sie ist ({2})."
@@ -408,6 +416,10 @@ msgstr "Cloud: {0}@{1}, port {2}, folder {3}"
 msgid "Cloud: {0}. Konto: ______________________________"
 msgstr "Cloud: {0}. Account: ______________________________"
 
+#: assistent.py
+msgid "{0} mitsichern?"
+msgstr "Back up {0} as well?"
+
 #: auffaellig.py
 msgid "{0}: Vergleich mit dem letzten Stand war nicht möglich."
 msgstr "{0}: Comparison with the last snapshot was not possible."
@@ -443,6 +455,34 @@ msgstr "{0} files got an additional extension"
 #: auffaellig.py
 msgid "    {0}x in {1}"
 msgstr "    {0}x in {1}"
+
+#: benutzer.py
+msgid "Diesen Ordner kann ich nicht als Quelle nehmen."
+msgstr "This folder cannot be used as a source."
+
+#: benutzer.py
+msgid "Das ist ein Ordner aus dem Netz oder aus einer Cloud. Der lässt sich nicht als Quelle nehmen."
+msgstr "This is a folder from the network or from a cloud. It cannot be used as a source."
+
+#: benutzer.py
+msgid "Einen weiteren Benutzer namens {0} gibt es hier nicht."
+msgstr "There is no other user called {0} here."
+
+#: benutzer.py
+msgid "{0} wird ab der nächsten Sicherung mitgesichert, als Quelle „{1}“."
+msgstr "{0} will be included from the next backup on, as source “{1}”."
+
+#: benutzer.py
+msgid "{0} wird nicht mitgesichert."
+msgstr "{0} is not backed up."
+
+#: benutzer.py
+msgid "{0} wird schon gesichert, als Quelle „{1}“. Zum Beenden diese Quelle bei den Platten abwählen und austragen."
+msgstr "{0} is already backed up, as source “{1}”. To stop, deselect this source for the disks and remove it."
+
+#: benutzer.py
+msgid "{0} wird schon gesichert, als Quelle „{1}“."
+msgstr "{0} is already backed up, as source “{1}”."
 
 #: botschaft.py
 msgid "bericht"
@@ -1021,6 +1061,14 @@ msgid "Gesichert werden: "
 msgstr "Backed up: "
 
 #: einrichtung.py
+msgid "Mitgesichert werden auch die Dateien von: "
+msgstr "Also backed up are the files of: "
+
+#: einrichtung.py
+msgid "Nicht gesichert werden die Dateien von: "
+msgstr "Not backed up are the files of: "
+
+#: einrichtung.py
 msgid "kein Dateisystem zu erkennen, zum Beispiel VeraCrypt"
 msgstr "no file system recognised, for example VeraCrypt"
 
@@ -1039,6 +1087,10 @@ msgstr "Did not work"
 #: einrichtung.py
 msgid "In der Hetzner-Konsole müssen für die Storage Box SSH und die externe Erreichbarkeit eingeschaltet sein. "
 msgstr "SSH support and external reachability must be switched on for the Storage Box in the Hetzner Console. "
+
+#: einrichtung.py
+msgid "Andere Benutzer dieses Rechners. Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. Sprich es am besten vorher ab. Wen du nicht ankreuzt, dessen Dateien werden nicht gesichert:"
+msgstr "Other users of this computer. Anyone who knows the restic password can read all backed up files, including those of the others. It is best to agree on this beforehand. The files of anyone you do not tick are not backed up:"
 
 #: einrichtung.py
 msgid "Dein Gerät hat einen Akku. Es wird deshalb nicht zum Sichern geweckt, es könnte ja in der Tasche stecken."
@@ -1075,6 +1127,10 @@ msgstr "Existing remote “{0}” ({1})"
 #: einrichtung.py
 msgid "Abgebrochen."
 msgstr "Cancelled."
+
+#: einrichtung.py
+msgid "{0} mitsichern"
+msgstr "Back up {0} as well"
 
 #: einrichtung.py
 msgid "Externe Platte „{0}“, Ordner restic-archiv"
@@ -1323,14 +1379,6 @@ msgstr "At least one source is required."
 #: konfig.py
 msgid "EXTERNE fehlt in "
 msgstr "EXTERNE is missing in "
-
-#: konfig.py
-msgid "Diesen Ordner kann ich nicht als Quelle nehmen."
-msgstr "This folder cannot be used as a source."
-
-#: konfig.py
-msgid "Das ist ein Ordner aus dem Netz oder aus einer Cloud. Der lässt sich nicht als Quelle nehmen."
-msgstr "This is a folder from the network or from a cloud. It cannot be used as a source."
 
 #: konfig.py
 msgid "Bei {0} fehlt die schließende Klammer"
@@ -1651,6 +1699,10 @@ msgstr "Restored"
 #: oberflaeche.py
 msgid "Wohin soll es zurückgeholt werden?"
 msgstr "Where should it be restored to?"
+
+#: oberflaeche.py
+msgid "Einen Moment. Gleich wirst du noch einmal nach deinem Linux-Passwort gefragt."
+msgstr "One moment. You will be asked for your Linux password once more."
 
 #: oberflaeche.py
 msgid "Ermittle, wie viel es ist ..."
@@ -1985,6 +2037,10 @@ msgid "Gezählt werden Dateien, die seit dem letzten Stand geändert wurden oder
 msgstr "This counts files that were changed or disappeared since the last snapshot. “Became unreadable” means files whose content no longer matches their extension, as after an attack by ransomware."
 
 #: oberflaeche.py
+msgid "Andere Benutzer dieses Rechners. Gesichert werden ihre Dateien nur, wenn du sie hier dazunimmst. Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. Sprich es am besten vorher ab."
+msgstr "Other users of this computer. Their files are only backed up if you add them here. Anyone who knows the restic password can read all backed up files, including those of the others. It is best to agree on this beforehand."
+
+#: oberflaeche.py
 msgid "Was nie gesichert wird: ein Muster pro Zeile, # leitet einen Kommentar ein. Ein Stern steht für beliebige Zeichen, zwei Sterne für beliebig viele Ordner. Beispiel: *.gguf"
 msgstr "What is never backed up: one pattern per line, # starts a comment. One asterisk stands for any characters, two for any number of folders. Example: *.gguf"
 
@@ -2285,6 +2341,10 @@ msgid "Ausschlüsse"
 msgstr "Exclusions"
 
 #: oberflaeche.py
+msgid "Weitere Benutzer"
+msgstr "Other users"
+
+#: oberflaeche.py
 msgid "Zusätzlich sichern"
 msgstr "Extra items"
 
@@ -2367,6 +2427,10 @@ msgstr "instead"
 #: oberflaeche.py
 msgid " Monate"
 msgstr " months"
+
+#: oberflaeche.py
+msgid "Bitte zuerst deine anderen Änderungen speichern oder verwerfen."
+msgstr "Please save or discard your other changes first."
 
 #: oberflaeche.py
 msgid "eingerichtet"
@@ -2589,12 +2653,12 @@ msgid " (unvollständig)"
 msgstr " (incomplete)"
 
 #: oberflaeche.py
-msgid "0 von {0}"
-msgstr "0 of {0}"
+msgid "Wem sollen die Dateien gehören?"
+msgstr "Who should own the files?"
 
 #: oberflaeche.py
-msgid ", gleich fertig"
-msgstr ", almost done"
+msgid "In meinen Ordner"
+msgstr "To my folder"
 
 #: oberflaeche.py
 msgid "Nicht alles hat geklappt."
@@ -2603,6 +2667,14 @@ msgstr "Not everything worked."
 #: oberflaeche.py
 msgid "Nicht alles hat geklappt"
 msgstr "Not everything worked"
+
+#: oberflaeche.py
+msgid "0 von {0}"
+msgstr "0 of {0}"
+
+#: oberflaeche.py
+msgid ", gleich fertig"
+msgstr ", almost done"
 
 #: oberflaeche.py
 msgid "Nicht geöffnet. "
@@ -2651,6 +2723,26 @@ msgstr "The check failed."
 #: oberflaeche.py
 msgid "Es gibt nichts Neueres."
 msgstr "There is nothing newer."
+
+#: oberflaeche.py
+msgid "Auf diesem Rechner gibt es keine weiteren Benutzer."
+msgstr "There are no other users on this computer."
+
+#: oberflaeche.py
+msgid "wird nicht gesichert"
+msgstr "not backed up"
+
+#: oberflaeche.py
+msgid "wird nicht gesichert, noch nicht entschieden"
+msgstr "not backed up, not decided yet"
+
+#: oberflaeche.py
+msgid "Mitsichern"
+msgstr "Back up"
+
+#: oberflaeche.py
+msgid "Nicht mitsichern"
+msgstr "Do not back up"
 
 #: oberflaeche.py
 msgid "noch keiner"
@@ -2781,6 +2873,10 @@ msgid "%d.%m.%Y %H:%M"
 msgstr "%d %b %Y %H:%M"
 
 #: oberflaeche.py
+msgid "{0} übertragen"
+msgstr "{0} transferred"
+
+#: oberflaeche.py
 msgid "{0} von {1}"
 msgstr "{0} of {1}"
 
@@ -2889,6 +2985,18 @@ msgid "%d.%m.%Y, %H:%M Uhr"
 msgstr "%d %b %Y, %H:%M"
 
 #: oberflaeche.py
+msgid "Das sind Dateien von {0}. Sie können in einen neuen Ordner in seinem oder ihrem Home zurück und gehören dann wieder {0}. Vorhandenes wird nicht überschrieben."
+msgstr "These are files of {0}. They can go back into a new folder in their home and then belong to {0} again. Existing files are not overwritten."
+
+#: oberflaeche.py
+msgid "An {0} zurückgeben"
+msgstr "Return to {0}"
+
+#: oberflaeche.py
+msgid "Fertig: Die Dateien liegen im Home von {0} im Ordner „{1}“."
+msgstr "Done: The files are in the home of {0} in the folder “{1}”."
+
+#: oberflaeche.py
 msgid "Hole zurück ({0} von {1}): {2}"
 msgstr "Restoring ({0} of {1}): {2}"
 
@@ -2915,6 +3023,10 @@ msgstr "Cloud connection"
 #: oberflaeche.py
 msgid "Größe der Cloud-Auswahl"
 msgstr "Size of the cloud selection"
+
+#: oberflaeche.py
+msgid "wird mitgesichert, Quelle „{0}“"
+msgstr "backed up, source “{0}”"
 
 #: oberflaeche.py
 msgid "Das Passwort ließ sich nicht lesen. "
@@ -3645,6 +3757,10 @@ msgid "%s Systemteil: %s"
 msgstr "%s System part: %s"
 
 #: dienst.sh
+msgid "ℹ️ Nicht mitgesichert werden die Dateien dieser Benutzer: %s. Entscheiden kannst du das in den Einstellungen unter „Weitere Benutzer“."
+msgstr "ℹ️ The files of these users are not backed up: %s. You can decide on this in the settings under “Other users”."
+
+#: dienst.sh
 msgid "ℹ️ %s, %s: %s alte Sperren entfernt, weil ein früherer Lauf angehalten oder hart beendet wurde"
 msgstr "ℹ️ %s, %s: %s old locks removed because an earlier run was paused or ended abruptly"
 
@@ -3879,6 +3995,10 @@ msgstr "Service can write to the archive on the internal drive"
 #: dienst.sh
 msgid "Dienst läuft nicht als root"
 msgstr "Service does not run as root"
+
+#: dienst.sh
+msgid "Es gibt noch keinen Stand von \"%s\"."
+msgstr "There is no snapshot of \"%s\" yet."
 
 #: dienste.sh
 msgid "zeitplan: %s ist keine Uhrzeit"
@@ -4477,8 +4597,20 @@ msgid "Noch nicht eingerichtet: install.sh starten"
 msgstr "Not set up yet: run install.sh"
 
 #: sicherung.sh
-msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
-msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)\n  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern\n  sicherung.sh benutzer-ohne NAME             nicht mitsichern und nicht mehr daran erinnern\n  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen\n                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus \"liste\"\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh benutzer        other users of this computer and whether they are backed up (without password)\n  sicherung.sh benutzer-neu NAME              back up this user's home as well\n  sicherung.sh benutzer-ohne NAME             do not back up and stop reminding\n  sicherung.sh benutzer-holen NAME TARGET PATH [SNAPSHOT]   restore their files into a new folder in their home\n                               PATH: inside their home, a dot means everything. SNAPSHOT: ID from \"liste\"\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+
+#: sicherung.sh
+msgid "✅ %s: wird mitgesichert, Quelle \"%s\" (%s)"
+msgstr "✅ %s: backed up, source \"%s\" (%s)"
+
+#: sicherung.sh
+msgid "➖ %s: wird nicht mitgesichert, so eingestellt"
+msgstr "➖ %s: not backed up, as configured"
+
+#: sicherung.sh
+msgid "❓ %s: wird nicht mitgesichert. Mitsichern: sicherung.sh benutzer-neu %s, sonst: sicherung.sh benutzer-ohne %s"
+msgstr "❓ %s: not backed up. To include: sicherung.sh benutzer-neu %s, otherwise: sicherung.sh benutzer-ohne %s"
 
 #: sicherung.sh
 msgid "Die Platte \"%s\" ist gerade unter %s geöffnet. Für die Sicherung wird sie dort ausgehängt. Jetzt sichern?"
@@ -4953,6 +5085,14 @@ msgid "Ausgetragen: %s. Vorhandene Stände bleiben erhalten."
 msgstr "Removed: %s. Existing snapshots are kept."
 
 #: sicherung.sh
+msgid "Wer das restic-Passwort kennt, kann danach auch die gesicherten Dateien von %s lesen. Am besten vorher mit %s absprechen."
+msgstr "Anyone who knows the restic password can then also read the backed up files of %s. It is best to agree on this with %s beforehand."
+
+#: sicherung.sh
+msgid "%s mitsichern?"
+msgstr "Back up %s as well?"
+
+#: sicherung.sh
 msgid "Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten."
 msgstr "The internal drive has been removed. The archive on it is kept."
 
@@ -5129,6 +5269,18 @@ msgid "Partition nicht angeschlossen"
 msgstr "Partition not connected"
 
 #: verwalten.sh
+msgid "%s wird nicht mitgesichert"
+msgstr "%s is not backed up"
+
+#: verwalten.sh
+msgid "Nicht alles hat geklappt. Was ankam, liegt in %s"
+msgstr "Not everything worked. What arrived is in %s"
+
+#: verwalten.sh
+msgid "Zurückgeholt nach %s, die Dateien gehören %s."
+msgstr "Restored to %s, the files belong to %s."
+
+#: verwalten.sh
 msgid "ungültige Angaben"
 msgstr "invalid input"
 
@@ -5281,24 +5433,68 @@ msgid "1/6 Paketquellen und Pakete"
 msgstr "1/6 Package sources and packages"
 
 #: wiederherstellen.sh
-msgid "Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren"
-msgstr "No packages were installed because updating the system failed. First: sudo pacman -Syu, then install the packages from %s"
-
-#: wiederherstellen.sh
 msgid "Im Ganzen ging es nicht, versuche einzeln ..."
 msgstr "It did not work all at once, trying one by one ..."
+
+#: wiederherstellen.sh
+msgid "Suche, welche Programme es hier auch gibt. Das kann einige Minuten dauern."
+msgstr "Looking for programs that are also available here. This can take a few minutes."
+
+#: wiederherstellen.sh
+msgid "Es wurden keine Pakete installiert, weil die Paketquellen nicht erreichbar waren. Liste: %s"
+msgstr "No packages were installed because the package sources could not be reached. List: %s"
+
+#: wiederherstellen.sh
+msgid "Hier gibt es davon, noch nicht installiert: %s"
+msgstr "Available here, not installed yet: %s"
+
+#: wiederherstellen.sh
+msgid "Unter anderem Namen gefunden:"
+msgstr "Found under a different name:"
+
+#: wiederherstellen.sh
+msgid "⚠️ ACHTUNG: Das ist eine andere Distribution als vorher. Ein Paket mit gleichem Namen kann hier etwas anderes enthalten, eine ältere\nFassung sein oder einen Dienst starten. Sieh dir die Liste an. Vor dem Installieren zeigt die Paketverwaltung noch einmal, was sie\nändert. Will sie etwas entfernen, das du brauchst, lehne dort ab."
+msgstr "⚠️ WARNING: This is a different distribution than before. A package with the same name can contain something else here, be an older\nversion or start a service. Look through the list. Before installing, the package manager shows once more what it will\nchange. If it wants to remove something you need, decline there."
+
+#: wiederherstellen.sh
+msgid "Diese %s Pakete installieren?"
+msgstr "Install these %s packages?"
+
+#: wiederherstellen.sh
+msgid "Es gibt hier nichts davon, was noch fehlt."
+msgstr "None of the missing ones are available here."
+
+#: wiederherstellen.sh
+msgid "# Nicht installiert. Hier heißen sie anders, es gibt sie nicht, oder du wolltest sie nicht:"
+msgstr "# Not installed. They have a different name here, do not exist, or you did not want them:"
+
+#: wiederherstellen.sh
+msgid "# Gehören zum alten System, brauchst du hier normalerweise nicht:"
+msgstr "# Belong to the old system, you normally do not need them here:"
+
+#: wiederherstellen.sh
+msgid "Pakete ansehen, die es hier nicht gibt oder die nicht installiert wurden (%s). Liste: %s"
+msgstr "Look at the packages that do not exist here or were not installed (%s). List: %s"
+
+#: wiederherstellen.sh
+msgid "Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren"
+msgstr "No packages were installed because updating the system failed. First: sudo pacman -Syu, then install the packages from %s"
 
 #: wiederherstellen.sh
 msgid "Paket nicht verfügbar: %s"
 msgstr "Package not available: %s"
 
 #: wiederherstellen.sh
-msgid "Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht."
-msgstr "This is a different distribution than on the old system. Packages often have other names there, so Restwell does not install them."
+msgid "Auf dem alten System lief eine andere Distribution. Nachsehen, welche der %s Pakete es hier auch gibt? Installiert wird noch nichts."
+msgstr "The old system ran a different distribution. Check which of the %s packages are also available here? Nothing is installed yet."
 
 #: wiederherstellen.sh
 msgid "Pakete selbst installieren, Liste: %s"
 msgstr "Install packages yourself, list: %s"
+
+#: wiederherstellen.sh
+msgid "Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht."
+msgstr "This is a different distribution than on the old system. Packages often have other names there, so Restwell does not install them."
 
 #: wiederherstellen.sh
 msgid "Paketquellen übernehmen und %s Pakete installieren?"
@@ -5347,6 +5543,10 @@ msgstr "These are taken over: VPN and network profiles, udev, sudo rules, printe
 #: wiederherstellen.sh
 msgid "Anmeldebildschirm, Kernel- und Echtzeitgrenzen, /usr/local, /opt und /srv."
 msgstr "login screen, kernel and real-time limits, /usr/local, /opt and /srv."
+
+#: wiederherstellen.sh
+msgid "⚠️ ACHTUNG: Sie stammen von einer anderen Distribution. Eigene Dienste, Drucker und sudo-Regeln passen hier oft nicht. Sicherer ist\nNein. Einzelnes kannst du danach von Hand aus %s holen."
+msgstr "⚠️ WARNING: They come from a different distribution. Your own services, printers and sudo rules often do not fit here. No is the\nsafer choice. You can copy single items from %s by hand afterwards."
 
 #: wiederherstellen.sh
 msgid "Systemeinstellungen übernehmen?"
@@ -5435,6 +5635,54 @@ msgstr "There were errors while restoring the home folder"
 #: wiederherstellen.sh
 msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
 msgstr "Check the exceptions (trotzdem-sichern.txt)"
+
+#: wiederherstellen.sh
+msgid "%s: Stand vom %s"
+msgstr "%s: snapshot from %s"
+
+#: wiederherstellen.sh
+msgid "Von %s gibt es in diesem Archiv keinen Stand"
+msgstr "This archive has no snapshot of %s"
+
+#: wiederherstellen.sh
+msgid "%s ist hier ein Systemkonto, nichts zurückgeholt"
+msgstr "%s is a system account here, nothing restored"
+
+#: wiederherstellen.sh
+msgid "Das Home von %s zurückholen? Gleichnamige Dateien dort werden ersetzt."
+msgstr "Restore the home of %s? Files with the same name there are replaced."
+
+#: wiederherstellen.sh
+msgid "Den Benutzer %s anlegen und sein Home zurückholen?"
+msgstr "Create the user %s and restore their home?"
+
+#: wiederherstellen.sh
+msgid "Benutzer %s ließ sich nicht anlegen"
+msgstr "User %s could not be created"
+
+#: wiederherstellen.sh
+msgid "Bitte ein neues Passwort für %s vergeben:"
+msgstr "Please set a new password for %s:"
+
+#: wiederherstellen.sh
+msgid "Passwort vergeben: sudo passwd %s"
+msgstr "Set a password: sudo passwd %s"
+
+#: wiederherstellen.sh
+msgid "%s hat keine besonderen Rechte, auch keine Verwaltungsrechte. Bei Bedarf in den Systemeinstellungen vergeben"
+msgstr "%s has no special rights, not even administrator rights. Grant them in the system settings if needed"
+
+#: wiederherstellen.sh
+msgid "Das Home von %s fehlt: %s"
+msgstr "The home of %s is missing: %s"
+
+#: wiederherstellen.sh
+msgid "Fertig: %s"
+msgstr "Done: %s"
+
+#: wiederherstellen.sh
+msgid "Beim Zurückholen des Homes von %s gab es Fehler"
+msgstr "There were errors while restoring the home of %s"
 
 #: wiederherstellen.sh
 msgid "Daten von weiteren Laufwerken aus der Cloud holen: restic -r %s restore %s --target / --include /mnt"

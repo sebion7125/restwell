@@ -2,6 +2,20 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 30)
+- New: If several people use the computer with their own accounts, you can back up their files as well. Until now, Restwell only backed up
+  your own home and did not mention the others. The assistant and the settings (“Other users”) now ask about it, and the weekly report
+  reminds you until you have decided. Nobody is included without asking, because anyone who knows the restic password can read everything
+- New: Files of another user can be returned to them directly. They end up in a new folder in their home and belong to them
+- New: After reinstalling Linux, the restore script recreates the users you backed up, after asking, and restores their homes. They get a new
+  password and do not automatically receive administrator rights
+
+## Fassung 19 (Testversion 29)
+- New: If you restore your backup on a different Linux distribution, for example Fedora instead of Ubuntu, Restwell looks for your programs
+  there, even if the package has a different name. It shows the list with a warning and only installs after your OK. It leaves out the
+  kernel, drivers and similar parts of the old system. Before, you only got a list to install yourself
+- With such a change, Restwell also warns before taking over the system settings, because they often do not fit
+
 ## Fassung 19 (Testversion 28)
 - Important, fixed: If the cloud backup and a backup to a drive ran at the same time, they could overwrite each other's notes (bug in test
   version 27). In the worst case, the comparison that detects ransomware would have been skipped, and Restwell would have deleted old

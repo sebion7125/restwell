@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QRadioButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTabWidget, QTimeEdit, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+import benutzer as weitere_benutzer
 from einrichtung import LEER_WARNUNG, Assistent, InternNeu, RcloneZugang, SftpDialog, blatt_drucken
 from sprache import fassung as fassung_name, SPRACHE, namen, txt
 
@@ -226,10 +227,17 @@ class Sitzung(QObject):
             if nach:
                 ordner, modus, geaendert = nach
                 if modus is None:
-                    os.makedirs(ordner, exist_ok=True)
-                    tar = subprocess.Popen(["tar", "-x", "-C", ordner, "--no-same-owner", "--delay-directory-restore"],
-                                           stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+                    befehl = ordner if isinstance(ordner, list) else None      # tar geht an einen anderen Benutzer, siehe benutzer-geben
+                    if not befehl:
+                        os.makedirs(ordner, exist_ok=True)
+                    tar = subprocess.Popen(befehl or ["tar", "-x", "-C", ordner, "--no-same-owner", "--delay-directory-restore"],
+                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE if befehl else None, stderr=subprocess.PIPE)
                     datei = tar.stdin
+                    if befehl and tar.stdout.readline() != b"bereit\n":      # Passwort abgebrochen: gar nicht erst laden
+                        text = tar.stderr.read().decode("utf-8", "replace")
+                        tar.communicate()
+                        self.antwort.emit(danach, 1, b"", text or txt("Abgebrochen."))
+                        return
                 else:
                     os.makedirs(os.path.dirname(ordner), exist_ok=True)
                     datei = open(ordner, "xb")
@@ -1491,6 +1499,23 @@ class Zurueckholen(QWidget):
         if not pfade:
             return
         s = self.stand.currentData()
+        # Alles aus dem Home eines anderen Benutzers? Dann kann es gleich wieder ihm gehören
+        for b in weitere_benutzer.liste():
+            if all((p + "/").startswith(b["heim"] + "/") for p in pfade):
+                k = QMessageBox(QMessageBox.Icon.Question, txt("Wem sollen die Dateien gehören?"),
+                                txt("Das sind Dateien von {0}. Sie können in einen neuen Ordner in seinem oder ihrem Home zurück und gehören dann wieder {0}. "
+                                    "Vorhandenes wird nicht überschrieben.").format(b["name"]), parent=self)
+                an = k.addButton(txt("An {0} zurückgeben").format(b["name"]), QMessageBox.ButtonRole.AcceptRole)
+                k.addButton(txt("In meinen Ordner"), QMessageBox.ButtonRole.ActionRole)
+                ab = k.addButton(txt("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+                k.setEscapeButton(ab)
+                k.exec()
+                if k.clickedButton() is ab:
+                    return
+                if k.clickedButton() is an:
+                    self.zurueckgeben(s["id"], pfade, b["name"])
+                    return
+                break
         basis = os.path.join(HEIM, txt("Wiederhergestellt"))
         os.makedirs(basis, exist_ok=True)
         wohin = QFileDialog.getExistingDirectory(self, txt("Wohin soll es zurückgeholt werden?"), basis)
@@ -1501,6 +1526,31 @@ class Zurueckholen(QWidget):
         while os.path.exists(ziel):
             ziel, i = os.path.join(wohin, f"{name} ({i})"), i + 1
         self.holen_starten(s["id"], [(p, *gewaehlt[p]) for p in pfade], ziel)
+
+    def zurueckgeben(self, stand, pfade, name):
+        self.holt = True
+        self.knoepfe()
+        self.balken.setRange(0, 0)
+        self.balken.show()
+        self.verlauf.setText(txt("Einen Moment. Gleich wirst du noch einmal nach deinem Linux-Passwort gefragt."))
+        self.verlauf.show()
+
+        def geholt(n):
+            self.verlauf.setText(txt("{0} übertragen").format(groesse(n)))
+
+        def fertig(rc, _, fehler):
+            self.halter.geholt.disconnect(geholt)
+            self.holt = False
+            self.balken.hide()
+            self.verlauf.hide()
+            self.knoepfe()
+            if rc:
+                self.hinweis.setText(txt("Nicht alles hat geklappt."))
+                QMessageBox.warning(self, txt("Nicht alles hat geklappt"), fehler.strip()[-2000:])
+            else:
+                self.hinweis.setText(txt("Fertig: Die Dateien liegen im Home von {0} im Ordner „{1}“.").format(name, txt("Wiederhergestellt")))
+        self.halter.geholt.connect(geholt)
+        self.halter.fragen(["tar", stand, *pfade], fertig, ([SKRIPT, "benutzer-geben", name], None, None))
 
     def holen_starten(self, stand, pfade, ziel):
         """pfade: (Pfad, Ordner?, Rechte, Zeit, Größe). Zuerst werden die Größen der Ordner ermittelt."""
@@ -2053,7 +2103,7 @@ class Einstellungen(QWidget):
         mitte.addWidget(self.seiten, 1)
         for titel, bauen in ((txt("Zeitplan"), self._zeitplan), (txt("Cloud"), self._cloud), (txt("Cloud-Auswahl"), self._cloudliste),
                              (txt("Aufbewahrung"), self._aufbewahrung), (txt("Warnungen"), self._warnungen),
-                             (txt("Ausschlüsse"), self._ausschluss), (txt("Zusätzlich sichern"), self._zusatz),
+                             (txt("Ausschlüsse"), self._ausschluss), (txt("Weitere Benutzer"), self._benutzer), (txt("Zusätzlich sichern"), self._zusatz),
                              (txt("Sicherheit"), self._sicherheit), (txt("Sprache / Language"), self._sprache), (txt("Update"), self._update),
                              (txt("Entfernen"), self._entfernen)):
             seite = QWidget()
@@ -2345,6 +2395,51 @@ class Einstellungen(QWidget):
         self._text(v, txt("Gezählt werden Dateien, die seit dem letzten Stand geändert wurden oder verschwunden sind. „Unlesbar "
                       "geworden“ sind Dateien, deren Inhalt nicht mehr zu ihrer Endung passt, wie nach einem "
                       "Verschlüsselungstrojaner."))
+
+    def _benutzer(self, v):
+        self._text(v, txt("Andere Benutzer dieses Rechners. Gesichert werden ihre Dateien nur, wenn du sie hier dazunimmst. Wer das restic-Passwort kennt, "
+                      "kann alle gesicherten Dateien lesen, auch die der anderen. Sprich es am besten vorher ab."))
+        self.benutzer_ort = QVBoxLayout()
+        v.addLayout(self.benutzer_ort)
+        self.benutzer_zeigen()
+
+    def benutzer_zeigen(self):
+        while self.benutzer_ort.count():
+            w = self.benutzer_ort.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        alle = weitere_benutzer.liste()
+        if not alle:
+            self.benutzer_ort.addWidget(QLabel(txt("Auf diesem Rechner gibt es keine weiteren Benutzer.")))
+        for b in alle:
+            zeile = QWidget()
+            z = QHBoxLayout(zeile)
+            z.setContentsMargins(0, 0, 0, 0)
+            lage = {"dabei": txt("wird mitgesichert, Quelle „{0}“").format(b["quelle"]), "ohne": txt("wird nicht gesichert"),
+                    "offen": txt("wird nicht gesichert, noch nicht entschieden")}[b["lage"]]
+            name = QLabel(f"{b['voll'] or b['name']} ({b['heim']}): {lage}")
+            name.setWordWrap(True)
+            z.addWidget(name, 1)
+            for wann, titel, befehl in ((("offen", "ohne"), txt("Mitsichern"), "benutzer-neu"), (("offen",), txt("Nicht mitsichern"), "benutzer-ohne")):
+                if b["lage"] in wann:
+                    k = QPushButton(titel)
+                    k.clicked.connect(lambda _, was=befehl, n=b["name"]: self.benutzer_setzen(was, n))
+                    z.addWidget(k)
+            self.benutzer_ort.addWidget(zeile)
+
+    def benutzer_setzen(self, was, name):
+        if self.speichern_k.isEnabled():
+            QMessageBox.information(self, txt("Weitere Benutzer"), txt("Bitte zuerst deine anderen Änderungen speichern oder verwerfen."))
+            return
+
+        def fertig(rc, aus, fehler):
+            if rc:
+                QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:])
+            elif aus.strip():
+                QMessageBox.information(self, txt("Weitere Benutzer"), aus.strip()[-1000:])
+            self.laden()      # auch die Auswahl für die Cloud kann sich geändert haben
+            self.benutzer_zeigen()
+        skript(self, was, name).fertig.connect(fertig)
 
     def _ausschluss(self, v):
         self._text(v, txt("Was nie gesichert wird: ein Muster pro Zeile, # leitet einen Kommentar ein. Ein Stern steht für "

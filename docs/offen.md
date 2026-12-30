@@ -18,4 +18,6 @@
   und die Liste der Stände in der Oberfläche. Dort kann etwas fehlen, ohne dass es dasteht. Gelöscht wird aufgrund dieser Stellen nichts
 - Merkdateien nach einem echten Stromausfall: Sie werden ganz oder gar nicht geschrieben, das Verzeichnis selbst wird aber nicht eigens gesichert
 - Monatliche automatische Probe-Wiederherstellung
+- Andere Benutzer holen ihre eigenen Dateien selbst zurück, ohne das restic-Passwort zu kennen. Der Dienst müsste dafür sicher begrenzen, was er
+  herausgibt. Bis dahin macht das der Verwalter (`benutzer-holen`)
 - Berichte auf Wunsch an einen Helfer

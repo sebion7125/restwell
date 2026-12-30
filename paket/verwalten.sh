@@ -8,6 +8,9 @@
 #   freigabe | entwarnung        offenen Alarm übergehen bzw. aufheben
 #   platte-neu NAME SERIENNUMMER QUELLE... | platte-aufnehmen NAME PARTUUID QUELLE...
 #   platte-quellen NAME QUELLE... | platte-entfernen NAME | ordner-neu NAME PFAD | ordner-weg NAME
+#   benutzer-neu NAME | benutzer-ohne NAME   anderen Benutzer dieses Rechners mitsichern bzw. nicht mehr daran erinnern
+#   benutzer-geben NAME          tar von stdin in einen neuen Ordner in dessen Home legen
+#   benutzer-holen NAME ZIEL STAND PFAD...   dasselbe direkt aus dem Archiv. STAND leer = der neueste
 #   intern-setzen NAME WO QUELLE...     interne Platte: PARTUUID, Einhängepunkt oder "system"
 #   intern-neu NAME SERIENNUMMER QUELLE... | intern-weg
 #   passwort-setzen              restic-Passwort von stdin, nur solange es noch keins gibt
@@ -237,6 +240,21 @@ intern_setzen() {   # intern_setzen NAME WO QUELLE...
   fi
 }
 
+empfangen() {   # empfangen NAME: tar von stdin in einen neuen Ordner im Home dieses Benutzers
+  # Geschrieben wird als dieser Benutzer, nie als root. Sonst könnte er root über einen Verweis in seinem Home woandershin schreiben lassen
+  local heim muster
+  heim="$(python3 -I "$LIB/benutzer.py" heim "$1")" || return 1
+  muster="$(sed 's/[][\\.*^$,&]/\\&/g' <<< "${heim#/}")"
+  cd /
+  if [ "${2:-}" = melden ]; then echo bereit; fi
+  # shellcheck disable=SC2016
+  runuser -u "$1" -- env -i PATH=/usr/bin:/bin LC_ALL=C.UTF-8 bash -c 'umask 077; b="$1/$2"; o="$b/$3"; i=2
+    mkdir -p -- "$b" || exit 1
+    while [ -e "$o" ] || [ -L "$o" ]; do o="$b/$3 ($i)"; i=$((i + 1)); done
+    mkdir -- "$o" && tar -x -i -p -C "$o" --no-same-owner --delay-directory-restore --transform "s,^$4/,,S" || exit 1
+    printf "%s\n" "$o"' bash "$heim" "$(txt 'Wiederhergestellt')" "$(date '+%F %H.%M')" "$muster"
+}
+
 was="${1:-}"; shift || true
 case "$was" in
   abfrage)
@@ -292,6 +310,19 @@ case "$was" in
   platte-entfernen) eintragen entfernen "$1" ;;
   ordner-neu) eintragen ordner "$@" ;;
   ordner-weg) eintragen ordner-weg "$1" ;;
+  benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;
+  benutzer-ohne) python3 -I "$LIB/benutzer.py" ohne "${1:-}" ;;
+  benutzer-geben) empfangen "${1:-}" melden ;;      # "bereit", sobald das Passwort stimmt
+  benutzer-holen)
+    [ $# -ge 4 ] || fehler "NAME ZIEL STAND PFAD..."
+    heim="$(python3 -I "$LIB/benutzer.py" heim "$1")" || exit 1
+    quelle=cloud; if [ "$2" != cloud ]; then quelle="$(python3 -I "$LIB/benutzer.py" liste | awk -F'\t' -v n="$1" '$1 == n {print $3}')"; fi
+    [ "$quelle" != - ] || fehler "$(txt '%s wird nicht mitgesichert' "$1")"
+    pfade=(); for p in "${@:4}"; do if [[ "$p" == /* ]]; then pfade+=("${p%/}"); else p="${p%/}"; p="${p#.}"; pfade+=("$heim${p:+/${p#/}}"); fi; done
+    ziel_da "$2"
+    # Ohne Eingabe: Die einer SSH-Verbindung ohne Terminal darf der Systembus auf Fedora nicht weiterreichen (SELinux)
+    wohin="$(sandbox sicherung-abfrage "$LIB/dienst.sh" ausgeben "$2" "$quelle" "$3" "${pfade[@]}" < /dev/null | empfangen "$1")" || fehler "$(txt 'Nicht alles hat geklappt. Was ankam, liegt in %s' "${wohin:-?}")"
+    sag 'Zurückgeholt nach %s, die Dateien gehören %s.' "$wohin" "$1" ;;
   telegram-speichern)
     read -r token; read -r chat
     [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ && "$chat" =~ ^-?[0-9]+$ ]] || fehler "$(txt 'ungültige Angaben')"
@@ -333,5 +364,5 @@ case "$was" in
     helfer_intern intern-loesen || fehler "$(txt 'Das Archiv wird noch benutzt')"
     sag 'Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt.' ;;
   deinstallieren) exec "$LIB/deinstallieren.sh" "$@" ;;
-  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
