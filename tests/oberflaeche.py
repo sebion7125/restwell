@@ -133,6 +133,20 @@ pruefe(f"Mitsichern ruft {gerufen}", gerufen == [("benutzer-neu", "anna")])
 QTest.qWait(200)
 oberflaeche.skript = echt
 
+# Gesperrt: Der Knopf erklärt es nur, und vor dem Rückgängigmachen wird gewarnt, Vorgabe ist Nein
+gezeigt, rufe, echt, MB = [], [], oberflaeche.skript, oberflaeche.QMessageBox
+alt_box = MB.information, MB.warning
+MB.information = staticmethod(lambda *a: gezeigt.append(a[2]))
+MB.warning = staticmethod(lambda *a: gezeigt.append(a[2]) or a[4])
+oberflaeche.skript = lambda e, *a, **k: rufe.append(a) or oberflaeche.Befehl(e, "/bin/true")
+f.zurueck.drehen.click()
+f.zurueck.zurueck_befehl = "zurueckdrehen-rueckgaengig"
+f.zurueck.zurueck_aendern()
+pruefe(f"Zurückdrehen gesperrt, Rückgängig mit Warnung: {gezeigt}", "vorübergehend gesperrt" in gezeigt[0] and "experimentell" in gezeigt[1] and rufe == [] and f.zurueck.drehen.isEnabled())
+MB.information, MB.warning = alt_box
+oberflaeche.skript = echt
+f.zurueck.lage_zeigen()
+
 # Einstellungen zurückdrehen: Nichts ist vorher angekreuzt, Daten werden angekündigt, der Plan ist gültig
 import zurueckdrehen  # noqa: E402
 stand = {"id": "a" * 64, "time": JETZT + "+01:00", "hostname": "x", "tags": ["home"]}

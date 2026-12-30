@@ -1450,8 +1450,8 @@ class Zurueckholen(QWidget):
         self.zurueck_weg = QPushButton()
         self.zurueck_weg.clicked.connect(self.zurueck_aendern)
         u.addWidget(self.zurueck_weg)
-        self.drehen = QPushButton(txt("Einstellungen zurückdrehen ..."))
-        self.drehen.clicked.connect(self.zurueckdrehen)
+        self.drehen = QPushButton(txt("Warum gesperrt? ..."))
+        self.drehen.clicked.connect(self.gesperrt)      # sonst self.zurueckdrehen
         u.addWidget(self.drehen)
         v.addLayout(u)
         self.lage_zeigen()
@@ -1477,20 +1477,19 @@ class Zurueckholen(QWidget):
         self.ziel.setEnabled(not self.halter)
         self.oeffnen.setText(txt("Schließen") if self.halter else txt("Öffnen"))
         self.holen.setEnabled(bool(self.offen and self.baum.selectedItems()) and not self.holt)
-        self.drehen.setEnabled(bool(self.offen and self.stand.currentData()) and self.quelle.currentData() in ("home", "cloud") and not self.holt)
-        self.drehen.setToolTip("" if self.drehen.isEnabled() else txt("Zuerst eine Sicherung öffnen und bei „Was“ das Home wählen."))
 
     def lage_zeigen(self):
         w = zurueckdrehen.lage()
-        self.lage.setText(zurueckdrehen.lage_text(w) or txt("Programme oder den Desktop auf die Einstellungen eines früheren Tages bringen:"))
+        self.lage.setText(zurueckdrehen.lage_text(w) or txt("Einstellungen zurückdrehen ist vorübergehend gesperrt."))
         art = {"wartet": (txt("Verwerfen"), "zurueckdrehen-verwerfen"), **dict.fromkeys(("eingespielt", "aufgegeben"), (txt("Rückgängig ..."), "zurueckdrehen-rueckgaengig"))}.get(w["lage"] if w else "")
         self.zurueck_befehl = art[1] if art else ""
         self.zurueck_weg.setText(art[0] if art else "")
         self.zurueck_weg.setVisible(bool(art))
 
     def zurueck_aendern(self):
-        if self.zurueck_befehl == "zurueckdrehen-rueckgaengig" and QMessageBox.question(
-                self, txt("Rückgängig"), txt("Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?")) != QMessageBox.StandardButton.Yes:
+        ja, nein = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        if self.zurueck_befehl == "zurueckdrehen-rueckgaengig" and QMessageBox.warning(self, txt("Rückgängig"), zurueckdrehen.WARNUNG + "\n\n" + txt(
+                "Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?"), ja | nein, nein) != ja:
             return
 
         def fertig(rc, _, fehler):
@@ -1498,6 +1497,9 @@ class Zurueckholen(QWidget):
                 QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:])
             self.lage_zeigen()
         skript(self, self.zurueck_befehl).fertig.connect(fertig)
+
+    def gesperrt(self):
+        QMessageBox.information(self, txt("Einstellungen zurückdrehen"), zurueckdrehen.GESPERRT)
 
     def zurueckdrehen(self):
         """Alles, was der Stand an Einstellungen enthält, über die offene Sitzung lesen, dann auswählen lassen"""

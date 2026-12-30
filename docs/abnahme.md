@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 30.12.2026, Testversion 31. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 30.12.2026, Testversion 32. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -25,6 +25,13 @@ auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
   mit welcher Testversion ist nicht festgehalten)
 
 ## Nachgestellt
+Sperre des Zurückdrehens mit Testversion 32, frische VMs mit Ubuntu 26.04 und Fedora 44, `tests/vm/zurueckdrehen-gesperrt.sh`, ohne Fehler:
+- Update von Testversion 31, nachdem etwas zurückgedreht war: bleibt so, Neues wird abgelehnt, Rückgängig mit Neustart geht
+- Update, während etwas vorgemerkt war: Der Neustart führt es nicht aus und sagt es. Danach eine tägliche Sicherung ohne Fehler
+- „Alles entfernen“ lässt die beiseitegelegten WLAN-Einstellungen stehen, Passwort und Einstellungen sind weg, Neuinstallation geht
+- Nur mit einer Attrappe: Knopf und Warnung in der Oberfläche. Nur im Einzeltest: Ein angefangener Austausch wird zu Ende gebracht
+- Nicht geprüft: die übrigen vier Distributionen. `tests/vm/zurueckdrehen.sh` gilt nur bis Testversion 31
+
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
 
 Alle Distributionen mit Zwischenständen von Testversion 21 und 22, je eine frische virtuelle Maschine, `tests/vm/distribution.sh` und

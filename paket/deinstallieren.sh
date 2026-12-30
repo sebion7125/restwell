@@ -32,7 +32,7 @@ abbruch() {   # noch ist nichts entfernt: Zeitgeber wieder einschalten
 rest() { sag 'Nicht ganz entfernt: %s' "$1" >&2; REST=1; }
 
 main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unterwegs selbst
-  local art="${1:-}" geheim="" soll="" z was archiv=""
+  local art="${1:-}" geheim="" soll="" z was archiv="" aufgehoben=""
   AN=(); REST=""
   [[ "$art" =~ ^(behalten|alles)$ ]] || { echo "deinstallieren.sh behalten|alles" >&2; exit 2; }
 
@@ -77,7 +77,10 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     if [ -n "$archiv" ]; then chown -hR root:root "$archiv" || rest "$archiv"; fi
     rm -rf --one-file-system /var/lib/sicherung/{status,cache,probe,rclone,anzeige} || rest /var/lib/sicherung
     if [ -z "$archiv" ]; then rmdir /var/lib/sicherung || rest /var/lib/sicherung; fi
-    rm -rf --one-file-system /etc/sicherung || rest /etc/sicherung
+    if [ -e /etc/sicherung/zurueck-stand.json ]; then      # Was beim Zurückdrehen beiseitegelegt wurde, gibt es vielleicht nur noch dort
+      find /etc/sicherung -xdev -mindepth 1 -maxdepth 1 ! -name zurueck ! -name zurueck-stand.json -exec rm -rf --one-file-system {} + || rest /etc/sicherung
+      aufgehoben=1
+    else rm -rf --one-file-system /etc/sicherung || rest /etc/sicherung; fi
     userdel sicherung || rest "sicherung"
   fi
   if getent passwd sicherung-bot >/dev/null; then userdel sicherung-bot || rest "sicherung-bot"; fi
@@ -87,6 +90,10 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     /usr/local/sbin/sicherung-verwalten /usr/local/sbin/sicherung-helfer || rest /usr/local
   rm -rf --one-file-system /usr/local/lib/sicherung || rest /usr/local/lib/sicherung
   if [ -n "$archiv" ]; then sag 'Das Archiv auf der Systemplatte bleibt: %s (nur mit sudo lesbar)' "$archiv"; fi
+  if [ -n "$aufgehoben" ]; then
+    sag 'Du hast mit Restwell Einstellungen zurückgedreht. Die vorigen bleiben deshalb aufgehoben, auch mögliche WLAN- und VPN-Passwörter: in %s (nur mit sudo lesbar) und in deinem Home unter %s. Brauchst du sie nicht mehr, kannst du beide Ordner löschen.' \
+      /etc/sicherung .local/state/sicherung/zurueck
+  fi
   [ -z "$REST" ]
 }
 main "$@"; exit

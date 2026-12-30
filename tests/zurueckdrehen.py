@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -196,4 +197,18 @@ S = [{"id": i, "time": f"2026-12-{t}+01:00", "hostname": h, "tags": [g]} for i, 
     ("h1", "10T05:00:00.123456789", "a", "home"), ("s1", "10T05:01:00", "a", "system"), ("s2", "10T05:00:30", "b", "system"), ("s3", "12T05:01:00", "a", "system"), ("h2", "14T05:00:00", "a", "home"),
     ("h0", "01T05:00:00", "a", "home"))]
 gleich("Systemteil", [z.systemstand(S, i) for i in ("h1", "h2", "h0")], ["s1", "s3", ""])
+
+# Gesperrt: Vorgemerktes wird nicht mehr ausgeführt, Angefangenes und Rückgängig dagegen schon
+T = tempfile.mkdtemp()
+z.MARKE_ORT, z.MARKE, z.LAGE = T, T + "/wartet", T + "/stand.json"
+for richtung, versuche, getauscht, danach in (("vor", 0, [], "gesperrt"), ("vor", 1, ["vor"], "eingespielt"), ("zurueck", 0, ["zurueck"], "zurueck")):
+    laeufe = []
+    z.tauschen_lassen = lambda w, r, _l=laeufe: _l.append(r) or ""
+    leg(z.MARKE, json.dumps({"benutzer": "x", "orte": {"home": "/x"}, "versuche": versuche, "richtung": richtung, "namen": ["Kate"], "stand": "1.1."}))
+    z.start()
+    gleich(f"Sperre: {richtung}, {versuche} Versuche", (laeufe, z.lage()["lage"], os.path.exists(z.MARKE)), (getauscht, danach, False))
+    gleich("Meldung sagt es", "vorübergehend gesperrt" in z.lage_text(z.lage()), danach == "gesperrt")
+shutil.rmtree(T)
+aus = subprocess.run([sys.executable, z.HIER, "fragen", "x"], capture_output=True, text=True, check=False)
+gleich("Im Terminal gesperrt", (aus.returncode, aus.stderr.strip()), (1, z.GESPERRT))
 print(f"alles in Ordnung, {n} Abbrüche an jeder Stelle")

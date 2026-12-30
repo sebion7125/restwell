@@ -1,5 +1,14 @@
 # Änderungen
 
+## Fassung 19 (Testversion 32)
+- Wichtig: „Einstellungen zurückdrehen“ ist vorübergehend gesperrt. Damit ließen sich Desktop und Programme auf den Stand eines früheren Tages
+  bringen. Bei der Prüfung fanden sich Fehler, durch die dabei in seltenen Fällen Dateien verloren gehen können. Die Funktion wird überarbeitet und
+  kommt mit einer späteren Version zurück. Das Sichern und das Zurückholen von Dateien in einen neuen Ordner sind davon nicht betroffen
+- Hattest du so etwas für den nächsten Neustart vorgemerkt, wird es nicht mehr ausgeführt, und Restwell sagt es dir. Was du schon zurückgedreht
+  hast, bleibt, und „Rückgängig“ geht weiterhin. Davor warnt Restwell jetzt deutlich, dass die Funktion experimentell ist
+- Behoben: Hast du Restwell samt allen Einstellungen entfernt, wurden auch die WLAN-, VPN- und Druckereinstellungen gelöscht, die beim
+  Zurückdrehen beiseitegelegt worden waren. Sie bleiben jetzt erhalten, und Restwell sagt dir, wo sie liegen
+
 ## Fassung 19 (Testversion 31)
 - Wichtig, behoben: Hast du mit Testversion 30 einen anderen Benutzer des Rechners mitgesichert, kamen seine Dokumente, Bilder und sein
   Schreibtisch auch dann in die Cloud, wenn deine eigenen dort gar nicht liegen. Jetzt geht von ihm nur in die Cloud, was auch von dir dorthin

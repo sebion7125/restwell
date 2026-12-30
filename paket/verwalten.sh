@@ -339,7 +339,7 @@ case "$was" in
   zurueckdrehen-liste)
     [[ "${2:-}" =~ ^([0-9a-f]{8,64})?$ ]] || fehler "$(txt 'ungültige Kennung')"
     ziel_da "${1:-}"; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-liste "$1" ${2:+"$2"} < /dev/null ;;
-  zurueckdrehen-holen) ziel_da "${1:-}"; zurueck_holen "$1" ;;
+  zurueckdrehen-holen) fehler "$(python3 -I "$LIB/zurueckdrehen.py" gesperrt)" ;;      # sonst ziel_da "${1:-}"; zurueck_holen "$1"
   zurueckdrehen-rueckgaengig) python3 -I "$LIB/zurueckdrehen.py" rueckgaengig; sag 'Vorgemerkt. Der nächste Neustart macht es rückgängig.' ;;
   zurueckdrehen-verwerfen) python3 -I "$LIB/zurueckdrehen.py" verwerfen; sag 'Die Vormerkung ist verworfen.' ;;
   benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;

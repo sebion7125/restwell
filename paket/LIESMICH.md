@@ -384,6 +384,10 @@ Einer verwaltet die Sicherung für alle. Andere Benutzer werden nur mitgesichert
 
 ## Einstellungen zurückdrehen
 
+**Vorübergehend gesperrt.** Bei der Prüfung fanden sich Fehler, durch die in seltenen Fällen Dateien verloren gehen können. Die Funktion ist
+experimentell und wird überarbeitet. Was schon zurückgedreht ist, bleibt und lässt sich weiter rückgängig machen. Mach vorher eine Sicherung. Der
+Rest dieses Abschnitts beschreibt, wie es bisher ging.
+
 Bringt den Desktop oder einzelne Programme auf den Stand eines früheren Tages, ohne Dokumente und Bilder anzufassen: unter „Zurückholen“ eine
 Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurückdrehen“. Im Terminal: `sicherung.sh zurueckdrehen`.
 - **Ablauf:** Geholt wird sofort, ausgetauscht beim nächsten Neustart vor der Anmeldung. Bis dahin kannst du es verwerfen

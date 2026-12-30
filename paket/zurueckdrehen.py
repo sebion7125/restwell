@@ -358,6 +358,15 @@ def vormerken(benutzer, text, ort_home, ort_system):
         subprocess.run([sys.executable, "-I", HIER, "aufraeumen", w["orte"].get(art, leer)], check=False, stderr=subprocess.DEVNULL, **als(benutzer if art == "home" else ""))
 
 
+# Gesperrt, bis der Austausch umgebaut ist. verwalten.sh lehnt das Holen ab, start() führt nichts Vorgemerktes mehr aus
+GESPERRT = txt("Das Zurückdrehen von Einstellungen ist vorübergehend gesperrt. Bei der Prüfung fanden sich Fehler, durch die in seltenen Fällen Dateien verloren gehen "
+               "können. Es kommt mit einer späteren Version überarbeitet zurück. Deine Sicherungen sind davon nicht betroffen. Einzelne Dateien und Ordner bekommst du "
+               "weiterhin unter „Zurückholen“, sie landen in einem neuen Ordner.")
+WARNUNG = txt("⚠️ Diese Funktion ist experimentell. Probleme sind nicht auszuschließen, bis hin zum Verlust von Dateien. Das gilt besonders, wenn ein Programm während des "
+              "Austauschs in seine Dateien schreibt, wenn Dateien an einer anderen Stelle einen zweiten Namen haben (Hardlinks) oder wenn in den Ordnern etwas "
+              "eingehängt ist. Mach vorher eine Sicherung („Jetzt sichern“).")
+
+
 def rueckgaengig():
     w = lesen(LAGE)
     if os.path.exists(MARKE) or not w or w["lage"] not in ("eingespielt", "aufgegeben"):
@@ -404,6 +413,11 @@ def start():
     """Vom Dienst vor der Anmeldung. Ganz oder gar nicht: Scheitert ein Teil, geht auch der andere zurück"""
     w = lesen(MARKE)
     if not w:
+        return
+    if w["richtung"] == "vor" and not w["versuche"]:      # Vor der Sperre vorgemerkt, noch nichts ausgetauscht. Angefangenes wird dagegen zu Ende gebracht
+        os.unlink(MARKE)
+        ordner_sichern(MARKE_ORT)
+        lage_schreiben("gesperrt", w)
         return
     w["versuche"] += 1
     if w["versuche"] > 3:      # Die Anmeldung soll nicht bei jedem Start darauf warten
@@ -458,6 +472,7 @@ def lage_text(w):
             "eingespielt": txt("Zurückgedreht: {0} (Stand vom {1})"), "zurueck": txt("Rückgängig gemacht: {0} (Stand vom {1})"),
             "gescheitert": txt("Das Zurückdrehen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"),
             "aufgegeben": txt("Das Zurückdrehen wurde nach drei Versuchen aufgegeben, vielleicht ist nur ein Teil ausgetauscht. Mit „Rückgängig“ wird alles wie vorher: {0} (Stand vom {1})"),
+            "gesperrt": txt("Nicht zurückgedreht, es ist alles wie vorher: {0} (Stand vom {1})") + "\n" + GESPERRT.replace("{", "{{").replace("}", "}}"),
             "unfertig": txt("Das Zurückdrehen ist nicht fertig, der nächste Neustart versucht es noch einmal: {0} (Stand vom {1})")}[w["lage"]].format(was, w["stand"]) \
         + (f"\n{w['grund']}" if w["grund"] else "")
 
@@ -590,7 +605,11 @@ def main():
         elif was == "verwerfen":
             verwerfen()
         elif was == "fragen" and len(rest) == 1:
-            fragen(rest[0])
+            sys.exit(GESPERRT)      # sonst fragen(rest[0])
+        elif was == "gesperrt":
+            print(GESPERRT)
+        elif was == "warnung":
+            print(WARNUNG)
         elif was == "neues":
             neues((rest or [""])[0])
         elif was == "lage":

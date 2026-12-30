@@ -2,6 +2,15 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 32)
+- Important: “Turn back settings” is temporarily locked. It allowed you to return the desktop and programs to the state of an earlier day. Reviews
+  found errors that can cause files to be lost in rare cases. The feature is being reworked and will return in a later version. Backing up and
+  restoring files to a new folder are not affected
+- If you had scheduled this for the next restart, it will no longer be carried out, and Restwell tells you so. What you have already turned back
+  stays, and “Undo” still works. Restwell now clearly warns you beforehand that the feature is experimental
+- Fixed: If you removed Restwell including all settings, the Wi-Fi, VPN and printer settings that had been set aside when turning back were deleted
+  as well. They are now kept, and Restwell tells you where they are
+
 ## Fassung 19 (Testversion 31)
 - Important, fixed: If you used test version 30 to back up another user of the computer, their documents, pictures and desktop also went to the
   cloud when your own do not. Now only those of their folders go to the cloud that go there from your home as well. Restwell does not change your

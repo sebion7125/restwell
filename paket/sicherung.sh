@@ -65,7 +65,7 @@ Mit deinem Linux-Passwort:
   sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben
   sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen
                                PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus "liste"
-  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen
+  sicherung.sh zurueckdrehen [ZIEL]           vorübergehend gesperrt: Einstellungen auf einen früheren Stand bringen
   sicherung.sh zurueckdrehen-rueckgaengig     das letzte Zurückdrehen rückgängig machen
   sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde
   sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)
@@ -787,7 +787,14 @@ case "${1:-}" in
   zurueckdrehen-liste) mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-liste "${2:-$(standard_ziel)}" "${3:-}" ;;      # für die Auswahl
   zurueckdrehen-holen) [ "${3:-}" != offen ] || { mit_passwort "$1" "$2"; exit; }      # die Oberfläche hat das Archiv gerade offen
     mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-holen "${2:-$(standard_ziel)}" ;;      # Plan auf stdin
-  zurueckdrehen-rueckgaengig|zurueckdrehen-verwerfen) mit_passwort "$1" ;;
+  zurueckdrehen-rueckgaengig)
+    if [ -t 0 ]; then      # die Oberfläche fragt selbst
+      python3 -I "$LIB/zurueckdrehen.py" warnung
+      read -rp "$(txt 'Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?') [j/N] " a
+      [[ "$a" =~ ^[JjYy] ]] || { sag 'Nichts geändert.'; exit 1; }
+    fi
+    mit_passwort "$1" ;;
+  zurueckdrehen-verwerfen) mit_passwort "$1" ;;
   benutzer)   benutzer_zeigen ;;
   benutzer-neu) [ $# -eq 2 ] || hilfe
     if [ -t 0 ]; then

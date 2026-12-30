@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 30 Dec 2026, test version 31. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 30 Dec 2026, test version 32. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -25,6 +25,13 @@ on a desktop with several drives, details below.
   recorded)
 
 ## Simulated
+Locking “turn back settings” in test version 32, fresh VMs with Ubuntu 26.04 and Fedora 44, `tests/vm/zurueckdrehen-gesperrt.sh`, no errors:
+- Update from test version 31 after something was turned back: it stays, new attempts are refused, undo with a restart works
+- Update while something was scheduled: the restart does not carry it out and says so. Afterwards a daily backup without errors
+- “Remove everything” keeps the Wi-Fi settings that were set aside, password and settings are gone, reinstalling works
+- Only with a dummy: button and warning in the interface. Only in a unit test: an exchange that has already begun is completed
+- Not checked: the other four distributions. `tests/vm/zurueckdrehen.sh` only applies up to test version 31
+
 Desktop: drives D and H with VeraCrypt, F with ext4, cloud over SFTP.
 
 All distributions with interim builds of test versions 21 and 22, each in a fresh virtual machine, `tests/vm/distribution.sh` and
