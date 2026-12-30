@@ -74,8 +74,12 @@ Test version 32 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, 
   goes away, and undo restores both. If `.config` is a link into the documents, the swap is refused and nothing changes there
 - Found and fixed: On Ubuntu 24.04 the backup right after formatting an external drive failed because the drive was taken for encrypted.
   Measured there: before in 25 of 25 attempts, afterwards in none of 25
-- `tests/zurueckdrehen.py` now interrupts at 1881 points, also while the result is being recorded, while kept files are moved across and after a
+- `tests/zurueckdrehen.py` now interrupts at 1944 points, also while the result is being recorded, while kept files are copied and after a
   program has deleted files
+- Changed after this run, not repeated on the six systems: everything in a program folder that is missing in the snapshot now stays there as a
+  copy, including what was added later, and the previous state is kept in full. Stricter checks of what did not exist back then and of the end
+  of the backed-up system settings. So far only checked with simulated data
+- Duration of the copy on the drive of a VM: 40,000 small files and 1.2 GB in large ones about 4.5 seconds. Not measured on a spinning hard drive
 - Only checked with simulated data (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): damaged system settings, incomplete snapshots, a cloud with
   only some folders, links in the holding area, all of `/home` as a source, repairing a stuck display from test version 31
 - Not tested: the note about incomplete snapshots in the interface, otherwise the same as with test version 31

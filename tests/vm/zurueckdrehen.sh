@@ -42,13 +42,14 @@ P
     systemctl show -p ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic $D | paste -sd ' '; systemctl show -p ActiveEnterTimestampMonotonic systemd-user-sessions ;;
   reihe) d=$(systemctl show -p ExecMainExitTimestampMonotonic --value $D); u=$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-user-sessions); [ "$d" -gt 0 ] && [ "$d" -le "$u" ] && echo "vor der Anmeldung" || echo "falsch: $d $u" ;;
   rechte) echo "$(stat -c '%U %a' $NM/heim.nmconnection) $(stat -c %a $NM) $(find "$H/.config" "$H/.mozilla" ! -user test | wc -l)"; if command -v matchpathcon > /dev/null; then matchpathcon -V $NM $NM/heim.nmconnection "$H/.config/kwinrc"; else echo verified; fi ;;
-  langsam) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^    os.rename(von, nach)$/    os.rename(von, nach); time.sleep(2)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(2)' $LIB/zurueckdrehen.py; sync ;;
+  langsam) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^    umbenennen(von, nach)$/    umbenennen(von, nach); time.sleep(2)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(2)' $LIB/zurueckdrehen.py; sync ;;
   haengt) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^def tauschen(ort, richtung):$/&\n    time.sleep(1000)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(1000)' $LIB/zurueckdrehen.py; sync ;;
   echt) cp -p /root/echt.py $LIB/zurueckdrehen.py; sync ;;
   los) systemctl start --no-block $D; systemctl start --no-block sicherung-taeglich sicherung-system sicherung-status datensicherung-auftrag@bericht; sleep "$2"; stand; systemctl is-active $D
     echo "Sicherungen: $(systemctl is-active sicherung-taeglich sicherung-system sicherung-status sicherung-bericht | paste -sd ' ')" ;;
   ausschliessen) als 'echo wichtig > .config/kate/nurhier'; printf '%s\n' "$H/.config/kwinrules*" "$H/.config/kate/nurh*" >> /etc/sicherung/ausschluss.txt; systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
     als 'rm -f .config/kate/dazu; echo heute > .config/kate/dazu2'; sed -i '/kwinrules/d; /nurh/d' /etc/sicherung/ausschluss.txt ;;
+  loeschen) als 'rm .config/kate/nurhier .config/kate/dazu2' ;;
   umlenken) als 'mv .config Dokumente/echt; ln -s Dokumente/echt .config; for f in kwinrc katerc kate/x; do echo brief > Dokumente/echt/$f; done' ;;
   umgelenkt) als 'cat Dokumente/echt/{kwinrc,katerc,kate/x}; readlink .config' | paste -sd ' ' ;;
   geradeaus) als 'rm .config; mv Dokumente/echt .config' ;;
@@ -99,7 +100,7 @@ soll "noch nichts geändert" "$(t stand)" "$HEUTE"; soll "zweimal vormerken geht
 soll "verwerfen" "$(t verwerfen; t lage)" "Marke weg"; soll "wieder vormerken" "$(t nochmal)" "rc 0"
 neustart
 a="$(t stand)"; soll "ausgetauscht, Dokumente nicht" "$a" "$DAMALS"; soll "Systemteil" "$a" damals-netz; a="$(t drin)"
-if [[ "$a" == *dazu* || "$a" != *x* ]]; then echo "FEHLER  später Dazugekommenes im Programmordner: $a"; rc=1; else echo "ok      später Dazugekommenes im Programmordner ist weg"; fi
+soll "Dazugekommenes im Programmordner bleibt, einzelne Datei des Desktops nicht" "$a" "dazu x"; soll "das steht auch da" "$(t lage)" "bleiben wie sie sind"
 soll "Meldung" "$(t lage)" "Zurückgedreht: KDE Plasma"; soll "Reihenfolge" "$(t reihe)" "vor der Anmeldung"; a="$(t rechte)"; soll "Rechte" "$a" "root 600 700 0"; soll "Kennzeichen" "$a" verified
 soll "Zwischenordner nicht im Archiv" "$(t sichern)" 0
 soll "rückgängig vormerken" "$(t weg)" "macht es rückgängig"; neustart
@@ -121,8 +122,8 @@ t echt; soll "danach rückgängig" "$(t weg)" "macht es rückgängig"; neustart;
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"
 soll "Einstellung war ausgeschlossen: sichern" "$(t ausschliessen)" success; soll "vormerken" "$(t holen)" "Bereit. "; soll "sie bleibt, und das steht da" "$(t lage)" "bleiben wie sie sind"
-neustart; a="$(t drin)"; soll "im Programmordner bleibt das Ausgeschlossene" "$a" "nurhier x"; [[ "$a" != *dazu2* ]] || { echo "FEHLER  noch da: $a"; rc=1; }
-soll "auch das wird rückgängig" "$(t weg)" "macht es rückgängig"; neustart; soll "Programmordner wie vorher" "$(t drin)" "dazu2 nurhier x"; soll "noch einmal vormerken" "$(t holen)" "Bereit. "
+neustart; a="$(t drin)"; soll "im Programmordner bleibt das Ausgeschlossene" "$a" ".config/kwinrulesrc .config/kate: dazu2 nurhier x"; t loeschen
+soll "auch das wird rückgängig" "$(t weg)" "macht es rückgängig"; neustart; soll "danach Gelöschtes ist wieder da" "$(t drin)" "dazu2 nurhier x"; soll "noch einmal vormerken" "$(t holen)" "Bereit. "
 t umlenken; neustart; soll "Verknüpfung auf Dokumente: abgelehnt" "$(t lage)" "Verknüpfung auf einen anderen Ordner"; soll "Dokumente unberührt" "$(t umgelenkt)" "brief brief brief Dokumente/echt"
 soll "keine Vormerkung übrig" "$(t lage)" "Marke weg"; t geradeaus
 echo "ENDE rc $rc"; exit "$rc"

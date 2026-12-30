@@ -8,8 +8,12 @@ Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen
   Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab und prüft es direkt vor dem Austausch noch einmal
 - Wichtig, behoben: Einstellungen, die im gewählten Sicherungsstand fehlten, nahm Restwell beim Zurückdrehen des Desktops weg. Sie können dort
   aber auch fehlen, weil der Stand unvollständig war oder du sie von der Sicherung ausgeschlossen hattest. Jetzt gehen sie nur weg, wenn
-  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Das gilt auch für einzelne Dateien in einem Programmordner. Vor
-  unvollständigen Ständen warnt es
+  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Vor unvollständigen Ständen warnt es
+- Wichtig, behoben: Beim Zurückdrehen eines Programms verschwanden Dateien aus seinem Ordner, die im gewählten Sicherungsstand fehlten,
+  zum Beispiel weil sie nie gesichert wurden. Jetzt bleiben sie dort. Auch was du seitdem dazu angelegt hast, bleibt also liegen
+- Das Rückgängigmachen bringt alles genau so wieder, wie es vor dem Zurückdrehen war, auch wenn ein Programm danach Dateien löscht oder
+  ändert. Nur bei sehr großen Datenmengen in einem Programmordner sind die Dateien, die im Sicherungsstand fehlten, zwar vor dem Löschen
+  geschützt, nicht aber vor späteren Änderungen
 - Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
   schon passiert, bringt dieses Update die Anzeige in Ordnung
 - Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er
@@ -19,7 +23,7 @@ Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen
 - Behoben: Die Warnung „mit Daten“ beim Zurückdrehen richtete sich nur danach, was damals im Programmordner lag. Jetzt zählt auch, was seitdem
   dazukam
 - Behoben: Waren gesicherte WLAN-, VPN- oder Druckereinstellungen beschädigt, fiel das beim Zurückdrehen nicht auf. Jetzt bricht Restwell ab,
-  bevor sich etwas ändert
+  bevor sich etwas ändert, auch wenn nur das Ende der gesicherten Daten fehlt
 - Behoben: Eine Sicherung, die der Rechner beim Start nachholt, wartet jetzt, bis der Austausch der Einstellungen fertig ist
 - Behoben: Hast du eine externe Platte neu eingerichtet und sofort darauf gesichert, konnte Restwell sie kurz für verschlüsselt halten und
   nach einem Passwort fragen, das es gar nicht gab. Jetzt wartet es, bis das System die neue Platte kennt

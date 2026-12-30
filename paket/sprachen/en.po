@@ -3601,6 +3601,10 @@ msgid "Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht."
 msgstr "{0} is missing from the staging folder. Nothing was swapped."
 
 #: zurueckdrehen.py
+msgid "{0} fehlt in diesem Sicherungsstand und lässt sich nicht kopieren, vermutlich gehört es einem anderen Benutzer. Es wurde nichts ausgetauscht."
+msgstr "{0} is missing in this snapshot and cannot be copied, it probably belongs to another user. Nothing was swapped."
+
+#: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
 msgstr "Scheduled, will be swapped at the next restart: {0} (snapshot of {1})"
 

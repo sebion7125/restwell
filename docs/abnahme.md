@@ -73,8 +73,13 @@ Testversion 32 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44,
   und dort ändert sich nichts
 - Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
   galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25
-- `tests/zurueckdrehen.py` bricht jetzt an 1881 Stellen ab, auch beim Vermerken des Ergebnisses, beim Umhängen von Behaltenem und nachdem ein
+- `tests/zurueckdrehen.py` bricht jetzt an 1944 Stellen ab, auch beim Vermerken des Ergebnisses, beim Kopieren von Behaltenem und nachdem ein
   Programm Dateien gelöscht hat
+- Nach diesem Durchlauf geändert, die sechs Systeme sind damit nicht wiederholt: Alles, was in einem Programmordner im Stand fehlt, bleibt dort
+  jetzt als Kopie, also auch später Dazugekommenes, und das Bisherige bleibt vollständig aufgehoben. Strengere Prüfung, was es damals nicht gab,
+  und des Endes der gesicherten Systemeinstellungen. Bisher nur mit nachgestellten Daten geprüft
+- Dauer der Kopie auf der Platte einer VM: 40.000 kleine Dateien und 1,2 GB in großen rund 4,5 Sekunden. Auf einer Festplatte mit
+  Drehteller nicht gemessen
 - Nur mit nachgestellten Daten geprüft (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): beschädigte Systemeinstellungen, unvollständige Stände,
   eine Cloud mit nur einzelnen Ordnern, Verknüpfungen in der Ablage, ganz `/home` als Quelle, die Reparatur einer hängenden Anzeige aus
   Testversion 31

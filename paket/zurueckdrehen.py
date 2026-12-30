@@ -7,18 +7,22 @@ laufende Desktop alles gleich wieder. Der Zwischenordner liegt auf demselben Dat
   alt/            wohin das Bisherige beim Austausch wandert
   spaeter/        was erst nach dem Austausch entstand und beim Rückgängigmachen im Weg war
   beginn.json     was es vor dem Austausch gab. Entsteht unmittelbar davor
-  behalten.json   was in den ausgetauschten Ordnern an seinem Platz bleibt, weil es im Archiv fehlt, ohne dass feststeht, warum
+  behalten.json   was im Archiv fehlt, ohne dass feststeht, warum. Davon kommt vor dem Austausch eine Kopie nach neu
   richtung        vor oder zurueck
   ergebnis.json   steht erst da, wenn alles fertig ist
 
 Jeder Schritt ist ein Umbenennen, das ganz oder gar nicht geschieht. Aus dem, was da ist, geht hervor, was schon erledigt ist. Deshalb darf
 der Austausch an jeder Stelle abbrechen, auch durch Stromausfall: Noch einmal starten setzt ihn fort."""
+import ctypes
+import errno
+import fcntl
 import fnmatch
 import json
 import os
 import pwd
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -60,11 +64,80 @@ def lesen(pfad, vorgabe=None):
         return vorgabe
 
 
+def umbenennen(von, nach):
+    """Wie os.rename, überschreibt aber nie etwas, auch nichts, das erst in diesem Augenblick entsteht (renameat2 mit RENAME_NOREPLACE)"""
+    try:
+        if not ctypes.CDLL(None, use_errno=True).renameat2(-100, os.fsencode(von), -100, os.fsencode(nach), 1):
+            return
+        nr = ctypes.get_errno()
+    except AttributeError:
+        nr = errno.ENOSYS
+    if nr in (errno.ENOSYS, errno.EINVAL) and not os.path.lexists(nach):      # Das Dateisystem kann es nicht, zum Beispiel NFS
+        os.rename(von, nach)
+    elif nr in (errno.ENOSYS, errno.EINVAL, errno.EEXIST):
+        raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(nach))
+    else:
+        raise OSError(nr, os.strerror(nr), von)
+
+
 def verschieben(von, nach):
     os.makedirs(os.path.dirname(nach), mode=0o700, exist_ok=True)
-    os.rename(von, nach)
+    umbenennen(von, nach)
     ordner_sichern(os.path.dirname(nach))
     ordner_sichern(os.path.dirname(von))
+
+
+KOPIE_MAX, KOPIE_ZEIT = 200_000_000, 8      # Bytes und Sekunden, denn so lange wartet die Anmeldung
+
+
+def kopieren(paare):
+    """[(von, nach)] mit allem darunter. Kleines zuerst als echte Kopie. Was die Grenzen sprengt, wird ein zweiter Name für dieselbe Datei
+    (Hardlink): Das schützt noch vor dem Löschen, nicht mehr vor dem Ändern"""
+    dateien, ordner, offen = [], [], list(paare)
+    while offen:
+        von, nach = offen.pop()
+        s = os.lstat(von)
+        if stat.S_ISDIR(s.st_mode):
+            os.mkdir(nach, 0o700)
+            ordner.append((von, nach, s))
+            offen += [(os.path.join(von, n), os.path.join(nach, n)) for n in os.listdir(von)]
+        elif stat.S_ISREG(s.st_mode):
+            dateien.append((von, nach, s))
+        elif stat.S_ISLNK(s.st_mode):
+            os.symlink(os.readlink(von), nach)
+            eigenschaften(von, nach, s)
+        # Anderes (Sockets, Pipes) legen Programme beim Start selbst an
+    ende, rest = time.monotonic() + KOPIE_ZEIT, KOPIE_MAX
+    for von, nach, s in sorted(dateien, key=lambda d: d[2].st_size):
+        zeit = time.monotonic() < ende
+        if zeit and teilen(von, nach):
+            eigenschaften(von, nach, s)
+        elif zeit and s.st_size <= rest:
+            shutil.copyfile(von, nach, follow_symlinks=False)
+            eigenschaften(von, nach, s)
+            rest -= s.st_size
+        else:
+            os.link(von, nach, follow_symlinks=False)
+    for von, nach, s in reversed(ordner):      # Rechte und Zeiten erst, wenn der Inhalt drin ist
+        eigenschaften(von, nach, s)
+
+
+def teilen(von, nach):
+    """Kopie ohne zusätzlichen Platz, das können zum Beispiel btrfs und XFS (FICLONE)"""
+    with open(von, "rb") as a, open(nach, "xb") as b:
+        try:
+            fcntl.ioctl(b.fileno(), 0x40049409, a.fileno())
+            return True
+        except OSError:
+            pass
+    os.unlink(nach)
+    return False
+
+
+def eigenschaften(von, nach, s):
+    if os.geteuid() == 0:
+        os.chown(nach, s.st_uid, s.st_gid, follow_symlinks=False)
+    shutil.copystat(von, nach, follow_symlinks=False)
 
 
 def pfad_gut(p):
@@ -78,7 +151,6 @@ class Austausch:
         if not isinstance(plan, dict) or not os.path.isabs(plan.get("basis", "")) or not all(pfad_gut(p.get("pfad")) for p in plan["punkte"]):
             raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
         self.basis, self.punkte, self.ausschluss = plan["basis"], plan["punkte"], plan.get("ausschluss", "")
-        self.behalten = {}
 
     def wo(self, art, p):
         return os.path.join(self.basis if art == "jetzt" else os.path.join(self.ort, art), p["pfad"])
@@ -122,27 +194,26 @@ class Austausch:
                     aus.append(k)
         return aus
 
-    def umsetzen(self, p, von, nach):
-        """Behaltenes zwischen dem alten und dem neuen Ordner umhängen. Beliebig oft wiederholbar"""
-        ordner = set()
-        for k in self.behalten.get(p["pfad"], []):
-            a, b = os.path.join(self.wo(von, p), k), os.path.join(self.wo(nach, p), k)
-            if not os.path.lexists(a) or os.path.lexists(b) or not os.path.isdir(os.path.dirname(b)):
-                continue
-            oben = [os.path.join(self.wo(art, p), *k.split("/")[:i]) for art in (von, nach) for i in range(k.count("/") + 1)]
-            if any(os.path.islink(o) for o in oben):
-                continue      # führt inzwischen woandershin
-            os.rename(a, b)
-            ordner |= {os.path.dirname(a), os.path.dirname(b)}
-        for o in ordner:      # erst am Ende, einzeln dauerte es bei vielen Dateien zu lange. Jedes Umbenennen ist für sich ganz oder gar nicht
-            ordner_sichern(o)
+    def ergaenzen(self):
+        """Kopien von dem, was bleibt, in das Neue legen, solange noch nichts ausgetauscht ist. Das Bisherige behält alles und kommt beim
+        Rückgängigmachen genau so wieder"""
+        merk = os.path.join(self.ort, "behalten.json")
+        for pfad, namen in lesen(merk, {}).items():      # angefangene Kopien von einem Abbruch
+            for k in namen:
+                rest = os.path.join(self.ort, "neu", pfad, k)
+                if os.path.isdir(rest) and not os.path.islink(rest):
+                    shutil.rmtree(rest)
+                elif os.path.lexists(rest):
+                    os.unlink(rest)
+        behalten = {p["pfad"]: self.zu_behalten(p) for p in self.punkte if p["neu"]}
+        schreiben(merk, json.dumps(behalten))
+        kopieren([(os.path.join(self.basis, pfad, k), os.path.join(self.ort, "neu", pfad, k)) for pfad, namen in behalten.items() for k in namen])
+        os.sync()
 
     def zurueck(self, p):
         jetzt, neu, alt = (self.wo(a, p) for a in ("jetzt", "neu", "alt"))
         if self.vorher[p["pfad"]] and not os.path.lexists(alt):
             return      # Das Bisherige ist schon zurück oder war nie weg. Ohne diese Prüfung ginge es beim Fortsetzen wieder weg
-        if p["neu"] and not os.path.lexists(neu):
-            self.umsetzen(p, "jetzt", "alt")
         if p["neu"] and not os.path.lexists(neu) and os.path.lexists(jetzt):
             verschieben(jetzt, neu)      # samt allem, was seitdem geändert wurde
         if os.path.lexists(alt):
@@ -179,15 +250,17 @@ class Austausch:
                 if p["neu"] and not os.path.lexists(self.wo("neu", p)):
                     raise Problem(txt("Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht.").format(p["pfad"]))
             self.vorher = {p["pfad"]: os.path.lexists(self.wo("jetzt", p)) for p in self.punkte}
-            schreiben(os.path.join(self.ort, "behalten.json"), json.dumps({p["pfad"]: self.zu_behalten(p) for p in self.punkte if p["neu"]}))
+            try:
+                self.ergaenzen()
+            except PermissionError as x:
+                raise Problem(txt("{0} fehlt in diesem Sicherungsstand und lässt sich nicht kopieren, vermutlich gehört es einem anderen Benutzer. Es wurde nichts ausgetauscht.")
+                              .format(x.filename)) from x
             schreiben(beginn, json.dumps(self.vorher))
-        self.behalten = lesen(os.path.join(self.ort, "behalten.json"), {})
         grund = ""
         if self.richtung() == "vor":
             try:
                 for p in self.punkte:
                     self.vor(p)
-                    self.umsetzen(p, "alt", "jetzt")
                 self.fertig("vor")
                 return True
             except (OSError, Problem) as x:
@@ -203,6 +276,9 @@ class Austausch:
             pass
         self.fertig("zurueck", grund)
         return not grund
+
+    def bleibt(self):
+        return any(lesen(os.path.join(self.ort, "behalten.json"), {}).values())
 
     def fertig(self, richtung, grund=""):
         schreiben(os.path.join(self.ort, "ergebnis.json"), json.dumps({"richtung": richtung, "grund": grund, "zeit": time.time()}))
@@ -328,7 +404,7 @@ def plan_pruefen(text):
         p = json.loads(text)
         gut = (KENNUNG.fullmatch(p["stand"]) and isinstance(p["zeit"], str) and all(isinstance(n, str) and len(n) < 200 for n in p["namen"]) and len(p["namen"]) < 500
                and all(erlaubt(x) for x in p["pfade"] + p["weg"]) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
-               and isinstance(p.get("bleibt", False), bool) and isinstance(p.get("ausschluss", ""), str) and set(p.get("ganz", [])) <= set(p["pfade"]) and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"]))
+               and isinstance(p.get("bleibt", False), bool) and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"]))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -355,7 +431,7 @@ def empfangen(text):
     try:
         if subprocess.run(["tar", "-x", "-p", "-C", ort + "/neu", "--no-same-owner", "--delay-directory-restore"], check=False).returncode:
             raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt."))
-        fertig_machen(ort, heim, p["pfade"], p["weg"], p.get("ganz", []), p.get("ausschluss", ""))
+        fertig_machen(ort, heim, p["pfade"], p["weg"])
     except (OSError, Problem):
         shutil.rmtree(ort, ignore_errors=True)      # nur das eben Geholte, das vorige "Rückgängig" bleibt möglich
         raise
@@ -371,7 +447,8 @@ def aufraeumen(ort):
 
 
 def fertig_machen(ort, basis, pfade, weg, ganz=(), ausschluss=""):
-    """ganz: Pfade, von denen damals alles gesichert wurde, was nicht in ausschluss steht"""
+    """ganz: Pfade, von denen damals nachweislich alles gesichert wurde, was nicht in ausschluss steht. Das geht nur beim Systemteil. Im Home
+    fehlt auch, was in eingehängten Laufwerken lag oder in Containern, und welche es damals gab, steht in keinem Stand"""
     punkte = [{"pfad": x, "neu": True, "ganz": x in ganz} for x in pfade] + [{"pfad": x, "neu": False} for x in weg]
     schreiben(os.path.join(ort, "plan.json"), json.dumps({"basis": basis, "punkte": punkte, "ausschluss": ausschluss}))
     Austausch(ort).wege_pruefen()
@@ -393,38 +470,42 @@ def system_empfangen(text):
     os.makedirs(ort + "/neu", mode=0o700)
     pfade = [x for k in p["system"] for x in SYSTEM[k][1]]
     try:
-        # Zwei tar lesen gleichzeitig mit: Eins prüft alles, das andere entpackt nur das Gewählte. Eins allein könnte "fehlt" nicht von
-        # "beschädigt" unterscheiden, und alles abzulegen könnte die Systemplatte füllen
-        liste, regeln = ort + "/liste", "etc/sicherung/system-ausnahmen.txt"
-        with open(liste, "xb") as f, subprocess.Popen(["tar", "-t"], stdin=subprocess.PIPE, stdout=f, stderr=subprocess.DEVNULL) as pruefer, \
-                subprocess.Popen(["tar", "-x", "-p", "-C", ort + "/neu", "--acls", "--xattrs", *pfade, regeln], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL) as auspacker:
-            offen = [pruefer.stdin, auspacker.stdin]
+        # Drei tar lesen gleichzeitig mit: Eins prüft alles, eins entpackt das Gewählte, eins die eigenen Ausnahmen, die es nicht geben muss.
+        # Eins allein könnte "fehlt" nicht von "beschädigt" unterscheiden, und alles abzulegen könnte die Systemplatte füllen
+        liste, regeln, eigene = ort + "/liste", "etc/sicherung/system-ausnahmen.txt", ort + "/eigene"
+        with open(liste, "xb") as f, open(eigene, "xb") as g, \
+                subprocess.Popen(["tar", "-t", "-R"], stdin=subprocess.PIPE, stdout=f, stderr=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}) as pruefer, \
+                subprocess.Popen(["tar", "-x", "-p", "-C", ort + "/neu", "--acls", "--xattrs", *pfade], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL) as auspacker, \
+                subprocess.Popen(["tar", "-x", "-O", regeln], stdin=subprocess.PIPE, stdout=g, stderr=subprocess.DEVNULL) as leser:
+            alle = [pruefer.stdin, auspacker.stdin, leser.stdin]
+            offen = list(alle)
             while offen and (stueck := sys.stdin.buffer.read(1 << 20)):
                 for g in list(offen):
                     try:
                         g.write(stueck)
                     except BrokenPipeError:
                         offen.remove(g)
-            for g in (pruefer.stdin, auspacker.stdin):
+            for g in alle:
                 try:
                     g.close()
                 except BrokenPipeError:
                     pass
-        if pruefer.returncode:
-            raise Problem(txt("Die gesicherten Systemeinstellungen sind beschädigt. Es wurde nichts geändert."))
         with open(liste, encoding="utf-8", errors="replace") as f:
-            da = {z.rstrip("\n").rstrip("/") for z in f}
+            da = [re.sub(r"^block \d+: ", "", z.rstrip("\n")).rstrip("/") for z in f]
+        with open(eigene, encoding="utf-8", errors="replace") as f:
+            ausnahmen = ["/" + z.strip().lstrip("/") for z in f if z.strip() and not z.startswith("#")]
         os.unlink(liste)
+        os.unlink(eigene)
+        # Endet das Archiv genau zwischen zwei Dateien, meldet tar keinen Fehler. Dann fehlt aber der Schluss aus Nullen
+        if pruefer.returncode or not da or da[-1] != "** Block of NULs **":
+            raise Problem(txt("Die gesicherten Systemeinstellungen sind beschädigt. Es wurde nichts geändert."))
         fehlt = [x for x in pfade if x not in da]
         if fehlt:
             raise Problem(txt("In diesem Stand gibt es {0} nicht. Es wurde nichts geändert.").format(", ".join("/" + x for x in fehlt)))
-        if auspacker.returncode and regeln in da:      # fehlt nur die Datei mit den eigenen Ausnahmen, meldet tar das auch als Fehler
+        if auspacker.returncode or leser.returncode and regeln in da:
             raise Problem(txt("Die gesicherten Systemeinstellungen ließen sich nicht entpacken. Es wurde nichts geändert."))
-        ausnahmen = ""
-        if regeln in da:
-            with open(f"{ort}/neu/{regeln}", encoding="utf-8", errors="replace") as f:
-                ausnahmen = "\n".join("/" + z.strip().lstrip("/") for z in f if z.strip() and not z.startswith("#"))
-            shutil.rmtree(ort + "/neu/etc/sicherung")
+        # Hier steht fest, was fehlen darf: die eigenen Ausnahmen und was sammeln.sh immer auslässt
+        ausnahmen = "\n".join(ausnahmen + ["*.gguf", "*.safetensors", "*.ckpt", "node_modules", ".venv", "__pycache__"])
         fertig_machen(ort, "/", pfade, [], pfade, ausnahmen)
     except (OSError, Problem):
         shutil.rmtree(ort, ignore_errors=True)
@@ -505,6 +586,8 @@ def tauschen_lassen(w, richtung):
                                **als(w["benutzer"] if art == "home" else ""))
             if p.returncode:
                 fehler.append((p.stdout + p.stderr).strip()[-300:] or txt("Unbekannter Fehler."))
+            elif p.stdout.strip() == "bleibt":
+                w["bleibt"] = True
         except subprocess.TimeoutExpired:
             fehler.append(txt("Es hat länger als {0} Sekunden gedauert.").format(GRENZE))
         except (OSError, subprocess.SubprocessError, KeyError) as x:
@@ -557,6 +640,8 @@ def tauschen(ort, richtung):
         subprocess.run([shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin"), "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if not gut:
         sys.exit(lesen(os.path.join(ort, "ergebnis.json"))["grund"] or 1)
+    if richtung == "vor" and a.bleibt():
+        print("bleibt")      # für tauschen_lassen
 
 
 # --- Auswahl ------------------------------------------------------------------------------------------
@@ -666,19 +751,24 @@ def ausgeschlossen(pfad, liste):
     return False
 
 
-def belegt(heim, stand, systemstand_id, staende, damals, ausschluss, weg, pfade=()):
+def belegt(heim, stand, systemstand_id, staende, damals, ausschluss, container, weg):
     """Welche der heute vorhandenen, im Stand fehlenden Einträge es damals wirklich nicht gab. Fehlen können sie auch, weil der Stand
     unvollständig ist, weil sie ausgeschlossen waren oder weil nur ein Teil des Homes gesichert wurde. Dann bleiben sie, wie sie sind.
-    damals: Inhalt des Standes, None = unbekannt. ausschluss: die Liste von damals, aus dem Systemteil desselben Laufs.
-    Rückgabe: (was von weg es nicht gab, was von pfade ganz gesichert wurde, abgesehen von der Ausschlussliste)"""
+    damals: Inhalt des Standes. ausschluss und container: die Listen von damals, aus dem Systemteil desselben Laufs"""
     s = next((x for x in staende if x["id"] == stand), None)
     y = next((x for x in staende if x["id"] == systemstand_id), None)
-    if not s or not y or not ausschluss.strip() or unvollstaendig(s, staende) or not 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400:
-        return [], []
+    if not s or not y or not damals or unvollstaendig(s, staende) or unvollstaendig(y, staende) or not 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400:
+        return []
     orte = [p.rstrip("/") + "/" for p in s.get("paths") or []]
-    return ([k for k in weg if damals is not None and heim + "/" + k not in damals and not ausgeschlossen(heim + "/" + k, ausschluss)
-             and any((heim + "/" + k).startswith(o) for o in orte)],
-            [k for k in pfade if any((heim + "/" + k + "/").startswith(o) for o in orte)])
+    voll = {os.path.dirname(p) for p in damals}      # Ein leerer Ordner könnte ein eingehängtes Laufwerk gewesen sein
+    aus = []
+    for k in weg:
+        p = heim + "/" + k
+        o = os.path.dirname(p)
+        if (p not in damals and o in voll and o + "/CACHEDIR.TAG" not in damals and any(p.startswith(x) for x in orte)
+                and not ausgeschlossen(p, ausschluss) and not any((p + "/").startswith(c.rstrip("/") + "/") for c in container)):
+            aus.append(k)
+    return aus
 
 
 def zeitpunkt(s):
@@ -769,21 +859,21 @@ def main():
             sys.stdout.write("\0".join([p["stand"], p["systemstand"] if p["system"] else "", *p["pfade"]]) + "\0")
         elif was == "fehlend":      # für verwalten.sh: Stand, Stand des Systemteils, dann was es heute gibt und damals nicht
             p = plan_pruefen(sys.stdin.read(2_000_000))
-            sys.stdout.write("\0".join([p["stand"], p["systemstand"], *p["weg"], "--", *p["pfade"]]) + "\0" if p["pfade"] else "")
-        elif was == "belegt" and "--" in rest[4:]:      # im Dienst: HOME STAND SYSTEMSTAND ORDNER_MIT_ABFRAGEN WEG... -- PFAD...
-            o, i, damals = rest[3] + "/", rest.index("--"), None
-            if os.path.exists(o + "inhalt"):
-                with open(o + "inhalt", encoding="utf-8") as f:
-                    damals = {d["path"] for d in map(json.loads, f) if d.get("path")}
-            with open(o + "ausschluss", encoding="utf-8", errors="replace") as g:
-                liste = "\n".join(z.strip() for z in g if z.strip() and not z.startswith("#")) or "#"
-            weg, ganz = belegt(rest[0], rest[1], rest[2], lesen(o + "staende"), damals, liste, rest[4:i], rest[i + 1:])
-            if len(liste) < 50_000:      # passt sonst nicht mehr in einen Aufruf. Dann ist eben nichts belegt
-                print(json.dumps({"weg": weg, "ganz": ganz, "ausschluss": liste}))
-        elif was == "nur-belegt" and len(rest) == 1:      # Plan als Argument, das Belegte von stdin
-            p, da = plan_pruefen(rest[0]), json.loads(sys.stdin.read().strip() or "{}")
-            weg, ganz = ([k for k in p[x] if k in da.get(y, [])] for x, y in (("weg", "weg"), ("pfade", "ganz")))
-            print(json.dumps({**p, "weg": weg, "ganz": ganz, "ausschluss": da.get("ausschluss", ""), "bleibt": len(weg) < len(p["weg"]) or len(ganz) < len(p["pfade"])}))
+            sys.stdout.write("\0".join([p["stand"], p["systemstand"], *p["weg"]]) + "\0" if p["weg"] else "")
+        elif was == "belegt" and len(rest) > 4:      # im Dienst: HOME STAND SYSTEMSTAND ORDNER_MIT_ABFRAGEN WEG...
+            o = rest[3] + "/"
+            with open(o + "inhalt", encoding="utf-8") as f:
+                damals = {d["path"] for d in map(json.loads, f) if d.get("path")}
+            listen = []
+            for n in ("ausschluss.txt", "container.txt"):
+                with open(o + "damals/etc/sicherung/" + n, encoding="utf-8", errors="replace") as f:
+                    listen.append([z.strip() for z in f if z.strip() and not z.startswith("#")])
+            print(json.dumps(belegt(rest[0], rest[1], rest[2], lesen(o + "staende"), damals, "\n".join(listen[0]), listen[1], rest[4:])))
+        elif was == "nur-belegt" and len(rest) == 2:      # HOME und Plan, das Belegte von stdin
+            p, da = plan_pruefen(rest[1]), json.loads(sys.stdin.read().strip() or "[]")
+            # Ein Ordner könnte damals ein eingehängtes Laufwerk gewesen sein, die lässt die Sicherung zum Teil aus. Also nur einzelne Dateien
+            weg = [k for k in p["weg"] if k in da and (os.path.islink(x := os.path.join(rest[0], k)) or not os.path.isdir(x))]
+            print(json.dumps({**p, "weg": weg, "bleibt": len(weg) < len(p["weg"])}))
         elif was == "ergebnis" and len(rest) == 1:
             print((lesen(os.path.join(rest[0], "ergebnis.json")) or {}).get("richtung", ""))
         elif was == "heilen":

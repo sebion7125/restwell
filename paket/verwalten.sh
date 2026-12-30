@@ -267,14 +267,14 @@ zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in Zwischen
   [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
   # Was es heute gibt und damals nicht, geht nur weg, wenn das sicher ist
   mapfile -d '' -t fehlend < <(python3 -I "$LIB/zurueckdrehen.py" fehlend <<< "$plan")
+  heim="$(getent passwd "$BENUTZER" | cut -d: -f6)"
   if [ ${#fehlend[@]} -gt 0 ]; then
     sag 'Sehe nach, was es damals noch nicht gab ...'
     plan="$( { [ -z "${fehlend[1]}" ] || (cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-belegt "$1" "${fehlend[@]}" < /dev/null) || true; } \
-      | python3 -I "$LIB/zurueckdrehen.py" nur-belegt "$plan")" || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+      | python3 -I "$LIB/zurueckdrehen.py" nur-belegt "$heim" "$plan")" || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
   fi
   install -d -m 700 /etc/sicherung/zurueck
   if [ ${#teile[@]} -gt 2 ]; then
-    heim="$(getent passwd "$BENUTZER" | cut -d: -f6)"
     sag 'Hole die Einstellungen aus dem Archiv ...'
     # Geschrieben wird als der Benutzer selbst, nie als root
     ort="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null \

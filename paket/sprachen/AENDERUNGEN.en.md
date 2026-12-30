@@ -10,8 +10,12 @@ This test version fixes errors in test version 31, mainly when turning back sett
   files there. Now Restwell refuses with an explanation and checks again right before the swap
 - Important, fixed: When turning back the desktop, Restwell removed settings that were missing in the chosen snapshot. They may also be missing
   because the snapshot was incomplete or because you had excluded them from the backup. Now they are only removed if it is certain that they
-  did not exist back then. Otherwise they stay and Restwell tells you. This also applies to single files inside a program folder. It also warns
-  about incomplete snapshots
+  did not exist back then. Otherwise they stay and Restwell tells you. It also warns about incomplete snapshots
+- Important, fixed: When turning back a program, files disappeared from its folder if they were missing in the chosen snapshot, for example
+  because they had never been backed up. Now they stay there. This means that anything you have added since stays as well
+- Undoing brings everything back exactly as it was before you turned the settings back, even if a program deletes or changes files
+  afterwards. Only with very large amounts of data in a program folder are the files that were missing in the snapshot protected against
+  deletion but not against later changes
 - Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
   happened to you, this update puts the display right
 - Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed
@@ -21,7 +25,7 @@ This test version fixes errors in test version 31, mainly when turning back sett
 - Fixed: The warning “with data” when turning settings back only looked at what the program folder contained back then. Now it also counts what
   has been added since
 - Fixed: If backed-up Wi-Fi, VPN or printer settings were damaged, this went unnoticed when turning them back. Now Restwell stops before
-  anything changes
+  anything changes, even if only the end of the backed-up data is missing
 - Fixed: A backup that the computer catches up on at startup now waits until the settings have been swapped
 - Fixed: If you set up a new external drive and backed up to it right away, Restwell could briefly take it for encrypted and ask for a password
   that did not exist. Now it waits until the system knows the new drive
