@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -426,6 +426,12 @@ ziel() { :; }; quelle_lesen() { Q_PFAD="$H"; }; LIB="$PAKET"
 zweig="$(sed -n '/^  zurueck-liste)/,/;;$/p' dienst.sh)"
 liste() { ( eval "case zurueck-liste in $zweig"$'\n'"esac" ) 2>/dev/null; }      # genau der Zweig aus dem Dienst
 aus="$(liste zurueck-liste ort "$ID")"; soll "Zurückdrehen: Liste gelesen" "$? $(grep -c 'kate/x"' <<< "$aus")" "0 1"
+soll "Listen von damals ohne Vermerk: unbekannt" "$(tail -n 1 <<< "$aus")" '{"listen": {}}'
+printf '# Text\n/daten/x\n' > "$TMP/a"; echo /daten/c > "$TMP/container"; NEU_STAND="$ID"; TAG=""; AUSSCHLUSS="$TMP/a"; listen_vermerken system; soll "nicht für den Systemteil" "$(ls "$STATUS_DIR/listen" 2>/dev/null)" ""
+listen_vermerken home; command restic tag -q --add unvollstaendig "$ID"; NEUE="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
+soll "Listen von damals, auch wenn der Stand inzwischen eine andere Kennung hat" "$([ "$NEUE" != "$ID" ] && liste zurueck-liste ort "$NEUE" | tail -n 1)" '{"listen": {"ausschluss.txt": ["/daten/x"], "container.txt": ["/daten/c"]}}'
+soll "ein misslungener Vermerk stört die Sicherung nicht" "$(LIB=/gibt/es/nicht; log() { echo "$*" | cut -c1-24; }; listen_vermerken home; echo "$?")" "$(printf 'home: Die benutzten Auss\n0')"
+ID="$NEUE"
 ( python3() { return 1; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Ordner nicht ermittelt, keine Antwort" "$?" 1
 ( restic() { [ "$2 $3" != "--no-lock --json" ] || [ "$4" = --recursive ] || { command restic "$@"; return 1; }; command restic "$@"; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Archiv bricht ab, keine Antwort" "$?" 1
 fi

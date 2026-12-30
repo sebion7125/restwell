@@ -300,6 +300,7 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
     offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name"
     if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
   fi
+  listen_vermerken "$name"
   case $rc in
     0) if [ -n "${TAG:-}" ]; then :
       elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
@@ -308,6 +309,14 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
     *) FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")") ;;
   esac
+}
+
+listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur so weiß das Zurückdrehen später, ob eine Datei fehlte oder ausgelassen war
+  local o="$STATUS_DIR/listen"
+  if [ -n "${TAG:-}" ] || [ -z "$NEU_STAND" ] || [ -z "${AUSSCHLUSS:-}" ] || [[ "$1" =~ ^(system|container|ausnahmen)$ ]]; then return 0; fi
+  { mkdir -p "$o" && python3 -I "$LIB/zurueckdrehen.py" listen-merken "$AUSSCHLUSS" "$TMP/container" > "$o/neu" && mv "$o/neu" "$o/$NEU_STAND" \
+    && find "$o" -type f -mtime +1100 -delete; } 2>/dev/null \
+    || log "$(txt '%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach.' "$1")"
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
@@ -679,8 +688,10 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
 vorbereiten() {
   liste_lesen container.txt > "$TMP/container"
   liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"
+  # Eine eigene Kopie: Wer die Liste während einer langen Sicherung ändert, ändert sonst auch, was für den Vermerk zu diesem Stand gilt
+  if cat "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss-eigen"; then AUSSCHLUSS="$TMP/ausschluss-eigen"; fi
   # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer. Klappt das nicht, bleibt es bei der Liste selbst
-  if python3 -I "$LIB/benutzer.py" ausschluss "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
+  if python3 -I "$LIB/benutzer.py" ausschluss "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
   fremde_mounts
 }
 
@@ -1319,7 +1330,9 @@ case "${1:-}" in
     [ "${ordner[-1]:-}" = ganz ] || exit 1
     unset "ordner[-1]"
     for o in "${ordner[@]}"; do restic ls --no-lock --json --recursive "$3" "$o" 2>/dev/null || exit 1; done      # Fehlt ein Ordner, ist das kein Fehler
-    if [ -n "${4:-}" ]; then restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null | python3 -I "$LIB/zurueckdrehen.py" listen; fi; exit 0 ;;
+    # Vermerkt sind die Listen unter der Kennung beim Sichern. Durch das Bestätigen hat der Stand inzwischen vielleicht eine andere
+    stand="$(restic cat snapshot --no-lock "$3" 2>/dev/null | python3 -Ic 'import json,sys; print(json.load(sys.stdin).get("original") or sys.argv[1])' "$3" 2>/dev/null)"
+    { if [ -n "${4:-}" ]; then restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null; fi; } | python3 -I "$LIB/zurueckdrehen.py" listen "$STATUS_DIR/listen/${stand:-$3}"; exit 0 ;;
   zurueck-holen)      # zurueck-holen ZIEL STAND PFAD_IM_HOME...: als tar auf die Standardausgabe
     ziel "${2:-}" >&2; quelle_lesen home
     PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"; einschluss=()

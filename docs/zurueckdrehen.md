@@ -16,11 +16,12 @@ Gilt für jede Änderung an `paket/zurueckdrehen.py` und seinen Aufrufern. Gepr�
 
 ## Wann nachgefragt wird
 Bei einem konkreten Anlass: Die Datei steht auf der Ausschluss- oder Containerliste von damals, der Stand ist unvollständig, die Listen von damals
-sind nicht lesbar oder stammen aus einem anderen Lauf, oder der Ordner war im Stand leer (vielleicht ein eingehängtes Laufwerk). Sonst gilt die
+sind unbekannt, oder der Ordner war im Stand leer (vielleicht ein eingehängtes Laufwerk). Sonst gilt die
 Datei als später dazugekommen. Ein Irrtum bleibt möglich, verloren geht dabei nichts.
 
-Die Listen von damals liegen im Systemteil, und der entsteht erst nach dem Home. Sie gelten nur, wenn sie dort älter sind als der Beginn der
-Sicherung des Homes, sonst stehen sie nicht fest. Lücke: Eine Liste, die dazwischen mit altem Datum zurückkopiert wurde, fällt nicht auf.
+Bekannt sind die Listen nur, wenn der Dienst sie beim Sichern zu genau diesem Stand vermerkt hat (`/var/lib/sicherung/status/listen/KENNUNG`,
+KENNUNG ist die beim Anlegen, später `original`). Die Kopie im Systemteil beweist nichts, sie kann älter oder neuer sein. Unbekannt sind sie
+deshalb bei Ständen von vor Testversion 32, von anderen Rechnern und nach einer Neuinstallation. Die Vermerke bleiben drei Jahre.
 
 Zwischenspeicher lösen keine Frage und keine Warnung aus, wenn sie sicher welche sind: mit `CACHEDIR.TAG` gekennzeichnet, von Flatpak oder Snap
 festgelegt oder die von Chromium und seinen Verwandten. Der Name „Cache“ allein genügt nicht. In die Ablage kommen auch sie.
@@ -40,9 +41,11 @@ festgelegt oder die von Chromium und seinen Verwandten. Der Name „Cache“ all
 - Der Austausch läuft mit den Rechten des Benutzers. root öffnet ihm nur den Ordner dieses Eintrags als Arbeitsverzeichnis.
 - Nie Hardlinks zwischen beiden Zuständen. Was heutig bleiben soll, wird kopiert und beim Start noch einmal abgeglichen.
 - Hat eine Datei außerhalb schon einen zweiten Namen (Hardlink), ließe sie sich darüber auch in der Ablage ändern. Deshalb liegt daneben eine
-  eigene Kopie in `fest/`. Beim Rückgängigmachen gilt immer der Inhalt von damals. Wurde nichts geändert, bleibt auch die Verbindung.
+  eigene Kopie in `fest/`. Beim Rückgängigmachen und Herausholen gilt immer der Inhalt von damals. Wurde nichts geändert, bleibt auch die
+  Verbindung. Das Geänderte wird nie überschrieben, sondern zuerst nach `geteilt/` verschoben, auch wenn es den anderen Namen noch gibt.
+  Beim Herausholen liegt es im Ordner „Später geändert“. Mehrere Namen derselben Datei im ausgewählten Bereich bleiben zusammen.
   Vor jedem Wechsel wird davor gewarnt, mit Namen. Liegen alle Namen im ausgewählten Bereich, bleiben sie einfach zusammen, ohne Warnung.
-  Bei WLAN, VPN und Druckern gibt es nur die Kopie, keine Warnung.
+  Bei WLAN, VPN und Druckern kommt die Warnung erst nach dem Linux-Passwort, weil nur root diese Dateien sieht, aber bevor etwas geschieht.
 - Prozesse, die mit Benutzerrechten in der Ablage arbeiten, legen ihre Rechte selbst ab und sind über `/proc` nicht einsehbar. Geöffnete Dateien
   überleben den Neustart nicht, und ausgetauscht wird vor der Anmeldung. Ungeprüft: Dienste des Systems, die schon vorher in das Home schreiben.
 - Holen, wechseln, herausholen und löschen verlangen das Linux-Passwort. Ansehen, was sich geändert hat, geht ohne.

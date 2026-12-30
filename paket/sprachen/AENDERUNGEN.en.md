@@ -13,7 +13,10 @@ This test version thoroughly reworks turning back settings. It is now exact, can
 - New: Before undoing, Restwell warns about data loss, names all files that have changed since you turned the settings back and offers to back
   them up first. That state also goes to the storage area and can be applied again
 - New: Before turning back and before undoing, Restwell warns you if files have a second name in another place (hard links) and names them. Their
-  previous content stays safe in the storage area even if you change them in the other place
+  previous content stays safe in the storage area even if you change them in the other place. The change is not lost either: If you take the entry
+  out of the storage area, it is kept separately in the folder "Changed later"
+- New: For every backup, Restwell remembers which files were excluded from it. When you turn back settings, it therefore knows whether a file did
+  not exist at that time or was just not backed up. For backups made before this update this is unknown, so it asks you
 - New: You can turn settings back several times in a row and undo it step by step
 - Important, fixed: If a program had deleted a settings file after you turned settings back, and the power then failed during the undo, the
   original file could be missing although Restwell reported success. Now it comes back in every case

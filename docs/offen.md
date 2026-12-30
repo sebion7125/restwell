@@ -34,3 +34,8 @@
   - Tests: Verknüpfung auf Datei und Ordner, absolut und relativ, ungültig, im Kreis, Wechsel zwischen Ordner und Verknüpfung, im
     übergeordneten Pfad, nach außerhalb, mit Schrägstrich am Ende, Austausch zwischen Prüfen und Schreiben, Stromausfall, mehrfaches
     Zurückdrehen und Rückgängigmachen mit wechselnden Zielen. Jedes Mal auch prüfen, dass das Ziel außerhalb unverändert blieb
+- **Hardlinks beim Zurückdrehen auflösen statt nur trennen.** Heute warnt Restwell, nennt die betroffenen Dateien und trennt sie. Geplant: Knopf
+  „Weitere Hardlinks suchen ...“ zeigt, wo die anderen Namen liegen. Gehören sie zu einem anderen Programm, kann man es mit auswählen, nie
+  automatisch und nur, wenn sie im gewählten Sicherungsstand enthalten sind. Sie zählen dann wie jede Auswahl für Ablage und Reihenfolge. Sonst bleibt:
+  trennen oder abbrechen. Werden nicht alle gefunden (Linux kennt nur ihre Zahl), sagt Restwell das. Systembereiche und Ordner anderer Benutzer nie.
+  Entschieden: Dokumente kommen nie dazu. Liegt der andere Name dort, bleibt nur trennen oder abbrechen

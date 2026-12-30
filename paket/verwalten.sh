@@ -266,11 +266,13 @@ zurueck_allein() {   # Oberfläche und Terminal dürfen sich beim Zurückdrehen 
 }
 
 zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in die Ablage und merkt den Austausch für den nächsten Start vor
-  local plan teile nr z="$LIB/zurueckdrehen.py" platz="" platz_system=""
+  local plan teile nr z="$LIB/zurueckdrehen.py" platz="" platz_system="" doppelt
   [ ! -e /etc/sicherung/zurueck/wartet ] || fehler "$(txt 'Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.')"
   plan="$(head -c 100000)"; nr="$(date +%F_%H%M%S)"
   mapfile -d '' -t teile < <(python3 -I "$z" pruefen <<< "$plan")
   [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  doppelt="$(python3 -I "$z" system-hardlinks <<< "$plan")" || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  if [ -n "$doppelt" ]; then printf '%s\n' "$doppelt"; exit 4; fi      # Oberfläche und Terminal fragen nach und rufen noch einmal auf
   python3 -I "$z" reste "$BENUTZER"
   if [ ${#teile[@]} -gt 2 ]; then
     sag 'Hole die Einstellungen aus dem Archiv ...'

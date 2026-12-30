@@ -74,7 +74,7 @@ Test version 32, interim state. Turning back settings was rebuilt afterwards (`d
 - Turning back settings after the first rebuild, `tests/vm/zurueckdrehen.sh`, complete on Ubuntu 24.04 and 26.04, Fedora 44 and openSUSE. A review
   then found two ways to lose data and further gaps (symlinks, cleaning up at the same time, hard links, detecting changes). **The corrections
   have not been checked in VMs yet**
-- Only simulated: `tests/zurueckdrehen.py` interrupts at 3353 points. It used to be more because every mere read counted as well. Plus
+- Only simulated: `tests/zurueckdrehen.py` interrupts at 3692 points. It used to be more because every mere read counted as well. Plus
   interference in the middle of a run, changing symlinks, hard links, simultaneous tasks, several times in a row, warnings. The windows with a
   dummy (`tests/oberflaeche.py`)
 - The installation waits for a locked package manager: checked in a VM with Ubuntu 24.04 with an artificial lock

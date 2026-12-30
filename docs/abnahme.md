@@ -72,7 +72,7 @@ Testversion 32, Zwischenstand. Das Zurückdrehen ist danach neu gebaut worden (`
 - Zurückdrehen nach dem ersten Umbau, `tests/vm/zurueckdrehen.sh`, vollständig auf Ubuntu 24.04 und 26.04, Fedora 44 und openSUSE. Danach fand ein
   Review zwei Wege zum Datenverlust und weitere Lücken (Symlinks, gleichzeitiges Aufräumen, Hardlinks, Erkennen von Änderungen). **Die
   Korrekturen sind in VMs noch nicht geprüft**
-- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 3353 Stellen ab. Früher waren es mehr, weil auch jedes bloße Lesen zählte. Dazu Eingriffe
+- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 3692 Stellen ab. Früher waren es mehr, weil auch jedes bloße Lesen zählte. Dazu Eingriffe
   mitten im Vorgang, wechselnde Symlinks, Hardlinks, gleichzeitige Aufträge, mehrmals hintereinander, Warnungen. Die Fenster mit einer
   Attrappe (`tests/oberflaeche.py`)
 - Die Installation wartet auf eine gesperrte Paketverwaltung: in einer VM mit Ubuntu 24.04 mit künstlicher Sperre geprüft

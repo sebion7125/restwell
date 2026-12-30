@@ -11,7 +11,10 @@ Diese Testversion überarbeitet das Zurückdrehen von Einstellungen gründlich. 
 - Neu: Vor dem Rückgängigmachen warnt Restwell vor Datenverlust, nennt alle Dateien, die sich seit dem Zurückdrehen geändert haben, und bietet
   an, sie zuerst zu sichern. Auch dieser Zustand kommt in die Ablage und lässt sich wieder anwenden
 - Neu: Restwell warnt vor dem Zurückdrehen und Rückgängigmachen, wenn Dateien an einem anderen Ort noch einen zweiten Namen haben (Hardlinks),
-  und nennt sie. Ihr bisheriger Inhalt bleibt in der Ablage auch dann erhalten, wenn du sie an dem anderen Ort änderst
+  und nennt sie. Ihr bisheriger Inhalt bleibt in der Ablage auch dann erhalten, wenn du sie an dem anderen Ort änderst. Die Änderung geht ebenfalls
+  nicht verloren: Holst du den Eintrag aus der Ablage heraus, liegt sie getrennt im Ordner „Später geändert“
+- Neu: Restwell merkt sich zu jeder Sicherung, welche Dateien von ihr ausgeschlossen waren. Beim Zurückdrehen von Einstellungen weiß es dadurch,
+  ob eine Datei damals fehlte oder nur nicht gesichert wurde. Bei Sicherungen von vor diesem Update ist das unbekannt, dann fragt es dich
 - Neu: Du kannst mehrmals hintereinander zurückdrehen und es Schritt für Schritt rückgängig machen
 - Wichtig, behoben: Hatte ein Programm nach dem Zurückdrehen eine Einstellungsdatei gelöscht und fiel dann beim Rückgängigmachen der Strom aus,
   konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück

@@ -44,7 +44,7 @@ damals = z.aus_ls(text, heim)
 g = z.gruppen(damals, z.heute(heim))
 print([x["id"] for x in g], file=sys.stderr)
 w = [x for x in g if x["id"] in ("plasma", "prog:kate", "daten:mozilla")]
-listen = z.listen_aus(text, staende, stand, sysstand)
+listen = z.listen_aus(text)
 ab = z.abweichungen(heim, w, ["netz"], {k for k, _ in damals}, listen, False)
 print("Listen", "da" if listen else "fehlen", "fragen", ab["fragen"], "weg", ab["weg"], file=sys.stderr)
 print(json.dumps(z.plan_machen(w, ["netz"], stand, "damals", sysstand, modus, [k for k, _ in ab["fragen"]] if modus == "behalten" else [])))
@@ -52,9 +52,12 @@ P
     $V zurueckdrehen-holen "$ziel" < /root/plan.json ;;
   benutzen) als 'echo spaeter > .config/kate/x; echo spaeter > .config/kate/spaeter; rm .config/katerc; echo spaeter >> .mozilla/firefox/p/places.sqlite'; if [ "${2:-}" = netz ]; then echo spaeter-netz > $NM/heim.nmconnection; fi ;;
   geaendert) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; e = z.register()[-1]; print(z.aenderungen(e))'" ;;
-  hardlink) als 'echo heute > .config/katerc; ln -f .config/katerc Dokumente/zweiter-name' ;;
+  hardlink) als 'echo vorhin > .config/katerc; ln -f .config/katerc Dokumente/zweiter-name' ;;
   hartlesen) als 'cat .config/katerc Dokumente/zweiter-name' | paste -sd ' ' ;;
   hartaendern) als 'echo "woanders geändert" > Dokumente/zweiter-name' ;;
+  systemlink) ln $NM/heim.nmconnection /root/zweiter-name; $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $? $([ -e /etc/sicherung/zurueck/wartet ] && echo da || echo weg)"
+    sed 's/^{/{"hardlinks": true, /' /root/plan.json | $V zurueckdrehen-holen "$ziel" ;;
+  systemnennen) $V zurueckdrehen-wechseln "$(kennung)"; echo "rc $?"; rm -f /root/zweiter-name ;;
   hartnennen) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; print(z.hardlinks(z.register()[-1]))'" ;;
   proc) # ein Prozess mit den Rechten des Benutzers in der Ablage, ein anderer Prozess des Benutzers will hinterher
     cd "$(ls -d "$H"/.local/state/sicherung/ablage/2* | head -n 1)" || exit 1
@@ -167,9 +170,11 @@ soll "ein Schritt zurück" "$(t weg)" "Vorgemerkt."; neustart; soll "samt dem, w
 a="$(t loeschen; t reste)"; soll "gelöscht wird nur, was man auswählt" "$a" "Gelöscht."; soll "das Aktive bleibt" "$(t drin)" "dazu2 nurhier x"
 soll "andere Programme kommen auch über /proc nicht hinein" "$(t proc)" "Permission denied"
 # Ein zweiter Name für eine Datei (Hardlink)
-t hardlink; soll "Hardlink: zurückgedreht" "$(t holen)" "Bereit. "; neustart; soll "Hardlink: zurückgedreht, anderer Name unberührt" "$(t hartlesen)" "damals heute"
+a="$(t systemlink)"; soll "Hardlink am WLAN: erst warnen" "$a" "Gemeinsam genutzte Dateien erkannt"; soll "mit Namen, nichts vorgemerkt" "$a" "rc 4 weg"; soll "nach Bestätigung" "$a" "Bereit. "
+neustart; a="$(t systemnennen)"; soll "auch vor dem Rückgängigmachen" "$a" '"/etc/NetworkManager/system-connections/heim.nmconnection", "hardlink"'; soll "Rückgängig wartet auf Bestätigung" "$a" "rc 4"
+t hardlink; soll "Hardlink: zurückgedreht" "$(t holen)" "Bereit. "; neustart; soll "Hardlink: zurückgedreht, anderer Name unberührt" "$(t hartlesen)" "heute vorhin"
 soll "Hardlink wird genannt" "$(t hartnennen)" "['.config/katerc']"; t hartaendern; soll "Hardlink: rückgängig" "$(t weg -1 bestaetigt)" "Vorgemerkt."; neustart
-soll "Hardlink: hier gilt der alte Inhalt, dort der neue" "$(t hartlesen)" "heute woanders geändert"
+soll "Hardlink: hier gilt der alte Inhalt, dort der neue" "$(t hartlesen)" "vorhin woanders geändert"
 soll "noch einmal vormerken" "$(t holen)" "Bereit. "
 t umlenken; neustart; soll "Verknüpfung auf Dokumente: abgelehnt" "$(t lage)" "Verknüpfung auf einen anderen Ordner"; soll "Dokumente unberührt" "$(t umgelenkt)" "brief brief brief Dokumente/echt"
 soll "keine Vormerkung übrig" "$(t lage)" "Marke weg"; t geradeaus

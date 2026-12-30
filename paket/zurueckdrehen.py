@@ -11,6 +11,7 @@ Arbeitsverzeichnis. Darin:
   neu/            der Zustand von damals. Nach dem Rückgängigmachen das, was zuletzt daraus geworden war
   alt/            der Zustand von vor dem Zurückdrehen
   spaeter/        was während eines gescheiterten Austauschs im Weg war
+  geteilt/N/      was davon über den anderen Namen geändert und beim Einsetzen durch die Kopie aus fest/ ersetzt wurde
   fest/           Kopien von Dateien aus neu und alt, die außerhalb noch einen zweiten Namen haben (Hardlink), siehe festhalten()
   inhalt-jetzt.json   was nach dem letzten Austausch aktiv war. Daran sieht man später, was sich geändert hat
   behalten.json   woraus die Kopien von dem entstanden, was auf Wunsch heutig bleibt
@@ -25,6 +26,7 @@ import errno
 import fcntl
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import pwd
@@ -291,6 +293,10 @@ def zweite_namen(pfade):
     return [(p, x) for p, x, s in doppelt if s.st_nlink > zahl[s.st_ino]]
 
 
+def kennung(s):
+    return s.st_dev, s.st_ino
+
+
 def menge(pfade):
     return sum(x[1] for p in pfade for x in inhalt(p).values() if x[0] == "d")
 
@@ -342,25 +348,28 @@ class Austausch:
 
     def hin(self, b):
         rein, raus = ("neu", "alt") if b["ziel"] == "vor" else ("alt", "neu")
+        self.ersetzen(rein, b)
         for p in self.pfade:
+            if not b["jetzt"][p]:      # Kopien von einem früheren Mal gehören zu nichts mehr
+                loeschen(self.wo("fest/" + raus, p))
             jetzt, von, nach = (self.wo(a, p) for a in ("jetzt", rein, raus))
             offen = b["hinein"][p] and os.path.lexists(von)
             if b["jetzt"][p] and not os.path.lexists(nach):
                 self.festhalten(raus, p)
                 verschieben(jetzt, nach)
             if offen:
-                self.festes_einsetzen(rein, p)
                 verschieben(von, jetzt)
 
     def her(self, b):
         rein, raus = ("neu", "alt") if b["ziel"] == "vor" else ("alt", "neu")
+        with contextlib.suppress(OSError, Problem):      # sonst beim nächsten Mal, siehe verschieden()
+            self.ersetzen(rein, b)
         for p in reversed(self.pfade):
             jetzt, von, nach = (self.wo(a, p) for a in ("jetzt", rein, raus))
             if b["hinein"][p] and not os.path.lexists(von) and os.path.lexists(jetzt):
-                try:
-                    self.festhalten(rein, p)
-                except OSError:      # Zurück muss es in jedem Fall gehen
-                    loeschen(self.wo("fest/" + rein, p))
+                if not os.path.lexists(self.wo("fest/" + rein, p)):      # Sonst gilt weiter die Kopie von damals
+                    with contextlib.suppress(OSError):      # Zurück muss es in jedem Fall gehen
+                        self.festhalten(rein, p)
                 verschieben(jetzt, von)
             if b["jetzt"][p] and os.path.lexists(nach):
                 if os.path.lexists(jetzt):      # entstand erst währenddessen
@@ -370,28 +379,54 @@ class Austausch:
     def festhalten(self, art, p):
         """Bevor p nach art kommt: Hat eine Datei darin noch einen zweiten Namen außerhalb, könnte sie darüber auch in der Ablage geändert
         werden. Deshalb kommt eine eigene Kopie nach fest/. Das Original geht trotzdem mit, sonst wäre die Verbindung nach dem
-        Rückgängigmachen weg"""
-        loeschen(self.wo("fest/" + art, p))
+        Rückgängigmachen weg. Namen derselben Datei, auch in verschiedenen Pfaden, gehören auch in fest/ zusammen"""
+        fest, bau = self.wo("fest/" + art, p), self.wo("fest/" + art + ".neu", p)
+        loeschen(bau)
         if self.aussen is None:      # Ein Teil kann schon in der Ablage liegen, gezählt wird deshalb überall
-            self.aussen = {os.lstat(unter(q, x)).st_ino for q, x in zweite_namen(self.wo(a, k) for a in ("jetzt", "neu", "alt") for k in self.pfade)}
-        paare = [(unter(self.wo("jetzt", p), x), unter(self.wo("fest/" + art, p), x)) for x, s, _, _ in alles_in(self.wo("jetzt", p)) if s and stat.S_ISREG(s.st_mode) and s.st_ino in self.aussen]
-        if paare:
-            kopieren(paare)
-            os.sync()
+            self.aussen = {kennung(os.lstat(unter(q, x))) for q, x in zweite_namen(self.wo(a, k) for a in ("jetzt", "neu", "alt") for k in self.pfade)}
+        schon = {}
+        for k in self.pfade:
+            for x, s, _, _ in alles_in(self.wo("fest/" + art, k)) if k != p else ():
+                if s and stat.S_ISREG(s.st_mode):
+                    with contextlib.suppress(FileNotFoundError):
+                        schon[kennung(os.lstat(unter(self.wo(art, k), x)))] = unter(self.wo("fest/" + art, k), x)
+        for x, i in [(x, kennung(s)) for x, s, _, _ in alles_in(self.wo("jetzt", p)) if s and stat.S_ISREG(s.st_mode)]:
+            if i not in self.aussen:
+                continue
+            if i in schon:
+                with darueber(schon[i]) as (a, n), darueber(unter(bau, x), anlegen=True) as (b, m):
+                    os.link(n, m, src_dir_fd=a, dst_dir_fd=b, follow_symlinks=False)
+            else:
+                kopieren([(unter(self.wo("jetzt", p), x), unter(bau, x))])
+                schon[i] = unter(bau, x)
+        os.sync()
+        loeschen(fest)
+        if os.path.lexists(bau):      # erst ganz fertig an seinen Platz, eine halbe Kopie darf nie als vollständig gelten
+            verschieben(bau, fest)
 
-    def festes_einsetzen(self, art, p):
-        """Bevor p aus art wieder gilt: Was über einen zweiten Namen geändert wurde, durch die Kopie von damals ersetzen"""
-        for x in [x for x, s, _, _ in alles_in(self.wo("fest/" + art, p)) if s and stat.S_ISREG(s.st_mode)]:
+    def verschieden(self, art, pfade):
+        """[[Pfad, Datei darin]], wo in art nicht mehr das liegt, was fest/ bewahrt. Alle Namen derselben Datei gemeinsam, sonst würden sie getrennt"""
+        alle = []
+        for p in pfade:
+            for x in [x for x, s, _, _ in alles_in(self.wo("fest/" + art, p)) if s and stat.S_ISREG(s.st_mode)]:
+                try:
+                    with darueber(unter(self.wo("fest/" + art, p), x)) as (a, n), darueber(unter(self.wo(art, p), x)) as (b, m):
+                        alle.append((p, x, kennung(os.stat(m, dir_fd=b, follow_symlinks=False)), not gleiche_datei(a, n, b, m)))
+                except FileNotFoundError:
+                    alle.append((p, x, None, True))
+        weg = {i for _, _, i, anders in alle if anders and i}
+        return [[p, x] for p, x, i, anders in alle if anders or i in weg]
+
+    def ersetzen(self, art, b):
+        """Bevor etwas aus art wieder gilt: Was über einen zweiten Namen geändert wurde, durch die Kopie von damals ersetzen. Das Geänderte wird
+        immer beiseitegelegt, gleich ob es den anderen Namen noch gibt: Er kann jeden Augenblick verschwinden. Was zu ersetzen ist, steht seit
+        dem Beginn fest. Fehlt die Kopie in fest/, ist es schon geschehen"""
+        for p, x in b.get("ersetzen", []):
             fest, datei = unter(self.wo("fest/" + art, p), x), unter(self.wo(art, p), x)
-            with darueber(fest) as (a, n), darueber(datei) as (b, m):
-                if gleiche_datei(a, n, b, m):
-                    continue
-                if os.stat(m, dir_fd=b, follow_symlinks=False).st_nlink == 1:      # Der andere Name ist weg, das Geänderte gibt es nur noch hier
-                    with darueber(self.frei("spaeter", unter(p, x)), anlegen=True) as (c, k):
-                        os.link(m, k, src_dir_fd=b, dst_dir_fd=c, follow_symlinks=False)
-                        os.fsync(c)
-                os.replace(n, m, src_dir_fd=a, dst_dir_fd=b)
-                os.fsync(b)
+            if os.path.lexists(fest):
+                if os.path.lexists(datei):
+                    verschieben(datei, unter(self.wo(b["geteilt"], p), x))
+                verschieben(fest, datei)
 
     def frei(self, art, p):
         """Ein Name, den es dort noch nicht gibt"""
@@ -462,7 +497,9 @@ class Austausch:
             for p in self.pfade:
                 if os.path.lexists(self.wo(raus, p)):
                     raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(self.wo(raus, p)))
-            b = {"ziel": ziel, "hin": True, "grund": "", "jetzt": {p: os.path.lexists(self.wo("jetzt", p)) for p in self.pfade}, "hinein": {p: os.path.lexists(self.wo(rein, p)) for p in self.pfade}}
+            b = {"ziel": ziel, "hin": True, "grund": "", "jetzt": {p: os.path.lexists(self.wo("jetzt", p)) for p in self.pfade}, "hinein": {p: any(os.path.lexists(self.wo(a, p)) for a in (rein, "fest/" + rein)) for p in self.pfade}}
+            b["ersetzen"] = self.verschieden(rein, [p for p in self.pfade if b["hinein"][p]])
+            b["geteilt"] = next(k for k in (f"geteilt/{i}" for i in itertools.count(1)) if not os.path.lexists(self.datei(k)))
             schreiben(self.datei("beginn.json"), json.dumps(b))
         else:
             self.wege_pruefen()
@@ -499,6 +536,17 @@ def gleiche_datei(a, n, b, m):
             if not teil:
                 return True
     return False
+
+
+def system_geaendert():
+    """Als root im Eintrag: was am Systemteil seit dem letzten Austausch anders ist, und welche Dateien einen zweiten Namen haben oder hatten"""
+    a, damals = Austausch("."), lesen("./inhalt-jetzt.json")
+    aus = geaendert(a.basis, damals) if damals is not None else [(p, "unklar") for p in a.pfade]
+    fest = "fest/" + ("alt" if a.stand() == "vor" else "neu")
+    doppelt = {unter(p, x) for p in a.pfade for x, s, _, _ in alles_in(a.wo(fest, p)) if s and stat.S_ISREG(s.st_mode)}
+    for p in a.pfade:
+        doppelt |= {unter(p, x) for q, x in zweite_namen(a.wo("jetzt", k) for k in a.pfade) if q == a.wo("jetzt", p)}
+    return aus + [(k, "hardlink") for k in sorted(doppelt)]
 
 
 def geaendert(basis, damals):
@@ -623,7 +671,7 @@ REGISTER = "/etc/sicherung/zurueck-ablage.json"      # was in der Ablage liegt, 
 INHALT = "/etc/sicherung/zurueck-inhalt"      # je Eintrag, was beim Einsetzen in den Ordnern lag. Nur für den Benutzer lesbar
 ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}")
 KENNUNG = re.compile(r"[0-9a-f]{8,64}")
-GETAUSCHT = {"alt", "spaeter", "beginn.json", "ergebnis.json"}      # Liegt so etwas in einem Eintrag, hat ein Austausch begonnen
+GETAUSCHT = {"alt", "spaeter", "geteilt", "beginn.json", "ergebnis.json"}      # Liegt so etwas in einem Eintrag, hat ein Austausch begonnen
 HIER = os.path.realpath(__file__)
 
 
@@ -632,7 +680,8 @@ def erlaubt(p):
 
 
 def plan_pruefen(text):
-    """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse, modus, behalten}
+    """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse, modus, behalten}, dazu
+    hardlinks, wenn der Benutzer die Warnung von system_hardlinks() gesehen hat
     modus: exakt oder behalten (dann bleibt, was in behalten steht, auf dem heutigen Stand)"""
     try:
         p = json.loads(text)
@@ -640,7 +689,8 @@ def plan_pruefen(text):
         gut = (KENNUNG.fullmatch(p["stand"]) and isinstance(p["zeit"], str) and all(isinstance(n, str) and len(n) < 200 for n in p["namen"]) and len(p["namen"]) < 500
                and all(erlaubt(x) for x in alle) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
                and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"])
-               and p["modus"] in ("exakt", "behalten") and (p["modus"] == "behalten" or not p["behalten"]) and all(pfad_gut(k) and einheit(k) in alle for k in p["behalten"]))
+               and p["modus"] in ("exakt", "behalten") and (p["modus"] == "behalten" or not p["behalten"]) and all(pfad_gut(k) and einheit(k) in alle for k in p["behalten"])
+               and isinstance(p.get("hardlinks", False), bool))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -896,6 +946,13 @@ def system_empfangen(text):
 
 
 # --- Vormerken und beim Start ausführen (root) --------------------------------------------------------
+def system_hardlinks(text):
+    """Als root vor dem Holen: Warnung samt Dateien, wenn etwas am Systemteil gemeinsam genutzt wird. Der Benutzer selbst kann das nicht sehen"""
+    p = plan_pruefen(text)
+    doppelt = [unter(a, x) for a, x in zweite_namen("/" + x for k in p["system"] for x in SYSTEM[k][1])]
+    return "" if p.get("hardlinks") or not doppelt else hardlink_warnung() + "\n" + "\n".join("    " + x for x in doppelt)
+
+
 def holen(benutzer, nr, art, text):
     """Eintrag in der Ablage anlegen und füllen, tar kommt von stdin"""
     if not ID.fullmatch(nr):
@@ -1037,7 +1094,7 @@ def wechseln(nr, gesehen):
         if p.returncode:
             raise Problem((p.stdout + p.stderr).strip()[-300:] or txt("Unbekannter Fehler."))
         summe = hashlib.sha256(p.stdout.encode()).hexdigest()[:16]
-        if p.stdout.strip() and summe != gesehen:
+        if p.stdout.strip() and summe != gesehen:      # auch Hardlinks, siehe system_geaendert()
             print(summe)
             print(p.stdout, end="")
             sys.exit(4)
@@ -1120,15 +1177,28 @@ def heraus_kopieren(art):
     while os.path.lexists(ziel):
         ziel, i = f"{os.path.join(oben, time.strftime('%Y-%m-%d %H.%M'))} ({i})", i + 1
     # ohne Punkt, sonst sähe der Ordner leer aus
-    paare = [(f"./{art}/{n}", os.path.join(ziel, n.lstrip(".") or n)) for n in (os.listdir(art) if os.path.isdir(art) else [])]
+    def heraus(von, nach):
+        return [(f"./{von}/{n}", os.path.join(nach, n.lstrip(".") or n)) for n in (sorted(os.listdir(von)) if os.path.isdir(von) else [])]
+    paare, geaendertes = heraus(art, ziel), os.path.join(ziel, txt("Später geändert"))
+    fest = [(unter(von, x), unter(nach, x), os.path.join(geaendertes, "0", os.path.relpath(unter(nach, x), ziel)))
+            for von, nach in heraus("fest/" + art, ziel) for x, s, _, _ in alles_in(von) if s and stat.S_ISREG(s.st_mode)]
+    for n in sorted(os.listdir("geteilt")) if os.path.isdir("geteilt") else []:      # von früheren Malen
+        paare += heraus("geteilt/" + n, os.path.join(geaendertes, n))
     if os.path.isdir("spaeter"):      # was bei einem gescheiterten Austausch im Weg war
         paare.append(("./spaeter", os.path.join(ziel, txt("Währenddessen entstanden"))))
-    if not paare:
+    if not paare and not fest:
         raise Problem(txt("Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."))
     frei = os.statvfs(os.path.expanduser("~"))
-    if frei.f_bavail * frei.f_frsize < menge(von for von, _ in paare) * 1.1 + 1e9:
+    if frei.f_bavail * frei.f_frsize < menge([von for von, _ in paare] + [x[0] for x in fest]) * 1.1 + 1e9:
         raise Problem(txt("Im Home ist dafür nicht genug Platz frei."))
     kopieren(paare)
+    for von, nach, daneben in fest:      # Es gilt die geschützte Kopie. Was über einen anderen Namen geändert wurde, liegt daneben
+        if os.path.lexists(nach):
+            with darueber(von) as (a, n), darueber(nach) as (b, m):
+                if gleiche_datei(a, n, b, m):
+                    continue
+            verschieben(nach, daneben)
+        kopieren([(von, nach)])
     print(ziel)
 
 
@@ -1300,13 +1370,13 @@ def eintrag_text(e):
 ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen")}
 
 
-def warnung(e, geaendertes):
-    """Vor jedem Rückgängig: was danach nicht mehr da ist. geaendertes wie von aenderungen()"""
+def warnung(e, geaendertes, system_offen=True):
+    """Vor jedem Rückgängig: was danach nicht mehr da ist. geaendertes wie von aenderungen(). system_offen: Nach dem Systemteil hat noch niemand gesehen"""
     if geaendertes is None:
         return txt("⚠️ Es lässt sich nicht feststellen, was sich seit dem letzten Austausch geändert hat. Alles Neuere an diesen Einstellungen und Daten ist danach nicht mehr da: {0}").format(", ".join(e["namen"]))
     if not geaendertes:
         return txt("Restwell hat keine Änderungen seit dem letzten Austausch gefunden. Was du bis zum Neustart noch änderst, ist danach nicht mehr aktiv, sondern liegt in der Ablage.") \
-            + (" " + txt("Bei WLAN, VPN und Druckern sieht Restwell erst nach deinem Linux-Passwort nach.") if "system" in e.get("orte", {}) else "")
+            + (" " + txt("Bei WLAN, VPN und Druckern sieht Restwell erst nach deinem Linux-Passwort nach.") if system_offen and "system" in e.get("orte", {}) else "")
     return txt("⚠️ ACHTUNG, möglicher Datenverlust: Seit dem letzten Austausch hat sich etwas geändert (Dateien und Ordner: {0}). Danach gilt wieder der ältere Zustand, und diese Änderungen sind nicht mehr da, "
                "zum Beispiel neue Lesezeichen oder Mails.").format(len(geaendertes))
 
@@ -1463,23 +1533,24 @@ def zusaetzlich(basis, pfade, damals):
 def abweichungen(heim, gruppen_, system, damals, listen, halb):
     """Vergleicht das Heutige mit dem Stand. Rückgabe {"fragen": [(Pfad, Grund)], "weg": [Pfad]}
     fragen: fehlt im Stand, war aber vielleicht nur nicht gesichert. Dann entscheidet der Benutzer. weg: kommt in die Ablage, weil es das damals
-    noch nicht gab. listen: {"ausschluss.txt": [...], ...} von damals, None = unbekannt. halb: Der Stand ist unvollständig"""
+    noch nicht gab. listen: {"ausschluss.txt": [...], ...} von damals, fehlt eine, ist sie unbekannt. halb: Der Stand ist unvollständig"""
     aus = {"fragen": [], "weg": []}
+    bekannt = all(n in listen for n in LISTEN)
     for k, leer in zusaetzlich(heim, [p for g in gruppen_ for p in g["pfade"] + g["weg"]], damals):
         p = heim + "/" + k
         if zwischenspeicher(heim, k):
             continue
-        if listen and (ausgeschlossen(p, "\n".join(listen["ausschluss.txt"])) or any((p + "/").startswith(c.rstrip("/") + "/") for c in listen["container.txt"])):
+        if bekannt and (ausgeschlossen(p, "\n".join(listen["ausschluss.txt"])) or any((p + "/").startswith(c.rstrip("/") + "/") for c in listen["container.txt"])):
             aus["fragen"].append((k, txt("war von der Sicherung ausgeschlossen")))
         elif halb:
             aus["fragen"].append((k, txt("fehlt vielleicht nur, weil der Stand unvollständig ist")))
-        elif not listen:
+        elif not bekannt:
             aus["fragen"].append((k, txt("unklar, ob es das damals schon gab")))
         elif leer:
             aus["fragen"].append((k, txt("der Ordner war in der Sicherung leer, vielleicht lag er auf einem anderen Laufwerk")))
         else:
             aus["weg"].append(k)
-    for z in (listen or {}).get("system-ausnahmen.txt", []):
+    for z in listen.get("system-ausnahmen.txt", []):
         for x in (x for k in system for x in SYSTEM[k][1]):
             m = "/" + z.strip("/")
             if m.startswith("/" + x + "/") or fnmatch.fnmatchcase("/" + x + "/", m.rstrip("*") + "*") and "*" in m:
@@ -1487,38 +1558,46 @@ def abweichungen(heim, gruppen_, system, damals, listen, halb):
     return aus
 
 
-LISTEN = ("ausschluss.txt", "container.txt", "system-ausnahmen.txt")
+LISTEN = ("ausschluss.txt", "container.txt")
 
 
-def listen_lesen(strom):
-    """Die Listen von damals aus dem Systemteil (tar), als JSON-Zeile. Sie stehen weit vorn, danach ist Schluss. Aus der Cloud käme sonst alles"""
-    aus, seit = {}, 0
-    try:
-        with tarfile.open(fileobj=strom, mode="r|") as t:
-            for i in t:
-                n = i.name.removeprefix("./")
-                if n.startswith("etc/sicherung/") and n[14:] in LISTEN and i.isfile():
-                    aus[n[14:]] = [z.strip() for z in t.extractfile(i).read().decode("utf-8", "replace").splitlines() if z.strip() and not z.startswith("#")]
-                    if n[14:] != "system-ausnahmen.txt":
-                        seit = max(seit, int(i.mtime))
-                elif n > "etc/sicherung0" and aus:      # sammeln.sh sortiert
-                    break
-    except (tarfile.TarError, OSError):
-        return json.dumps({"listen": None})
-    return json.dumps({"listen": {n: aus.get(n, []) for n in LISTEN} if "ausschluss.txt" in aus and "container.txt" in aus else None, "seit": seit})
+def liste_kurz(text):
+    return [z.strip() for z in text.splitlines() if z.strip() and not z.startswith("#")]
 
 
-def listen_aus(text, staende, stand, systemstand_id):
-    """Die Listen, mit denen dieser Stand entstand, None = steht nicht fest. Sie liegen im Systemteil, und der entsteht erst nach dem Home.
-    Fest steht es deshalb nur, wenn sie im Systemteil älter sind als der Beginn der Sicherung des Homes"""
-    s, y = (next((x for x in staende if x["id"] == i), None) for i in (stand, systemstand_id))
-    if not s or not y or unvollstaendig(y, staende) or not 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400:
-        return None
-    for z in text.splitlines():
-        if z.startswith('{"listen"'):
-            d = json.loads(z)
-            return d["listen"] if 0 < d.get("seit", 0) < zeitpunkt(s).timestamp() else None
-    return None
+def listen_lesen(strom, vermerk):
+    """Die Listen von damals als JSON-Zeile. ausschluss.txt und container.txt nur aus dem Vermerk, den der Dienst beim Sichern zu genau diesem
+    Stand macht: Welche Listen damals wirklich galten, lässt sich aus dem Systemteil nicht ablesen, der kann älter oder neuer sein.
+    system-ausnahmen.txt aus dem Systemteil (tar) selbst, denn für den galt sie. Sie steht weit vorn, danach ist Schluss. Aus der Cloud käme
+    sonst alles"""
+    aus = {}
+    with contextlib.suppress(OSError, ValueError):
+        with open(vermerk, encoding="utf-8") as f:
+            v = json.load(f)
+        if isinstance(v, dict) and all(isinstance(v.get(n), list) for n in LISTEN):
+            aus = {n: v[n] for n in LISTEN}
+    with contextlib.suppress(tarfile.TarError, OSError), tarfile.open(fileobj=strom, mode="r|") as t:
+        for i in t:
+            n = i.name.removeprefix("./")
+            if n == "etc/sicherung/system-ausnahmen.txt" and i.isfile():
+                aus["system-ausnahmen.txt"] = liste_kurz(t.extractfile(i).read().decode("utf-8", "replace"))
+            if n >= "etc/sicherung/system-ausnahmen.txt":      # sammeln.sh sortiert
+                break
+    return json.dumps({"listen": aus})
+
+
+def listen_merken(*dateien):
+    """Beim Sichern: die Listen, die gerade benutzt wurden"""
+    aus = {}
+    for n, pfad in zip(LISTEN, dateien):
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            aus[n] = liste_kurz(f.read())
+    return json.dumps(aus)
+
+
+def listen_aus(text):
+    """Aus der Antwort des Dienstes. Fehlt eine Liste darin, steht nicht fest, was damals galt"""
+    return next((json.loads(z)["listen"] or {} for z in text.splitlines() if z.startswith('{"listen"')), {})
 
 
 def rekursiv(text, heim):
@@ -1555,9 +1634,8 @@ def groesse(n):
 
 def fragen(ziel):
     """Im Terminal. Jede Abfrage des Archivs geht über sicherung.sh und verlangt das Linux-Passwort"""
-    def hol(*a, **k):
-        # Mit Plan auf der Eingabe muss die Ausgabe im Terminal bleiben, sonst hält sicherung.sh das für einen Aufruf ohne Terminal
-        p = subprocess.run(["/usr/local/bin/sicherung.sh", *a], stdout=None if "input" in k else subprocess.PIPE, text=True, check=False, **k)
+    def hol(*a):
+        p = subprocess.run(["/usr/local/bin/sicherung.sh", *a], stdout=subprocess.PIPE, text=True, check=False)
         if p.returncode:
             sys.exit(p.returncode)
         return p.stdout
@@ -1599,7 +1677,7 @@ def fragen(ziel):
     zeit = zeitpunkt(s).astimezone().strftime("%d.%m.%Y %H:%M")
     wahl = [g[i] for i in w if i < len(g)], [system[i - len(g)] for i in w if i >= len(g)]
     print("\n" + txt("Sehe nach, was sich seitdem geändert hat ..."))
-    ab = abweichungen(heim, *wahl, {k for k, _ in damals}, listen_aus(text, alle, s["id"], sysstand), unvollstaendig(s, alle))
+    ab = abweichungen(heim, *wahl, {k for k, _ in damals}, listen_aus(text), unvollstaendig(s, alle))
     modus, behalten = "exakt", []
     if ab["weg"]:
         print(txt("Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"))
@@ -1624,7 +1702,14 @@ def fragen(ziel):
     if input(txt("Weiter?") + " [j/N] ")[:1].lower() not in ("j", "y"):
         sys.exit(txt("Nichts geändert."))
     sys.stdout.flush()
-    hol("zurueckdrehen-holen", ziel, input=json.dumps(plan))
+    # Mit Plan auf der Eingabe muss die Ausgabe im Terminal bleiben, sonst hält sicherung.sh das für einen Aufruf ohne Terminal
+    p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-holen", ziel], input=json.dumps(plan), text=True, check=False)
+    if p.returncode == 4:      # Warnung vor Hardlinks am Systemteil steht schon da
+        if not ja(txt("Trotzdem weiter?")):
+            sys.exit(txt("Nichts geändert."))
+        sys.stdout.flush()
+        p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-holen", ziel], input=json.dumps({**plan, "hardlinks": True}), text=True, check=False)
+    sys.exit(p.returncode)
 
 
 def aufzaehlen(namen, bis=30):
@@ -1660,13 +1745,12 @@ def fragen_wechsel(nr):
         nr = max(geht, key=lambda e: e["wechsel"])["id"]
     e, gesehen = eintrag(nr), ""
     print(", ".join(e["namen"]) + "\n" + eintrag_text(e)[0])
-    liste = aenderungen(e)
+    liste, doppelt = aenderungen(e), hardlinks(e)
     while True:
-        doppelt = hardlinks(e)
         if doppelt:
             print("\n" + hardlink_warnung(True))
             aufzaehlen(doppelt)
-        print("\n" + warnung(e, liste))
+        print("\n" + warnung(e, liste, not gesehen))
         if liste or liste is None:
             aufzaehlen([f"{k} ({ART[a]})" for k, a in liste or []])
             print(hinweis_ablage())
@@ -1680,13 +1764,14 @@ def fragen_wechsel(nr):
         if p.returncode != 4:
             print(p.stdout, end="")
             sys.exit(p.returncode)
-        gesehen, liste = systemteil_geaendert(p.stdout)
+        gesehen, liste, doppelt = systemteil_geaendert(p.stdout)
 
 
 def systemteil_geaendert(text):
-    """Antwort von wechseln(): (Prüfsumme, Liste wie von geaendert())"""
+    """Antwort von wechseln(): (Prüfsumme, Liste wie von geaendert(), Dateien mit einem zweiten Namen)"""
     summe, *zeilen = text.splitlines()
-    return summe, [tuple(json.loads(z)) for z in zeilen]
+    alle = [tuple(json.loads(z)) for z in zeilen]
+    return summe, [x for x in alle if x[1] != "hardlink"], [k for k, art in alle if art == "hardlink"]
 
 
 def main():
@@ -1712,9 +1797,10 @@ def main():
         elif was == "zeigen" and len(rest) == 1:
             print(zeigen(rest[0]))
         elif was == "geaendert":      # am Systemteil, seit dem letzten Austausch
-            damals = lesen("./inhalt-jetzt.json")
-            for k, art in geaendert("/", damals) if damals is not None else [(p, "unklar") for p in Austausch(".").pfade]:
+            for k, art in system_geaendert():
                 print(json.dumps(["/" + k, art]))
+        elif was == "system-hardlinks":
+            print(system_hardlinks(sys.stdin.read(2_000_000)), end="")
         elif was == "kopieren" and len(rest) == 1:
             heraus_kopieren(rest[0])
         elif was == "ergebnis":      # welcher Zustand gilt, leer = nie ausgetauscht, danach die Pfade
@@ -1742,8 +1828,10 @@ def main():
         elif was == "herausholen" and len(rest) == 1:
             herausholen(rest[0])
         # Im Dienst
-        elif was == "listen":
-            print(listen_lesen(sys.stdin.buffer))
+        elif was == "listen" and len(rest) == 1:
+            print(listen_lesen(sys.stdin.buffer, rest[0]))
+        elif was == "listen-merken" and len(rest) == len(LISTEN):
+            print(listen_merken(*rest))
         elif was == "ordner" and len(rest) == 1:      # Ausgabe von restic ls auf stdin, gibt mit NUL getrennt die ganz zu lesenden Ordner
             sys.stdout.write("".join(f"{rest[0]}/{o}\0" for o in rekursiv(sys.stdin.read(), rest[0])))
         # Als der Benutzer selbst

@@ -476,8 +476,112 @@ for i in range(0, zurueck_schritte + 1):
     lauf("zurueck")
     ist = {k: v for k, v in bild().items() if not k.startswith("Dokumente/")}
     gleich(f"Über einen anderen Namen geändert, Strom weg bei {i}: trotzdem genau wie vorher", ist, heute_nur)
-    gleich("Das Geänderte gibt es auch noch", "über den anderen Namen geändert" in [*bild(ORT + "/spaeter").values(), *bild(HOME + "/Dokumente").values()], True)
+    gleich("Das Geänderte gibt es auch noch", "über den anderen Namen geändert" in [*bild(ORT + "/geteilt").values(), *bild(HOME + "/Dokumente").values()], True)
     n += 1
+
+# Zwei Namen in der Auswahl, auch in verschiedenen Ordnern, und einer außerhalb: Nach dem Rückgängigmachen gehören die beiden wieder zusammen
+def dreifach():
+    aufbau()
+    for k in ".config/ordner/innen", ".app/partner", "Dokumente/zweiter-name":
+        os.link(HOME + "/.config/ordner/x", f"{HOME}/{k}")
+
+
+dreifach()
+vor_schritte = lauf("vor")[0]
+gleich("Auch die Kopien gehören zusammen", {os.stat(f"{ORT}/fest/alt/{k}").st_nlink for k in (".config/ordner/x", ".config/ordner/innen", ".app/partner")}, {3})
+leg(HOME + "/Dokumente/zweiter-name", "anderswo geändert")
+dreifach_schritte = lauf("zurueck")[0]
+for i in range(0, max(vor_schritte, dreifach_schritte) + 1):
+    dreifach()
+    lauf("vor", i)
+    lauf("vor")
+    leg(HOME + "/Dokumente/zweiter-name", "anderswo geändert")
+    lauf("zurueck", i)
+    lauf("zurueck")
+    drei = [f"{HOME}/{k}" for k in (".config/ordner/x", ".config/ordner/innen", ".app/partner")]
+    gleich(f"Drei Namen, Strom weg bei {i}: richtiger Inhalt, zusammen, nach außen getrennt", ({open(k).read() for k in drei}, len({os.stat(k).st_ino for k in drei}), os.stat(drei[0]).st_nlink), ({"heute x"}, 1, 3))
+    n += 1
+
+# Der andere Name verschwindet genau zwischen Nachsehen und Ersetzen
+for wann in "verschieden", "verschieben":
+    hardlinks()
+    lauf("vor")
+    leg(HOME + "/Dokumente/zweiter-name", "nur noch hier")
+    vorher_so, einmal = (getattr(z.Austausch, wann) if wann == "verschieden" else z.verschieben), []
+
+    def dazwischen(*a, _echt=vorher_so, _einmal=einmal, _wann=wann):
+        aus = _echt(*a) if _wann == "verschieden" else None
+        if not _einmal:
+            _einmal.append(1)
+            os.unlink(HOME + "/Dokumente/zweiter-name")
+        return aus if _wann == "verschieden" else _echt(*a)
+    setattr(z.Austausch if wann == "verschieden" else z, wann, dazwischen)
+    try:
+        lauf("zurueck")
+    finally:
+        setattr(z.Austausch if wann == "verschieden" else z, wann, vorher_so)
+    gleich(f"Anderer Name verschwindet währenddessen ({wann}): richtiger Inhalt, und das Geänderte ist noch da",
+           (open(HOME + "/.config/a").read(), "nur noch hier" in bild(ORT + "/geteilt").values()), (B[".config/a"], True))
+
+# Geändert wird genau zwischen dem Vergleich des ersten und des zweiten Namens: Beide müssen trotzdem dieselbe Datei bleiben
+dreifach()
+lauf("vor")
+vorher_so, einmal = z.gleiche_datei, []
+
+
+def erst_danach(*a):
+    aus = vorher_so(*a)
+    if not einmal:
+        einmal.append(1)
+        leg(HOME + "/Dokumente/zweiter-name", "anderswo geändert")
+    return aus
+
+
+z.gleiche_datei = erst_danach
+try:
+    lauf("zurueck")
+finally:
+    z.gleiche_datei = vorher_so
+drei = [f"{HOME}/{k}" for k in (".config/ordner/x", ".config/ordner/innen", ".app/partner")]
+gleich("Während des Vergleichs geändert: richtiger Inhalt, weiter zusammen", ({open(k).read() for k in drei}, len({os.stat(k).st_ino for k in drei})), ({"heute x"}, 1))
+
+# Herausholen: Es gilt die geschützte Kopie, das anderswo Geänderte liegt getrennt daneben
+hardlinks()
+lauf("vor")
+leg(HOME + "/Dokumente/zweiter-name", "anderswo geändert")
+umgebung, hier = os.environ["HOME"] if "HOME" in os.environ else None, os.getcwd()
+os.environ["HOME"] = HOME
+os.chdir(ORT)
+try:
+    with contextlib.redirect_stdout(io.StringIO()) as aus:
+        z.heraus_kopieren("alt")
+finally:
+    os.chdir(hier)
+    if umgebung is None:
+        del os.environ["HOME"]
+    else:
+        os.environ["HOME"] = umgebung
+geholt = bild(aus.getvalue().strip())
+gleich("Herausgeholt: der bewahrte Inhalt, das Geänderte getrennt", (geholt.get("config/a"), geholt.get("Später geändert/0/config/a"), geholt.get("config/ordner/x"), [k for k in geholt if k.startswith("Später") and k.endswith("/x")]),
+       (B[".config/a"], "anderswo geändert", "heute x", []))
+
+# Am Systemteil sieht das nur root, deshalb eigene Wege
+aufbau()
+os.link(HOME + "/.config/a", HOME + "/Dokumente/zweiter-name")
+sys_echt, z.SYSTEM = z.SYSTEM, {"netz": ("WLAN", [HOME[1:] + "/.config"])}
+sysplan = {"stand": "a" * 64, "zeit": "1.1.", "systemstand": "b" * 64, "namen": ["x"], "pfade": [], "weg": [], "system": ["netz"], "groesse": 1, "modus": "exakt", "behalten": []}
+aus = z.system_hardlinks(json.dumps(sysplan))
+gleich("Systemteil: Warnung mit Namen, nach Bestätigung nicht noch einmal", ("Gemeinsam genutzte" in aus, HOME + "/.config/a" in aus, z.system_hardlinks(json.dumps({**sysplan, "hardlinks": True}))), (True, True, ""))
+os.unlink(HOME + "/Dokumente/zweiter-name")
+gleich("Systemteil: ohne zweiten Namen keine Warnung", z.system_hardlinks(json.dumps(sysplan)), "")
+z.SYSTEM = sys_echt
+os.link(HOME + "/.config/a", HOME + "/Dokumente/zweiter-name")
+lauf("vor")
+z.zeigen("ja")
+gleich("Systemteil: auch vor dem Rückgängigmachen genannt, das Aufbewahrte", z.system_geaendert(), [(".config/a", "hardlink")])
+os.link(HOME + "/.app/rc", HOME + "/Dokumente/neuer-name")
+gleich("Und das Aktive", [k for k, art in z.system_geaendert() if art == "hardlink"], [".app/rc", ".config/a"])
+gleich("Getrennt von den Änderungen", z.systemteil_geaendert('s\n["/a", "neu"]\n["/b", "hardlink"]\n'), ("s", [("/a", "neu")], ["/b"]))
 
 # --- Änderungen erkennen ------------------------------------------------------------------------------
 aufbau()
@@ -750,7 +854,7 @@ def ab(listen=LISTEN, halb=False, system=()):
 gleich("Nachgefragt wird bei Ausgeschlossenem, Containern und einem damals leeren Ordner. Ein Ordner namens Cache allein ist kein Zwischenspeicher", ab(),
        ([".config/app/box", ".config/app/geheim.txt", ".config/app/leer/x"], [".config/app/Cache", ".config/app/neu", ".config/kwinrulesrc"]))
 alles = sorted([".config/app/box", ".config/app/geheim.txt", ".config/app/leer/x", ".config/app/Cache", ".config/app/neu", ".config/kwinrulesrc"])
-gleich("Stand unvollständig oder Listen unbekannt: bei allem", (ab(halb=True), ab(None)), ((alles, []), (alles, [])))
+gleich("Stand unvollständig oder Listen unbekannt: bei allem", (ab(halb=True), ab({"system-ausnahmen.txt": []})), ((alles, []), (alles, [])))
 gleich("Ausnahmen am Systemteil", (ab(system=["drucker"])[0][-1], len(ab(system=["netz"])[0])), ("/etc/cups/eigenes*", 3))
 for name, muster, soll in (("Name", "KWINrules*", True), ("Pfad", HOME + "/.config/kwin*", True), ("Ordner darüber", HOME + "/.config/", True), ("ohne Schrägstrich vorn", ".config/kwinrulesrc", True),
                            ("mit Variable", "$HOME/.config/kwinrulesrc", True), ("Zeichenauswahl", HOME + "/.config/[^a]winrulesrc", True), ("etwas anderes", HOME + "/.config/kate*", False)):
@@ -773,9 +877,17 @@ def paket_tar(*namen, inhalt=b"x" * 3000):
 
 
 ALLE_LISTEN = ("etc/sicherung/ausschluss.txt", "etc/sicherung/container.txt", "etc/sicherung/system-ausnahmen.txt")
-for was, daten, soll in (("alle", paket_tar("etc/a", *ALLE_LISTEN, "etc/z", inhalt=b"# Text\n/x\n\n"), ["/x"]), ("Container-Liste fehlt", paket_tar("etc/a", ALLE_LISTEN[0], inhalt=b"/x\n"), None),
-                         ("abgeschnitten", paket_tar("etc/a", *ALLE_LISTEN)[:3000], None), ("leer", b"", None)):
-    gleich("Listen von damals: " + was, (json.loads(z.listen_lesen(io.BytesIO(daten)))["listen"] or {}).get("ausschluss.txt"), soll)
+leg(T + "/a.txt", "# Text\n/daten/x\n\n")
+leg(T + "/c.txt", "/daten/c\n")
+leg(T + "/vermerk", z.listen_merken(T + "/a.txt", T + "/c.txt"))
+leg(T + "/kaputt", "{")
+leg(T + "/halb", '{"ausschluss.txt": []}')
+GANZ, NUR_HOME, NUR_SYSTEM = {"ausschluss.txt": ["/daten/x"], "container.txt": ["/daten/c"], "system-ausnahmen.txt": ["/x"]}, {"ausschluss.txt": ["/daten/x"], "container.txt": ["/daten/c"]}, {"system-ausnahmen.txt": ["/x"]}
+tar_gut = paket_tar("etc/a", *ALLE_LISTEN, "etc/z", inhalt=b"# Text\n/x\n\n")
+for was, daten, vermerk, soll in (("alles da", tar_gut, "vermerk", GANZ), ("kein Vermerk zu diesem Stand: die Listen aus dem Systemteil beweisen nichts", tar_gut, "fehlt", NUR_SYSTEM),
+                                  ("Vermerk beschädigt", tar_gut, "kaputt", NUR_SYSTEM), ("Vermerk halb", tar_gut, "halb", NUR_SYSTEM), ("kein Systemteil", b"", "vermerk", NUR_HOME),
+                                  ("abgeschnitten", tar_gut[:700], "vermerk", NUR_HOME), ("nichts", b"", "fehlt", {})):
+    gleich("Listen von damals: " + was, z.listen_aus("{}\n" + z.listen_lesen(io.BytesIO(daten), f"{T}/{vermerk}") + "\n"), soll)
 
 ganzes = paket_tar("etc/hosts", "etc/cups/", "etc/cups/drucker.conf", "etc/cups/zwei.conf")
 ohne_schluss = ganzes.rstrip(b"\0")
@@ -854,22 +966,4 @@ S = [{"id": i, "time": f"2026-12-{t}+01:00", "hostname": h, "tags": [g]} for i, 
     ("h1", "10T05:00:00.123456789", "a", "home"), ("s1", "10T05:01:00", "a", "system"), ("s2", "10T05:00:30", "b", "system"), ("s3", "12T05:01:00", "a", "system"), ("h2", "14T05:00:00", "a", "home"),
     ("h0", "01T05:00:00", "a", "home"))]
 gleich("Systemteil", [z.systemstand(S, i) for i in ("h1", "h2", "h0")], ["s1", "s3", ""])
-
-
-def listen_bei(mtime, container=0):
-    """Listen im Systemteil s1 mit dieser Änderungszeit, der Stand h1 begann um 05:00:00"""
-    b = io.BytesIO()
-    with tarfile.open(fileobj=b, mode="w") as t:
-        for x, zeit in zip(ALLE_LISTEN, (mtime, container, 9e9)):
-            i = tarfile.TarInfo(x)
-            i.size, i.mtime = 3, zeit
-            t.addfile(i, io.BytesIO(b"/x\n"))
-    b.seek(0)
-    return z.listen_lesen(b)
-
-
-BEGINN = int(z.zeitpunkt(S[0]).timestamp())
-gleich("Listen gelten nur, wenn sie seit dem Beginn der Sicherung unverändert sind", [bool(z.listen_aus(listen_bei(*x), S, "h1", "s1")) for x in (
-    (BEGINN - 100,), (BEGINN,), (BEGINN + 30,), (BEGINN - 100, BEGINN + 30))], [True, False, False, False])
-gleich("Nicht aus einem anderen Lauf, nicht ohne Angabe", [z.listen_aus(listen_bei(BEGINN - 100), S, *x) for x in (("h2", "s3"), ("h1", "s3"), ("h1", ""))] + [z.listen_aus('{"listen": {"ausschluss.txt": []}}', S, "h1", "s1")], [None] * 4)
 print(f"alles in Ordnung, {n} Abbrüche an jeder Stelle")

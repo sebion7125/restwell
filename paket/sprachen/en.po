@@ -3697,6 +3697,10 @@ msgid "Dieser Eintrag enthält nur WLAN-, VPN- oder Druckereinstellungen. Sie la
 msgstr "This entry only contains Wi-Fi, VPN or printer settings. They can only be applied again as a whole."
 
 #: zurueckdrehen.py
+msgid "Später geändert"
+msgstr "Changed later"
+
+#: zurueckdrehen.py
 msgid "Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."
 msgstr "There is nothing in it to take out: these settings did not exist back then."
 
@@ -3775,6 +3779,10 @@ msgstr "Exactly as backed up (recommended): they go to the storage area and the 
 #: zurueckdrehen.py
 msgid "Auf dem heutigen Stand behalten: Das Programm bekommt eine Mischung aus Alt und Neu und kann damit Probleme haben"
 msgstr "Keep as they are today: the program gets a mix of old and new and may have problems with it"
+
+#: zurueckdrehen.py
+msgid "Trotzdem weiter?"
+msgstr "Continue anyway?"
 
 #: zurueckdrehen.py
 msgid "Hier gibt es nichts rückgängig zu machen."
@@ -4099,6 +4107,10 @@ msgstr "%s: Snapshot is incomplete, some files could not be read or disappeared 
 #: dienst.sh
 msgid "%s: restic-Fehler %s"
 msgstr "%s: restic error %s"
+
+#: dienst.sh
+msgid "%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach."
+msgstr "%s: The exclusion lists used could not be noted. Everything has been backed up anyway, but Restwell will ask more often when you turn back settings."
 
 #: dienst.sh
 msgid "%s: Der unvollständige Stand ließ sich nicht kennzeichnen."
@@ -5055,10 +5067,6 @@ msgstr "  sudo -n /usr/local/sbin/sicherung-helfer anmelden MOUNTPOINT      (Ver
 #: install.sh
 msgid "Die Laufwerke stehen dafür in /etc/sicherung/laufwerke: PARTUUID|EINHÄNGEORT|VeraCrypt-Optionen|Dateisystem-Optionen"
 msgstr "The drives for this are listed in /etc/sicherung/laufwerke: PARTUUID|MOUNTPOINT|VeraCrypt options|file system options"
-
-#: install.sh
-msgid "Trotzdem weiter?"
-msgstr "Continue anyway?"
 
 #: install.sh
 msgid "Nachts zum Sichern aus dem Standby aufwachen und danach wieder schlafen?"

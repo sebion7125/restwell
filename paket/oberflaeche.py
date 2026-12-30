@@ -1439,16 +1439,15 @@ class Ablage(Dialog):
             self.rufen("zurueckdrehen-entfernen", e["id"])
 
 
-def wechsel_fragen(eltern, e, danach, liste=False, gesehen=""):
+def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
     """Vor jedem Rückgängig oder Wiederanwenden: warnen, Betroffenes nennen, Sicherung anbieten. True = es läuft etwas, danach() folgt"""
     if liste is False:
-        liste = zurueckdrehen.aenderungen(e)
+        liste, doppelt = zurueckdrehen.aenderungen(e), zurueckdrehen.hardlinks(e)
     k = Liste(eltern, txt("Rückgängig machen") if e["lage"] == "eingespielt" else txt("Wieder anwenden"))
     k.absatz(", ".join(e["namen"]) + "\n" + txt("Beim nächsten Neustart gilt wieder: {0}").format(zurueckdrehen.eintrag_text(e)[1]))
-    k.absatz(zurueckdrehen.warnung(e, liste))
+    k.absatz(zurueckdrehen.warnung(e, liste, not gesehen))
     if liste:
         k.liste([(p, zurueckdrehen.ART[a]) for p, a in liste], (txt("Datei oder Ordner"), txt("Seitdem")))
-    doppelt = zurueckdrehen.hardlinks(e)
     if doppelt:
         k.absatz(zurueckdrehen.hardlink_warnung(True))
         k.liste([(p,) for p in doppelt], (txt("Datei oder Ordner"),))
@@ -1466,8 +1465,8 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen=""):
     def fertig(rc, aus, fehler):
         eltern.setEnabled(True)
         if rc == 4 and k.wahl == "los":      # am Systemteil hat sich etwas geändert, das nur root sehen kann
-            summe, neu = zurueckdrehen.systemteil_geaendert(aus)
-            if not wechsel_fragen(eltern, e, danach, neu, summe):
+            summe, neu, links = zurueckdrehen.systemteil_geaendert(aus)
+            if not wechsel_fragen(eltern, e, danach, neu, summe, links):
                 danach()
             return
         if rc:
@@ -1579,18 +1578,29 @@ class Zurueckdrehen(Dialog):
         wie = self.modus()
         if not wie:
             return
-        plan = zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie)
+        self.holen_lassen(zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie))
+
+    def holen_lassen(self, plan):
         self.laeuft = True
         self.liste.setEnabled(False)
         self.ab.setEnabled(False)
         self.zeigen()
         self.warnung.setText(txt("Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."))
 
-        def fertig(rc, _, fehler):
+        def fertig(rc, aus, fehler):
             self.laeuft = False
             self.liste.setEnabled(True)
             self.ab.setEnabled(True)
             self.zeigen()
+            if rc == 4:      # Hardlinks am Systemteil, die nur root sehen kann. Noch ist nichts geholt
+                k = Liste(self, txt("Bitte vorher ansehen"))
+                k.absatz(aus.strip())
+                k.knopf(txt("Abbrechen"), "", vorgabe=True)
+                k.knopf(txt("Weiter"), "los")
+                k.exec()
+                if k.wahl:
+                    self.holen_lassen({**plan, "hardlinks": True})
+                return
             if rc:
                 QMessageBox.warning(self, txt("Nicht alles hat geklappt"), txt("Es wurde nichts geändert.") + "\n\n" + fehler.strip()[-1500:])
                 return
@@ -1743,8 +1753,7 @@ class Zurueckholen(QWidget):
                 teile.clear()
             elif len(teile) == 1:
                 orte.extend(("ls", "--json", "--recursive", s["id"], f"{HEIM}/{o}") for o in zurueckdrehen.rekursiv(teile[0], HEIM))
-                if sysstand:
-                    orte.append(("listen", sysstand))
+                orte.append(("listen", s.get("original") or s["id"], sysstand))
             if len(teile) < len(orte):
                 self.halter.fragen(list(orte[len(teile)]), gelesen)
                 return
@@ -1754,7 +1763,7 @@ class Zurueckholen(QWidget):
             text = "\n".join(teile)
             damals = zurueckdrehen.aus_ls(text, HEIM)
             gruppen = zurueckdrehen.gruppen(damals, zurueckdrehen.heute(HEIM))
-            listen = zurueckdrehen.listen_aus(text, self.staende, s["id"], sysstand)
+            listen = zurueckdrehen.listen_aus(text)
             if not teile or not gruppen and not sysstand:
                 QMessageBox.information(self, txt("Einstellungen zurückdrehen"), fehler.strip()[-500:] or txt("In diesem Stand sind keine Einstellungen enthalten."))
                 return
