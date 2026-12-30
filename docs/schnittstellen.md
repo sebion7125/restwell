@@ -44,6 +44,9 @@ Auch diese beiden sind keine Quellen.
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
 eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 
+Stände im Dienst nur über `staende_lesen` lesen und Tags nur über `tag_aendern` ändern: restic meldet manche Fehler nur als Text und
+endet trotzdem mit 0, ab 0.20 bricht es dafür bei einem einzigen beschädigten Eintrag die ganze Liste ab.
+
 ## Wiederherstellung
 Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` sichert `sammeln.sh` nicht,
 zum Beispiel Module unter `/usr/lib/dracut`. `wiederherstellen.sh` spielt nur eine feste Auswahl aus `/etc` zurück,

@@ -92,7 +92,7 @@ echt="$(declare -f restic)"; eval "echt_$echt"; sleep 1.1
 { ( ich="$BASHPID"; restic() { [ "$1" != tag ] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ); } 2>/dev/null
 soll "mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
 soll "zählt im Bericht nicht als vollständig" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; print(list(json.load(sys.stdin)["unvollstaendig"]))')" "['home']"
-rm -f "$T"/*-unbestaetigt; auswahl() { STAND=""; QUELLE=home; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
+rm -f "$T"/*-unbestaetigt; auswahl() { STAND=""; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
 soll "Wiederherstellung nimmt den vollständigen" "$(auswahl)" "$gut"
 aufraeumen x --keep-last 1; soll "er verdrängt ihn auch nicht" "$(auswahl)" "$gut"
 restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; sleep 1.1; sichern home "$Q"; eval "$echt"
@@ -143,6 +143,16 @@ neu stumm; normal home "$Q"; lauf; restic() { [ "$1" != tag ] || { echo "unable 
 normal home "$Q"; aufraeumen x --keep-last 1; eval "$echt"
 soll "Tag nicht geändert, trotzdem Rückgabe 0: bleibt vorgemerkt, nichts gelöscht" "$(wc -l < "$T/extern-platte-unbestaetigt") $(zahl --tag home)" "1 2"
 bestaetigen; soll "nachgeholt" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+# Tag gesetzt, dann Ausfall: Die Merkdatei nennt noch die alte Kennung. restic 0.20 meldet dafür einen Fehler, ältere nicht
+lauf; sichern home "$Q"; echo "$NEU_STAND" > "$T/extern-platte-unbestaetigt"
+restic() { echt_restic "$@" || return; [ "$1" != tag ] || return 1; }; bestaetigen; eval "$echt"
+soll "schon bestätigt, restic meldet Fehler: erledigt" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) ${#HINWEISE[@]}" "leer 0"
+# Ein einzelner beschädigter Eintrag (echtes restic): ab 0.20 kommt gar keine Liste mehr, bis 0.19 fehlt er nur
+a="$(letzter_stand home)"; cp -r "$RESTIC_REPOSITORY" "$T/defekt"; f="$T/defekt/snapshots/$a"; chmod u+w "$f"; echo kaputt > "$f"
+( export RESTIC_REPOSITORY="$T/defekt" RESTIC_CACHE_DIR="$T/cache2"; staende_lesen > "$T/liste"; echo "$? $(head -c 1 "$T/liste")"
+  exit() { echo "abgebrochen"; }; source <(sed -n '/^QUELLE=home; fehl=/,/^rm -f "$fehl"/p' "$PAKET/wiederherstellen.sh") > "$T/aus" 2>&1
+  python3 -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$LISTE"; echo "$QUELLE $(grep -c 'Womöglich gibt es einen neueren' "$T/aus")" ) > "$T/defekt.aus" 2>/dev/null
+soll "ein beschädigter Eintrag: erkannt, die übrigen lassen sich zurückholen" "$(paste -sd ' ' "$T/defekt.aus")" "2 [ $(($(zahl) - 1)) home 1"
 if [ "$(id -u)" != 0 ]; then chmod 000 "$RESTIC_REPOSITORY/snapshots"; letzter_stand home >/dev/null; soll "echtes restic, Liste nicht lesbar: wird erkannt" "$?" 1; chmod 755 "$RESTIC_REPOSITORY/snapshots"; fi
 lauf; viele; normal home "$Q"; rm -r "$Q/viele"; rm -f "$T/alarme"; lauf; a="$(letzter_stand home)"; vergleich_merken home "$a"; sichern home "$Q"; n="$(zahl)"
 restic() { [ "$1" != snapshots ] || { echo "could not load snapshots: weg" >&2; echo "[]"; return 0; }; echt_restic "$@"; }; vergleichen home "$a"; aufraeumen x --keep-last 1
@@ -283,7 +293,7 @@ neu ausfall; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; gut="$(letzte
 ( ich="$BASHPID"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ) 2>/dev/null
 soll "Rechner ist mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
 rm -f "$T/cloud-unbestaetigt" "$T/unvollstaendig-cloud"; neuer="$(letzter_stand home)"
-auswahl() { STAND="$1"; QUELLE=home; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+auswahl() { STAND="$1"; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
 soll "neuer Rechner nimmt den bestätigten" "$(auswahl "" >/dev/null; echo "$STAND")" "$gut"
 soll "und nennt den neueren" "$(auswahl "" | grep -c "neueren, aber unvollständigen Stand: ${neuer:0:8}")" 1
 soll "ausdrücklich geht er, mit Hinweis" "$(auswahl "$neuer" | grep -c 'Dieser Stand ist unvollständig')" 1
@@ -339,7 +349,7 @@ liste="[$(stand e1h 1T10:00:00 eins home; stand e1s 1T10:05:00 eins system
   stand e3h 3T10:00:00 eins 'home","unvollstaendig'; stand e4h 3T12:00:00 eins home; stand e4s 3T12:05:00 eins system; stand e4a 3T12:06:00 eins ausnahmen
   stand t5h 4T10:00:00 eins home-teil)"
 restic() { echo "${liste%,}]"; }
-QUELLE=home; waehle() { STAND="$1"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
+QUELLE=home; waehle() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
 soll "alter Stand: Systemteil und Ausnahmen von damals" "$(waehle e2)" "e2h e2s e2a"
 soll "leer = neuester" "$(waehle "")" "e4h e4s e4a"
 alles="$liste"; liste+="$(stand e6h 5T10:00:00 eins 'home","unvollstaendig')"
@@ -351,7 +361,7 @@ liste="[$(stand e6h 5T10:00:00 eins 'home","unbestaetigt'; stand e6s 5T10:02:00 
 soll "kein vollständiger: nichts von selbst wählen" "$( (waehle "") 2>/dev/null || echo nein)" nein
 soll "aber ausdrücklich" "$(waehle e6h)" "e6h e6s "; liste="$alles"
 # Auch Systemteil und Ausnahmen: der letzte vollständige, ein unvollständiger nur mit Warnung
-text() { STAND="$1"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+text() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^passend=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
 liste+="$(stand e7s 3T12:07:00 eins 'system","unbestaetigt'; stand e7a 3T12:08:00 eins 'ausnahmen","unvollstaendig')"
 soll "Systemteil: vollständiger vor neuerem unvollständigen" "$(waehle "")" "e4h e4s e4a"
 soll "das wird gesagt" "$(text "" | grep -c 'ist unvollständig und wird nicht benutzt')" 2

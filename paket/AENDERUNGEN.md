@@ -11,6 +11,9 @@
 - Behoben: Konnte restic, das Sicherungsprogramm hinter Restwell, die Liste der Sicherungsstände nicht lesen oder einen Vermerk nicht
   schreiben, meldete es trotzdem Erfolg. Restwell verließ sich darauf und hätte im ungünstigsten Fall alte Sicherungsstände zu früh
   gelöscht. Jetzt wertet es auch die Fehlertexte aus und sieht nach jedem Vermerk im Archiv nach. Im Zweifel löscht es nichts
+- Behoben: restic 0.20, zum Beispiel auf Arch, zeigt gar keine Sicherungsstände mehr an, sobald ein einziger Eintrag beschädigt ist. Die
+  geführte Wiederherstellung brach dann sofort ab, die Cloudsicherung kam unter Umständen nicht mehr voran. Jetzt sichert Restwell weiter
+  und bietet bei der Wiederherstellung alle Stände an, die noch lesbar sind, mit einer Warnung
 - Behoben: Ist die Systemplatte voll, kann sich Restwell offene Prüfungen nicht merken. Dann sichert es weiter, löscht aber keine alten
   Sicherungsstände und weist darauf hin
 - Behoben: Fehlte ein Ordner aus der Cloud-Auswahl und brach gleichzeitig kurz die Verbindung ab, konnte die Cloudsicherung trotzdem als

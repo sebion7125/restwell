@@ -68,17 +68,28 @@ restic cat config >/dev/null || { sag 'Archiv lässt sich nicht öffnen.'; exit 
 
 titel "$(txt 'Stand wählen')"
 # In der Cloud heißt die Quelle "cloud" und enthält nur die Auswahl aus cloud.txt.
-QUELLE=home
-if ! grep -q '"id"' <<< "$(restic snapshots --tag home --tag home-teil --json)"; then QUELLE=cloud; fi
+QUELLE=home; fehl="$(mktemp)"; lesbar=()
+if ! LISTE="$(restic snapshots --json 2>"$fehl")"; then
+  # Ab restic 0.20 verhindert ein einziger beschädigter Eintrag die ganze Liste. Die übrigen Stände lassen sich trotzdem zurückholen.
+  mapfile -t kennungen < <(restic list snapshots 2>/dev/null)
+  if [ ${#kennungen[@]} -eq 0 ]; then cat "$fehl" >&2; rm -f "$fehl"; exit 1; fi
+  sag 'Die Liste der Stände lässt sich nicht am Stück lesen. Sie werden einzeln gelesen, das dauert etwas: %s' "${#kennungen[@]}"
+  LISTE="$(for k in "${kennungen[@]}"; do restic snapshots --json "$k" 2>/dev/null; done \
+    | python3 -Ic 'import json,sys; print(json.dumps([s for z in sys.stdin if z.strip() for s in json.loads(z) or []]))')"
+  mapfile -t lesbar < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin)], sep="\n")' <<< "$LISTE" | grep .)
+  if [ ${#lesbar[@]} -eq 0 ]; then cat "$fehl" >&2; rm -f "$fehl"; exit 1; fi
+  if [ ${#lesbar[@]} -lt ${#kennungen[@]} ]; then echo 'Ignoring "' > "$fehl"; else : > "$fehl"; fi
+fi
+python3 -Ic 'import json,sys; sys.exit(0 if any(t in ("home", "home-teil") for s in json.load(sys.stdin) or [] for t in s.get("tags") or []) else 1)' <<< "$LISTE" || QUELLE=cloud
 [ "$QUELLE" = home ] || sag 'Cloud-Archiv: enthält nur die Auswahl aus cloud.txt, nicht das ganze Home.'
-restic snapshots --tag "$QUELLE" --tag "$QUELLE-teil" --compact || exit 1
+if [ ${#lesbar[@]} -gt 0 ]; then restic snapshots --compact "${lesbar[@]}"; else restic snapshots --tag "$QUELLE" --tag "$QUELLE-teil" --compact; fi || exit 1
+if grep -qE '^(could not load snapshots|Ignoring ")' "$fehl"; then sag '⚠️ Einzelne Stände ließen sich nicht lesen. Womöglich gibt es einen neueren, der hier fehlt. Am besten abbrechen, Platte und Verbindung prüfen und neu starten.'; fi
+rm -f "$fehl"
 sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollständig. Dafür die Kennung eingeben.' "$QUELLE"
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
-LISTE="$(restic snapshots --json 2>&1 >/dev/null)"
-if grep -qE '^(could not load snapshots|Ignoring ")' <<< "$LISTE"; then sag '⚠️ Einzelne Stände ließen sich nicht lesen. Womöglich gibt es einen neueren, der hier fehlt. Am besten abbrechen, Platte und Verbindung prüfen und neu starten.'; fi
-passend="$(restic snapshots --json | python3 -Ic 'import datetime,json,re,sys
+passend="$(python3 -Ic 'import datetime,json,re,sys
 wahl, quelle = sys.argv[1:]
 alle = json.load(sys.stdin) or []
 for s in alle:
@@ -109,7 +120,7 @@ for tag in ("system", "ausnahmen"):
         x = ([y for y in vor if not halb(y)] or vor)[-1] if vor else ([y for y in t if not halb(y)] or t)[0]
         print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + ("" if vor else "spaeter"))
         if vor and vor[-1] is not x:
-            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])' "$STAND" "$QUELLE")"
+            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])' "$STAND" "$QUELLE" <<< "$LISTE")"
 case $? in
   0) ;;
   3) sag 'Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben.' >&2; exit 1 ;;

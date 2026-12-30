@@ -179,7 +179,10 @@ merken() {   # merken DATEI TEXT: ganz oder gar nicht schreiben. Rückgabe 1: gi
 staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = vollständig, 1 = nicht lesbar, 2 = einzelne Stände fehlen in der Liste
   # restic meldet beides nur als Text und endet trotzdem mit 0. Jede Entscheidung über Stände muss deshalb hier durch.
   local rc=0 f="$TMP/staende-fehler"
+  # Bis 0.19 überspringt restic einen beschädigten Eintrag, ab 0.20 bricht es ab. Sind die Namen aller Einträge trotzdem lesbar, steht die
+  # Verbindung, und es liegt an einzelnen. Dann kommt eine leere Liste mit Rückgabe 2, sonst hielte ein Schaden jede Cloudsicherung auf.
   restic snapshots --json "$@" 2>"$f" || rc=1
+  if [ "$rc" = 1 ] && [ -n "$(restic list snapshots --no-lock 2>/dev/null | head -n 1)" ]; then echo '[]'; return 2; fi
   if grep -q '^could not load snapshots' "$f"; then rc=1; elif [ "$rc" = 0 ] && grep -q '^Ignoring "' "$f"; then rc=2; fi
   return "$rc"
 }
@@ -296,8 +299,10 @@ unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, s
 }
 
 tag_aendern() {   # tag_aendern KENNUNG WEG [DAZU]: restic endet auch dann mit 0, wenn es nichts ändern konnte. Deshalb im Archiv nachsehen.
+  # Ab 0.20 meldet es umgekehrt einen Fehler, wenn der Stand nach einem Ausfall schon geändert ist und eine neue Kennung hat. Es zählt nur,
+  # was im Archiv steht.
   local da rc=0
-  restic tag --quiet --retry-lock 10m --remove "$2" ${3:+--add "$3"} "$1" >/dev/null || return 1
+  restic tag --quiet --retry-lock 10m --remove "$2" ${3:+--add "$3"} "$1" >/dev/null || true
   da="$(staende_lesen --retry-lock 10m)" || rc=$?
   [ "$rc" != 1 ] || return 1
   python3 -Ic 'import json,sys
@@ -1106,7 +1111,7 @@ status() {   # status [cloud]
   elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
   elif innen_da; then
     if [ -f "$INNEN/config" ]; then
-      RESTIC_REPOSITORY="$INNEN" staende_lesen --no-lock > "$TMP/snap"; [ $? != 1 ] || echo null > "$TMP/snap"
+      RESTIC_REPOSITORY="$INNEN" staende_lesen --no-lock > "$TMP/snap"; [ $? = 0 ] || [ "$(head -c 3 "$TMP/snap")" = '[{"' ] || echo null > "$TMP/snap"
     fi
     df -h "$INNEN" | platz > "$TMP/platz"
   else echo null > "$TMP/snap"; fi

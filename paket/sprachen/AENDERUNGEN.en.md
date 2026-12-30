@@ -13,6 +13,9 @@ The headings stay German, the updater reads them. They are translated when shown
 - Fixed: If restic, the backup program behind Restwell, could not read the list of snapshots or could not write a note, it reported success
   anyway. Restwell relied on this and in the worst case would have deleted old snapshots too early. It now also evaluates the error
   messages and looks into the archive after every note. When in doubt, it deletes nothing
+- Fixed: restic 0.20, for example on Arch, no longer lists any snapshots as soon as a single entry is damaged. The guided restore then
+  stopped immediately, and the cloud backup might not have made any progress. Restwell now continues to back up and, when restoring,
+  offers all snapshots that are still readable, with a warning
 - Fixed: If the system disk is full, Restwell cannot remember pending checks. It then continues to back up, but does not delete any old
   snapshots and points this out
 - Fixed: If a folder from the cloud selection was missing and the connection failed briefly at the same time, the cloud backup could still

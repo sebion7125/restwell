@@ -48,8 +48,10 @@ soll "steht im Bericht" "$(journalctl -u sicherung-bericht --since "$beginn" -o 
 echo "--- beschädigtes Archiv"; rm -rf /root/abbruch "$H/Dokumente/viel.bin"
 V=/usr/local/sbin/sicherung-verwalten; n() { restic -r "$A" snapshots --json --no-lock | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 # Ohne prune könnte ein Paket eines abgebrochenen Laufs getroffen werden. Das gehört zu keinem Stand, restic prüft es deshalb nicht.
-restic -r "$A" prune > /dev/null 2>&1; chown -R sicherung: "$A"
-f="$(find "$A/data" -type f -size +1M | head -n 1)"; [ -n "$f" ] || { echo "FEHLER  kein Paket zum Beschädigen"; exit 1; }; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
+restic -r "$A" prune --retry-lock 2m > /root/prune.log 2>&1 || { echo "prune ging nicht:"; tail -n 5 /root/prune.log; }; chown -R sicherung: "$A"
+# Deshalb nur ein Paket nehmen, das im Index steht
+for i in $(restic -r "$A" list index --no-lock); do restic -r "$A" cat index "$i" --no-lock; done 2> /dev/null | grep -oE '"id": ?"[0-9a-f]{64}"' | cut -d'"' -f4 | sort -u > /root/im-index
+f="$(find "$A/data" -type f -size +1M | while read -r p; do if grep -qx "${p##*/}" /root/im-index; then echo "$p"; break; fi; done)"; [ -n "$f" ] || { echo "FEHLER  kein Paket zum Beschädigen"; exit 1; }; cp -p "$f" /root/gut; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2> /dev/null
 # Nachgestellter Telegram-Server auf dem eigenen Rechner. Die Adresse kommt nur für diesen Test in die Einstellungen
 cat > /root/tg.py <<'E'
 import http.server, urllib.parse

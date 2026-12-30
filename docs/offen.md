@@ -14,5 +14,8 @@
 - „Linux neu aufsetzen“ mit grafischem Desktop, Docker und Cloud als Quelle, auf echter Hardware und auf anderen Distributionen
 - Oberfläche auf Englisch bei deutschem System: Monatsnamen kommen vom System („25 Dez 2026“)
 - Stromausfall auf echter Hardware: In einer VM geprüft, dort bleibt aber heil, was die Platte selbst noch im Zwischenspeicher hat
+- Stände lesen, ohne die Fehlertexte von restic auszuwerten: Planung der Zwischenstände, Geschwindigkeitsschätzung der Cloud, Zustand der Cloud
+  und die Liste der Stände in der Oberfläche. Dort kann etwas fehlen, ohne dass es dasteht. Gelöscht wird aufgrund dieser Stellen nichts
+- Merkdateien nach einem echten Stromausfall: Sie werden ganz oder gar nicht geschrieben, das Verzeichnis selbst wird aber nicht eigens gesichert
 - Monatliche automatische Probe-Wiederherstellung
 - Berichte auf Wunsch an einen Helfer
