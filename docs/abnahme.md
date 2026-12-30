@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 30.12.2026, Testversion 30. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 30.12.2026, Testversion 31. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,21 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 31 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
+- Alle Abläufe wie bei Testversion 30, je System 118 oder 119 Punkte. `tests/vm/benutzer.sh` prüft zusätzlich, dass man einen anderen Benutzer in
+  einem Schritt austrägt und seine alten Stände bleiben
+- Einstellungen zurückdrehen mit `tests/vm/zurueckdrehen.sh`: Austausch vor der Anmeldung, Dokumente unverändert, rückgängig, verwerfen, Terminal mit
+  Passwortfrage. Strom weg mitten im Austausch: Der nächste Start bringt ihn zu Ende. Hängt der Austausch, kommt die Anmeldung trotzdem, nach rund
+  60 bis 90 Sekunden, nach drei Versuchen gibt Restwell auf, und „Rückgängig“ stellt alles wieder her
+- `tests/zurueckdrehen.py` bricht den Austausch an jeder einzelnen Stelle ab, 766-mal. Danach ist immer alles ausgetauscht oder alles wie vorher
+- Nur Ubuntu 26.04, mit KDE Plasma und dem Startbild von Kubuntu: Text unter dem Startbild, Benachrichtigung nach der Anmeldung, von einem dunklen
+  zurück auf das helle Farbschema
+- Nur Ubuntu 26.04, `tests/vm/benutzer-cloud.sh`: Was von einem anderen Benutzer im Cloud-Archiv landet, nachgesehen im Archiv. Cloud über SFTP
+- Nach diesem Durchlauf geändert und nur in KDE beziehungsweise mit `tests/oberflaeche.py` geprüft: Die Benachrichtigung bleibt stehen, bis man sie
+  schließt, und ein Hinweistext auf der Seite „Weitere Benutzer“
+- Nicht getestet: Zurückdrehen über die Oberfläche mit Passwortfenster (nur mit Attrappe), aus der Cloud oder von einer externen Platte, mit GNOME,
+  mit großen Programmordnern wie einem echten Firefox-Profil, das alles auf echten Rechnern
 
 Testversion 30 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
 - Alle Abläufe wie bei Testversion 27, dazu `tests/vm/benutzer.sh`: andere Benutzer erkennen, im Bericht nennen, mitsichern oder abwählen, ihnen

@@ -27,7 +27,9 @@ case "$was" in
     mkdir "$V"; echo "${1:-2222}" > "$V/port"
     if [ -n "${2:-}" ]; then cp --sparse=always "$O/vm-$2"/*.qcow2 "$V/"
     else
-      qemu-img create -q -f qcow2 -F qcow2 -b "$O/abbild.qcow2" "$V/system.qcow2"
+      # Mit schon heruntergeladenen Paketen (abbild-geladen.sh), aber höchstens eine Woche alt, sonst testet man alte Programme
+      b="$O/abbild.qcow2"; if [ "${VM_FRISCH:-}" != ja ] && [ -n "$(find "$O/abbild-geladen.qcow2" -mtime -7 2>/dev/null)" ]; then b="$O/abbild-geladen.qcow2"; fi
+      qemu-img create -q -f qcow2 -F qcow2 -b "$b" "$V/system.qcow2"
       for p in a b c; do qemu-img create -q -f qcow2 "$V/platte-$p.qcow2" 3G; done
     fi ;;
   an)

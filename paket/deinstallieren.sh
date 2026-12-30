@@ -14,7 +14,7 @@ source /usr/local/lib/sicherung/texte.sh
 # Namentlich, nicht mit Platzhalter: Andere Dienste, die auch mit "sicherung-" anfangen, gehen uns nichts an
 ZEITGEBER=(sicherung-{taeglich,cloud,bericht,system,cloud-takt}.timer)
 DIENSTE=(sicherung-{taeglich,cloud,vorab,extern@,bericht,status,status-cloud,system,aufgewacht,cloud-takt}.service
-  datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
+  datensicherung-zurueckdrehen.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
 EMPFANG=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 
 laeuft_etwas() {
@@ -43,6 +43,10 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     [ "$geheim" = "$soll" ] || abbruch "$(txt 'Das restic-Passwort stimmt nicht')"
     unset geheim soll
   fi
+  if [ -e /etc/sicherung/zurueck/wartet ]; then
+    if grep -q '"versuche": 0' /etc/sicherung/zurueck/wartet; then abbruch "$(txt 'Für den nächsten Neustart ist noch ein Austausch von Einstellungen vorgemerkt. Du kannst ihn unter „Zurückholen“ mit „Verwerfen“ abbestellen (im Terminal: sicherung.sh zurueckdrehen-verwerfen) oder neu starten und ihn ausführen lassen')"; fi
+    abbruch "$(txt 'Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt')"
+  fi
   for z in "${ZEITGEBER[@]}"; do if systemctl is-active --quiet "$z"; then AN+=("$z"); fi; done
   systemctl stop "${ZEITGEBER[@]}" 2>/dev/null
   for _ in {1..20}; do [[ "$(laeuft_etwas)" == *sicherung-status* ]] || break; sleep 1; done      # dauert nur Sekunden
@@ -55,7 +59,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
 
   # --- Ab hier wird entfernt. Klappt ein Schritt nicht, geht es trotzdem weiter ---
   sag 'Entferne Dienste und Zeitplan ...'
-  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service 2>/dev/null
+  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service 2>/dev/null
   for z in "${ZEITGEBER[@]}" "${DIENSTE[@]}"; do rm -f "/etc/systemd/system/${z:?}" || rest "$z"; done
   for z in "${ZEITGEBER[@]}"; do rm -f "/var/lib/systemd/timers/stamp-${z:?}"; done
   systemctl daemon-reload; systemctl reset-failed "${DIENSTE[@]}" 2>/dev/null

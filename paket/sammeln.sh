@@ -46,7 +46,7 @@ id -u "$WER" > "$L/uid"
 id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
 uname -n > "$L/rechnername"
 # Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
-python3 -I "$(dirname "$(readlink -f "$0")")/benutzer.py" liste 2>/dev/null | awk -F'\t' '$2 == "dabei"' > "$L/weitere-benutzer"
+python3 -I "$(dirname "$(readlink -f "$0")")/benutzer.py" liste 2>/dev/null | awk -F'\t' '($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
 if hat apt-mark; then
@@ -126,7 +126,7 @@ while IFS= read -r z || [ -n "$z" ]; do
 done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
 ( cd "${W:-/}" && find etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes \
     -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
-      -o -path 'etc/gshadow-' -o -path etc/machine-id -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
+      -o -path 'etc/gshadow-' -o -path etc/machine-id -o -path etc/sicherung/zurueck -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
     -o \( -type f -a \( -size +"${grenze}M" -o -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) \
       -fprintf "$L/zu-gross-oder-modell" '%s\t%p\n' \) \
     -o \( -type f -o -type l -o -type d \) -print0 ) 2>/dev/null | sort -z > "$T/alle.liste"

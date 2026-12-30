@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""Einstellungen auf einen früheren Stand zurückdrehen.
+Geholt wird im laufenden Betrieb in einen Zwischenordner, ausgetauscht erst beim nächsten Start vor der Anmeldung. Sonst überschriebe der
+laufende Desktop alles gleich wieder. Der Zwischenordner liegt auf demselben Dateisystem und enthält:
+  plan.json       welche Pfade, mit dem Stand, aus dem sie kommen
+  neu/            was aus dem Archiv kommt
+  alt/            wohin das Bisherige beim Austausch wandert
+  spaeter/        was erst nach dem Austausch entstand und beim Rückgängigmachen im Weg war
+  beginn.json     was es vor dem Austausch gab. Entsteht unmittelbar davor
+  richtung        vor oder zurueck
+  ergebnis.json   steht erst da, wenn alles fertig ist
+
+Jeder Schritt ist ein Umbenennen, das ganz oder gar nicht geschieht. Aus dem, was da ist, geht hervor, was schon erledigt ist. Deshalb darf
+der Austausch an jeder Stelle abbrechen, auch durch Stromausfall: Noch einmal starten setzt ihn fort."""
+import fnmatch
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sprache import txt     # noqa: E402
+
+
+class Problem(Exception):
+    pass
+
+
+# --- Austausch ----------------------------------------------------------------------------------------
+def ordner_sichern(pfad):
+    fd = os.open(pfad, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def schreiben(pfad, text):
+    """Ganz oder gar nicht, und wirklich auf der Platte"""
+    fd = os.open(pfad + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(pfad + ".neu", pfad)
+    ordner_sichern(os.path.dirname(pfad))
+
+
+def lesen(pfad, vorgabe=None):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return vorgabe
+
+
+def verschieben(von, nach):
+    os.makedirs(os.path.dirname(nach), mode=0o700, exist_ok=True)
+    os.rename(von, nach)
+    ordner_sichern(os.path.dirname(nach))
+    ordner_sichern(os.path.dirname(von))
+
+
+def pfad_gut(p):
+    return isinstance(p, str) and p and not p.startswith("/") and "\0" not in p and not {"", ".", ".."} & set(p.split("/"))
+
+
+class Austausch:
+    def __init__(self, ort):
+        self.ort = ort
+        plan = lesen(os.path.join(ort, "plan.json"))
+        if not isinstance(plan, dict) or not os.path.isabs(plan.get("basis", "")) or not all(pfad_gut(p.get("pfad")) for p in plan["punkte"]):
+            raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
+        self.basis, self.punkte = plan["basis"], plan["punkte"]
+
+    def wo(self, art, p):
+        return os.path.join(self.basis if art == "jetzt" else os.path.join(self.ort, art), p["pfad"])
+
+    def richtung(self):
+        try:
+            with open(os.path.join(self.ort, "richtung"), encoding="utf-8") as f:
+                return f.read().strip()
+        except FileNotFoundError:
+            return "vor"
+
+    def vor(self, p):
+        jetzt, neu, alt = (self.wo(a, p) for a in ("jetzt", "neu", "alt"))
+        if p["neu"] and not os.path.lexists(neu) or not p["neu"] and (os.path.lexists(alt) or not self.vorher[p["pfad"]]):
+            return      # schon erledigt
+        if os.path.lexists(jetzt):
+            if os.path.lexists(alt):
+                raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(jetzt))
+            verschieben(jetzt, alt)
+        if p["neu"]:
+            verschieben(neu, jetzt)
+
+    def zurueck(self, p):
+        jetzt, neu, alt = (self.wo(a, p) for a in ("jetzt", "neu", "alt"))
+        if p["neu"] and not os.path.lexists(neu) and os.path.lexists(jetzt):
+            verschieben(jetzt, neu)      # samt allem, was seitdem geändert wurde
+        if os.path.lexists(alt):
+            if os.path.lexists(jetzt):
+                weg, i = self.wo("spaeter", p), 2
+                while os.path.lexists(weg):
+                    weg, i = f"{self.wo('spaeter', p)}.{i}", i + 1
+                verschieben(jetzt, weg)
+            verschieben(alt, jetzt)
+
+    def laufen(self):
+        """Führt aus, was vorgemerkt ist, oder setzt es fort. True = Ziel erreicht, False = gescheitert und alles wieder wie vorher"""
+        beginn = os.path.join(self.ort, "beginn.json")
+        self.vorher = lesen(beginn)
+        if self.vorher is None:
+            if self.richtung() != "vor":      # noch gar nichts ausgetauscht
+                self.fertig("zurueck")
+                return True
+            for p in self.punkte:
+                if p["neu"] and not os.path.lexists(self.wo("neu", p)):
+                    raise Problem(txt("Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht.").format(p["pfad"]))
+            self.vorher = {p["pfad"]: os.path.lexists(self.wo("jetzt", p)) for p in self.punkte}
+            schreiben(beginn, json.dumps(self.vorher))
+        grund = ""
+        if self.richtung() == "vor":
+            try:
+                for p in self.punkte:
+                    self.vor(p)
+                self.fertig("vor")
+                return True
+            except (OSError, Problem) as x:
+                grund = str(x)
+                schreiben(os.path.join(self.ort, "grund"), grund)
+                schreiben(os.path.join(self.ort, "richtung"), "zurueck")
+        for p in reversed(self.punkte):
+            self.zurueck(p)
+        try:
+            with open(os.path.join(self.ort, "grund"), encoding="utf-8") as f:
+                grund = f.read()
+        except FileNotFoundError:
+            pass
+        self.fertig("zurueck", grund)
+        return not grund
+
+    def fertig(self, richtung, grund=""):
+        schreiben(os.path.join(self.ort, "ergebnis.json"), json.dumps({"richtung": richtung, "grund": grund, "zeit": time.time()}))
+
+
+def rueckgaengig_vormerken(ort):
+    """Danach macht der nächste Start den Austausch rückgängig"""
+    e = lesen(os.path.join(ort, "ergebnis.json"))
+    if not e or e["richtung"] != "vor":
+        raise Problem(txt("Hier gibt es nichts rückgängig zu machen."))
+    schreiben(os.path.join(ort, "richtung"), "zurueck")
+
+
+# --- Was sich zurückdrehen lässt ----------------------------------------------------------------------
+# Nie: Schlüssel und Passwortspeicher (neuere Einträge wären weg), Papierkorb, eigene Dienste, Namen der Heimordner und Restwell selbst
+NIE = [".ssh", ".gnupg", ".pki", ".cache", ".local/state", ".local/bin", ".config/kwallet*", ".config/systemd", ".config/session", ".config/user-dirs.*",
+       ".config/sicherung*", ".config/environment.d", ".config/trashrc", ".local/share/kwallet*", ".local/share/keyrings", ".local/share/pki", ".local/share/Trash",
+       ".local/share/containers", ".local/share/flatpak", ".local/share/sicherung*", ".local/share/baloo", ".local/share/recently-used*", ".*_history", ".Xauthority",
+       ".ICEauthority", ".xsession-errors*", ".sudo_as_admin_successful"]
+FEST = [      # Kennung, Name, Muster
+    ("plasma", txt("KDE Plasma: Aussehen, Leisten, Fenster, Tastenkürzel, Bildschirme"),
+     [".config/" + m for m in ("kdeglobals", "kdedefaults", "kwin*", "plasma*", "kglobalshortcutsrc", "khotkeysrc", "kscreen*", "ksmserverrc", "ksplashrc", "kcminputrc", "kxkbrc",
+                               "kded*", "krunnerrc", "powerdevilrc", "powermanagementprofilesrc", "breezerc", "auroraerc", "klassyrc", "touchpad*", "gtkrc*", "gtk-3.0", "gtk-4.0",
+                               "xsettingsd", "Trolltech.conf", "ktimezonedrc", "kmenueditrc")]
+     + [".local/share/" + m for m in ("plasma*", "kwin", "kscreen", "aurorae", "color-schemes")] + [".gtkrc*"]),
+    ("gnome", txt("GNOME und andere Desktops: Einstellungen (dconf)"), [".config/dconf"]),
+    ("terminal", txt("Terminal: Bash, Zsh, Fish, Vim, Nano, Git"),
+     [".bashrc", ".bash_aliases", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".inputrc", ".vimrc", ".nanorc", ".tmux.conf", ".gitconfig", ".config/fish", ".config/git",
+      ".config/nano", ".config/starship.toml"])]
+# Liegt so etwas im Ordner, stecken dort auch Daten und nicht nur Einstellungen
+DATEN = re.compile(r"\.(sqlite|db|ldb|mbox|msf|kdbx|key|realm|leveldb)$|(^|/)(IndexedDB|Local Storage|Bookmarks|Login Data|Cookies|History|Mail|User Data)(/|$)", re.I)
+GROSS = 20_000_000
+
+
+def passt(pfad, muster):
+    return any(fnmatch.fnmatchcase(pfad, m) for m in muster)
+
+
+def einheit(pfad):
+    """Zu welchem Eintrag ein Pfad im Home gehört, leer = zu keinem. Nur Verstecktes, also nie Dokumente oder Bilder"""
+    t = pfad.split("/")
+    for vorn in (".config", ".local/share", ".var/app"):
+        n = vorn.count("/") + 1
+        if "/".join(t[:n]) == vorn:
+            return "/".join(t[:n + 1]) if len(t) > n else ""
+    if t[0] == "snap":
+        return "/".join(t[:2]) if len(t) > 1 and t[1] != "bin" else ""
+    return t[0] if t[0].startswith(".") and t[0] not in (".local", ".var") else ""
+
+
+def programm(eintrag):
+    """katerc, katevirc und kate gehören zusammen"""
+    name = eintrag.split("/")[-1]
+    if eintrag.startswith(".config/"):
+        name = re.sub(r"(state)?rc$|\.(conf|json|ini|cfg|xml|toml|yaml)$", "", name) or name
+    return name.lstrip(".")
+
+
+NAMEN = {"mozilla": "Firefox", "thunderbird": "Thunderbird", "google-chrome": "Google Chrome", "chromium": "Chromium", "bravesoftware": "Brave", "vlc": "VLC", "gimp": "GIMP",
+         "libreoffice": "LibreOffice", "code": "Visual Studio Code", "okular": "Okular", "kate": "Kate", "dolphin": "Dolphin", "konsole": "Konsole", "gwenview": "Gwenview",
+         "spectacle": "Spectacle", "keepassxc": "KeePassXC", "steam": "Steam", "obs-studio": "OBS Studio", "discord": "Discord", "signal": "Signal", "telegram-desktop": "Telegram"}
+
+
+def anzeigename(name):
+    """Wie das Programm im Startmenü heißt, soweit bekannt. Flatpaks heißen org.gimp.GIMP, davon zählt der letzte Teil"""
+    if re.fullmatch(r"[A-Za-z][\w-]*(\.[\w-]+){2,}", name):
+        name = name.split(".")[-1]
+    return NAMEN.get(name.casefold(), name)
+
+
+def gruppen(damals, jetzt=()):
+    """damals und jetzt: [(Pfad im Home, Größe)], auch mit allem darunter. Ergebnis: [{id, name, art, pfade, groesse}]
+    art: fest, einstellungen oder daten (dort liegen auch Lesezeichen, Mails oder Ähnliches, die mit zurückgedreht würden)"""
+    e = {}
+    for pfad, n in damals:
+        k = einheit(pfad)
+        if k and not passt(k, NIE):
+            g = e.setdefault(k, [0, False])
+            g[0] += n or 0
+            g[1] = g[1] or bool(DATEN.search(pfad[len(k):]) or DATEN.search(k))
+    heute = {k for k in (einheit(p) for p, _ in jetzt) if k and not passt(k, NIE)}
+    aus, weg = [], set()
+    for kennung, name, muster in FEST:
+        da = sorted(k for k in e if passt(k, muster))
+        weg |= set(da)
+        # Was es damals nicht gab, gehört hier dazu: Sonst bliebe eine später angelegte Einstellung wirksam
+        dazu = sorted(k for k in heute if passt(k, muster) and k not in e)
+        if da:
+            aus.append({"id": kennung, "name": name, "art": "fest", "pfade": da, "weg": dazu, "groesse": sum(e[k][0] for k in da)})
+    prog = {}
+    for k in sorted(set(e) - weg):
+        daten = not k.startswith(".config/") or e[k][1] or e[k][0] > GROSS
+        prog.setdefault((programm(k).casefold(), daten), []).append(k)
+    for (name, daten), pfade in sorted(prog.items()):
+        aus.append({"id": ("daten:" if daten else "prog:") + name, "name": anzeigename(programm(pfade[0])), "art": "daten" if daten else "einstellungen", "pfade": pfade, "weg": [],
+                    "groesse": sum(e[k][0] for k in pfade)})
+    return aus
+
+
+SYSTEM = {      # Nur Unkritisches. sudo-Regeln, fstab, Dienste, Startvorgang und Anmeldung bleiben Handarbeit: Damit sperrt man sich aus
+    "netz": (txt("WLAN- und VPN-Zugänge"), ["etc/NetworkManager/system-connections"]),
+    "drucker": (txt("Drucker"), ["etc/cups"])}
+MARKE_ORT, MARKE = "/etc/sicherung/zurueck", "/etc/sicherung/zurueck/wartet"
+LAGE = "/etc/sicherung/zurueck-stand.json"      # für alle lesbar, ohne Geheimnisse
+KENNUNG = re.compile(r"[0-9a-f]{8,64}")
+HIER = os.path.realpath(__file__)
+
+
+def erlaubt(p):
+    return pfad_gut(p) and einheit(p) == p and not passt(p, NIE)
+
+
+def plan_pruefen(text):
+    """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse}"""
+    try:
+        p = json.loads(text)
+        gut = (KENNUNG.fullmatch(p["stand"]) and isinstance(p["zeit"], str) and all(isinstance(n, str) and len(n) < 200 for n in p["namen"]) and len(p["namen"]) < 500
+               and all(erlaubt(x) for x in p["pfade"] + p["weg"]) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
+               and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"]))
+    except (ValueError, KeyError, TypeError):
+        gut = False
+    if not gut:
+        raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
+    return p
+
+
+def ablage(heim):
+    return os.path.join(heim, ".local/state/sicherung/zurueck")
+
+
+def empfangen(text):
+    """Läuft als der Benutzer selbst: tar von stdin in einen neuen Zwischenordner legen. Gibt dessen Namen aus"""
+    p, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
+    oben = ablage(heim)
+    os.makedirs(oben, mode=0o700, exist_ok=True)
+    frei = os.statvfs(oben)
+    if frei.f_bavail * frei.f_frsize < p["groesse"] * 1.1 + 1e9:
+        raise Problem(txt("Im Home ist dafür nicht genug Platz frei."))
+    ort = os.path.join(oben, time.strftime("%Y-%m-%d_%H%M%S"))
+    os.makedirs(ort + "/neu", mode=0o700)
+    with open(ort + "/CACHEDIR.TAG", "w", encoding="ascii") as f:      # damit es nicht selbst gesichert wird
+        f.write("Signature: 8a477f597d28d172789f06886806bc55\n")
+    try:
+        if subprocess.run(["tar", "-x", "-p", "-C", ort + "/neu", "--no-same-owner", "--delay-directory-restore"], check=False).returncode:
+            raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt."))
+        fertig_machen(ort, heim, p["pfade"], p["weg"])
+    except (OSError, Problem):
+        shutil.rmtree(ort, ignore_errors=True)      # nur das eben Geholte, das vorige "Rückgängig" bleibt möglich
+        raise
+    print(ort)
+
+
+def aufraeumen(ort):
+    """Nur das letzte Zurückdrehen lässt sich rückgängig machen. Ältere Zwischenordner gehen erst weg, wenn der neue ganz da ist"""
+    oben = os.path.dirname(ort)
+    for alt in os.listdir(oben):
+        if alt != os.path.basename(ort) and re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}", alt):
+            shutil.rmtree(os.path.join(oben, alt), ignore_errors=True)
+
+
+def fertig_machen(ort, basis, pfade, weg):
+    punkte = [{"pfad": x, "neu": True} for x in pfade] + [{"pfad": x, "neu": False} for x in weg]
+    for x in punkte:
+        if x["neu"] and not os.path.lexists(os.path.join(ort, "neu", x["pfad"])):
+            raise Problem(txt("Aus dem Archiv kam nicht alles an, es fehlt {0}.").format(x["pfad"]))
+        da = os.path.dirname(os.path.join(basis, x["pfad"]))      # Umbenennen geht nur innerhalb eines Dateisystems
+        while not os.path.isdir(da):
+            da = os.path.dirname(da)
+        if os.stat(da).st_dev != os.stat(ort).st_dev:
+            raise Problem(txt("{0} liegt auf einem anderen Laufwerk. Das lässt sich so nicht zurückdrehen.").format(x["pfad"]))
+    os.sync()      # erst die Daten, dann der Plan
+    schreiben(os.path.join(ort, "plan.json"), json.dumps({"basis": basis, "punkte": punkte}))
+
+
+def system_empfangen(text):
+    """Läuft als root: dateien.tar von stdin, benutzt wird nur Ausgewähltes. Auf demselben Dateisystem wie /etc"""
+    p = plan_pruefen(text)
+    ort = os.path.join(MARKE_ORT, time.strftime("%Y-%m-%d_%H%M%S"))
+    os.makedirs(ort + "/neu", mode=0o700)
+    pfade = [x for k in p["system"] for x in SYSTEM[k][1]]
+    try:
+        subprocess.run(["tar", "-x", "-p", "-C", ort + "/neu", "--acls", "--xattrs", *pfade], check=False, stderr=subprocess.DEVNULL)      # Fehlendes prüft der nächste Schritt
+        fertig_machen(ort, "/", pfade, [])
+    except (OSError, Problem):
+        shutil.rmtree(ort, ignore_errors=True)
+        raise
+    print(ort)
+
+
+# --- Vormerken und beim Start ausführen (root) --------------------------------------------------------
+def als(name):
+    if not name:
+        return {}
+    k = pwd.getpwnam(name)
+    return {"user": k.pw_uid, "group": k.pw_gid, "extra_groups": [], "env": {"PATH": "/usr/bin:/bin", "HOME": k.pw_dir, "LC_ALL": "C.UTF-8"}, "cwd": "/"}
+
+
+def lage_schreiben(lage, w, grund=""):
+    schreiben(LAGE, json.dumps({"lage": lage, "grund": grund[-500:], "namen": w["namen"], "stand": w["stand"], "zeit": time.time(), "richtung": w["richtung"],
+                                "benutzer": w["benutzer"], "orte": w["orte"]}))
+    os.chmod(LAGE, 0o644)
+
+
+def vormerken(benutzer, text, ort_home, ort_system):
+    p = plan_pruefen(text)
+    w = {"benutzer": benutzer, "orte": {k: o for k, o in (("system", ort_system), ("home", ort_home)) if o}, "versuche": 0, "richtung": "vor", "namen": p["namen"], "stand": p["zeit"]}
+    lage_schreiben("wartet", w)
+    schreiben(MARKE, json.dumps(w))
+    for art in ("system", "home"):
+        # auch wenn dieser Teil diesmal nicht dabei ist: Sein altes "Rückgängig" gibt es nicht mehr
+        leer = os.path.join(MARKE_ORT if art == "system" else ablage(pwd.getpwnam(benutzer).pw_dir), "-")
+        subprocess.run([sys.executable, "-I", HIER, "aufraeumen", w["orte"].get(art, leer)], check=False, stderr=subprocess.DEVNULL, **als(benutzer if art == "home" else ""))
+
+
+def rueckgaengig():
+    w = lesen(LAGE)
+    if os.path.exists(MARKE) or not w or w["lage"] not in ("eingespielt", "aufgegeben"):
+        raise Problem(txt("Hier gibt es nichts rückgängig zu machen."))
+    w = {**{k: w[k] for k in ("benutzer", "orte", "namen", "stand")}, "versuche": 0, "richtung": "zurueck"}
+    lage_schreiben("wartet", w)
+    schreiben(MARKE, json.dumps(w))
+
+
+def verwerfen():
+    """Vormerkung zurücknehmen, solange noch nichts ausgetauscht ist"""
+    w = lesen(MARKE)
+    if not w:
+        raise Problem(txt("Es ist nichts vorgemerkt."))
+    if w["versuche"]:
+        raise Problem(txt("Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt") + ".")
+    os.unlink(MARKE)
+    ordner_sichern(MARKE_ORT)
+    lage_schreiben("eingespielt" if w["richtung"] == "zurueck" else "verworfen", w)
+
+
+def tauschen_lassen(w, richtung):
+    """Jeder Teil mit den Rechten dessen, dem er gehört, und mit Zeitgrenze. Rückgabe: Fehlertext, leer = gut"""
+    fehler = []
+    for art, ort in w["orte"].items():
+        try:
+            p = subprocess.run([sys.executable, "-I", HIER, "tauschen", ort, richtung], capture_output=True, text=True, timeout=GRENZE, check=False,
+                               **als(w["benutzer"] if art == "home" else ""))
+            if p.returncode:
+                fehler.append((p.stdout + p.stderr).strip()[-300:] or txt("Unbekannter Fehler."))
+        except subprocess.TimeoutExpired:
+            fehler.append(txt("Es hat länger als {0} Sekunden gedauert.").format(GRENZE))
+        except (OSError, subprocess.SubprocessError, KeyError) as x:
+            fehler.append(str(x))
+        if fehler and richtung == "vor":
+            break      # Es geht ohnehin alles zurück, und so lange wartet die Anmeldung
+    return " ".join(dict.fromkeys(fehler))
+
+
+GRENZE = 30
+
+
+def start():
+    """Vom Dienst vor der Anmeldung. Ganz oder gar nicht: Scheitert ein Teil, geht auch der andere zurück"""
+    w = lesen(MARKE)
+    if not w:
+        return
+    w["versuche"] += 1
+    if w["versuche"] > 3:      # Die Anmeldung soll nicht bei jedem Start darauf warten
+        os.unlink(MARKE)
+        lage_schreiben("aufgegeben", w, w.get("grund", ""))
+        return
+    schreiben(MARKE, json.dumps(w))
+    grund = tauschen_lassen(w, w["richtung"])
+    if grund and w["richtung"] == "vor":
+        w.update(richtung="zurueck", grund=grund, gescheitert=True)
+        schreiben(MARKE, json.dumps(w))
+        grund = tauschen_lassen(w, "zurueck")
+    if grund:      # nicht einmal zurück: Der nächste Start versucht es noch einmal
+        w["grund"] = grund
+        schreiben(MARKE, json.dumps(w))
+        lage_schreiben("unfertig", w, grund)
+        sys.exit(1)
+    os.unlink(MARKE)
+    ordner_sichern(MARKE_ORT)
+    lage_schreiben("gescheitert" if w.get("gescheitert") else "eingespielt" if w["richtung"] == "vor" else "zurueck", w, w.get("grund", ""))
+
+
+def tauschen(ort, richtung):
+    a = Austausch(ort)
+    if richtung == "zurueck":
+        schreiben(os.path.join(ort, "richtung"), "zurueck")
+        if os.path.exists(os.path.join(ort, "grund")):
+            os.unlink(os.path.join(ort, "grund"))
+    gut = a.laufen()
+    if shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin"):      # SELinux: Kennzeichen des neuen Ortes
+        da = [p for p in (a.wo("jetzt", x) for x in a.punkte) if os.path.lexists(p)]
+        subprocess.run([shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin"), "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not gut:
+        sys.exit(lesen(os.path.join(ort, "ergebnis.json"))["grund"] or 1)
+
+
+# --- Auswahl ------------------------------------------------------------------------------------------
+def lage():
+    try:
+        w = lesen(LAGE)
+    except (OSError, ValueError):
+        return None
+    return w if isinstance(w, dict) else None
+
+
+def lage_text(w):
+    if not w or w["lage"] == "verworfen":
+        return ""
+    was = ", ".join(w["namen"])
+    return {"wartet": txt("Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})") if w["richtung"] == "vor"
+            else txt("Vorgemerkt, wird beim nächsten Neustart rückgängig gemacht: {0} (Stand vom {1})"),
+            "eingespielt": txt("Zurückgedreht: {0} (Stand vom {1})"), "zurueck": txt("Rückgängig gemacht: {0} (Stand vom {1})"),
+            "gescheitert": txt("Das Zurückdrehen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"),
+            "aufgegeben": txt("Das Zurückdrehen wurde nach drei Versuchen aufgegeben, vielleicht ist nur ein Teil ausgetauscht. Mit „Rückgängig“ wird alles wie vorher: {0} (Stand vom {1})"),
+            "unfertig": txt("Das Zurückdrehen ist nicht fertig, der nächste Neustart versucht es noch einmal: {0} (Stand vom {1})")}[w["lage"]].format(was, w["stand"]) \
+        + (f"\n{w['grund']}" if w["grund"] else "")
+
+
+def neues(gemeldet):
+    """Für die Meldung nach der Anmeldung: erste Zeile Kennung und Art, dann der Text. Nichts, wenn es nichts Neues gibt"""
+    w = lage()
+    if w and w["lage"] not in ("wartet", "verworfen") and str(w["zeit"]) != gemeldet:
+        print(w["zeit"], "info" if w["lage"] in ("eingespielt", "zurueck") else "fehler")
+        print(lage_text(w))
+        if w["lage"] == "eingespielt":
+            print(txt("Rückgängig machen kannst du es in Restwell unter „Zurückholen“."))
+
+
+def heute(heim):
+    """Was es im Home gerade gibt, nur die oberste Ebene der Einstellungen"""
+    aus = []
+    for o in ("", ".config", ".local/share"):
+        try:
+            aus += [(os.path.join(o, n), 0) for n in os.listdir(os.path.join(heim, o))]
+        except OSError:
+            pass
+    return aus
+
+
+def aus_ls(text, heim):
+    """Ausgabe von "restic ls --json" als [(Pfad im Home, Größe)]"""
+    aus = []
+    for z in text.splitlines():
+        try:
+            d = json.loads(z)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and str(d.get("path", "")).startswith(heim + "/") and d.get("type") in ("file", "dir", "symlink"):
+            aus.append((d["path"][len(heim) + 1:], d.get("size") or 0))
+    return aus
+
+
+def zeitpunkt(s):
+    return datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))
+
+
+def systemstand(staende, stand):
+    """Der Systemteil aus demselben Lauf: der erste danach auf demselben Rechner, sonst der letzte davor"""
+    s = next(x for x in staende if x["id"] == stand)
+    alle = sorted((x for x in staende if "system" in (x.get("tags") or []) and x["hostname"] == s["hostname"]), key=zeitpunkt)
+    danach = [x for x in alle if zeitpunkt(x) >= zeitpunkt(s) and (zeitpunkt(x) - zeitpunkt(s)).total_seconds() < 86400]
+    davor = [x for x in alle if zeitpunkt(x) < zeitpunkt(s)]
+    return danach[0]["id"] if danach else davor[-1]["id"] if davor else ""
+
+
+def plan_machen(gewaehlt, system, stand, zeit, sysstand):
+    return {"stand": stand, "zeit": zeit, "systemstand": sysstand, "namen": [g["name"].split(":")[0] for g in gewaehlt] + [SYSTEM[k][0] for k in system],
+            "pfade": [p for g in gewaehlt for p in g["pfade"]], "weg": [p for g in gewaehlt for p in g["weg"]], "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
+
+
+def groesse(n):
+    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.0f} kB"
+
+
+def fragen(ziel):
+    """Im Terminal. Jede Abfrage des Archivs geht über sicherung.sh und verlangt das Linux-Passwort"""
+    def hol(*a, **k):
+        # Mit Plan auf der Eingabe muss die Ausgabe im Terminal bleiben, sonst hält sicherung.sh das für einen Aufruf ohne Terminal
+        p = subprocess.run(["/usr/local/bin/sicherung.sh", *a], stdout=None if "input" in k else subprocess.PIPE, text=True, check=False, **k)
+        if p.returncode:
+            sys.exit(p.returncode)
+        return p.stdout
+
+    def zahlen(frage, bis):
+        while True:
+            t = input(frage + " ").replace(",", " ").split()
+            if all(x.isdigit() and 1 <= int(x) <= bis for x in t):
+                return [int(x) - 1 for x in dict.fromkeys(t)]
+    heim = os.path.expanduser("~")
+    alle = json.loads(hol("zurueckdrehen-liste", ziel) or "[]")
+    quelle = "cloud" if ziel == "cloud" else "home"
+    st = sorted((s for s in alle if quelle in (s.get("tags") or [])), key=zeitpunkt, reverse=True)[:60]
+    if not st:
+        sys.exit(txt("Hier gibt es noch keinen Stand von deinem Home."))
+    for i, s in enumerate(st, 1):
+        print(f"{i:4}  {zeitpunkt(s).astimezone().strftime(txt('%d.%m.%Y, %H:%M Uhr'))}  {s['hostname']}")
+    w = zahlen(txt("Welcher Stand? Nummer:"), len(st))
+    if len(w) != 1:
+        sys.exit(txt("Nichts geändert."))
+    s = st[w[0]]
+    g = gruppen(aus_ls(hol("zurueckdrehen-liste", ziel, s["id"]), heim), heute(heim))
+    sysstand = systemstand(alle, s["id"])
+    system = list(SYSTEM) if sysstand else []
+    if not g and not system:
+        sys.exit(txt("In diesem Stand sind keine Einstellungen enthalten."))
+    for i, x in enumerate(g, 1):
+        print(f"{i:4}  {x['name']}  ({groesse(x['groesse'])})" + ("  ⚠️ " + txt("mit Daten") if x["art"] == "daten" else ""))
+    for i, k in enumerate(system, len(g) + 1):
+        print(f"{i:4}  {txt('System')}: {SYSTEM[k][0]}")
+    print(txt("⚠️ Bei „mit Daten“ werden auch Lesezeichen, Mails, Spielstände oder Ähnliches zurückgedreht. Was seitdem dazukam, fehlt dann."))
+    w = zahlen(txt("Was zurückdrehen? Nummern mit Leerzeichen, leer = abbrechen:"), len(g) + len(system))
+    if not w:
+        sys.exit(txt("Nichts geändert."))
+    zeit = zeitpunkt(s).astimezone().strftime("%d.%m.%Y %H:%M")
+    plan = plan_machen([g[i] for i in w if i < len(g)], [system[i - len(g)] for i in w if i >= len(g)], s["id"], zeit, sysstand)
+    print("\n" + ", ".join(plan["namen"]))
+    print(txt("Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Das Bisherige bleibt aufgehoben, bis du das nächste Mal etwas zurückdrehst."))
+    if input(txt("Weiter?") + " [j/N] ")[:1].lower() not in ("j", "y"):
+        sys.exit(txt("Nichts geändert."))
+    sys.stdout.flush()
+    hol("zurueckdrehen-holen", ziel, input=json.dumps(plan))
+
+
+def main():
+    was, rest = (sys.argv[1:] + [""])[0], sys.argv[2:]
+    try:
+        if was == "tauschen" and len(rest) == 2:
+            tauschen(*rest)
+        elif was == "start":
+            start()
+        elif was == "pruefen":      # für verwalten.sh: Stand, Stand des Systemteils, dann Systemteile und Pfade, mit NUL getrennt
+            p = plan_pruefen(sys.stdin.read(2_000_000))
+            sys.stdout.write("\0".join([p["stand"], p["systemstand"] if p["system"] else "", *p["pfade"]]) + "\0")
+        elif was == "empfangen" and len(rest) == 1:
+            empfangen(rest[0])
+        elif was == "system-empfangen" and len(rest) == 1:
+            system_empfangen(rest[0])
+        elif was == "aufraeumen" and len(rest) == 1:
+            aufraeumen(rest[0])
+        elif was == "vormerken" and len(rest) == 4:
+            vormerken(*rest)
+        elif was == "rueckgaengig":
+            rueckgaengig()
+        elif was == "verwerfen":
+            verwerfen()
+        elif was == "fragen" and len(rest) == 1:
+            fragen(rest[0])
+        elif was == "neues":
+            neues((rest or [""])[0])
+        elif was == "lage":
+            print(lage_text(lage()) or txt("Es ist nichts zurückgedreht oder vorgemerkt."))
+        else:
+            sys.exit(__doc__)
+    except (Problem, OSError) as x:
+        sys.exit(str(x))
+
+
+if __name__ == "__main__":
+    main()

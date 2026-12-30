@@ -2,6 +2,24 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 31)
+- Important, fixed: If you used test version 30 to back up another user of the computer, their documents, pictures and desktop also went to the
+  cloud when your own do not. Now only those of their folders go to the cloud that go there from your home as well. Restwell does not change your
+  existing selection by itself: Check in the settings under “Cloud” whether it lists folders you do not want. The weekly report points this out
+- Important, fixed: If you removed another user again, their folders still went to the cloud. Now “Stop backing up” removes them everywhere in
+  one step. What has already been backed up stays in the archives
+- Fixed: Another user was shown as “backed up” although they were not selected on any drive or in the cloud. Now you can see where each user is
+  backed up to, and Restwell warns if there is no destination
+- New: Turn back settings. If you have messed up your desktop or a program, you can return just those settings to an earlier day under
+  “Restore”, and Wi-Fi and VPN connections and printers too if you like. Documents and pictures stay as they are. Until now, Restwell could
+  only put such files into a new folder, and you had to swap them by hand
+- Programs where data such as bookmarks or mail would go back as well are listed separately with a warning. Restwell does not offer keys,
+  password stores or settings that could lock you out of the computer
+- The settings are swapped at the next restart, before you log in. If the power fails meanwhile, the next start carries on from there. If
+  something goes wrong, you can still log in. The last time you turned settings back can be undone
+- In the terminal: `sicherung.sh zurueckdrehen`
+- If you press Esc to view the messages while the computer starts, everything Restwell does now has “Restwell” in front of it
+
 ## Fassung 19 (Testversion 30)
 - New: If several people use the computer with their own accounts, you can back up their files as well. Until now, Restwell only backed up
   your own home and did not mention the others. The assistant and the settings (“Other users”) now ask about it, and the weekly report

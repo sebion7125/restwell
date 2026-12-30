@@ -20,6 +20,9 @@ Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht i
 | `helfer-test.sh` | VM, root | Attrappen für `pkexec` und `kdialog`, SFTP-Speicher auf Port 23 |
 | `desktop.sh` | VM, root | Desktop mit VeraCrypt-Laufwerken D und H nachstellen |
 | `daten.sh` | VM | Testdaten |
+| `abbild-geladen.sh PAKET PORT` | dieser Rechner | je System ein Abbild mit heruntergeladenen, nicht installierten Paketen. `vm.sh neu` nimmt es eine Woche lang, mit `VM_FRISCH=ja` nicht |
+| `benutzer-cloud.sh` | VM, root | nach `distribution.sh`: was von einem anderen Benutzer wirklich im Cloud-Archiv landet, Cloud über SFTP nachgestellt |
+| `zurueckdrehen.sh NAME` | dieser Rechner | nach `distribution.sh`: Einstellungen zurückdrehen, Strom weg beim Austausch, hängender Austausch, rückgängig |
 | `staende.sh` | VM, root | Stände kurz und vergleichbar zeigen |
 
 ## Mindestversionen

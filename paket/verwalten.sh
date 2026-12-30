@@ -11,6 +11,8 @@
 #   benutzer-neu NAME | benutzer-ohne NAME   anderen Benutzer dieses Rechners mitsichern bzw. nicht mehr daran erinnern
 #   benutzer-geben NAME          tar von stdin in einen neuen Ordner in dessen Home legen
 #   benutzer-holen NAME ZIEL STAND PFAD...   dasselbe direkt aus dem Archiv. STAND leer = der neueste
+#   zurueckdrehen-liste ZIEL [STAND] | zurueckdrehen-holen ZIEL   Einstellungen aus einem früheren Stand, Plan von stdin
+#   zurueckdrehen-rueckgaengig | zurueckdrehen-verwerfen   (zurueckdrehen.py)
 #   intern-setzen NAME WO QUELLE...     interne Platte: PARTUUID, Einhängepunkt oder "system"
 #   intern-neu NAME SERIENNUMMER QUELLE... | intern-weg
 #   passwort-setzen              restic-Passwort von stdin, nur solange es noch keins gibt
@@ -47,7 +49,7 @@ sandbox() {   # sandbox UNITNAME PROGRAMM ARGUMENTE...
   if [ "${MIT_TASTATUR:-}" = 1 ]; then art=--pty; fi
   if systemctl is-active --quiet "$name.service"; then fehler "$(txt 'Es läuft schon eine andere Abfrage')"; fi
   trap 'systemctl stop "$name.service" 2>/dev/null' INT TERM HUP
-  systemd-run --quiet --collect --wait "$art" --unit="$name" "${eig[@]}" \
+  systemd-run --quiet --collect --wait "$art" --unit="$name" --description="Restwell: $(txt 'Abfrage des Archivs')" "${eig[@]}" \
     -p "ExecStartPre=+-$HELFER bereit abfrage" -- "$@" <&0 &
   wait $! || rc=$?
   # nach einem Signal kommt wait vorzeitig zurück, dann das Ende abwarten
@@ -255,6 +257,30 @@ empfangen() {   # empfangen NAME: tar von stdin in einen neuen Ordner im Home di
     printf "%s\n" "$o"' bash "$heim" "$(txt 'Wiederhergestellt')" "$(date '+%F %H.%M')" "$muster"
 }
 
+zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in Zwischenordner und merkt den Austausch für den nächsten Start vor
+  local plan teile heim ort="" ort_system=""
+  [ ! -e /etc/sicherung/zurueck/wartet ] || fehler "$(txt 'Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.')"
+  plan="$(head -c 100000)"
+  mapfile -d '' -t teile < <(python3 -I "$LIB/zurueckdrehen.py" pruefen <<< "$plan")
+  [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  install -d -m 700 /etc/sicherung/zurueck
+  if [ ${#teile[@]} -gt 2 ]; then
+    heim="$(getent passwd "$BENUTZER" | cut -d: -f6)"
+    sag 'Hole die Einstellungen aus dem Archiv ...'
+    # Geschrieben wird als der Benutzer selbst, nie als root
+    ort="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null \
+      | runuser -u "$BENUTZER" -- env -i PATH=/usr/bin:/bin LC_ALL=C.UTF-8 HOME="$heim" python3 -I "$LIB/zurueckdrehen.py" empfangen "$plan")" \
+      || fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"
+  fi
+  if [ -n "${teile[1]}" ]; then
+    sag 'Hole die Systemeinstellungen aus dem Archiv ...'
+    ort_system="$(sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-system "$1" "${teile[1]}" < /dev/null \
+      | python3 -I "$LIB/zurueckdrehen.py" system-empfangen "$plan")" || fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"
+  fi
+  python3 -I "$LIB/zurueckdrehen.py" vormerken "$BENUTZER" "$plan" "$ort" "$ort_system"
+  sag 'Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung.'
+}
+
 was="${1:-}"; shift || true
 case "$was" in
   abfrage)
@@ -281,7 +307,7 @@ case "$was" in
     systemctl is-active --quiet sicherung-staende.service && fehler "$(txt 'Es ist schon ein Archiv als Ordner geöffnet')"
     trap 'systemctl stop sicherung-staende.service 2>/dev/null' INT TERM HUP
     # Als eigener Dienst, damit ihn auch die Oberfläche beenden kann
-    systemd-run --quiet --collect --wait --pipe --unit=sicherung-staende -p KillSignal=SIGINT \
+    systemd-run --quiet --collect --wait --pipe --unit=sicherung-staende --description="Restwell: $(txt 'Abfrage des Archivs')" -p KillSignal=SIGINT \
       -p "ExecStopPost=-umount -q $ort" -p "ExecStopPost=-rmdir $ort" -E HOME=/root -- \
       restic -r "$archiv" --password-file /etc/sicherung/passwort --no-lock --no-cache mount --allow-other "$ort" <&0 &
     rc=0; wait $! || rc=$?; wait 2>/dev/null || true
@@ -309,7 +335,13 @@ case "$was" in
   platte-quellen) eintragen quellen "$@" ;;
   platte-entfernen) eintragen entfernen "$1" ;;
   ordner-neu) eintragen ordner "$@" ;;
-  ordner-weg) eintragen ordner-weg "$1" ;;
+  ordner-weg) eintragen ordner-weg "$1"; python3 -I "$LIB/benutzer.py" abgleich ;;
+  zurueckdrehen-liste)
+    [[ "${2:-}" =~ ^([0-9a-f]{8,64})?$ ]] || fehler "$(txt 'ungültige Kennung')"
+    ziel_da "${1:-}"; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-liste "$1" ${2:+"$2"} < /dev/null ;;
+  zurueckdrehen-holen) ziel_da "${1:-}"; zurueck_holen "$1" ;;
+  zurueckdrehen-rueckgaengig) python3 -I "$LIB/zurueckdrehen.py" rueckgaengig; sag 'Vorgemerkt. Der nächste Neustart macht es rückgängig.' ;;
+  zurueckdrehen-verwerfen) python3 -I "$LIB/zurueckdrehen.py" verwerfen; sag 'Die Vormerkung ist verworfen.' ;;
   benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;
   benutzer-ohne) python3 -I "$LIB/benutzer.py" ohne "${1:-}" ;;
   benutzer-geben) empfangen "${1:-}" melden ;;      # "bereit", sobald das Passwort stimmt
@@ -364,5 +396,5 @@ case "$was" in
     helfer_intern intern-loesen || fehler "$(txt 'Das Archiv wird noch benutzt')"
     sag 'Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt.' ;;
   deinstallieren) exec "$LIB/deinstallieren.sh" "$@" ;;
-  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -1,5 +1,24 @@
 # Änderungen
 
+## Fassung 19 (Testversion 31)
+- Wichtig, behoben: Hast du mit Testversion 30 einen anderen Benutzer des Rechners mitgesichert, kamen seine Dokumente, Bilder und sein
+  Schreibtisch auch dann in die Cloud, wenn deine eigenen dort gar nicht liegen. Jetzt geht von ihm nur in die Cloud, was auch von dir dorthin
+  geht. Restwell ändert deine bisherige Auswahl nicht von selbst: Sieh in den Einstellungen unter „Cloud“ nach, ob dort Ordner stehen, die du
+  nicht willst. Der Wochenbericht weist darauf hin
+- Wichtig, behoben: Hast du einen anderen Benutzer wieder ausgetragen, gingen seine Ordner trotzdem weiter in die Cloud. Jetzt nimmt ihn „Nicht
+  mehr mitsichern“ in einem Schritt überall heraus. Was schon gesichert ist, bleibt in den Archiven
+- Behoben: Ein anderer Benutzer stand als „wird mitgesichert“ da, obwohl er auf keiner Platte und nicht in der Cloud ausgewählt war. Jetzt
+  steht bei jedem, wohin er gesichert wird, und fehlt ein Ziel, warnt Restwell
+- Neu: Einstellungen zurückdrehen. Hast du dir den Desktop oder ein Programm verstellt, bringst du unter „Zurückholen“ nur diese
+  Einstellungen auf den Stand eines früheren Tages, auf Wunsch auch WLAN- und VPN-Zugänge und Drucker. Dokumente und Bilder bleiben, wie sie
+  sind. Bisher konnte Restwell solche Dateien nur in einen neuen Ordner holen, austauschen musstest du sie von Hand
+- Programme, bei denen auch Daten wie Lesezeichen oder Mails zurückgehen würden, stehen getrennt und mit Warnung. Schlüssel, Passwortspeicher
+  und Einstellungen, mit denen man sich vom Rechner aussperren könnte, bietet Restwell dafür nicht an
+- Ausgetauscht wird beim nächsten Neustart, bevor du dich anmeldest. Fällt dabei der Strom aus, macht der nächste Start dort weiter. Klappt
+  etwas nicht, kommt die Anmeldung trotzdem. Das letzte Zurückdrehen lässt sich rückgängig machen
+- Im Terminal: `sicherung.sh zurueckdrehen`
+- Siehst du beim Start des Rechners mit Esc die Startmeldungen an, steht jetzt vor allem, was Restwell tut, auch „Restwell“
+
 ## Fassung 19 (Testversion 30)
 - Neu: Benutzen mehrere Personen den Rechner mit eigenem Konto, kannst du ihre Dateien mitsichern. Bisher sicherte Restwell nur dein eigenes
   Home und sagte nichts zu den anderen. Der Assistent und die Einstellungen („Weitere Benutzer“) fragen jetzt danach, der Wochenbericht

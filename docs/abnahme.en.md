@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 30 Dec 2026, test version 30. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 30 Dec 2026, test version 31. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,21 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 31 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
+- All runs as with test version 30, 118 or 119 checks per system. `tests/vm/benutzer.sh` now also checks that another user can be removed in one
+  step and that their old snapshots stay
+- Turning back settings with `tests/vm/zurueckdrehen.sh`: swap before login, documents unchanged, undo, discard, terminal with password prompt.
+  Power cut in the middle of the swap: the next start completes it. If the swap hangs, the login screen still appears, after about 60 to 90
+  seconds, Restwell gives up after three attempts, and “Undo” restores everything
+- `tests/zurueckdrehen.py` interrupts the swap at every single point, 766 times. Afterwards either everything is swapped or everything is as before
+- Only Ubuntu 26.04, with KDE Plasma and the Kubuntu boot splash: text below the splash, notification after login, from a dark back to the light
+  colour scheme
+- Only Ubuntu 26.04, `tests/vm/benutzer-cloud.sh`: what ends up in the cloud archive from another user, checked in the archive. Cloud over SFTP
+- Changed after this run and only checked in KDE or with `tests/oberflaeche.py`: the notification stays until you close it, and a hint on the
+  “Other users” page
+- Not tested: turning back through the interface with the password window (only with a dummy), from the cloud or an external drive, with GNOME, with
+  large program folders such as a real Firefox profile, all of this on real computers
 
 Test version 30 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
 - All runs as with test version 27, plus `tests/vm/benutzer.sh`: detect other users, name them in the report, include or decline them, return

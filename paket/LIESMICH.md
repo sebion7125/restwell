@@ -4,6 +4,9 @@ Alle Befehle laufen auf dem Rechner, der gesichert wird.
 
 ## Schnellstart
 
+Wo Restwell nach deinem Linux-Passwort fragt, ist das Passwort gemeint, mit dem du dich anmeldest. Ausnahme: openSUSE verlangt im Terminal
+ab Werk das Passwort des Verwalters (root). In der Frage steht dann „root“.
+
 1. Paket entpacken und darin `bash install.sh` starten. Es fragt nur nach deinem Linux-Passwort.
 2. Die Oberfläche öffnet sich mit dem Einrichtungsassistenten: Was, wohin, Passwort, fertig.
    Ohne grafische Oberfläche: `sicherung.sh einrichten`
@@ -372,10 +375,25 @@ Geht auch, aber nicht so vollständig. Der Benutzername muss gleich sein.
 Einer verwaltet die Sicherung für alle. Andere Benutzer werden nur mitgesichert, wenn du es so einstellst: im Assistenten, unter
 „Einstellungen“, „Weitere Benutzer“ oder mit `sicherung.sh benutzer-neu NAME`. Übersicht: `sicherung.sh benutzer`.
 - **Privatsphäre:** Wer das restic-Passwort kennt, kann alle gesicherten Dateien lesen, auch die der anderen. Vorher absprechen.
-- **Ziele:** Das Home kommt auf jede Platte, auf der auch deins liegt, und mit den gleichen Ordnern in die Cloud wie deins.
+- **Ziele:** Das Home kommt auf jede Platte, auf der auch deins liegt, und mit den gleichen Ordnern in die Cloud wie deins. Geht von deinem Home
+  nichts in die Cloud, geht von den anderen auch nichts dorthin. Die Übersicht zeigt bei jedem die Ziele.
+- **Beenden:** „Nicht mehr mitsichern“ oder `sicherung.sh benutzer-ohne NAME`, das gilt für alle Platten und die Cloud. Vorhandene Stände bleiben.
 - **Einzelnes zurückgeben:** unter „Zurückholen“ auswählen und „An NAME zurückgeben“, oder `sicherung.sh benutzer-holen NAME ZIEL PFAD`.
   Alles landet in einem neuen Ordner in seinem Home, überschrieben wird nichts.
 - **Neu aufgesetzt:** `wiederherstellen.sh` legt die Benutzer nach Rückfrage an. Passwort und besondere Rechte vergibst du neu.
+
+## Einstellungen zurückdrehen
+
+Bringt den Desktop oder einzelne Programme auf den Stand eines früheren Tages, ohne Dokumente und Bilder anzufassen: unter „Zurückholen“ eine
+Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurückdrehen“. Im Terminal: `sicherung.sh zurueckdrehen`.
+- **Ablauf:** Geholt wird sofort, ausgetauscht beim nächsten Neustart vor der Anmeldung. Bis dahin kannst du es verwerfen
+  (`zurueckdrehen-verwerfen`).
+- **Mit Daten:** Bei Programmen wie Firefox oder Thunderbird gehen auch Lesezeichen und Mails zurück. Sie stehen getrennt und mit Warnung.
+- **Nicht dabei:** Schlüssel (`.ssh`, `.gnupg`), Passwortspeicher (KWallet), `sudo`-Regeln, `/etc/fstab` und eigene Dienste.
+- **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Das geht nur für das letzte Mal. Das Bisherige liegt
+  so lange in `~/.local/state/sicherung/zurueck` und braucht dort Platz.
+- **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach drei
+  Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Nach drei Versuchen gibt Restwell auf. Nach der Anmeldung meldet es, ob es geklappt hat. Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
 
 ## Nur einzelne Daten zurückholen
 

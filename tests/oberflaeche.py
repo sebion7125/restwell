@@ -133,6 +133,24 @@ pruefe(f"Mitsichern ruft {gerufen}", gerufen == [("benutzer-neu", "anna")])
 QTest.qWait(200)
 oberflaeche.skript = echt
 
+# Einstellungen zurückdrehen: Nichts ist vorher angekreuzt, Daten werden angekündigt, der Plan ist gültig
+import zurueckdrehen  # noqa: E402
+stand = {"id": "a" * 64, "time": JETZT + "+01:00", "hostname": "x", "tags": ["home"]}
+grup = zurueckdrehen.gruppen([(".config/kwinrc", 1000), (".config/katerc", 500), (".config/vlc/vlcrc", 900), (".mozilla/firefox/x", 5_000_000), ("Dokumente/a", 1)], [(".config/kwinrulesrc", 1)])
+d = oberflaeche.Zurueckdrehen(f.zurueck, grup, stand, "b" * 64, "klein")
+d.show()
+QTest.qWait(50)
+pruefe("Zurückdrehen: nichts angekreuzt", not d.los.isEnabled() and d.gewaehlt() == ([], []))
+for e, art, was in d.eintraege:
+    if art in ("fest", "daten") or was == "netz":
+        e.setCheckState(0, oberflaeche.Qt.CheckState.Checked)
+QTest.qWait(50)
+bild(d, "zurueckdrehen")
+pruefe("Zurückdrehen: Warnung bei Daten", "Firefox" in d.warnung.text() and d.los.isEnabled())
+p = zurueckdrehen.plan_pruefen(json.dumps(zurueckdrehen.plan_machen(*d.gewaehlt(), d.stand, d.zeit, d.sysstand)))
+pruefe(f"Zurückdrehen: Plan {p}", (p["pfade"], p["weg"], p["system"]) == ([".config/kwinrc", ".mozilla"], [".config/kwinrulesrc"], ["netz"]))
+d.close()
+
 # Der Empfänger meldet "bereit", erst dann wird geladen. Ohne das (Passwort abgebrochen) wird gar nichts angefordert
 import io  # noqa: E402
 for name, inhalt, soll_rc, soll_auftrag in (("gut", f"echo bereit; cat > {U}/bekommen", 0, True), ("abbruch", "echo nein >&2; exit 126", 1, False)):

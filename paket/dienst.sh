@@ -846,6 +846,7 @@ bericht_text() {
   alter "$z" 7; sag '%s Systemteil: %s' "$ZEICHEN" "$ALTER"
   z="$(python3 -I "$LIB/benutzer.py" offen 2>/dev/null | paste -sd ' ')"
   if [ -n "$z" ]; then echo; sag 'ℹ️ Nicht mitgesichert werden die Dateien dieser Benutzer: %s. Entscheiden kannst du das in den Einstellungen unter „Weitere Benutzer“.' "$z"; fi
+  while IFS=$'\t' read -r _ z; do echo; echo "⚠️ $z"; done < <(python3 -I "$LIB/benutzer.py" hinweise 2>/dev/null)
   sperren_bericht
 }
 
@@ -1307,5 +1308,22 @@ case "${1:-}" in
     if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     python3 -I "$LIB/sitzung.py" --tar "$stand" "${@:5}" -- "${zusatz[@]}" ;;
+  zurueck-liste)      # zurueck-liste ZIEL [STAND]: Stände, oder was ein Stand an Einstellungen enthält
+    ziel "${2:-}" >&2
+    if [ -z "${3:-}" ]; then restic snapshots --no-lock --json; exit; fi
+    quelle_lesen home
+    restic ls --no-lock --json "$3" "$Q_PFAD" || exit 1
+    # Nicht jeden dieser Ordner gibt es überall
+    for o in .config .local/share .var/app snap; do restic ls --no-lock --json --recursive "$3" "$Q_PFAD/$o" 2>/dev/null || true; done ;;
+  zurueck-holen)      # zurueck-holen ZIEL STAND PFAD_IM_HOME...: als tar auf die Standardausgabe
+    ziel "${2:-}" >&2; quelle_lesen home
+    PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"; einschluss=()
+    for p in "${@:4}"; do einschluss+=(--include "$(printf '%s' "$Q_PFAD/$p" | sed 's/[][*?\\]/\\&/g')"); done
+    # In einem Durchgang, denn einzeln müsste restic jedes Mal das Verzeichnis des ganzen Archivs lesen
+    restic restore --quiet --no-lock "$3" "${einschluss[@]}" --target "$PROBE" > "$PROBE/meldungen" 2>&1 \
+      || { cat "$PROBE/meldungen" >&2; abbruch "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')" >&2; }
+    tar -c -C "$PROBE$Q_PFAD" . ;;
+  zurueck-system)     # zurueck-system ZIEL STAND: die eingesammelten Systemdateien als tar
+    ziel "${2:-}" >&2; restic dump --no-lock "$3" "$SYSTEMTEIL/dateien.tar" ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

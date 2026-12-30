@@ -17,6 +17,8 @@ einst() { for f in sicherung.conf cloud.txt ausschluss.txt; do sed -e "s|~HOME~|
   python3 - "$T/konf/sicherung.conf" <<'PY'
 import sys
 s = open(sys.argv[1]).read()
+import re
+s = re.sub(r'(?m)^CLOUD_ARCHIV=.*', 'CLOUD_ARCHIV="sftp:x:y"', s)
 s = s.replace('INTERN=""', 'INTERN="innen|abc-1|home"').replace('EXTERNE=(\n', 'EXTERNE=(\n  "usb|abc-2|home"\n  "fotos|abc-3|karl"\n')
 s = s.replace('|5000|auto"\n)', '|5000|auto"\n  "karl|%s/heim/karl||2000|auto"\n)' % sys.argv[1].removesuffix("/konf/sicherung.conf"))
 open(sys.argv[1], "w").write(s)
@@ -44,7 +46,28 @@ soll "Name, den es schon gibt; abgewählt bleibt abgewählt" "$(lies | cut -d'|'
 sed -i "s,^$T/heim/ich.*,$T/heim/ich," "$T/konf/cloud.txt"; einst; sed -i '/^[^#]/d' "$T/konf/cloud.txt"; echo "$T/heim/ich" >> "$T/konf/cloud.txt"; b dazu anna.m > /dev/null
 soll "Cloud mit ganzem Home" "$(tail -n 1 "$T/konf/cloud.txt")" "$T/heim/anna"
 python3 konfig.py "$T/konf/sicherung.conf" quellen usb home > /dev/null; python3 konfig.py "$T/konf/sicherung.conf" intern innen abc-1 home > /dev/null
-python3 konfig.py "$T/konf/sicherung.conf" ordner-weg annam > /dev/null; soll "Ausgetragen: nicht mehr daran erinnern" "$(b liste | head -n 1 | cut -f2)" ohne
+soll "Auf keiner Platte mehr, aber in der Cloud: das steht da" "$(b liste | head -n 1 | cut -f2,8)" "$(printf 'dabei\tcloud')"
+python3 konfig.py "$T/konf/sicherung.conf" ordner-weg annam > /dev/null; b abgleich; soll "Quelle ausgetragen: auch aus der Cloud" "$(grep -c "$T/heim/anna" "$T/konf/cloud.txt")" 0
+soll "Ausgetragen: nicht mehr daran erinnern" "$(b liste | head -n 1 | cut -f2)" ohne
+
+wolke() { sed -i '/^[^#]/d' "$T/konf/cloud.txt"; for z in "$@"; do echo "$z" >> "$T/konf/cloud.txt"; done; }
+einst; wolke /srv/daten; soll "Eigenes Home nicht in der Cloud: ihres auch nicht, und es steht da" "$(b dazu anna.m | grep -c 'In die Cloud kommt davon nichts') $(grep -c heim/anna "$T/konf/cloud.txt") $(b liste | head -n 1 | cut -f8)" "1 0 innen usb"
+einst; wolke "$T/heim/ich/Bilder" "$T/heim/ich/Schreibtisch/nur das"; mkdir -p "$T/heim/ich/Bilder"; rm "$T/heim/anna/.config/user-dirs.dirs"; b dazu anna.m > /dev/null
+soll "Nur die Ordner, die auch vom eigenen Home in die Cloud gehen" "$(grep heim/anna "$T/konf/cloud.txt")" "$T/heim/anna/Bilder"
+cp "$T/konf/cloud.txt" "$T/cloud-vorher"; soll "In einem Schritt austragen" "$(b ohne anna.m)" "anna.m wird nicht mitgesichert. Was schon gesichert ist, bleibt in den Archiven."
+soll "Danach ist sie überall weg, der Rest bleibt" "$(grep -c anna "$T/konf/cloud.txt") $(diff "$T/cloud-vorher" "$T/konf/cloud.txt" | grep -c "^[<>]") $(grep -c 'heim/anna\|annam' "$T/konf/sicherung.conf") $(b liste | head -n 1 | cut -f2)" "0 1 0 ohne"
+soll "Andere Quellen unberührt" "$(source "$T/konf/sicherung.conf"; echo "$INTERN ${EXTERNE[*]}")" "innen|abc-1|home usb|abc-2|home fotos|abc-3|karl"
+soll "Wieder dazunehmen geht" "$(b dazu anna.m | grep -c 'Ziele: innen, usb, Cloud')" 1
+soll "Selbst angelegte Quellen nimmt es nicht weg" "$(b ohne karl 2>&1 | grep -c 'selbst ausgewählt') $(grep -c '|karl"' "$T/konf/sicherung.conf")" "1 1"
+einst; wolke /srv/daten; sed -i -e 's/^INTERN=.*/INTERN=""/' -e 's/"usb|abc-2|home"/"usb|abc-2|karl"/' "$T/konf/sicherung.conf"
+# shellcheck disable=SC1111
+soll "Kein Ziel: nicht als gesichert ausgeben" "$(b dazu anna.m) $(b liste | head -n 1 | cut -f2)" "Achtung: anna.m ist eingetragen, wird aber noch nirgends gesichert. Wähle bei einer Platte die Quelle „annam“ aus. ziellos"
+soll "Der Bericht sagt es" "$(b hinweise | cut -f1)" anna.m
+wolke /srv/daten "$T/heim/anna/Bilder"; soll "Der Bericht nennt, was Testversion 30 in die Cloud gelegt hat" "$(b hinweise | grep -c 'gehen in die Cloud, deine eigenen nicht')" 1
+sed -i 's/^CLOUD_ARCHIV=.*/CLOUD_ARCHIV=""/' "$T/konf/sicherung.conf"; soll "Ohne eingerichtete Cloud zählt die Liste nicht" "$(b liste | head -n 1 | cut -f2)" ziellos
+python3 konfig.py "$T/konf/sicherung.conf" quellen usb annam > /dev/null; soll "Letzte Quelle einer Platte: ablehnen, nichts ändern" "$(b ohne anna.m 2>&1 | grep -c 'liegt sonst nichts') $(b liste | head -n 1 | cut -f2)" "1 dabei"
+# shellcheck disable=SC2016
+printf 'XDG_DOCUMENTS_DIR="$HOME/Papiere"\nXDG_PICTURES_DIR="$HOME/../ich"\n' > "$T/heim/anna/.config/user-dirs.dirs"
 
 # Zurückholen: echtes Archiv, der echte Abschnitt aus verwalten.sh, nur runuser ist ersetzt
 export RESTIC_REPOSITORY="$T/archiv" RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$T/cache"

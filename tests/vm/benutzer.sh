@@ -28,4 +28,12 @@ rm -rf "$A/Wiederhergestellt"; runuser -u anna -- ln -s /etc "$A/Wiederhergestel
 beginn=$SECONDS; soll "Verweis nach /etc: Fehler" "$($V benutzer-holen anna "$ziel" "" Dokumente 2>&1)" "Nicht alles hat geklappt"; soll "Verweis nach /etc: endet von selbst" "$([ $((SECONDS - beginn)) -lt 60 ] && echo ja)" ja
 soll "Verweis nach /etc: nichts geschrieben" "$(find /etc | sort | sha256sum)" "$vorher"; rm "$A/Wiederhergestellt"
 soll "Fremde Namen" "$($V benutzer-holen root "$ziel" "" . 2>&1)" "gibt es hier nicht"
+# In einem Schritt austragen: Die nächste Sicherung läuft ohne sie, ihre alten Stände bleiben. Danach wieder dazu, damit umzug.sh weitermachen kann
+zahl() { $V abfrage liste "$ziel" 2>/dev/null < /dev/null | grep -c "$A"; }
+davor="$(zahl)"; soll "austragen" "$($V benutzer-ohne anna 2>&1)" "wird nicht mitgesichert. Was schon gesichert ist"
+soll "danach nirgends mehr eingetragen" "$(cat /etc/sicherung/{sicherung.conf,cloud.txt} | grep -c "$A") $(python3 -I $LIB/benutzer.py liste | awk '$1 == "anna" {print $2}')" "0 ohne"
+systemctl start sicherung-taeglich; soll "Lauf ohne sie" "$(systemctl show -p Result --value sicherung-taeglich)" success
+soll "ihre Stände sind noch da, neue kommen nicht dazu" "$davor $([ "$davor" -gt 0 ] && echo mehr-als-null)" "$(zahl) mehr-als-null"
+soll "wieder dazu" "$($V benutzer-neu anna 2>&1)" "Ziele: $ziel"; systemctl start sicherung-taeglich; soll "Lauf wieder mit ihr" "$(systemctl show -p Result --value sicherung-taeglich)" success
+soll "kein Alarm durch das Austragen" "$([ -e /var/lib/sicherung/anzeige/alarm ] && echo Alarm || echo keiner)" keiner
 echo "ENDE rc $rc"; exit "$rc"

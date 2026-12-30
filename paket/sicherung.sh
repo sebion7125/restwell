@@ -62,9 +62,13 @@ Mit deinem Linux-Passwort:
   sicherung.sh ordner-weg NAME                Quelle wieder austragen
   sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)
   sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern
-  sicherung.sh benutzer-ohne NAME             nicht mitsichern und nicht mehr daran erinnern
+  sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben
   sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen
                                PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus "liste"
+  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen
+  sicherung.sh zurueckdrehen-rueckgaengig     das letzte Zurückdrehen rückgängig machen
+  sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde
+  sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)
   sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
                                WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
   sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen
@@ -102,11 +106,12 @@ mit_passwort() {   # im Terminal über sudo, sonst mit Passwortfenster
 }
 
 benutzer_zeigen() {
-  local name lage quelle heim voll n=0
-  while IFS=$'\t' read -r name lage quelle heim _ _ voll; do
+  local name lage quelle heim voll ziele n=0
+  while IFS=$'\t' read -r name lage quelle heim _ _ voll ziele; do
     n=1
     case "$lage" in
-      dabei) sag '✅ %s: wird mitgesichert, Quelle "%s" (%s)' "$name${voll:+ ($voll)}" "$quelle" "$heim" ;;
+      dabei) sag '✅ %s: wird mitgesichert, Quelle "%s" (%s). Ziele: %s' "$name${voll:+ ($voll)}" "$quelle" "$heim" "$ziele" ;;
+      ziellos) sag '⚠️ %s: ist eingetragen, wird aber noch nirgends gesichert. Wähle bei einer Platte die Quelle "%s" aus' "$name${voll:+ ($voll)}" "$quelle" ;;
       ohne) sag '➖ %s: wird nicht mitgesichert, so eingestellt' "$name${voll:+ ($voll)}" ;;
       *) sag '❓ %s: wird nicht mitgesichert. Mitsichern: sicherung.sh benutzer-neu %s, sonst: sicherung.sh benutzer-ohne %s' "$name${voll:+ ($voll)}" "$name" "$name" ;;
     esac
@@ -338,6 +343,18 @@ melder() {   # neue Meldungen des Dienstes auf dem Bildschirm zeigen (sicherung-
   echo "$groesse" > "$marke"
 }
 
+zurueckdrehen_melden() {   # nach der Anmeldung einmal sagen, was der Neustart ausgetauscht hat (sicherung-zurueckgedreht.service)
+  local marke="$EIGENES/zurueck-gemeldet" neu id art wichtig=normal
+  neu="$(python3 -I "$LIB/zurueckdrehen.py" neues "$(cat "$marke" 2>/dev/null)")"
+  [ -n "$neu" ] || return 0
+  read -r id art <<< "$neu"
+  if [ "$art" = fehler ]; then wichtig=critical; fi
+  for _ in {1..10}; do      # Der Desktop nimmt Meldungen erst an, wenn er fertig geladen ist. -t 0: bleibt stehen, bis man sie schließt
+    if grafik && notify-send -t 0 -u "$wichtig" -a Restwell Restwell "${neu#*$'\n'}"; then echo "$id" > "$marke"; return 0; fi
+    sleep 3
+  done
+}
+
 KOEDERTEXT='Diese Datei gehört zur Datensicherung (sicherung.sh).\nWird sie verändert oder gelöscht, gibt es Trojaner-Alarm.\n'
 koeder() {   # fehlende Köderdateien anlegen. Das darf nur der Benutzer selbst, der Dienst nicht.
   local k
@@ -357,12 +374,17 @@ entwarnung() {
   mit_passwort entwarnung
 }
 
+vorherige_da() { [ -n "$(find "$HOME/.local/state/sicherung/zurueck" -mindepth 1 -maxdepth 1 2>/dev/null)" ]; }
+
 deinstallieren_hinweise() {   # was nach dem Entfernen anders ist, auch für die Oberfläche
   if grep -qs 'sicherung-helfer' "$HOME/.local/bin/mount-platten.sh"; then
     sag 'Achtung: Dein mount-platten.sh öffnet Laufwerke über Restwell und funktioniert danach nicht mehr.'
   fi
   if [ "$I_ART" = ort ]; then sag 'Das Archiv auf %s ist danach nicht mehr vor deinen eigenen Programmen geschützt.' "$I_ORT"; fi
   if [[ "${CLOUD_ARCHIV:-}" == sftp:* ]]; then sag 'Der Schlüssel von Restwell bleibt beim Cloudanbieter hinterlegt, bis du ihn dort entfernst.'; fi
+  if vorherige_da; then
+    sag 'Zurückgedrehte Einstellungen lassen sich danach nicht mehr mit Restwell rückgängig machen. Was vorher galt, bleibt in %s liegen, bis du es selbst löschst. Frühere WLAN-, VPN- und Druckereinstellungen gehen verloren, wenn du auch die Einstellungen von Restwell löschst.' "$HOME/.local/state/sicherung/zurueck"
+  fi
 }
 
 deinstallieren() {   # deinstallieren [behalten|alles]: ohne Angabe fragt es, was mit den Einstellungen geschehen soll
@@ -400,7 +422,7 @@ deinstallieren() {   # deinstallieren [behalten|alles]: ohne Angabe fragt es, wa
     rm -f "${EIGENES:?}/einstecken"; [ "$rc" -ne 0 ] || rc=1; return "$rc"
   fi
   # Ab hier nur noch eigene Dateien, dafür braucht es keine Rechte
-  for f in "$units"/sicherung-extern-*.service "$units"/sicherung-melder.{path,service}; do
+  for f in "$units"/sicherung-extern-*.service "$units"/sicherung-melder.{path,service} "$units"/sicherung-zurueckgedreht.service; do
     [ -e "$f" ] || continue
     systemctl --user disable --now "$(basename "$f")" 2>/dev/null; rm -f "${f:?}"
   done
@@ -408,7 +430,11 @@ deinstallieren() {   # deinstallieren [behalten|alles]: ohne Angabe fragt es, wa
   # Köderdateien nur, wenn sie unverändert unsere sind
   for k in "${KOEDER[@]}"; do if [ -f "$k" ] && cmp -s "$k" <(printf '%b' "$KOEDERTEXT"); then rm -f "${k:?}"; fi; done
   if [ "$art" = behalten ]; then [ ! -e "$auto" ] || mv "$auto" "$EIGENES/autostart.desktop"
-  else rm -f "${auto:?}"; rm -rf "${XDG_STATE_HOME:-${HOME:?}/.local/state}/sicherung"; fi
+  else
+    rm -f "${auto:?}"
+    # Die Einstellungen von vor dem letzten Zurückdrehen bleiben: Darin können Lesezeichen oder Mails stecken, die es sonst nirgends gibt
+    if vorherige_da; then find "${EIGENES:?}" -mindepth 1 -maxdepth 1 ! -name zurueck -exec rm -rf {} +; else rm -rf "${EIGENES:?}"; fi
+  fi
   echo
   if [ "$rc" -eq 0 ]; then sag 'Restwell ist entfernt.'; else sag 'Restwell ist entfernt, bis auf die oben genannten Reste.'; fi
   if [ "$art" = behalten ]; then sag 'Einstellungen und Passwort liegen weiter geschützt in /etc/sicherung.'; fi
@@ -428,7 +454,7 @@ dienste() {   # dienste [an]: für jede Platte den Dienst anlegen, der beim Eins
     geraet="$(systemd-escape -p --suffix=device "/dev/disk/by-partuuid/${uuid,,}")"
     cat > "$units/sicherung-extern-$name.service" <<U
 [Unit]
-Description=Sicherung auf die externe Platte $name beim Einstecken
+Description=Restwell: Sicherung auf die externe Platte $name beim Einstecken
 
 [Service]
 Type=oneshot
@@ -447,7 +473,7 @@ U
   done
   cat > "$units/sicherung-melder.service" <<U
 [Unit]
-Description=Meldungen der Sicherung anzeigen
+Description=Restwell: Meldungen der Sicherung anzeigen
 
 [Service]
 Type=oneshot
@@ -456,7 +482,7 @@ LogLevelMax=notice
 U
   cat > "$units/sicherung-melder.path" <<U
 [Unit]
-Description=Meldungen der Sicherung anzeigen
+Description=Restwell: Meldungen der Sicherung anzeigen
 
 [Path]
 PathChanged=$ANZEIGE/meldungen
@@ -464,8 +490,22 @@ PathChanged=$ANZEIGE/meldungen
 [Install]
 WantedBy=default.target
 U
+  cat > "$units/sicherung-zurueckgedreht.service" <<U
+[Unit]
+Description=Restwell: Meldet nach der Anmeldung, ob Einstellungen ausgetauscht wurden
+After=graphical-session.target
+ConditionPathExists=/etc/sicherung/zurueck-stand.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sicherung.sh zurueckdrehen-melden
+
+[Install]
+WantedBy=graphical-session.target
+U
   systemctl --user daemon-reload
   systemctl --user enable --now sicherung-melder.path
+  systemctl --user enable --quiet sicherung-zurueckgedreht.service
   if [ "${1:-}" = an ] && [ ${#liste[@]} -gt 0 ]; then systemctl --user reenable "${liste[@]}"; fi
   if [ "${1:-}" = aus ] && [ ${#liste[@]} -gt 0 ]; then systemctl --user disable "${liste[@]}"; fi
 }
@@ -742,6 +782,12 @@ case "${1:-}" in
     sag '"%s" ist nicht mehr eingetragen. Das Archiv auf der Platte bleibt erhalten.' "$2" ;;
   ordner-neu)       [ $# -eq 3 ] || hilfe; mit_passwort ordner-neu "$2" "$(readlink -f -- "$3")" && helfer starten status && sag 'Angelegt: %s' "$2" ;;
   ordner-weg) [ $# -eq 2 ] || hilfe; mit_passwort "$@" && helfer starten status && sag 'Ausgetragen: %s. Vorhandene Stände bleiben erhalten.' "$2" ;;
+  zurueckdrehen) python3 -I "$LIB/zurueckdrehen.py" fragen "${2:-$(standard_ziel)}" ;;
+  zurueckdrehen-lage) python3 -I "$LIB/zurueckdrehen.py" lage ;;
+  zurueckdrehen-liste) mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-liste "${2:-$(standard_ziel)}" "${3:-}" ;;      # für die Auswahl
+  zurueckdrehen-holen) [ "${3:-}" != offen ] || { mit_passwort "$1" "$2"; exit; }      # die Oberfläche hat das Archiv gerade offen
+    mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-holen "${2:-$(standard_ziel)}" ;;      # Plan auf stdin
+  zurueckdrehen-rueckgaengig|zurueckdrehen-verwerfen) mit_passwort "$1" ;;
   benutzer)   benutzer_zeigen ;;
   benutzer-neu) [ $# -eq 2 ] || hilfe
     if [ -t 0 ]; then
@@ -778,6 +824,7 @@ case "${1:-}" in
   koeder)     koeder ;;
   dienste)    dienste "${2:-}" ;;
   melder)     melder ;;
+  zurueckdrehen-melden) zurueckdrehen_melden ;;      # von systemd nach der Anmeldung
   status)     status "${2:-}" ;;
   cloud-groesse) cloud_groesse ;;
   *) hilfe ;;

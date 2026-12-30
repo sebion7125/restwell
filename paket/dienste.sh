@@ -20,7 +20,7 @@ WECKZEIT="$(printf '%02d:%02d' $((minuten / 60)) $((minuten % 60)))"
 
 HELFER=/usr/local/sbin/sicherung-helfer
 dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
-  { printf '[Unit]\nDescription=%s\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
+  { printf '[Unit]\nDescription=Restwell: %s\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
     cat "$LIB/haertung.conf"
     # Das Pluszeichen heißt: nur dieser Handgriff läuft als root
     printf 'ExecStartPre=+-%s bereit %s\nExecStart=%s/dienst.sh %s\nTimeoutStopSec=5min\n%s\n' \
@@ -28,7 +28,7 @@ dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
   } > "$UNITS/sicherung-$1.service"
 }
 zeitgeber() {   # zeitgeber NAME BESCHREIBUNG ZEIT [ZUSATZ]
-  printf '[Unit]\nDescription=%s\n\n[Timer]\nOnCalendar=%s\nPersistent=true\n%s\n\n[Install]\nWantedBy=timers.target\n' \
+  printf '[Unit]\nDescription=Restwell: %s\n\n[Timer]\nOnCalendar=%s\nPersistent=true\n%s\n\n[Install]\nWantedBy=timers.target\n' \
     "$2" "$3" "${4:-}" > "$UNITS/sicherung-$1.timer"
 }
 schlaf() { if [ "$WECKEN" = ja ]; then echo "ExecStopPost=+-$HELFER schlafen $1"; fi; }
@@ -50,7 +50,7 @@ zeitgeber system "$(txt 'Systemeinstellungen für die Sicherung einsammeln')" "*
 install -d -o root -g root -m 700 /var/lib/sicherung-system
 cat > "$UNITS/sicherung-system.service" <<U
 [Unit]
-Description=$(txt 'Systemeinstellungen für die Sicherung einsammeln')
+Description=Restwell: $(txt 'Systemeinstellungen für die Sicherung einsammeln')
 After=docker.service
 
 [Service]
@@ -71,7 +71,7 @@ RestrictRealtime=yes
 U
 cat > "$UNITS/sicherung-aufgewacht.service" <<U
 [Unit]
-Description=$(txt 'Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist')
+Description=Restwell: $(txt 'Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist')
 After=suspend.target
 
 [Service]
@@ -88,7 +88,7 @@ WantedBy=suspend.target
 U
 cat > "$UNITS/sicherung-cloud-takt.service" <<U
 [Unit]
-Description=$(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
+Description=Restwell: $(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
 ConditionPathExists=|/var/lib/sicherung/anzeige/taeglich-offen
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-unfertig
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-pause
@@ -100,8 +100,39 @@ ExecStart=$HELFER cloud-takt
 LogLevelMax=notice
 SyslogLevel=notice
 U
-printf '[Unit]\nDescription=%s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
+printf '[Unit]\nDescription=Restwell: %s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
   "$(txt 'Takt für unterbrochene Sicherungen')" > "$UNITS/sicherung-cloud-takt.timer"
+# Tauscht vorgemerkte Einstellungen aus, bevor sich jemand anmelden kann (zurueckdrehen.py). Nichts hängt von seinem Erfolg ab, und er hat
+# eine Zeitgrenze: Die Anmeldung kommt also in jedem Fall. Ohne Vormerkung läuft er gar nicht.
+STARTBILD="$(txt 'Restwell tauscht Einstellungen aus. Die Anmeldung kommt gleich, spätestens in 3 Minuten')"
+cat > "$UNITS/datensicherung-zurueckdrehen.service" <<U
+[Unit]
+Description=Restwell: $(txt 'Tauscht vorgemerkte Einstellungen vor der Anmeldung aus')
+ConditionPathExists=/etc/sicherung/zurueck/wartet
+RequiresMountsFor=$(getent passwd "$WER" | cut -d: -f6)
+Before=systemd-user-sessions.service display-manager.service NetworkManager.service cups.service
+
+[Service]
+Type=oneshot
+# Text unter dem Startbild, damit niemand vor einem scheinbar hängenden Rechner sitzt. Ohne Startbild passiert nichts
+ExecStartPre=-/usr/bin/timeout 5 /usr/bin/plymouth display-message "--text=$STARTBILD"
+ExecStart=/usr/bin/python3 -I $LIB/zurueckdrehen.py start
+ExecStopPost=-/usr/bin/timeout 5 /usr/bin/plymouth hide-message "--text=$STARTBILD"
+SyslogIdentifier=restwell
+Environment=RESTWELL_SPRACHE=$(cat "$KONF/sprache" 2>/dev/null || echo de)
+TimeoutStartSec=150
+# Kein Netz, nur Verbindungen im Rechner selbst: So spricht man mit dem Startbild
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+
+[Install]
+WantedBy=multi-user.target
+U
 MITINTERN=nein; if grep -qE '^INTERN="[^"]' "$KONF/sicherung.conf"; then MITINTERN=ja; fi
 MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MITCLOUD=ja; fi
 # Befehle per Telegram: Der Bot hat einen eigenen Benutzer ohne jedes Recht und sieht weder
@@ -109,7 +140,7 @@ MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MI
 # Der Name beginnt absichtlich nicht mit "sicherung-", er läuft ständig und zählt nicht als Auftrag.
 cat > "$UNITS/datensicherung-telegram.service" <<U
 [Unit]
-Description=$(txt 'Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an')
+Description=Restwell: $(txt 'Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an')
 ConditionPathExists=/etc/sicherung/telegram.env
 StartLimitIntervalSec=0
 
@@ -153,7 +184,7 @@ WantedBy=multi-user.target
 U
 cat > "$UNITS/datensicherung-auftrag@.path" <<U
 [Unit]
-Description=$(txt 'Wartet auf den Auftrag %%i per Telegram')
+Description=Restwell: $(txt 'Wartet auf den Auftrag %%i per Telegram')
 
 [Path]
 PathExists=/run/datensicherung-bot/%i
@@ -163,7 +194,7 @@ WantedBy=multi-user.target
 U
 cat > "$UNITS/datensicherung-auftrag@.service" <<U
 [Unit]
-Description=$(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
+Description=Restwell: $(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
 
 [Service]
 Type=oneshot
@@ -179,6 +210,7 @@ schalten() {   # schalten NAME ja|nein; neu starten, damit eine geänderte Uhrze
 schalten system "$TAEGLICH"; schalten taeglich "$TAEGLICH"; schalten bericht "$BERICHT"
 if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then schalten cloud "$CLOUD"; else schalten cloud nein; fi
 schalten cloud-takt ja
+systemctl enable --quiet datensicherung-zurueckdrehen.service
 if [ "$WECKEN" = ja ] && [ "$TAEGLICH" = ja ]; then
   systemctl enable --quiet sicherung-aufgewacht.service
   # läuft der Wächter schon, mit der neuen Weckzeit neu starten

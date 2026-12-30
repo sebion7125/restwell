@@ -11,6 +11,15 @@ Hilfe auf einem eingerichteten Rechner (nicht Entwicklung): `docs/support.md`, d
 **Restwell** ist nur der Anzeigename. Befehle, Dienste, Ordner und Tags heißen weiter `sicherung…`, sonst passen eingerichtete
 Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfalls nicht umbenennen.
 
+## Verständlich für alle
+Was der Benutzer zu sehen bekommt, versteht er ohne Vorwissen: Oberfläche, Terminal, Berichte, Fehlermeldungen, auch die Startmeldungen des Rechners.
+Kryptisch ist nur die Verschlüsselung.
+- Jede Meldung sagt, was los ist, was es für den Benutzer bedeutet und was er tun kann. Bei Knöpfen und Befehlen steht dabei, wo sie sind.
+- Wo Restwell neben anderen Programmen auftaucht (Startmeldungen, Benachrichtigungen, Dienste), steht „Restwell“ davor.
+- Keine rohen Ausgaben von restic, rclone oder systemd, keine Kennungen und internen Namen, wenn es ein verständliches Wort gibt. Einzelheiten
+  für die Fehlersuche gehören ins Protokoll oder unter die verständliche Meldung.
+- Wartet der Benutzer, erfährt er, worauf und wie lange höchstens.
+
 ## Umgang
 - Deutsch, du, kurz und präzise. Abkürzungen beim ersten Mal erklären.
 - Verhalten, Entscheidungen und Risiken in Worten erklären, nicht nur im Code.
@@ -55,6 +64,7 @@ Rechner und Archive nicht mehr. Texte in Köderdateien und `/etc/fstab` ebenfall
 | `helfer.sh` | root ohne Passwort | Platten ein-/aushängen, Aufträge starten, Standby |
 | `verwalten.sh`, `konfig.py`, `einstellen.py` | root mit Passwort | Einstellungen, Platten, Abfragen |
 | `benutzer.py` | alle / root mit Passwort | weitere Benutzer des Rechners erkennen und als Quelle eintragen |
+| `zurueckdrehen.py` | du / root | Einstellungen auf einen früheren Stand bringen, Austausch vor der Anmeldung |
 | `dienste.sh` | root | schreibt systemd-Dienste und Zeitgeber |
 | `sammeln.sh`, `wiederherstellen.sh` | root / du | System einsammeln und zurückholen |
 | `deinstallieren.sh` | root mit Passwort | Restwell entfernen. Archive löscht es nie |

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Weitere Benutzer dieses Rechners: erkennen und auf Wunsch mitsichern. Einer verwaltet die Sicherung, die anderen kommen als eigene Quelle dazu.
-  benutzer.py liste               je Zeile, mit Tab getrennt: ANMELDENAME LAGE QUELLE HOME NUMMER SHELL VOLLER_NAME
-                                  LAGE: dabei, ohne (abgewählt) oder offen (noch nicht entschieden)
+  benutzer.py liste               je Zeile, mit Tab getrennt: ANMELDENAME LAGE QUELLE HOME NUMMER SHELL VOLLER_NAME ZIELE
+                                  LAGE: dabei, ziellos (Quelle angelegt, aber auf keinem Ziel), ohne (abgewählt) oder offen (noch nicht entschieden)
   benutzer.py offen               nur die Namen der noch nicht entschiedenen
   benutzer.py heim NAME           Home-Ordner, Fehler bei jedem, der kein weiterer Benutzer ist
   benutzer.py ausschluss DATEI    ausschluss.txt, ergänzt um dieselben Ordner in den Homes der anderen
   benutzer.py dazu NAME           (root) als Quelle eintragen, auf jedes Ziel, auf dem auch das eigene Home liegt
-  benutzer.py ohne NAME           (root) nicht mitsichern und nicht mehr daran erinnern"""
+  benutzer.py ohne NAME           (root) nicht oder nicht mehr mitsichern, auch nicht in die Cloud, und nicht mehr daran erinnern
+  benutzer.py abgleich            (root) nach dem Austragen einer Quelle: solche Benutzer auch aus der Auswahl für die Cloud nehmen
+  benutzer.py hinweise            für den Wochenbericht: was bei den Benutzern nicht so ist, wie man es erwartet"""
 import os
 import pwd
 import re
@@ -51,8 +53,39 @@ def lesen():
         return f.read().split("\n")
 
 
+def wolke_lesen():
+    try:
+        with open(os.path.join(KONF, "cloud.txt"), encoding="utf-8") as f:
+            return f.read().rstrip("\n").split("\n")
+    except OSError:
+        return []
+
+
+def unter(pfad, ordner):
+    return (pfad.rstrip("/") + "/").startswith(ordner.rstrip("/") + "/")
+
+
+def aus_cloud(heime):
+    """Alles aus diesen Homes aus der Auswahl für die Cloud nehmen"""
+    wolke = wolke_lesen()
+    neu = [z for z in wolke if not any(unter(z, h) for h in heime)]
+    if neu != wolke:
+        einstellen.schreiben("cloud.txt", "\n".join(neu) + "\n")
+
+
+def ziele(zeilen, heim, quelle):
+    """Namen der Ziele, auf denen dieses Home wirklich landet, "cloud" für die Cloud"""
+    _, _, platten = konfig.eintraege(list(zeilen), "EXTERNE")
+    _, innen = konfig.intern(zeilen)
+    aus = [innen[0]] if innen and quelle in innen[2].split() else []
+    aus += [p for p, (_, w) in platten.items() if quelle in w.split("|")[-1].split()]
+    if wert(zeilen, "CLOUD_ARCHIV") and any(z.startswith("/") and (unter(z, heim) or unter(heim, z)) for z in wolke_lesen()):
+        aus.append("cloud")
+    return aus
+
+
 def liste(zeilen=None):
-    """[{name, voll, heim, nummer, shell, lage, quelle}] ohne den, der die Sicherung verwaltet"""
+    """[{name, voll, heim, nummer, shell, lage, quelle, ziele}] ohne den, der die Sicherung verwaltet"""
     try:
         zeilen = zeilen or lesen()
     except OSError:
@@ -69,8 +102,9 @@ def liste(zeilen=None):
                 or os.path.basename(k.pw_shell) in ("nologin", "false") or not os.path.isdir(heim):
             continue
         drin = max((q for q in pfade if (heim + "/").startswith(q[1].rstrip("/") + "/")), key=lambda q: len(q[1]), default=None)
+        wohin = ziele(zeilen, heim, drin[0] if drin else "")
         aus.append({"name": k.pw_name, "voll": re.sub(r"[\t\n]", " ", k.pw_gecos.split(",")[0]), "heim": heim, "nummer": k.pw_uid, "shell": k.pw_shell,
-                    "lage": "dabei" if drin else "ohne" if k.pw_name in entschieden else "offen", "quelle": drin[0] if drin else ""})
+                    "lage": "dabei" if wohin else "ziellos" if drin else "ohne" if k.pw_name in entschieden else "offen", "quelle": drin[0] if drin else "", "ziele": wohin})
     return aus
 
 
@@ -90,7 +124,7 @@ def ausschluss(datei):
     ich = quellen["home"][1].split("|")[0].rstrip("/") + "/" if "home" in quellen else ""
     with open(datei, encoding="utf-8", errors="surrogateescape") as f:
         text = f.read().rstrip("\n").split("\n")
-    andere = [b["heim"] for b in liste(zeilen) if b["name"] in dazu and b["lage"] == "dabei"] if ich else []
+    andere = [b["heim"] for b in liste(zeilen) if b["name"] in dazu and b["lage"] in ("dabei", "ziellos")] if ich else []
     woertlich = lambda p: re.sub(r"([\\*?\[\]])", r"\\\1", p).replace("$", "$$")
     text += [woertlich(h) + "/" + z[len(ich):] for h in andere for z in text if z.startswith(ich)]
     sys.stdout.reconfigure(errors="surrogateescape")
@@ -124,13 +158,13 @@ def aendern(was, name):
     b = einer(name, zeilen)
     mit, ohne = (wert(zeilen, n).split() for n in ("WEITERE_BENUTZER", "OHNE_BENUTZER"))
     if was == "ohne":
-        if b["lage"] == "dabei":
-            konfig.raus(txt("{0} wird schon gesichert, als Quelle „{1}“. Zum Beenden diese Quelle bei den Platten abwählen und austragen.").format(name, b["quelle"]))
+        if b["lage"] in ("dabei", "ziellos"):
+            austragen(zeilen, b, name in mit)
         ohne = [n for n in ohne if n != name] + [name]
         mit = [n for n in mit if n != name]
     else:
-        if b["lage"] == "dabei":
-            konfig.raus(txt("{0} wird schon gesichert, als Quelle „{1}“.").format(name, b["quelle"]))
+        if b["quelle"]:
+            konfig.raus(txt("{0} wird schon gesichert, als Quelle „{1}“.").format(name, b["quelle"]) if b["ziele"] else ohne_ziel(b))
         if re.search(r'["|$`\\\n]', b["heim"]):
             konfig.raus(txt("Diesen Ordner kann ich nicht als Quelle nehmen."))
         _, ende, quellen = konfig.eintraege(zeilen, "QUELLEN")
@@ -157,33 +191,93 @@ def aendern(was, name):
         zeilen.insert(ende, f'  "{q}|{b["heim"]}|{ort}|5000|auto"')
         mit = [n for n in mit if n != name] + [name]
         ohne = [n for n in ohne if n != name]
-        # Cloud: das Gleiche wie beim eigenen Home, also alles oder nur Dokumente, Bilder und Schreibtisch
-        with open(os.path.join(KONF, "cloud.txt"), encoding="utf-8") as f:
-            wolke = f.read().rstrip("\n").split("\n")
-        neu = [b["heim"]] if eigenes in wolke else [heimordner(b["heim"], *a) for a in (("DOCUMENTS", "Dokumente"), ("PICTURES", "Bilder"), ("DESKTOP", "Schreibtisch"))]
-        neu = [p for p in neu if p and os.path.isdir(p) and p not in wolke]
-        if neu:
-            einstellen.schreiben("cloud.txt", "\n".join(wolke + neu) + "\n")
     setzen(zeilen, "WEITERE_BENUTZER", " ".join(mit))
     setzen(zeilen, "OHNE_BENUTZER", " ".join(ohne))
     einstellen.schreiben("sicherung.conf", "\n".join(zeilen))
-    if was == "dazu":
-        print(txt("{0} wird ab der nächsten Sicherung mitgesichert, als Quelle „{1}“.").format(name, q))
-    else:
-        print(txt("{0} wird nicht mitgesichert.").format(name))
+    if was == "ohne":
+        print(txt("{0} wird nicht mitgesichert.").format(name) + (" " + txt("Was schon gesichert ist, bleibt in den Archiven.") if b["ziele"] else ""))
+        return
+    # Cloud: nur, was auch vom eigenen Home dorthin geht, also alles oder die entsprechenden Ordner. Sonst nichts
+    wolke = wolke_lesen()
+    neu = [b["heim"]] if eigenes in wolke else [heimordner(b["heim"], *a) for a in (("DOCUMENTS", "Dokumente"), ("PICTURES", "Bilder"), ("DESKTOP", "Schreibtisch"))
+                                                if (heimordner(os.path.realpath(eigenes), *a) or "-") in {os.path.realpath(z) for z in wolke if z.startswith("/")}]
+    neu = [p for p in neu if p and os.path.isdir(p) and p not in wolke]
+    if neu:
+        einstellen.schreiben("cloud.txt", "\n".join(wolke + neu) + "\n")
+    b = einer(name)
+    if not b["ziele"]:
+        print(ohne_ziel(b))
+        return
+    print(txt("{0} wird ab der nächsten Sicherung mitgesichert, als Quelle „{1}“. Ziele: {2}.").format(name, q, zielnamen(b)))
+    if wert(zeilen, "CLOUD_ARCHIV") and "cloud" not in b["ziele"]:
+        print(txt("In die Cloud kommt davon nichts, weil auch von deinem Home keiner dieser Ordner dorthin geht. Ändern kannst du das in den Einstellungen unter „Cloud“."))
+
+
+def zielnamen(b):
+    return ", ".join(txt("Cloud") if z == "cloud" else z for z in b["ziele"])
+
+
+def ohne_ziel(b):
+    return txt("Achtung: {0} ist eingetragen, wird aber noch nirgends gesichert. Wähle bei einer Platte die Quelle „{1}“ aus.").format(b["name"], b["quelle"])
+
+
+def austragen(zeilen, b, selbst_dazu):
+    """Überall weg: von den Platten, aus den Quellen und aus der Auswahl für die Cloud. Vorhandene Stände bleiben in den Archiven"""
+    q = b["quelle"]
+    _, _, quellen = konfig.eintraege(zeilen, "QUELLEN")
+    # Eine von Hand angelegte Quelle kann mehr enthalten als dieses Home, zum Beispiel ganz /home
+    if not selbst_dazu or q and quellen[q][1].split("|")[0].rstrip("/") != b["heim"]:
+        konfig.raus(txt("{0} wird über einen Ordner gesichert, den du selbst ausgewählt hast (Quelle „{1}“). Wähle ihn bei den Platten und unter „Cloud“ ab.").format(b["name"], q or txt("Cloud")))
+    if q:
+        _, _, platten = konfig.eintraege(zeilen, "EXTERNE")
+        innen_nr, innen = konfig.intern(zeilen)
+        for p, w in [(p, w.split("|")[-1]) for p, (_, w) in platten.items()] + ([(innen[0], innen[2])] if innen else []):
+            if w.split() == [q]:
+                konfig.raus(txt("Auf der Platte {0} liegt sonst nichts. Wähle dort zuerst etwas anderes aus oder trage sie aus.").format(p))
+        for p, (nr, w) in platten.items():
+            uuid, _, wahl = w.partition("|")
+            if q in wahl.split():
+                zeilen[nr] = f'  "{p}|{uuid}|{" ".join(x for x in wahl.split() if x != q)}"'
+        if innen and q in innen[2].split():
+            zeilen[innen_nr] = f'INTERN="{innen[0]}|{innen[1]}|{" ".join(x for x in innen[2].split() if x != q)}"'
+        del zeilen[konfig.eintraege(zeilen, "QUELLEN")[2][q][0]]
+    aus_cloud([b["heim"]])      # zuerst: Bricht danach etwas ab, geht wenigstens nichts mehr hoch
+
+
+def abgleich():
+    dazu = set(wert(lesen(), "WEITERE_BENUTZER").split())
+    aus_cloud([b["heim"] for b in liste() if b["name"] in dazu and not b["quelle"]])
+
+
+def hinweise():
+    zeilen, wolke = lesen(), wolke_lesen()
+    _, _, quellen = konfig.eintraege(list(zeilen), "QUELLEN")
+    eigenes = quellen["home"][1].split("|")[0] if "home" in quellen else ""
+    dazu = set(wert(zeilen, "WEITERE_BENUTZER").split())
+    for b in liste(zeilen):
+        if b["lage"] == "ziellos":
+            print(b["name"], ohne_ziel(b), sep="\t")
+        # Bis Testversion 30 kamen ihre Dokumente, Bilder und der Schreibtisch auch dann in die Cloud, wenn das eigene Home dort gar nicht war
+        elif eigenes and b["name"] in dazu and "cloud" in b["ziele"] and not any(z.startswith("/") and (unter(z, eigenes) or unter(eigenes, z)) for z in wolke):
+            print(b["name"], txt("Dateien von {0} gehen in die Cloud, deine eigenen nicht. Ist das nicht gewollt, nimm sie in den Einstellungen unter „Cloud“ heraus.").format(b["name"]), sep="\t")
 
 
 def main():
     was, rest = (sys.argv[1:] + [""])[0], sys.argv[2:]
     if was == "liste" and not rest:
         for b in liste():
-            print(b["name"], b["lage"], b["quelle"] or "-", b["heim"], b["nummer"], b["shell"] or "/bin/sh", b["voll"], sep="\t")
+            print(b["name"], b["lage"], b["quelle"] or "-", b["heim"], b["nummer"], b["shell"] or "/bin/sh", b["voll"], " ".join(b["ziele"]) or "-", sep="\t")
     elif was == "offen" and not rest:
         print(*[b["name"] for b in liste() if b["lage"] == "offen"], sep="\n")
     elif was == "heim" and len(rest) == 1:
         print(einer(rest[0])["heim"])
     elif was == "ausschluss" and len(rest) == 1:
         ausschluss(rest[0])
+    elif was == "hinweise" and not rest:
+        hinweise()
+    elif was == "abgleich" and not rest:
+        einstellen.KONF = KONF
+        abgleich()
     elif was in ("dazu", "ohne") and len(rest) == 1:
         einstellen.KONF = KONF
         aendern(was, rest[0])
