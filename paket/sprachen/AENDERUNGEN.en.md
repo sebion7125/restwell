@@ -10,7 +10,8 @@ This test version fixes errors in test version 31, mainly when turning back sett
   files there. Now Restwell refuses with an explanation and checks again right before the swap
 - Important, fixed: When turning back the desktop, Restwell removed settings that were missing in the chosen snapshot. They may also be missing
   because the snapshot was incomplete or because you had excluded them from the backup. Now they are only removed if it is certain that they
-  did not exist back then. Otherwise they stay and Restwell tells you. It also warns about incomplete snapshots
+  did not exist back then. Otherwise they stay and Restwell tells you. This also applies to single files inside a program folder. It also warns
+  about incomplete snapshots
 - Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
   happened to you, this update puts the display right
 - Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import zurueckdrehen as z  # noqa: E402
 
 T = tempfile.mkdtemp()
-PUNKTE = [{"pfad": ".config/a", "neu": True}, {"pfad": ".config/ordner", "neu": True}, {"pfad": ".config/spaeter-dazu", "neu": False}, {"pfad": ".neu/tief/b", "neu": True},
+PUNKTE = [{"pfad": ".config/a", "neu": True, "ganz": True}, {"pfad": ".config/ordner", "neu": True, "ganz": True}, {"pfad": ".config/spaeter-dazu", "neu": False}, {"pfad": ".neu/tief/b", "neu": True},
           {"pfad": ".verweis", "neu": True}, {"pfad": ".gibtsnicht", "neu": False}]
 
 
@@ -183,6 +183,71 @@ try:
 except z.Problem:
     gleich("Verknüpfung aus dem Archiv", bild(home), ALT)
 
+for art in ("neu", "alt", "spaeter"):      # auch die Ablage selbst
+    home, ort = aufbau()
+    if art == "neu":
+        os.rename(ort + "/neu", home + "/Dokumente/neu")
+    os.symlink(home + "/Dokumente" + ("/neu" if art == "neu" else ""), ort + "/" + art)
+    davor = bild(home)
+    try:
+        z.Austausch(ort).laufen()
+        sys.exit(f"Verknüpfung {art} wurde nicht bemerkt")
+    except z.Problem:
+        gleich(f"Verknüpfung {art}", bild(home), davor)
+
+# Was in einem Ordner fehlt, ohne dass feststeht, warum, bleibt an seinem Platz. Strom weg an jeder Stelle, hin und zurück
+def ordner_aufbau(ganz):
+    shutil.rmtree(T, ignore_errors=True)
+    home, ort = T + "/home", T + "/home/.local/state/z"
+    for n, t in (("rc", "heute"), ("wichtig", "nur hier"), ("Cache/x", "ausgeschlossen"), ("tief/a", "heute"), ("tief/b", "nur hier"), ("dazu/neu", "nur hier"), ("zwischen/CACHEDIR.TAG", "x"), ("zwischen/y", "nur hier")):
+        leg(f"{home}/.config/app/{n}", t)
+    for n, t in (("rc", "damals"), ("tief/a", "damals"), ("tief/weg", "damals"), ("zwischen/CACHEDIR.TAG", "x")):
+        leg(f"{ort}/neu/.config/app/{n}", t)
+    leg(ort + "/plan.json", json.dumps({"basis": home, "ausschluss": home + "/.config/**/Cache", "punkte": [{"pfad": ".config/app", "neu": True, "ganz": ganz}]}))
+    return home, ort
+
+
+for ganz in (False, True):
+    home, ort = ordner_aufbau(ganz)
+    VOR = bild(home)
+    SOLL = {".config/app/" + k: v for k, v in {"rc": "damals", "tief/a": "damals", "tief/weg": "damals", "Cache/x": "ausgeschlossen", "zwischen/CACHEDIR.TAG": "x", "zwischen/y": "nur hier",
+                                              **({} if ganz else {"wichtig": "nur hier", "tief/b": "nur hier", "dazu/neu": "nur hier"})}.items()}
+    hin, gut = lauf(ort)
+    gleich("Unklares bleibt", (gut, bild(home)), (True, SOLL))
+    z.rueckgaengig_vormerken(ort)
+    her, gut = lauf(ort)
+    gleich("Unklares bleibt, rückgängig", (gut, bild(home)), (True, VOR))
+    for vorher in (True, False):
+        for i in range(1, max(hin, her) + 1):
+            home, ort = ordner_aufbau(ganz)
+            lauf(ort, i, vorher=vorher)
+            gleich(f"Unklares, Strom weg bei {i}", (lauf(ort)[1], bild(home)), (True, SOLL))
+            z.rueckgaengig_vormerken(ort)
+            lauf(ort, i, vorher=vorher)
+            for _ in 1, 2:
+                gleich(f"Unklares, Strom weg beim Zurück bei {i}", (lauf(ort)[1], bild(home)), (True, VOR))
+            home, ort = ordner_aufbau(ganz)
+            lauf(ort, i, vorher=vorher)
+            z.schreiben(ort + "/richtung", "zurueck")
+            gleich(f"Unklares, Strom weg bei {i}, zurück", (lauf(ort)[1], bild(home)), (True, VOR))
+            home, ort = ordner_aufbau(ganz)      # Fehler statt Stromausfall
+            try:
+                gut = lauf(ort, i, OSError, vorher)[1]
+            except (OSError, z.Problem):
+                gut = lauf(ort)[1]
+            gleich(f"Unklares, Fehler bei {i}", bild(home), SOLL if gut else VOR)
+            n += 4
+home, ort = ordner_aufbau(False)      # seitdem Geändertes und Umgelenktes
+lauf(ort)
+leg(home + "/.config/app/wichtig", "weiter bearbeitet")
+shutil.rmtree(home + "/.config/app/tief")
+leg(home + "/Dokumente/b", "fremd")
+os.symlink(home + "/Dokumente", home + "/.config/app/tief")
+z.rueckgaengig_vormerken(ort)
+lauf(ort)
+gleich("Behaltenes kommt mit den Änderungen zurück, Umgelenktes bleibt liegen", [open(home + p, encoding="utf-8").read() for p in ("/.config/app/wichtig", "/Dokumente/b", "/.config/app/tief/a")],
+       ["weiter bearbeitet", "fremd", "heute"])
+
 # Vormerkung und Anzeige: Strom weg an jeder Stelle des ganzen Startvorgangs. Danach stimmt die Anzeige, und Rückgängig geht
 z.MARKE_ORT, z.MARKE, z.LAGE = T + "/marke", T + "/marke/wartet", T + "/lage"
 echt_lassen, echt_run0 = z.tauschen_lassen, z.subprocess.run
@@ -292,7 +357,8 @@ def paket_tar(*namen):
 
 ganzes = paket_tar("etc/hosts", "etc/cups/", "etc/cups/drucker.conf", "etc/cups/zwei.conf")
 plan_sys = json.dumps({"stand": "a" * 64, "zeit": "1.1.", "systemstand": "b" * 64, "namen": ["x"], "pfade": [], "weg": [], "system": ["drucker"], "groesse": 1})
-for was, daten, gut in (("gut", ganzes, True), ("abgeschnitten", ganzes[:5000], False), ("Kopf beschädigt", ganzes[:4100] + b"Z" * 1500 + ganzes[5600:], False), ("fehlt", paket_tar("etc/hosts"), False)):
+for was, daten, gut in (("gut", ganzes, True), ("abgeschnitten", ganzes[:5000], False), ("Kopf beschädigt", ganzes[:4100] + b"Z" * 1500 + ganzes[5600:], False), ("fehlt", paket_tar("etc/hosts"), False),
+                        ("mit eigenen Ausnahmen", paket_tar("etc/cups/", "etc/cups/drucker.conf", "etc/sicherung/", "etc/sicherung/system-ausnahmen.txt"), True)):
     shutil.rmtree(z.MARKE_ORT)
     os.makedirs(z.MARKE_ORT)
     sys.stdin = io.TextIOWrapper(io.BytesIO(daten))
@@ -362,7 +428,7 @@ LISTE = "# nichts\n*.gguf\n" + H + "/.cache\n" + H + "/.config/**/Cache\n"
 
 
 def beleg(aus=LISTE, damals=(), sys_id="s", **k):
-    return z.belegt(H, "h", sys_id, [{**ST[0], **k}, ST[1]], set(damals), aus, [".config/kwinrulesrc"])
+    return z.belegt(H, "h", sys_id, [{**ST[0], **k}, ST[1]], set(damals), aus, [".config/kwinrulesrc"])[0]
 
 
 JA = [".config/kwinrulesrc"]
@@ -373,7 +439,10 @@ for was, ist in {"unvollständig": beleg(tags=["home", "unvollstaendig"]), "unbe
                  "Pfad ausgeschlossen": beleg(aus=H + "/.config/kwin*"), "Ordner darüber": beleg(aus=H + "/.config/"), "ohne Schrägstrich vorn": beleg(aus=".config/kwinrulesrc"),
                  "mit Variable": beleg(aus="$HOME/.config/kwinrulesrc"), "Zeichenauswahl": beleg(aus=H + "/.config/[^a]winrulesrc")}.items():
     gleich("Bleibt: " + was, ist, [])
-gleich("Bestätigt durch Vermerk", z.belegt(H, "h", "s", [{**ST[0], "tags": ["home", "unbestaetigt"]}, ST[1], {"id": "v", "time": ST[1]["time"], "tags": ["vollstaendig-h"]}], set(), LISTE, JA), JA)
+gleich("Bestätigt durch Vermerk", z.belegt(H, "h", "s", [{**ST[0], "tags": ["home", "unbestaetigt"]}, ST[1], {"id": "v", "time": ST[1]["time"], "tags": ["vollstaendig-h"]}], set(), LISTE, JA)[0], JA)
+gleich("Was ganz gesichert wurde", [z.belegt(H, "h", "s", [{**ST[0], **k}, ST[1]], None, LISTE, JA, [".config/a", ".config/b"]) for k in (
+    {}, {"paths": [H + "/.config/a"]}, {"paths": [H + "/.config/a/nur.ini"]}, {"tags": ["home", "unvollstaendig"]}, {"tags": ["cloud-teil"]})],
+    [([], [".config/a", ".config/b"]), ([], [".config/a"]), ([], []), ([], []), ([], [])])
 
 # Pläne: nur Einstellungen im Home, nie Schlüssel, Dokumente oder Fremdes
 plan = {"stand": "a" * 64, "zeit": "1.1.", "systemstand": "", "namen": ["x"], "pfade": [".config/katerc"], "weg": [], "system": [], "groesse": 1}

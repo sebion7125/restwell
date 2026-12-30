@@ -20,7 +20,7 @@ case "$1" in
   vor) als 'mkdir -p .config/kate .mozilla/firefox/p Dokumente; for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo damals > $f; done; rm -f .config/kwinrulesrc'
     mkdir -p $NM; chmod 700 $NM; echo damals-netz > $NM/heim.nmconnection; chmod 600 $NM/heim.nmconnection
     systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
-    als 'for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo heute > $f; done; echo heute > .config/kwinrulesrc'; echo heute-netz > $NM/heim.nmconnection ;;
+    als 'for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo heute > $f; done; echo heute > .config/kwinrulesrc; echo heute > .config/kate/dazu'; echo heute-netz > $NM/heim.nmconnection ;;
   holen) $V zurueckdrehen-liste "$ziel" < /dev/null | cat > /root/staende.json || exit 1
     id="$(python3 -c 'import json; print([s for s in json.load(open("/root/staende.json")) if "home" in s["tags"]][-1]["id"])')"
     $V zurueckdrehen-liste "$ziel" "$id" < /dev/null | cat > /root/inhalt.json || exit 1
@@ -36,6 +36,7 @@ print(json.dumps(z.plan_machen(w, ["netz"], stand, "damals", z.systemstand(json.
 P
     $V zurueckdrehen-holen "$ziel" < /root/plan.json ;;
   stand) stand ;;
+  drin) als 'ls .config/kate .config/kwinrulesrc' 2>&1 | paste -sd ' ' ;;
   lage) python3 -I $LIB/zurueckdrehen.py lage; echo "Marke $([ -e /etc/sicherung/zurueck/wartet ] && echo da || echo weg)" ;;
   anmeldung) echo "$(systemctl is-active systemd-user-sessions) $([ -e /run/nologin ] && echo gesperrt || echo offen) fehlgeschlagen: $(systemctl show -p Result --value $D)"
     systemctl show -p ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic $D | paste -sd ' '; systemctl show -p ActiveEnterTimestampMonotonic systemd-user-sessions ;;
@@ -44,10 +45,10 @@ P
   langsam) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^    os.rename(von, nach)$/    os.rename(von, nach); time.sleep(2)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(2)' $LIB/zurueckdrehen.py; sync ;;
   haengt) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^def tauschen(ort, richtung):$/&\n    time.sleep(1000)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(1000)' $LIB/zurueckdrehen.py; sync ;;
   echt) cp -p /root/echt.py $LIB/zurueckdrehen.py; sync ;;
-  los) systemctl start --no-block $D; systemctl start --no-block sicherung-taeglich sicherung-system sicherung-status; sleep "$2"; stand; systemctl is-active $D
-    echo "Sicherungen: $(systemctl is-active sicherung-taeglich sicherung-system sicherung-status | paste -sd ' ')" ;;
-  ausschliessen) echo "$H/.config/kwinrules*" >> /etc/sicherung/ausschluss.txt; systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
-    sed -i '/kwinrules/d' /etc/sicherung/ausschluss.txt ;;
+  los) systemctl start --no-block $D; systemctl start --no-block sicherung-taeglich sicherung-system sicherung-status datensicherung-auftrag@bericht; sleep "$2"; stand; systemctl is-active $D
+    echo "Sicherungen: $(systemctl is-active sicherung-taeglich sicherung-system sicherung-status sicherung-bericht | paste -sd ' ')" ;;
+  ausschliessen) als 'echo wichtig > .config/kate/nurhier'; printf '%s\n' "$H/.config/kwinrules*" "$H/.config/kate/nurh*" >> /etc/sicherung/ausschluss.txt; systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
+    als 'rm -f .config/kate/dazu; echo heute > .config/kate/dazu2'; sed -i '/kwinrules/d; /nurh/d' /etc/sicherung/ausschluss.txt ;;
   umlenken) als 'mv .config Dokumente/echt; ln -s Dokumente/echt .config; for f in kwinrc katerc kate/x; do echo brief > Dokumente/echt/$f; done' ;;
   umgelenkt) als 'cat Dokumente/echt/{kwinrc,katerc,kate/x}; readlink .config' | paste -sd ' ' ;;
   geradeaus) als 'rm .config; mv Dokumente/echt .config' ;;
@@ -97,7 +98,8 @@ a="$(t holen)"; echo "$a" | head -n 3; soll "geholt und vorgemerkt" "$a" "Bereit
 soll "noch nichts geändert" "$(t stand)" "$HEUTE"; soll "zweimal vormerken geht nicht" "$(t nochmal)" "schon etwas vorgemerkt"
 soll "verwerfen" "$(t verwerfen; t lage)" "Marke weg"; soll "wieder vormerken" "$(t nochmal)" "rc 0"
 neustart
-a="$(t stand)"; soll "ausgetauscht, Dokumente nicht" "$a" "$DAMALS"; soll "Systemteil" "$a" damals-netz
+a="$(t stand)"; soll "ausgetauscht, Dokumente nicht" "$a" "$DAMALS"; soll "Systemteil" "$a" damals-netz; a="$(t drin)"
+if [[ "$a" == *dazu* || "$a" != *x* ]]; then echo "FEHLER  später Dazugekommenes im Programmordner: $a"; rc=1; else echo "ok      später Dazugekommenes im Programmordner ist weg"; fi
 soll "Meldung" "$(t lage)" "Zurückgedreht: KDE Plasma"; soll "Reihenfolge" "$(t reihe)" "vor der Anmeldung"; a="$(t rechte)"; soll "Rechte" "$a" "root 600 700 0"; soll "Kennzeichen" "$a" verified
 soll "Zwischenordner nicht im Archiv" "$(t sichern)" 0
 soll "rückgängig vormerken" "$(t weg)" "macht es rückgängig"; neustart
@@ -106,7 +108,7 @@ soll "Stand fehlt im Archiv" "$(t falsch)" "rc 1"; soll "gescheitertes Holen hin
 # Die zweite Sicherung des Tages hat die erste ersetzt, deshalb den Plan neu machen
 soll "noch einmal" "$(t holen)" "Bereit. "; soll "alte Zwischenordner weg" "$(t reste | paste -sd ' ')" "1 1"
 soll "verlangsamt" "$(t langsam)" 1; a="$(t los 7)"; echo "        mitten drin: ${a//$'\n'/ }"; soll "Austausch läuft noch" "$a" activating
-soll "Sicherungen warten so lange" "$a" "Sicherungen: inactive inactive inactive"
+soll "Sicherungen warten so lange" "$a" "Sicherungen: inactive inactive inactive inactive"
 vm qmp "$N" '{"execute":"quit"}' > /dev/null; sleep 2; vm an "$N" || exit 1; bereit
 a="$(t stand)"; soll "Strom weg: fortgesetzt" "$a" "$DAMALS"; soll "Strom weg: Systemteil" "$a" damals-netz; soll "Strom weg: Meldung" "$(t lage)" "Zurückgedreht: "
 t echt; t weg > /dev/null; soll "hängt" "$(t haengt)" 1; s=$SECONDS; neustart
@@ -119,6 +121,8 @@ t echt; soll "danach rückgängig" "$(t weg)" "macht es rückgängig"; neustart;
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"
 soll "Einstellung war ausgeschlossen: sichern" "$(t ausschliessen)" success; soll "vormerken" "$(t holen)" "Bereit. "; soll "sie bleibt, und das steht da" "$(t lage)" "bleiben wie sie sind"
+neustart; a="$(t drin)"; soll "im Programmordner bleibt das Ausgeschlossene" "$a" "nurhier x"; [[ "$a" != *dazu2* ]] || { echo "FEHLER  noch da: $a"; rc=1; }
+soll "auch das wird rückgängig" "$(t weg)" "macht es rückgängig"; neustart; soll "Programmordner wie vorher" "$(t drin)" "dazu2 nurhier x"; soll "noch einmal vormerken" "$(t holen)" "Bereit. "
 t umlenken; neustart; soll "Verknüpfung auf Dokumente: abgelehnt" "$(t lage)" "Verknüpfung auf einen anderen Ordner"; soll "Dokumente unberührt" "$(t umgelenkt)" "brief brief brief Dokumente/echt"
 soll "keine Vormerkung übrig" "$(t lage)" "Marke weg"; t geradeaus
 echo "ENDE rc $rc"; exit "$rc"

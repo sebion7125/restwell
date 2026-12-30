@@ -8,7 +8,8 @@ Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen
   Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab und prüft es direkt vor dem Austausch noch einmal
 - Wichtig, behoben: Einstellungen, die im gewählten Sicherungsstand fehlten, nahm Restwell beim Zurückdrehen des Desktops weg. Sie können dort
   aber auch fehlen, weil der Stand unvollständig war oder du sie von der Sicherung ausgeschlossen hattest. Jetzt gehen sie nur weg, wenn
-  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Vor unvollständigen Ständen warnt es
+  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Das gilt auch für einzelne Dateien in einem Programmordner. Vor
+  unvollständigen Ständen warnt es
 - Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
   schon passiert, bringt dieses Update die Anzeige in Ordnung
 - Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er
