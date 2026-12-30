@@ -20,6 +20,8 @@ Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen
 - Behoben: Waren gesicherte WLAN-, VPN- oder Druckereinstellungen beschädigt, fiel das beim Zurückdrehen nicht auf. Jetzt bricht Restwell ab,
   bevor sich etwas ändert
 - Behoben: Eine Sicherung, die der Rechner beim Start nachholt, wartet jetzt, bis der Austausch der Einstellungen fertig ist
+- Behoben: Hast du eine externe Platte neu eingerichtet und sofort darauf gesichert, konnte Restwell sie kurz für verschlüsselt halten und
+  nach einem Passwort fragen, das es gar nicht gab. Jetzt wartet es, bis das System die neue Platte kennt
 - Behoben: Beim Installieren fehlte in der Liste manchmal ein Schritt, zum Beispiel „Schritt 2 von 5“, wenn er sehr schnell fertig war
 
 ## Fassung 19 (Testversion 31)

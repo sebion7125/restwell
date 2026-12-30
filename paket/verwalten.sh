@@ -97,6 +97,8 @@ formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, 
   teil="${dev}1"; [[ "$dev" != *nvme* ]] || teil="${dev}p1"
   [ -b "$teil" ] || fehler "$(txt 'Partition %s fehlt' "$teil")"
   mkfs.ext4 -q -m 0 -T largefile -L "$name" "$teil" >&2
+  # Bis udev das neue Dateisystem kennt, sähe die Platte für die erste Sicherung verschlüsselt aus, und sie fragte nach einem Passwort
+  udevadm trigger --settle "$teil" 2>/dev/null || udevadm settle
   UUID="$(blkid -p -o value -s PART_ENTRY_UUID "$teil")"
   [[ "$UUID" =~ ^[0-9a-fA-F-]+$ ]] || fehler "$(txt 'PARTUUID nicht lesbar')"
 }

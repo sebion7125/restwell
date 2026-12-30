@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 30.12.2026, Testversion 31. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 30.12.2026, Testversion 32. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,18 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 32 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
+- Alle Abläufe wie bei Testversion 31, je System 125 oder 126 Punkte. Neu in `tests/vm/zurueckdrehen.sh`: Beim Start angestoßene Sicherungen
+  warten auf den Austausch. Eine damals ausgeschlossene Einstellung bleibt. Führt `.config` als Verknüpfung in die Dokumente, wird der Austausch
+  abgelehnt, und dort ändert sich nichts
+- Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
+  galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25. Danach nur der betroffene Ablauf (`harter-abbruch.sh`) dort
+  wiederholt und bestanden, die anderen Systeme nicht noch einmal
+- `tests/zurueckdrehen.py` bricht jetzt an 1152 Stellen ab, auch beim Vermerken des Ergebnisses und nachdem ein Programm Dateien gelöscht hat
+- Nur mit nachgestellten Daten geprüft (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): beschädigte Systemeinstellungen, unvollständige Stände,
+  eine Cloud mit nur einzelnen Ordnern, ganz `/home` als Quelle, die Reparatur einer hängenden Anzeige aus Testversion 31
+- Nicht getestet: der Hinweis auf unvollständige Stände in der Oberfläche, sonst dasselbe wie bei Testversion 31
 
 Testversion 31 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
 - Alle Abläufe wie bei Testversion 30, je System 118 oder 119 Punkte. `tests/vm/benutzer.sh` prüft zusätzlich, dass man einen anderen Benutzer in

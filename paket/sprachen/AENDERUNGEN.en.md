@@ -22,6 +22,8 @@ This test version fixes errors in test version 31, mainly when turning back sett
 - Fixed: If backed-up Wi-Fi, VPN or printer settings were damaged, this went unnoticed when turning them back. Now Restwell stops before
   anything changes
 - Fixed: A backup that the computer catches up on at startup now waits until the settings have been swapped
+- Fixed: If you set up a new external drive and backed up to it right away, Restwell could briefly take it for encrypted and ask for a password
+  that did not exist. Now it waits until the system knows the new drive
 - Fixed: During installation, a step such as “Step 2 of 5” was sometimes missing from the list if it finished very quickly
 
 ## Fassung 19 (Testversion 31)
