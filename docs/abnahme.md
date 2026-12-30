@@ -67,15 +67,17 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
 Testversion 32 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
-- Alle Abläufe wie bei Testversion 31, je System 125 oder 126 Punkte. Neu in `tests/vm/zurueckdrehen.sh`: Beim Start angestoßene Sicherungen
-  warten auf den Austausch. Eine damals ausgeschlossene Einstellung bleibt. Führt `.config` als Verknüpfung in die Dokumente, wird der Austausch
-  abgelehnt, und dort ändert sich nichts
+- Alle Abläufe wie bei Testversion 31, je System 130 oder 131 Punkte. Neu in `tests/vm/zurueckdrehen.sh`: Beim Start angestoßene Sicherungen
+  warten auf den Austausch, auch per Telegram-Auftrag. Eine damals ausgeschlossene Einstellung bleibt, auch in einem Programmordner, später
+  Dazugekommenes geht weg, Rückgängig stellt beides wieder her. Führt `.config` als Verknüpfung in die Dokumente, wird der Austausch abgelehnt,
+  und dort ändert sich nichts
 - Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
-  galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25. Danach nur der betroffene Ablauf (`harter-abbruch.sh`) dort
-  wiederholt und bestanden, die anderen Systeme nicht noch einmal
-- `tests/zurueckdrehen.py` bricht jetzt an 1152 Stellen ab, auch beim Vermerken des Ergebnisses und nachdem ein Programm Dateien gelöscht hat
+  galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25
+- `tests/zurueckdrehen.py` bricht jetzt an 1881 Stellen ab, auch beim Vermerken des Ergebnisses, beim Umhängen von Behaltenem und nachdem ein
+  Programm Dateien gelöscht hat
 - Nur mit nachgestellten Daten geprüft (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): beschädigte Systemeinstellungen, unvollständige Stände,
-  eine Cloud mit nur einzelnen Ordnern, ganz `/home` als Quelle, die Reparatur einer hängenden Anzeige aus Testversion 31
+  eine Cloud mit nur einzelnen Ordnern, Verknüpfungen in der Ablage, ganz `/home` als Quelle, die Reparatur einer hängenden Anzeige aus
+  Testversion 31
 - Nicht getestet: der Hinweis auf unvollständige Stände in der Oberfläche, sonst dasselbe wie bei Testversion 31
 
 Testversion 31 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:

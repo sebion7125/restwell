@@ -69,14 +69,15 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
 Test version 32 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
-- All runs as with test version 31, 125 or 126 checks per system. New in `tests/vm/zurueckdrehen.sh`: backups triggered at startup wait for the
-  swap. A setting that was excluded back then stays. If `.config` is a link into the documents, the swap is refused and nothing changes there
+- All runs as with test version 31, 130 or 131 checks per system. New in `tests/vm/zurueckdrehen.sh`: backups triggered at startup wait for the
+  swap, also when requested through Telegram. A setting that was excluded back then stays, also inside a program folder, what was added later
+  goes away, and undo restores both. If `.config` is a link into the documents, the swap is refused and nothing changes there
 - Found and fixed: On Ubuntu 24.04 the backup right after formatting an external drive failed because the drive was taken for encrypted.
-  Measured there: before in 25 of 25 attempts, afterwards in none of 25. Then only the affected run (`harter-abbruch.sh`) was repeated there and
-  passed, the other systems were not run again
-- `tests/zurueckdrehen.py` now interrupts at 1152 points, also while the result is being recorded and after a program has deleted files
+  Measured there: before in 25 of 25 attempts, afterwards in none of 25
+- `tests/zurueckdrehen.py` now interrupts at 1881 points, also while the result is being recorded, while kept files are moved across and after a
+  program has deleted files
 - Only checked with simulated data (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): damaged system settings, incomplete snapshots, a cloud with
-  only some folders, all of `/home` as a source, repairing a stuck display from test version 31
+  only some folders, links in the holding area, all of `/home` as a source, repairing a stuck display from test version 31
 - Not tested: the note about incomplete snapshots in the interface, otherwise the same as with test version 31
 
 Test version 31 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
