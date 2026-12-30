@@ -19,8 +19,9 @@ minuten=$(( (10#${ZEIT%:*} * 60 + 10#${ZEIT#*:} + 1425) % 1440 ))
 WECKZEIT="$(printf '%02d:%02d' $((minuten / 60)) $((minuten % 60)))"
 
 HELFER=/usr/local/sbin/sicherung-helfer
+# Jede Sicherung wartet, bis ein Austausch von Einstellungen beim Start fertig ist. Sonst sicherte eine nachgeholte einen halben Zustand
 dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
-  { printf '[Unit]\nDescription=Restwell: %s\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
+  { printf '[Unit]\nDescription=Restwell: %s\nAfter=datensicherung-zurueckdrehen.service\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
     cat "$LIB/haertung.conf"
     # Das Pluszeichen heißt: nur dieser Handgriff läuft als root
     printf 'ExecStartPre=+-%s bereit %s\nExecStart=%s/dienst.sh %s\nTimeoutStopSec=5min\n%s\n' \
@@ -51,7 +52,7 @@ install -d -o root -g root -m 700 /var/lib/sicherung-system
 cat > "$UNITS/sicherung-system.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Systemeinstellungen für die Sicherung einsammeln')
-After=docker.service
+After=docker.service datensicherung-zurueckdrehen.service
 
 [Service]
 Type=oneshot
@@ -89,6 +90,7 @@ U
 cat > "$UNITS/sicherung-cloud-takt.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
+After=datensicherung-zurueckdrehen.service
 ConditionPathExists=|/var/lib/sicherung/anzeige/taeglich-offen
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-unfertig
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-pause
@@ -195,6 +197,7 @@ U
 cat > "$UNITS/datensicherung-auftrag@.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
+After=datensicherung-zurueckdrehen.service
 
 [Service]
 Type=oneshot

@@ -390,6 +390,9 @@ Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurück
   (`zurueckdrehen-verwerfen`).
 - **Mit Daten:** Bei Programmen wie Firefox oder Thunderbird gehen auch Lesezeichen und Mails zurück. Sie stehen getrennt und mit Warnung.
 - **Nicht dabei:** Schlüssel (`.ssh`, `.gnupg`), Passwortspeicher (KWallet), `sudo`-Regeln, `/etc/fstab` und eigene Dienste.
+- **Später Dazugekommenes:** Desktop-Einstellungen, die es damals nachweislich noch nicht gab, gehen weg. War der Stand unvollständig oder die
+  Datei ausgeschlossen, bleiben sie, und Restwell sagt es.
+- **Verknüpfungen:** Führt ein Einstellungsordner wie `.config` als Verknüpfung woandershin, lehnt Restwell das Zurückdrehen ab.
 - **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Das geht nur für das letzte Mal. Das Bisherige liegt
   so lange in `~/.local/state/sicherung/zurueck` und braucht dort Platz.
 - **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach drei

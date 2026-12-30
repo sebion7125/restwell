@@ -1,5 +1,27 @@
 # Änderungen
 
+## Fassung 19 (Testversion 32)
+Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen von Einstellungen.
+- Wichtig, behoben: Hatte ein Programm nach dem Zurückdrehen eine Einstellungsdatei gelöscht und fiel dann beim Rückgängigmachen der Strom aus,
+  konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück
+- Wichtig, behoben: Ist ein Einstellungsordner nur eine Verknüpfung auf einen anderen Ordner, zum Beispiel auf deine Dokumente, konnte das
+  Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab und prüft es direkt vor dem Austausch noch einmal
+- Wichtig, behoben: Einstellungen, die im gewählten Sicherungsstand fehlten, nahm Restwell beim Zurückdrehen des Desktops weg. Sie können dort
+  aber auch fehlen, weil der Stand unvollständig war oder du sie von der Sicherung ausgeschlossen hattest. Jetzt gehen sie nur weg, wenn
+  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Vor unvollständigen Ständen warnt es
+- Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
+  schon passiert, bringt dieses Update die Anzeige in Ordnung
+- Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er
+  werde nicht mehr gesichert. Das stimmte nicht. Jetzt erklärt Restwell, was du zuerst ändern musst
+- Behoben: Hast du eine beliebige Quelle ausgetragen, konnten dabei Ordner früher ausgetragener Benutzer aus der Cloud-Auswahl verschwinden.
+  Jetzt bleiben sie, und der Wochenbericht weist dich darauf hin
+- Behoben: Die Warnung „mit Daten“ beim Zurückdrehen richtete sich nur danach, was damals im Programmordner lag. Jetzt zählt auch, was seitdem
+  dazukam
+- Behoben: Waren gesicherte WLAN-, VPN- oder Druckereinstellungen beschädigt, fiel das beim Zurückdrehen nicht auf. Jetzt bricht Restwell ab,
+  bevor sich etwas ändert
+- Behoben: Eine Sicherung, die der Rechner beim Start nachholt, wartet jetzt, bis der Austausch der Einstellungen fertig ist
+- Behoben: Beim Installieren fehlte in der Liste manchmal ein Schritt, zum Beispiel „Schritt 2 von 5“, wenn er sehr schnell fertig war
+
 ## Fassung 19 (Testversion 31)
 - Wichtig, behoben: Hast du mit Testversion 30 einen anderen Benutzer des Rechners mitgesichert, kamen seine Dokumente, Bilder und sein
   Schreibtisch auch dann in die Cloud, wenn deine eigenen dort gar nicht liegen. Jetzt geht von ihm nur in die Cloud, was auch von dir dorthin

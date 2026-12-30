@@ -1297,7 +1297,7 @@ class Zurueckdrehen(Dialog):
     """Auswählen, welche Einstellungen auf den Stand von damals zurückgehen, holen und für den nächsten Neustart vormerken."""
     BREITE = 720
 
-    def __init__(self, eltern, gruppen, stand, sysstand, ziel):
+    def __init__(self, eltern, gruppen, stand, sysstand, ziel, halb=False):
         super().__init__(eltern)
         self.setWindowTitle(txt("Einstellungen zurückdrehen"))
         self.ziel, self.stand, self.sysstand = ziel, stand["id"], sysstand
@@ -1307,6 +1307,10 @@ class Zurueckdrehen(Dialog):
                        "Bisherige bleibt aufgehoben, bis du das nächste Mal etwas zurückdrehst.").format(self.zeit))
         t.setWordWrap(True)
         v.addWidget(t)
+        if halb:
+            h = QLabel(zurueckdrehen.HALB)
+            h.setWordWrap(True)
+            v.addWidget(h)
         self.liste = QTreeWidget()
         self.liste.setHeaderLabels([txt("Name"), txt("Größe")])
         self.liste.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -1522,7 +1526,7 @@ class Zurueckholen(QWidget):
             if not gruppen and not sysstand:
                 QMessageBox.information(self, txt("Einstellungen zurückdrehen"), fehler.strip()[-500:] or txt("In diesem Stand sind keine Einstellungen enthalten."))
                 return
-            Zurueckdrehen(self, gruppen, s, sysstand, self.offen).exec()
+            Zurueckdrehen(self, gruppen, s, sysstand, self.offen, zurueckdrehen.unvollstaendig(s, self.staende)).exec()
             self.lage_zeigen()
         self.halter.fragen(list(orte[0]), gelesen)
 

@@ -489,6 +489,10 @@ msgid "{0} wird über einen Ordner gesichert, den du selbst ausgewählt hast (Qu
 msgstr "{0} is backed up through a folder you selected yourself (source “{1}”). Deselect it for the drives and under “Cloud”."
 
 #: benutzer.py
+msgid "{0} würde weiter gesichert, weil der ganze Ordner „{1}“ in die Cloud geht. Nimm ihn zuerst in den Einstellungen unter „Cloud“ heraus und wähle dort die Ordner einzeln. Es wurde nichts geändert."
+msgstr "{0} would still be backed up because the whole folder “{1}” goes to the cloud. First remove it in the settings under “Cloud” and select the folders one by one there. Nothing was changed."
+
+#: benutzer.py
 msgid "{0} wird nicht mitgesichert."
 msgstr "{0} is not backed up."
 
@@ -497,12 +501,24 @@ msgid "Was schon gesichert ist, bleibt in den Archiven."
 msgstr "What has already been backed up stays in the archives."
 
 #: benutzer.py
+msgid "{0} würde weiter gesichert, weil der ganze Ordner „{1}“ auf eine Platte geht (Quelle „{2}“). Wähle zuerst diese Quelle bei den Platten ab. Es wurde nichts geändert."
+msgstr "{0} would still be backed up because the whole folder “{1}” goes to a drive (source “{2}”). First deselect this source for the drives. Nothing was changed."
+
+#: benutzer.py
 msgid "{0} wird schon gesichert, als Quelle „{1}“."
 msgstr "{0} is already backed up, as source “{1}”."
 
 #: benutzer.py
 msgid "Auf der Platte {0} liegt sonst nichts. Wähle dort zuerst etwas anderes aus oder trage sie aus."
 msgstr "Nothing else is backed up to the drive {0}. First select something else for it or remove the drive."
+
+#: benutzer.py
+msgid "Achtung: Dateien von {0} gehen weiter in die Cloud, weil dort der ganze Ordner „{1}“ ausgewählt ist. Ändern kannst du das in den Einstellungen unter „Cloud“."
+msgstr "Warning: Files of {0} still go to the cloud because the whole folder “{1}” is selected there. You can change this in the settings under “Cloud”."
+
+#: benutzer.py
+msgid "Dateien von {0} gehen in die Cloud, auf die Platten aber nicht mehr. Ist das nicht gewollt, nimm sie in den Einstellungen unter „Cloud“ heraus."
+msgstr "Files of {0} go to the cloud, but no longer to the drives. If you do not want this, remove them in the settings under “Cloud”."
 
 #: benutzer.py
 msgid "Dateien von {0} gehen in die Cloud, deine eigenen nicht. Ist das nicht gewollt, nimm sie in den Einstellungen unter „Cloud“ heraus."
@@ -3437,6 +3453,10 @@ msgid " von {0} KiB ({1} %)"
 msgstr " of {0} KiB ({1} %)"
 
 #: zurueckdrehen.py
+msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand."
+msgstr "⚠️ This snapshot is incomplete, for example because the backup was interrupted. Some settings may be missing afterwards. Another snapshot is a better choice."
+
+#: zurueckdrehen.py
 msgid "KDE Plasma: Aussehen, Leisten, Fenster, Tastenkürzel, Bildschirme"
 msgstr "KDE Plasma: appearance, panels, windows, shortcuts, screens"
 
@@ -3485,6 +3505,10 @@ msgid "Im Home ist dafür nicht genug Platz frei."
 msgstr "There is not enough free space in your home for this."
 
 #: zurueckdrehen.py
+msgid "Es ist nichts mehr vorgemerkt, nur die Anzeige war veraltet. Jetzt stimmt sie wieder."
+msgstr "Nothing is scheduled any more, only the display was out of date. It is correct again now."
+
+#: zurueckdrehen.py
 msgid "Es ist nichts vorgemerkt."
 msgstr "Nothing is scheduled."
 
@@ -3497,12 +3521,32 @@ msgid "Das Holen aus dem Archiv hat nicht geklappt."
 msgstr "Fetching from the archive failed."
 
 #: zurueckdrehen.py
+msgid "Die gesicherten Systemeinstellungen sind beschädigt. Es wurde nichts geändert."
+msgstr "The backed-up system settings are damaged. Nothing was changed."
+
+#: zurueckdrehen.py
+msgid "Die gesicherten Systemeinstellungen ließen sich nicht entpacken. Es wurde nichts geändert."
+msgstr "The backed-up system settings could not be unpacked. Nothing was changed."
+
+#: zurueckdrehen.py
 msgid "Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt"
 msgstr "Swapping settings is not finished yet. Please restart so that Restwell can complete it or give up after three attempts"
 
 #: zurueckdrehen.py
+msgid "Einige Einstellungen, die in diesem Stand fehlen, bleiben wie sie sind: Es ist nicht sicher, dass es sie damals noch nicht gab."
+msgstr "Some settings that are missing in this snapshot stay as they are: it is not certain that they did not exist back then."
+
+#: zurueckdrehen.py
 msgid "Rückgängig machen kannst du es in Restwell unter „Zurückholen“."
 msgstr "You can undo this in Restwell under “Restore”."
+
+#: zurueckdrehen.py
+msgid "{0} hat sich während des Austauschs geändert."
+msgstr "{0} changed during the swap."
+
+#: zurueckdrehen.py
+msgid "{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen."
+msgstr "{0} is a link to another folder. It cannot be turned back this way."
 
 #: zurueckdrehen.py
 msgid "Aus dem Archiv kam nicht alles an, es fehlt {0}."
@@ -3511,6 +3555,22 @@ msgstr "Not everything arrived from the archive, {0} is missing."
 #: zurueckdrehen.py
 msgid "{0} liegt auf einem anderen Laufwerk. Das lässt sich so nicht zurückdrehen."
 msgstr "{0} is on a different drive. It cannot be turned back this way."
+
+#: zurueckdrehen.py
+msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
+msgstr "This snapshot does not contain {0}. Nothing was changed."
+
+#: zurueckdrehen.py
+msgid "unvollständig"
+msgstr "incomplete"
+
+#: zurueckdrehen.py
+msgid "mit Daten"
+msgstr "with data"
+
+#: zurueckdrehen.py
+msgid "Es hat länger als {0} Sekunden gedauert."
+msgstr "It took longer than {0} seconds."
 
 #: zurueckdrehen.py
 msgid "Zurückgedreht: {0} (Stand vom {1})"
@@ -3533,16 +3593,12 @@ msgid "Das Zurückdrehen ist nicht fertig, der nächste Neustart versucht es noc
 msgstr "Turning back is not finished, the next restart will try again: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
-msgid "mit Daten"
-msgstr "with data"
+msgid "Weiter?"
+msgstr "Continue?"
 
 #: zurueckdrehen.py
-msgid "{0} hat sich während des Austauschs geändert."
-msgstr "{0} changed during the swap."
-
-#: zurueckdrehen.py
-msgid "Es hat länger als {0} Sekunden gedauert."
-msgstr "It took longer than {0} seconds."
+msgid "Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht."
+msgstr "{0} is missing from the staging folder. Nothing was swapped."
 
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
@@ -3551,14 +3607,6 @@ msgstr "Scheduled, will be swapped at the next restart: {0} (snapshot of {1})"
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart rückgängig gemacht: {0} (Stand vom {1})"
 msgstr "Scheduled, will be undone at the next restart: {0} (snapshot of {1})"
-
-#: zurueckdrehen.py
-msgid "Weiter?"
-msgstr "Continue?"
-
-#: zurueckdrehen.py
-msgid "Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht."
-msgstr "{0} is missing from the staging folder. Nothing was swapped."
 
 #: zurueckdrehen.py
 msgid "Es ist nichts zurückgedreht oder vorgemerkt."
@@ -5511,6 +5559,10 @@ msgstr "Registered, but the service is not allowed to write there yet. Please mo
 #: verwalten.sh
 msgid "Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."
 msgstr "Something is already scheduled. Please restart first or discard it."
+
+#: verwalten.sh
+msgid "Sehe nach, was es damals noch nicht gab ..."
+msgstr "Checking what did not exist back then ..."
 
 #: verwalten.sh
 msgid "Hole die Einstellungen aus dem Archiv ..."

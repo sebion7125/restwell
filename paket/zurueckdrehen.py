@@ -92,15 +92,18 @@ class Austausch:
         jetzt, neu, alt = (self.wo(a, p) for a in ("jetzt", "neu", "alt"))
         if p["neu"] and not os.path.lexists(neu) or not p["neu"] and (os.path.lexists(alt) or not self.vorher[p["pfad"]]):
             return      # schon erledigt
+        # Was vorher da war, liegt jetzt entweder noch dort oder schon in alt. Alles andere wäre beim Zurück nicht zuzuordnen
+        if os.path.lexists(jetzt) == os.path.lexists(alt) and self.vorher[p["pfad"]] or os.path.lexists(jetzt) and not self.vorher[p["pfad"]]:
+            raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(jetzt))
         if os.path.lexists(jetzt):
-            if os.path.lexists(alt):
-                raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(jetzt))
             verschieben(jetzt, alt)
         if p["neu"]:
             verschieben(neu, jetzt)
 
     def zurueck(self, p):
         jetzt, neu, alt = (self.wo(a, p) for a in ("jetzt", "neu", "alt"))
+        if self.vorher[p["pfad"]] and not os.path.lexists(alt):
+            return      # Das Bisherige ist schon zurück oder war nie weg. Ohne diese Prüfung ginge es beim Fortsetzen wieder weg
         if p["neu"] and not os.path.lexists(neu) and os.path.lexists(jetzt):
             verschieben(jetzt, neu)      # samt allem, was seitdem geändert wurde
         if os.path.lexists(alt):
@@ -111,14 +114,27 @@ class Austausch:
                 verschieben(jetzt, weg)
             verschieben(alt, jetzt)
 
+    def wege_pruefen(self):
+        """Führt ein Ordner auf dem Weg woandershin, träfe der Austausch fremde Dateien, zum Beispiel Dokumente"""
+        if os.path.realpath(self.basis) != self.basis:
+            raise Problem(txt("{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen.").format(self.basis))
+        for p in self.punkte:
+            for art in ("jetzt", "neu", "alt", "spaeter"):
+                o, tiefe = os.path.dirname(self.wo(art, p)), p["pfad"].count("/")
+                for _ in range(tiefe):
+                    if os.path.islink(o):
+                        raise Problem(txt("{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen.").format(o))
+                    o = os.path.dirname(o)
+
     def laufen(self):
         """Führt aus, was vorgemerkt ist, oder setzt es fort. True = Ziel erreicht, False = gescheitert und alles wieder wie vorher"""
         beginn = os.path.join(self.ort, "beginn.json")
         self.vorher = lesen(beginn)
+        if self.vorher is None and self.richtung() != "vor":      # noch gar nichts ausgetauscht
+            self.fertig("zurueck")
+            return True
+        self.wege_pruefen()      # unmittelbar vorher, denn seit dem Holen kann sich das geändert haben
         if self.vorher is None:
-            if self.richtung() != "vor":      # noch gar nichts ausgetauscht
-                self.fertig("zurueck")
-                return True
             for p in self.punkte:
                 if p["neu"] and not os.path.lexists(self.wo("neu", p)):
                     raise Problem(txt("Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht.").format(p["pfad"]))
@@ -224,7 +240,13 @@ def gruppen(damals, jetzt=()):
             g = e.setdefault(k, [0, False])
             g[0] += n or 0
             g[1] = g[1] or bool(DATEN.search(pfad[len(k):]) or DATEN.search(k))
-    heute = {k for k in (einheit(p) for p, _ in jetzt) if k and not passt(k, NIE)}
+    heute = {}
+    for pfad, n in jetzt:
+        k = einheit(pfad)
+        if k and not passt(k, NIE):
+            g = heute.setdefault(k, [0, False])
+            g[0] += n or 0
+            g[1] = g[1] or bool(DATEN.search(pfad[len(k):]) or DATEN.search(k))
     aus, weg = [], set()
     for kennung, name, muster in FEST:
         da = sorted(k for k in e if passt(k, muster))
@@ -235,7 +257,8 @@ def gruppen(damals, jetzt=()):
             aus.append({"id": kennung, "name": name, "art": "fest", "pfade": da, "weg": dazu, "groesse": sum(e[k][0] for k in da)})
     prog = {}
     for k in sorted(set(e) - weg):
-        daten = not k.startswith(".config/") or e[k][1] or e[k][0] > GROSS
+        # auch was erst seitdem dazukam, verschwände mit
+        daten = not k.startswith(".config/") or any(x[1] or x[0] > GROSS for x in (e[k], heute.get(k, (0, False))))
         prog.setdefault((programm(k).casefold(), daten), []).append(k)
     for (name, daten), pfade in sorted(prog.items()):
         aus.append({"id": ("daten:" if daten else "prog:") + name, "name": anzeigename(programm(pfade[0])), "art": "daten" if daten else "einstellungen", "pfade": pfade, "weg": [],
@@ -262,7 +285,7 @@ def plan_pruefen(text):
         p = json.loads(text)
         gut = (KENNUNG.fullmatch(p["stand"]) and isinstance(p["zeit"], str) and all(isinstance(n, str) and len(n) < 200 for n in p["namen"]) and len(p["namen"]) < 500
                and all(erlaubt(x) for x in p["pfade"] + p["weg"]) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
-               and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"]))
+               and isinstance(p.get("bleibt", False), bool) and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"]))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -306,6 +329,8 @@ def aufraeumen(ort):
 
 def fertig_machen(ort, basis, pfade, weg):
     punkte = [{"pfad": x, "neu": True} for x in pfade] + [{"pfad": x, "neu": False} for x in weg]
+    schreiben(os.path.join(ort, "plan.json"), json.dumps({"basis": basis, "punkte": punkte}))
+    Austausch(ort).wege_pruefen()
     for x in punkte:
         if x["neu"] and not os.path.lexists(os.path.join(ort, "neu", x["pfad"])):
             raise Problem(txt("Aus dem Archiv kam nicht alles an, es fehlt {0}.").format(x["pfad"]))
@@ -314,8 +339,7 @@ def fertig_machen(ort, basis, pfade, weg):
             da = os.path.dirname(da)
         if os.stat(da).st_dev != os.stat(ort).st_dev:
             raise Problem(txt("{0} liegt auf einem anderen Laufwerk. Das lässt sich so nicht zurückdrehen.").format(x["pfad"]))
-    os.sync()      # erst die Daten, dann der Plan
-    schreiben(os.path.join(ort, "plan.json"), json.dumps({"basis": basis, "punkte": punkte}))
+    os.sync()      # Vorgemerkt wird erst, wenn die Daten wirklich auf der Platte sind
 
 
 def system_empfangen(text):
@@ -325,7 +349,20 @@ def system_empfangen(text):
     os.makedirs(ort + "/neu", mode=0o700)
     pfade = [x for k in p["system"] for x in SYSTEM[k][1]]
     try:
-        subprocess.run(["tar", "-x", "-p", "-C", ort + "/neu", "--acls", "--xattrs", *pfade], check=False, stderr=subprocess.DEVNULL)      # Fehlendes prüft der nächste Schritt
+        # Erst ganz ablegen und durchsehen. Direkt entpackt ließe sich "fehlt im Archiv" nicht von "beschädigt" unterscheiden
+        tar = ort + "/dateien.tar"
+        with open(tar, "xb") as f:
+            shutil.copyfileobj(sys.stdin.buffer, f)
+        inhalt = subprocess.run(["tar", "-tf", tar], check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if inhalt.returncode:
+            raise Problem(txt("Die gesicherten Systemeinstellungen sind beschädigt. Es wurde nichts geändert."))
+        da = {z.rstrip("/") for z in inhalt.stdout.decode("utf-8", "replace").splitlines()}
+        fehlt = [x for x in pfade if x not in da]
+        if fehlt:
+            raise Problem(txt("In diesem Stand gibt es {0} nicht. Es wurde nichts geändert.").format(", ".join("/" + x for x in fehlt)))
+        if subprocess.run(["tar", "-x", "-p", "-f", tar, "-C", ort + "/neu", "--acls", "--xattrs", *pfade], check=False).returncode:
+            raise Problem(txt("Die gesicherten Systemeinstellungen ließen sich nicht entpacken. Es wurde nichts geändert."))
+        os.unlink(tar)
         fertig_machen(ort, "/", pfade, [])
     except (OSError, Problem):
         shutil.rmtree(ort, ignore_errors=True)
@@ -343,33 +380,51 @@ def als(name):
 
 def lage_schreiben(lage, w, grund=""):
     schreiben(LAGE, json.dumps({"lage": lage, "grund": grund[-500:], "namen": w["namen"], "stand": w["stand"], "zeit": time.time(), "richtung": w["richtung"],
-                                "benutzer": w["benutzer"], "orte": w["orte"]}))
+                                "benutzer": w["benutzer"], "orte": w["orte"], "bleibt": bool(w.get("bleibt"))}))
     os.chmod(LAGE, 0o644)
 
 
 def vormerken(benutzer, text, ort_home, ort_system):
     p = plan_pruefen(text)
-    w = {"benutzer": benutzer, "orte": {k: o for k, o in (("system", ort_system), ("home", ort_home)) if o}, "versuche": 0, "richtung": "vor", "namen": p["namen"], "stand": p["zeit"]}
+    w = {"benutzer": benutzer, "orte": {k: o for k, o in (("system", ort_system), ("home", ort_home)) if o}, "versuche": 0, "richtung": "vor", "namen": p["namen"], "stand": p["zeit"],
+         "bleibt": p.get("bleibt", False)}
+    schreiben(MARKE, json.dumps(w))      # vor der Anzeige: Bricht es dazwischen ab, stimmt die Anzeige spätestens nach dem nächsten Start
     lage_schreiben("wartet", w)
-    schreiben(MARKE, json.dumps(w))
     for art in ("system", "home"):
         # auch wenn dieser Teil diesmal nicht dabei ist: Sein altes "Rückgängig" gibt es nicht mehr
         leer = os.path.join(MARKE_ORT if art == "system" else ablage(pwd.getpwnam(benutzer).pw_dir), "-")
         subprocess.run([sys.executable, "-I", HIER, "aufraeumen", w["orte"].get(art, leer)], check=False, stderr=subprocess.DEVNULL, **als(benutzer if art == "home" else ""))
 
 
+def heilen():
+    """Steht in der Anzeige "vorgemerkt", obwohl es keine Vormerkung gibt, war der Strom genau dazwischen weg (bis Testversion 31 möglich).
+    Was wirklich geschah, steht in den Zwischenordnern. True = die Anzeige war falsch"""
+    w = lesen(LAGE)
+    if os.path.exists(MARKE) or not w or w["lage"] not in ("wartet", "unfertig"):
+        return False
+    aus = set()
+    for art, ort in w["orte"].items():
+        p = subprocess.run([sys.executable, "-I", HIER, "ergebnis", ort], capture_output=True, text=True, check=False, **als(w["benutzer"] if art == "home" else ""))
+        aus.add(p.stdout.strip() if not p.returncode else "")
+    lage_schreiben("verworfen" if aus <= {""} else "eingespielt" if aus == {"vor"} else "zurueck" if aus == {"zurueck"} else "aufgegeben", w)
+    return True
+
+
 def rueckgaengig():
+    heilen()
     w = lesen(LAGE)
     if os.path.exists(MARKE) or not w or w["lage"] not in ("eingespielt", "aufgegeben"):
         raise Problem(txt("Hier gibt es nichts rückgängig zu machen."))
     w = {**{k: w[k] for k in ("benutzer", "orte", "namen", "stand")}, "versuche": 0, "richtung": "zurueck"}
-    lage_schreiben("wartet", w)
     schreiben(MARKE, json.dumps(w))
+    lage_schreiben("wartet", w)
 
 
 def verwerfen():
     """Vormerkung zurücknehmen, solange noch nichts ausgetauscht ist"""
     w = lesen(MARKE)
+    if not w and heilen():
+        raise Problem(txt("Es ist nichts mehr vorgemerkt, nur die Anzeige war veraltet. Jetzt stimmt sie wieder."))
     if not w:
         raise Problem(txt("Es ist nichts vorgemerkt."))
     if w["versuche"]:
@@ -407,8 +462,9 @@ def start():
         return
     w["versuche"] += 1
     if w["versuche"] > 3:      # Die Anmeldung soll nicht bei jedem Start darauf warten
-        os.unlink(MARKE)
         lage_schreiben("aufgegeben", w, w.get("grund", ""))
+        os.unlink(MARKE)
+        ordner_sichern(MARKE_ORT)
         return
     schreiben(MARKE, json.dumps(w))
     grund = tauschen_lassen(w, w["richtung"])
@@ -421,9 +477,10 @@ def start():
         schreiben(MARKE, json.dumps(w))
         lage_schreiben("unfertig", w, grund)
         sys.exit(1)
+    # Erst das Ergebnis, dann die Vormerkung weg. Bricht es dazwischen ab, läuft der Austausch noch einmal und findet nichts mehr zu tun
+    lage_schreiben("gescheitert" if w.get("gescheitert") else "eingespielt" if w["richtung"] == "vor" else "zurueck", w, w.get("grund", ""))
     os.unlink(MARKE)
     ordner_sichern(MARKE_ORT)
-    lage_schreiben("gescheitert" if w.get("gescheitert") else "eingespielt" if w["richtung"] == "vor" else "zurueck", w, w.get("grund", ""))
 
 
 def tauschen(ort, richtung):
@@ -459,7 +516,9 @@ def lage_text(w):
             "gescheitert": txt("Das Zurückdrehen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"),
             "aufgegeben": txt("Das Zurückdrehen wurde nach drei Versuchen aufgegeben, vielleicht ist nur ein Teil ausgetauscht. Mit „Rückgängig“ wird alles wie vorher: {0} (Stand vom {1})"),
             "unfertig": txt("Das Zurückdrehen ist nicht fertig, der nächste Neustart versucht es noch einmal: {0} (Stand vom {1})")}[w["lage"]].format(was, w["stand"]) \
-        + (f"\n{w['grund']}" if w["grund"] else "")
+        + (f"\n{w['grund']}" if w["grund"] else "") \
+        + ("\n" + txt("Einige Einstellungen, die in diesem Stand fehlen, bleiben wie sie sind: Es ist nicht sicher, dass es sie damals noch nicht gab.")
+           if w.get("bleibt") and w["richtung"] == "vor" and w["lage"] in ("wartet", "eingespielt") else "")
 
 
 def neues(gemeldet):
@@ -472,9 +531,37 @@ def neues(gemeldet):
             print(txt("Rückgängig machen kannst du es in Restwell unter „Zurückholen“."))
 
 
+def darin(pfad, name):
+    """Alles in einem Ordner mit Größe, nur bis feststeht, dass dort auch Daten liegen. Sehr viele Dateien zählen als Daten"""
+    summe, zahl = 0, 0
+    for d, ordner, dateien in os.walk(pfad):
+        for n in ordner + dateien:
+            p = os.path.join(d, n)
+            try:
+                g = os.lstat(p).st_size if n in dateien else 0
+            except OSError:
+                g = 0
+            summe, zahl, rel = summe + g, zahl + 1, name + p[len(pfad):]
+            yield rel, g
+            if DATEN.search(rel) or summe > GROSS:
+                return
+            if zahl >= 5000:
+                yield rel, GROSS + 1
+                return
+
+
 def heute(heim):
-    """Was es im Home gerade gibt, nur die oberste Ebene der Einstellungen"""
+    """Was es im Home gerade gibt: die oberste Ebene der Einstellungen, in .config auch, was darin liegt"""
     aus = []
+    try:
+        for n in os.listdir(os.path.join(heim, ".config")):
+            p = os.path.join(heim, ".config", n)
+            if os.path.isdir(p) and not os.path.islink(p) and not passt(".config/" + n, NIE):
+                aus += darin(p, ".config/" + n)
+            elif os.path.isfile(p):
+                aus.append((".config/" + n, os.path.getsize(p)))
+    except OSError:
+        pass
     for o in ("", ".config", ".local/share"):
         try:
             aus += [(os.path.join(o, n), 0) for n in os.listdir(os.path.join(heim, o))]
@@ -496,6 +583,39 @@ def aus_ls(text, heim):
     return aus
 
 
+def unvollstaendig(s, staende):
+    """Jeder Stand ist zuerst unbestätigt, der Vermerk für die Cloud ist ein eigener Stand (dienst.sh)"""
+    tags = s.get("tags") or []
+    return "unvollstaendig" in tags or "unbestaetigt" in tags and not any("vollstaendig-" + s["id"] in (x.get("tags") or []) for x in staende)
+
+
+def ausgeschlossen(pfad, liste):
+    """Könnte ein Muster aus ausschluss.txt diesen Pfad oder einen Ordner darüber treffen? Im Zweifel ja"""
+    wege = [pfad.lower()]
+    while wege[-1].count("/") > 1:
+        wege.append(os.path.dirname(wege[-1]))
+    for z in liste.splitlines():
+        z = z.strip().lower()
+        if not z or z.startswith("#"):
+            continue
+        z = re.sub(r"\$\{?\w+\}?", "*", z.replace("$$", "\0")).replace("\0", "$").replace("\\", "").replace("[^", "[!").lstrip("!").rstrip("/")
+        if any(fnmatch.fnmatchcase(w, z if z.startswith("/") else "*/" + z) for w in wege):
+            return True
+    return False
+
+
+def belegt(heim, stand, systemstand_id, staende, damals, ausschluss, weg):
+    """Welche der heute vorhandenen, im Stand fehlenden Einträge es damals wirklich nicht gab. Fehlen können sie auch, weil der Stand
+    unvollständig ist, weil sie ausgeschlossen waren oder weil nur ein Teil des Homes gesichert wurde. Dann bleiben sie, wie sie sind.
+    damals: Inhalt des Standes. ausschluss: die Liste von damals, aus dem Systemteil desselben Laufs"""
+    s = next((x for x in staende if x["id"] == stand), None)
+    y = next((x for x in staende if x["id"] == systemstand_id), None)
+    if not s or not y or not ausschluss.strip() or unvollstaendig(s, staende) or not 0 <= (zeitpunkt(y) - zeitpunkt(s)).total_seconds() < 86400:
+        return []
+    return [k for k in weg if heim + "/" + k not in damals and not ausgeschlossen(heim + "/" + k, ausschluss)
+            and any((heim + "/" + k).startswith(p.rstrip("/") + "/") for p in s.get("paths") or [])]
+
+
 def zeitpunkt(s):
     return datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))
 
@@ -512,6 +632,9 @@ def systemstand(staende, stand):
 def plan_machen(gewaehlt, system, stand, zeit, sysstand):
     return {"stand": stand, "zeit": zeit, "systemstand": sysstand, "namen": [g["name"].split(":")[0] for g in gewaehlt] + [SYSTEM[k][0] for k in system],
             "pfade": [p for g in gewaehlt for p in g["pfade"]], "weg": [p for g in gewaehlt for p in g["weg"]], "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
+
+
+HALB = txt("⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand.")
 
 
 def groesse(n):
@@ -539,11 +662,13 @@ def fragen(ziel):
     if not st:
         sys.exit(txt("Hier gibt es noch keinen Stand von deinem Home."))
     for i, s in enumerate(st, 1):
-        print(f"{i:4}  {zeitpunkt(s).astimezone().strftime(txt('%d.%m.%Y, %H:%M Uhr'))}  {s['hostname']}")
+        print(f"{i:4}  {zeitpunkt(s).astimezone().strftime(txt('%d.%m.%Y, %H:%M Uhr'))}  {s['hostname']}" + ("  ⚠️ " + txt("unvollständig") if unvollstaendig(s, alle) else ""))
     w = zahlen(txt("Welcher Stand? Nummer:"), len(st))
     if len(w) != 1:
         sys.exit(txt("Nichts geändert."))
     s = st[w[0]]
+    if unvollstaendig(s, alle):
+        print(HALB)
     g = gruppen(aus_ls(hol("zurueckdrehen-liste", ziel, s["id"]), heim), heute(heim))
     sysstand = systemstand(alle, s["id"])
     system = list(SYSTEM) if sysstand else []
@@ -577,6 +702,22 @@ def main():
         elif was == "pruefen":      # für verwalten.sh: Stand, Stand des Systemteils, dann Systemteile und Pfade, mit NUL getrennt
             p = plan_pruefen(sys.stdin.read(2_000_000))
             sys.stdout.write("\0".join([p["stand"], p["systemstand"] if p["system"] else "", *p["pfade"]]) + "\0")
+        elif was == "fehlend":      # für verwalten.sh: Stand, Stand des Systemteils, dann was es heute gibt und damals nicht
+            p = plan_pruefen(sys.stdin.read(2_000_000))
+            sys.stdout.write("\0".join([p["stand"], p["systemstand"], *p["weg"]]) + "\0" if p["weg"] else "")
+        elif was == "belegt" and len(rest) > 4:      # im Dienst: HOME STAND SYSTEMSTAND ORDNER_MIT_ABFRAGEN PFAD...
+            o = rest[3] + "/"
+            with open(o + "inhalt", encoding="utf-8") as f, open(o + "ausschluss", encoding="utf-8", errors="replace") as g:
+                damals = {d["path"] for d in map(json.loads, f) if d.get("path")}
+                sys.stdout.write("".join(k + "\0" for k in belegt(rest[0], rest[1], rest[2], lesen(o + "staende"), damals, g.read(), rest[4:])))
+        elif was == "nur-belegt" and len(rest) == 1:      # Plan als Argument, das Belegte von stdin
+            p, da = plan_pruefen(rest[0]), set(sys.stdin.read().split("\0"))
+            weg = [k for k in p["weg"] if k in da]
+            print(json.dumps({**p, "weg": weg, "bleibt": len(weg) < len(p["weg"])}))
+        elif was == "ergebnis" and len(rest) == 1:
+            print((lesen(os.path.join(rest[0], "ergebnis.json")) or {}).get("richtung", ""))
+        elif was == "heilen":
+            heilen()
         elif was == "empfangen" and len(rest) == 1:
             empfangen(rest[0])
         elif was == "system-empfangen" and len(rest) == 1:

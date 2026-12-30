@@ -2,6 +2,28 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 32)
+This test version fixes errors in test version 31, mainly when turning back settings.
+- Important, fixed: If a program had deleted a settings file after you turned settings back, and the power then failed during the undo, the
+  original file could be missing although Restwell reported success. Now it comes back in every case
+- Important, fixed: If a settings folder is only a link to another folder, for example to your documents, turning settings back could replace
+  files there. Now Restwell refuses with an explanation and checks again right before the swap
+- Important, fixed: When turning back the desktop, Restwell removed settings that were missing in the chosen snapshot. They may also be missing
+  because the snapshot was incomplete or because you had excluded them from the backup. Now they are only removed if it is certain that they
+  did not exist back then. Otherwise they stay and Restwell tells you. It also warns about incomplete snapshots
+- Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
+  happened to you, this update puts the display right
+- Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed
+  up. That was not true. Now Restwell explains what you have to change first
+- Fixed: When you removed any source, folders of users removed earlier could disappear from the cloud selection. Now they stay and the weekly
+  report points them out
+- Fixed: The warning “with data” when turning settings back only looked at what the program folder contained back then. Now it also counts what
+  has been added since
+- Fixed: If backed-up Wi-Fi, VPN or printer settings were damaged, this went unnoticed when turning them back. Now Restwell stops before
+  anything changes
+- Fixed: A backup that the computer catches up on at startup now waits until the settings have been swapped
+- Fixed: During installation, a step such as “Step 2 of 5” was sometimes missing from the list if it finished very quickly
+
 ## Fassung 19 (Testversion 31)
 - Important, fixed: If you used test version 30 to back up another user of the computer, their documents, pictures and desktop also went to the
   cloud when your own do not. Now only those of their folders go to the cloud that go there from your home as well. Restwell does not change your

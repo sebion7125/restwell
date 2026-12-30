@@ -28,7 +28,7 @@ trap ende EXIT
 trap 'exit 130' INT TERM
 als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
 # Für die Anzeige beim Installieren (einrichten.sh)
-schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" > "$A/schritt"; }
+schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" >> "$A/schritt"; }      # einrichten.sh zeigt die Datei an
 hat() { command -v "$1" >/dev/null 2>&1; }
 # Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.
 abfrage_kaputt() { sag 'Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorige Systemteil bleibt.' "$1" >&2; exit 1; }
@@ -38,7 +38,7 @@ vorige_liste() {   # vorige_liste DATEI PROGRAMM: Nebensache, dafür fällt nich
 }
 
 # --- Listen ----------------------------------------------------------------
-schritt 1 "$(txt 'Listen der installierten Programme')"
+: > "$A/schritt"; schritt 1 "$(txt 'Listen der installierten Programme')"
 L="$T/listen"; mkdir -p "$L"
 cp /etc/os-release "$L/os-release"
 printf '%s\n' "$WER" > "$L/benutzer"

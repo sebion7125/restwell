@@ -258,11 +258,18 @@ empfangen() {   # empfangen NAME: tar von stdin in einen neuen Ordner im Home di
 }
 
 zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in Zwischenordner und merkt den Austausch für den nächsten Start vor
-  local plan teile heim ort="" ort_system=""
+  local plan teile fehlend heim ort="" ort_system=""
   [ ! -e /etc/sicherung/zurueck/wartet ] || fehler "$(txt 'Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.')"
   plan="$(head -c 100000)"
   mapfile -d '' -t teile < <(python3 -I "$LIB/zurueckdrehen.py" pruefen <<< "$plan")
   [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  # Was es heute gibt und damals nicht, geht nur weg, wenn das sicher ist
+  mapfile -d '' -t fehlend < <(python3 -I "$LIB/zurueckdrehen.py" fehlend <<< "$plan")
+  if [ ${#fehlend[@]} -gt 0 ]; then
+    sag 'Sehe nach, was es damals noch nicht gab ...'
+    plan="$( { [ -z "${fehlend[1]}" ] || (cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-belegt "$1" "${fehlend[@]}" < /dev/null) || true; } \
+      | python3 -I "$LIB/zurueckdrehen.py" nur-belegt "$plan")" || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  fi
   install -d -m 700 /etc/sicherung/zurueck
   if [ ${#teile[@]} -gt 2 ]; then
     heim="$(getent passwd "$BENUTZER" | cut -d: -f6)"
@@ -335,7 +342,7 @@ case "$was" in
   platte-quellen) eintragen quellen "$@" ;;
   platte-entfernen) eintragen entfernen "$1" ;;
   ordner-neu) eintragen ordner "$@" ;;
-  ordner-weg) eintragen ordner-weg "$1"; python3 -I "$LIB/benutzer.py" abgleich ;;
+  ordner-weg) pfad="$(python3 -I "$LIB/benutzer.py" pfad "$1")"; eintragen ordner-weg "$1"; python3 -I "$LIB/benutzer.py" abgleich "$pfad" ;;
   zurueckdrehen-liste)
     [[ "${2:-}" =~ ^([0-9a-f]{8,64})?$ ]] || fehler "$(txt 'ungültige Kennung')"
     ziel_da "${1:-}"; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-liste "$1" ${2:+"$2"} < /dev/null ;;

@@ -44,7 +44,13 @@ P
   langsam) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^    os.rename(von, nach)$/    os.rename(von, nach); time.sleep(2)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(2)' $LIB/zurueckdrehen.py; sync ;;
   haengt) cp -p $LIB/zurueckdrehen.py /root/echt.py; sed -i 's/^def tauschen(ort, richtung):$/&\n    time.sleep(1000)/' $LIB/zurueckdrehen.py; grep -c 'time.sleep(1000)' $LIB/zurueckdrehen.py; sync ;;
   echt) cp -p /root/echt.py $LIB/zurueckdrehen.py; sync ;;
-  los) systemctl start --no-block $D; sleep "$2"; stand; systemctl is-active $D ;;
+  los) systemctl start --no-block $D; systemctl start --no-block sicherung-taeglich sicherung-system sicherung-status; sleep "$2"; stand; systemctl is-active $D
+    echo "Sicherungen: $(systemctl is-active sicherung-taeglich sicherung-system sicherung-status | paste -sd ' ')" ;;
+  ausschliessen) echo "$H/.config/kwinrules*" >> /etc/sicherung/ausschluss.txt; systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
+    sed -i '/kwinrules/d' /etc/sicherung/ausschluss.txt ;;
+  umlenken) als 'mv .config Dokumente/echt; ln -s Dokumente/echt .config; for f in kwinrc katerc kate/x; do echo brief > Dokumente/echt/$f; done' ;;
+  umgelenkt) als 'cat Dokumente/echt/{kwinrc,katerc,kate/x}; readlink .config' | paste -sd ' ' ;;
+  geradeaus) als 'rm .config; mv Dokumente/echt .config' ;;
   weg) $V zurueckdrehen-rueckgaengig ;;
   verwerfen) $V zurueckdrehen-verwerfen ;;
   nochmal) $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $?" ;;
@@ -100,6 +106,7 @@ soll "Stand fehlt im Archiv" "$(t falsch)" "rc 1"; soll "gescheitertes Holen hin
 # Die zweite Sicherung des Tages hat die erste ersetzt, deshalb den Plan neu machen
 soll "noch einmal" "$(t holen)" "Bereit. "; soll "alte Zwischenordner weg" "$(t reste | paste -sd ' ')" "1 1"
 soll "verlangsamt" "$(t langsam)" 1; a="$(t los 7)"; echo "        mitten drin: ${a//$'\n'/ }"; soll "Austausch läuft noch" "$a" activating
+soll "Sicherungen warten so lange" "$a" "Sicherungen: inactive inactive inactive"
 vm qmp "$N" '{"execute":"quit"}' > /dev/null; sleep 2; vm an "$N" || exit 1; bereit
 a="$(t stand)"; soll "Strom weg: fortgesetzt" "$a" "$DAMALS"; soll "Strom weg: Systemteil" "$a" damals-netz; soll "Strom weg: Meldung" "$(t lage)" "Zurückgedreht: "
 t echt; t weg > /dev/null; soll "hängt" "$(t haengt)" 1; s=$SECONDS; neustart
@@ -111,4 +118,7 @@ soll "nach drei Versuchen aufgegeben" "$(t lage)" "aufgegeben"; soll "keine Vorm
 t echt; soll "danach rückgängig" "$(t weg)" "macht es rückgängig"; neustart; soll "danach alles wie vorher" "$(t stand)" "$HEUTE"
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"
+soll "Einstellung war ausgeschlossen: sichern" "$(t ausschliessen)" success; soll "vormerken" "$(t holen)" "Bereit. "; soll "sie bleibt, und das steht da" "$(t lage)" "bleiben wie sie sind"
+t umlenken; neustart; soll "Verknüpfung auf Dokumente: abgelehnt" "$(t lage)" "Verknüpfung auf einen anderen Ordner"; soll "Dokumente unberührt" "$(t umgelenkt)" "brief brief brief Dokumente/echt"
+soll "keine Vormerkung übrig" "$(t lage)" "Marke weg"; t geradeaus
 echo "ENDE rc $rc"; exit "$rc"

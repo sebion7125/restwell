@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Einstellungen zurückdrehen: Der Austausch wird an jeder einzelnen Stelle abgebrochen, wie bei einem Stromausfall, und danach fortgesetzt."""
+import contextlib
 import json
 import os
 import shutil
@@ -133,6 +134,179 @@ for i in range(1, schritte + 1):
     gleich(f"Fehler bei {i}", bild(home), NEU if gut else ALT)
     n += 1
 
+# Ein Programm hat danach etwas gelöscht oder angelegt, dann Rückgängig mit Stromausfall an jeder Stelle, auch nach dem Ergebnis noch einmal
+def geloescht(h):
+    os.unlink(h + "/.config/a")
+    shutil.rmtree(h + "/.config/ordner")
+
+
+def angelegt(h):
+    leg(h + "/.config/spaeter-dazu", "neu angelegt")
+    shutil.rmtree(h + "/.neu")
+
+
+for aendern in (geloescht, angelegt):
+    for vorher in (True, False):
+        for i in range(1, zurueck + 8):
+            home, ort = aufbau()
+            lauf(ort)
+            aendern(home)
+            z.rueckgaengig_vormerken(ort)
+            lauf(ort, i, vorher=vorher)
+            for _ in 1, 2:
+                gleich(f"{aendern.__name__}, Strom weg beim Zurück bei {i}", (lauf(ort)[1], bild(home)), (True, ALT))
+            n += 1
+
+# Verknüpfungen auf dem Weg: fremde Dateien bleiben unberührt, schon beim Holen und noch einmal unmittelbar vor dem Austausch
+def umgelenkt(home):
+    os.rename(home + "/.config", home + "/Dokumente/echt")
+    os.symlink("Dokumente/echt", home + "/.config")
+
+
+home, ort = aufbau()
+umgelenkt(home)
+vor_bild = bild(home + "/Dokumente")
+for tun in (lambda: z.fertig_machen(ort, home, [".config/a"], []), lambda: z.Austausch(ort).laufen()):
+    try:
+        tun()
+        sys.exit("Verknüpfung wurde nicht bemerkt")
+    except z.Problem as x:
+        gleich("Verknüpfung: Grund und nichts geändert", ("Verknüpfung" in str(x), bild(home + "/Dokumente")), (True, vor_bild))
+z.schreiben(ort + "/richtung", "zurueck")
+gleich("Verknüpfung: danach sauber beendet", (z.Austausch(ort).laufen(), bild(home + "/Dokumente")), (True, vor_bild))
+home, ort = aufbau()
+shutil.move(ort + "/neu/.config", ort + "/neu/anders")
+os.symlink("anders", ort + "/neu/.config")
+try:
+    z.Austausch(ort).laufen()
+    sys.exit("Verknüpfung aus dem Archiv wurde nicht bemerkt")
+except z.Problem:
+    gleich("Verknüpfung aus dem Archiv", bild(home), ALT)
+
+# Vormerkung und Anzeige: Strom weg an jeder Stelle des ganzen Startvorgangs. Danach stimmt die Anzeige, und Rückgängig geht
+z.MARKE_ORT, z.MARKE, z.LAGE = T + "/marke", T + "/marke/wartet", T + "/lage"
+echt_lassen, echt_run0 = z.tauschen_lassen, z.subprocess.run
+
+
+def im_haus(w, richtung):
+    for o in w["orte"].values():
+        try:
+            z.tauschen(o, richtung)
+        except (OSError, z.Problem) as x:
+            return str(x)
+    return ""
+
+
+z.tauschen_lassen, z.shutil.which = im_haus, lambda *a, **k: None
+echt["unlink"] = os.unlink
+
+
+def mit_stopp(tun, stopp, vorher):
+    zahl = [0]
+
+    def ersatz(name):
+        def f(*a, **k):
+            zahl[0] += 1
+            if zahl[0] == stopp and vorher:
+                raise Strom
+            r = echt[name](*a, **k)
+            if zahl[0] == stopp:
+                raise Strom
+            return r
+        return f
+    for x in echt:
+        setattr(os, x, ersatz(x))
+    try:
+        tun()
+        return zahl[0]
+    except Strom:
+        return 0
+    finally:
+        for x, f in echt.items():
+            setattr(os, x, f)
+
+
+def vormerkung():
+    home, ort = aufbau()
+    os.makedirs(z.MARKE_ORT)
+    w = {"benutzer": "", "orte": {"system": ort}, "versuche": 0, "richtung": "vor", "namen": ["x"], "stand": "damals"}
+    z.schreiben(z.MARKE, json.dumps(w))
+    z.lage_schreiben("wartet", w)
+    return home
+
+
+vormerkung()
+ganz = mit_stopp(z.start, 0, True)
+for vorher in (True, False):
+    for i in range(1, ganz + 1):
+        home = vormerkung()
+        mit_stopp(z.start, i, vorher)
+        z.start()
+        gleich(f"Start, Strom weg bei {i}", (z.lage()["lage"], os.path.exists(z.MARKE), bild(home)), ("eingespielt", False, NEU))
+        geloescht(home)
+        mit_stopp(z.rueckgaengig, i % 9, vorher)
+        if not os.path.exists(z.MARKE):
+            z.rueckgaengig()
+        mit_stopp(z.start, i, vorher)
+        z.start()
+        gleich(f"Rückgängig, Strom weg bei {i}", (z.lage()["lage"], os.path.exists(z.MARKE), bild(home)), ("zurueck", False, ALT))
+        n += 1
+# Falsche Anzeige aus Testversion 31: Vormerkung weg, Anzeige noch "wartet"
+for fertig in (True, False):
+    home = vormerkung()
+    w = z.lage()
+    if fertig:
+        z.start()
+    else:
+        os.unlink(z.MARKE)
+    z.lage_schreiben("wartet", w)
+    try:
+        z.verwerfen()
+        sys.exit("veraltete Anzeige nicht bemerkt")
+    except z.Problem as x:
+        gleich("Anzeige geheilt", (z.lage()["lage"], "veraltet" in str(x)), ("eingespielt" if fertig else "verworfen", True))
+home = vormerkung()
+w = z.lage()
+z.start()
+z.lage_schreiben("wartet", w)
+z.rueckgaengig()
+z.start()
+gleich("Rückgängig trotz falscher Anzeige", (z.lage()["lage"], bild(home)), ("zurueck", ALT))
+z.tauschen_lassen = echt_lassen
+
+# Systemteil: beschädigt, unvollständig oder gut
+import io  # noqa: E402
+import tarfile  # noqa: E402
+
+
+def paket_tar(*namen):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for x in namen:
+            i = tarfile.TarInfo(x)
+            i.type, i.size = (tarfile.DIRTYPE, 0) if x.endswith("/") else (tarfile.REGTYPE, 3000)
+            i.name, i.mode = x.rstrip("/"), 0o755
+            t.addfile(i, None if x.endswith("/") else io.BytesIO(b"x" * 3000))
+    return b.getvalue()
+
+
+ganzes = paket_tar("etc/hosts", "etc/cups/", "etc/cups/drucker.conf", "etc/cups/zwei.conf")
+plan_sys = json.dumps({"stand": "a" * 64, "zeit": "1.1.", "systemstand": "b" * 64, "namen": ["x"], "pfade": [], "weg": [], "system": ["drucker"], "groesse": 1})
+for was, daten, gut in (("gut", ganzes, True), ("abgeschnitten", ganzes[:5000], False), ("Kopf beschädigt", ganzes[:4100] + b"Z" * 1500 + ganzes[5600:], False), ("fehlt", paket_tar("etc/hosts"), False)):
+    shutil.rmtree(z.MARKE_ORT)
+    os.makedirs(z.MARKE_ORT)
+    sys.stdin = io.TextIOWrapper(io.BytesIO(daten))
+    try:
+        fertig_machen, z.fertig_machen = z.fertig_machen, lambda *a: None
+        with open(os.devnull, "w", encoding="ascii") as still, contextlib.redirect_stdout(still):
+            z.system_empfangen(plan_sys)
+        ist = True
+    except z.Problem:
+        ist = False
+    finally:
+        z.fertig_machen, sys.stdin = fertig_machen, sys.__stdin__
+    gleich("Systemteil " + was, (ist, len(os.listdir(z.MARKE_ORT))), (gut, int(gut)))
+
 # Inzwischen Geändertes geht beim Rückgängigmachen nicht verloren
 home, ort = aufbau()
 lauf(ort)
@@ -170,6 +344,36 @@ gleich("Gruppen", {k: x["pfade"] for k, x in g.items()}, {
     "daten:chromium": [".config/chromium"], "daten:org.gimp.gimp": [".var/app/org.gimp.GIMP"], "daten:btop": ["snap/btop"], "daten:gross": [".config/gross"]})
 gleich("Namen wie im Startmenü", [g[k]["name"] for k in ("prog:kate", "daten:mozilla", "daten:org.gimp.gimp", "daten:btop")], ["Kate", "Firefox", "GIMP", "btop"])
 gleich("Später Angelegtes gehört nur bei festen Gruppen dazu", [x["weg"] for x in g.values() if x["weg"]], [[".config/kwinrulesrc"]])
+
+arten = [z.gruppen([(".config/vlc/vlcrc", 1)], j)[0]["art"] for j in ([], [(".config/vlc/neu", 1)], [(".config/vlc/x.sqlite", 1)], [(".config/vlc/film", 30_000_000)])]
+gleich("Daten, die erst seitdem da sind, zählen auch", arten, ["einstellungen", "einstellungen", "daten", "daten"])
+T = tempfile.mkdtemp()
+leg(T + "/.config/vlc/tief/x.sqlite", "x")
+leg(T + "/.config/kate/rc", "x")
+for i in range(5100):
+    leg(f"{T}/.config/viele/{i}", "")
+gleich("Nachsehen, was heute in den Ordnern liegt", {g["name"]: g["art"] for g in z.gruppen([(".config/vlc/a", 1), (".config/kate/rc", 1), (".config/viele/1", 1)], z.heute(T))},
+       {"VLC": "daten", "Kate": "einstellungen", "viele": "daten"})
+shutil.rmtree(T)
+
+# Fehlt etwas im Stand, geht es nur weg, wenn es das damals nachweislich nicht gab
+H, ST = "/home" + "/x", [{"id": "h", "time": "2026-12-10T05:00:00+01:00", "tags": ["home"], "paths": ["/home" + "/x"]}, {"id": "s", "time": "2026-12-10T05:01:00+01:00", "tags": ["system"]}]
+LISTE = "# nichts\n*.gguf\n" + H + "/.cache\n" + H + "/.config/**/Cache\n"
+
+
+def beleg(aus=LISTE, damals=(), sys_id="s", **k):
+    return z.belegt(H, "h", sys_id, [{**ST[0], **k}, ST[1]], set(damals), aus, [".config/kwinrulesrc"])
+
+
+JA = [".config/kwinrulesrc"]
+gleich("Vollständiger Stand: war damals nicht da", beleg(), JA)
+for was, ist in {"unvollständig": beleg(tags=["home", "unvollstaendig"]), "unbestätigt": beleg(tags=["home", "unbestaetigt"]), "nur ein Ordner in der Cloud": beleg(paths=[H + "/.config/kwinrc"]),
+                 "einzeln ausgewählt": beleg(paths=[H + "/.config/kwinrulesrc"]), "doch vorhanden": beleg(damals=[H + "/.config/kwinrulesrc"]), "Liste von damals fehlt": beleg(aus=""),
+                 "kein Systemteil": beleg(sys_id=""), "Systemteil von früher": beleg(time="2026-12-11T05:00:00+01:00"), "Name ausgeschlossen": beleg(aus="KWINrules*"),
+                 "Pfad ausgeschlossen": beleg(aus=H + "/.config/kwin*"), "Ordner darüber": beleg(aus=H + "/.config/"), "ohne Schrägstrich vorn": beleg(aus=".config/kwinrulesrc"),
+                 "mit Variable": beleg(aus="$HOME/.config/kwinrulesrc"), "Zeichenauswahl": beleg(aus=H + "/.config/[^a]winrulesrc")}.items():
+    gleich("Bleibt: " + was, ist, [])
+gleich("Bestätigt durch Vermerk", z.belegt(H, "h", "s", [{**ST[0], "tags": ["home", "unbestaetigt"]}, ST[1], {"id": "v", "time": ST[1]["time"], "tags": ["vollstaendig-h"]}], set(), LISTE, JA), JA)
 
 # Pläne: nur Einstellungen im Home, nie Schlüssel, Dokumente oder Fremdes
 plan = {"stand": "a" * 64, "zeit": "1.1.", "systemstand": "", "namen": ["x"], "pfade": [".config/katerc"], "weg": [], "system": [], "groesse": 1}
