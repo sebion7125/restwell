@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 29 Dec 2026, test version 26. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 30 Dec 2026, test version 27. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,15 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 27 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch (restic 0.16.4 to 0.20.0):
+- `distribution.sh`, `oeffnen.sh`, `distribution-zurueck.sh`, `harter-abbruch.sh` and `stromausfall.sh`, Arch updated with `pacman -Syu` first
+- Open snapshots as a folder, also on openSUSE and Arch. A second user without rights cannot read other people's files in there
+- On Fedora, `harter-abbruch.sh` damaged a file in the first run that belonged to no snapshot, and therefore found no damage. Since then the
+  test only picks files from the index. Fedora passed twice with this, the other systems still ran with the old selection
+- Only with restic, without the service, with real restic 0.16.4, 0.18.1 and 0.20.0 (`tests/staende.sh`): clock set back, repeatedly failed
+  comparisons, failure before the alarm, unreadable lists, a single damaged entry, state files that cannot be written
+- Not tested: these failures with real cloud storage, with a system disk that is really full, and on real computers
 
 Warning about a damaged archive with test version 26, `tests/vm/harter-abbruch.sh` in VMs with Ubuntu 24.04 (restic 0.16.4) and 26.04 (restic 0.18.1):
 - Archive file on the internal drive damaged on purpose: the manual check and the report warn immediately, only once for the same damage.
