@@ -153,6 +153,14 @@ a="$(letzter_stand home)"; cp -r "$RESTIC_REPOSITORY" "$T/defekt"; f="$T/defekt/
   exit() { echo "abgebrochen"; }; source <(sed -n '/^QUELLE=home; fehl=/,/^rm -f "$fehl"/p' "$PAKET/wiederherstellen.sh") > "$T/aus" 2>&1
   python3 -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$LISTE"; echo "$QUELLE $(grep -c 'Womöglich gibt es einen neueren' "$T/aus")" ) > "$T/defekt.aus" 2>/dev/null
 soll "ein beschädigter Eintrag: erkannt, die übrigen lassen sich zurückholen" "$(paste -sd ' ' "$T/defekt.aus")" "2 [ $(($(zahl) - 1)) home 1"
+# In diesem Archiv weiter sichern: ab 0.20 scheitert schon die Suche nach dem vorigen Stand
+( export RESTIC_REPOSITORY="$T/defekt" RESTIC_CACHE_DIR="$T/cache3"; lauf; sichern home "$Q" >/dev/null 2>&1; echo "${#NEU_STAND} ${#FEHLER[@]}" ) > "$T/defekt.aus"
+soll "ein beschädigter Eintrag: es wird weiter gesichert" "$(cat "$T/defekt.aus")" "64 0"
+# Verbindung reißt ab, nachdem ein Teil der Namen da ist: nicht mit einem einzelnen Schaden verwechseln
+( restic() { case "$1" in list) echo "$a"; return 1 ;; snapshots) [[ "$*" == *"$a"* ]] || return 1; echt_restic "$@" ;; esac; }
+  staende_lesen >/dev/null; echo "$?"; exit() { echo "abgebrochen"; }
+  source <(sed -n '/^QUELLE=home; fehl=/,/^rm -f "$fehl"/p' "${WDH:-$PAKET/wiederherstellen.sh}") > "$T/aus" 2>&1; grep -c 'Womöglich gibt es einen neueren' "$T/aus" ) > "$T/teil.aus" 2>/dev/null || true
+soll "Liste nur zum Teil da: gilt als nicht lesbar, Wiederherstellung warnt" "$(paste -sd ' ' "$T/teil.aus")" "1 1"
 if [ "$(id -u)" != 0 ]; then chmod 000 "$RESTIC_REPOSITORY/snapshots"; letzter_stand home >/dev/null; soll "echtes restic, Liste nicht lesbar: wird erkannt" "$?" 1; chmod 755 "$RESTIC_REPOSITORY/snapshots"; fi
 lauf; viele; normal home "$Q"; rm -r "$Q/viele"; rm -f "$T/alarme"; lauf; a="$(letzter_stand home)"; vergleich_merken home "$a"; sichern home "$Q"; n="$(zahl)"
 restic() { [ "$1" != snapshots ] || { echo "could not load snapshots: weg" >&2; echo "[]"; return 0; }; echt_restic "$@"; }; vergleichen home "$a"; aufraeumen x --keep-last 1
@@ -161,6 +169,13 @@ restic() { if [ "$1" = snapshots ]; then echo "Ignoring \"$a\": kaputt" >&2; ech
 lauf; aufraeumen x --keep-last 1; eval "$echt"; soll "Vergleichsstand gerade nicht lesbar: gilt nicht als gelöscht" "$(merker) $(alarme) $(zahl)" "1 0 $n"
 lauf; aufraeumen x --keep-last 1; soll "wieder lesbar: Alarm" "$(merker) $(alarme)" "0 1"
 else
+# Cloud und Platte sichern gleichzeitig: Mitten im Schreiben der einen Merkdatei schreibt die andere Sicherung ihre
+( sync() { if [ -z "${mitten:-}" ]; then mitten=1; merken "$T/merk-cloud" cloud; echo "$?" > "$T/rc-cloud"; fi; }; merken "$T/merk-platte" platte; echo "$?" > "$T/rc-platte" ) || true
+soll "zwei Sicherungen gleichzeitig: jede behält ihre Merkdatei" "$(cat "$T/merk-platte" "$T/merk-cloud" "$T/rc-platte" "$T/rc-cloud" 2>/dev/null | paste -sd ' ') $(find "$T" -name '.merken*' | wc -l)" "platte cloud 0 0 0"
+# Dasselbe mit den Prüfsummen der Köderdateien: Während die eine rechnet, erfasst die andere alle
+( source <(funktion "$PAKET/dienst.sh" koeder_erfassen); mkdir "$T/k"; KOEDER=("$T/k/a" "$T/k/b"); echo a > "$T/k/a"; echo b > "$T/k/b"; KOEDER_SUMMEN="$T/k/summen"
+  sha256sum() { if [ ! -e "$T/k/mitten" ]; then : > "$T/k/mitten"; koeder_erfassen; fi; command sha256sum "$@"; }; koeder_erfassen ) || true
+soll "Köder gleichzeitig erfasst: jede Prüfsumme genau einmal" "$(wc -l < "$T/k/summen") $(find "$T/k" -name 'summen?*' | wc -l)" "2 0"
 # Harter Ausfall, bevor der Alarm gespeichert ist
 neu ausfall; viele; normal home "$Q"; rm -r "$Q/viele"; lauf
 { ( ich="$BASHPID"; alarm_ausloesen() { kill -9 "$ich"; }; normal home "$Q" ); } 2>/dev/null; soll "Ausfall vor dem Alarm: Vergleich bleibt offen" "$(merker) $(alarme)" "1 0"
@@ -172,11 +187,11 @@ neu sekunde; rm -f "$T"/alarme; lauf; viele; sichern home --time "2025-01-01 10:
 soll "gleiche Sekunde: trotzdem verglichen" "$(alarme) $(merker)" "1 0"
 neu allein; rm -f "$T"/alarme; echo unbekannt > "$V"; sichern home "$Q"; vergleichen home ""; soll "wirklich kein früherer Stand: erledigt" "$(alarme) $(merker) ${UNVERGLICHEN:-nein}" "0 0 nein"
 # Merkdateien nicht schreibbar, etwa weil die Platte voll ist: sichern ja, löschen nein, keine Endlosschleife
-neu voll; lauf; normal home "$Q"; n="$(zahl)"; mkdir "$T/.merken"; lauf; normal home "$Q"; aufraeumen x --keep-last 1
+neu voll; lauf; normal home "$Q"; n="$(zahl)"; mktemp() { [[ "$*" != *.merken* ]] || return 1; command mktemp "$@"; }; lauf; normal home "$Q"; aufraeumen x --keep-last 1
 soll "nicht schreibbar: gesichert, nichts gelöscht, mit Hinweis" "$(zahl) ${#FEHLER[@]} $(grep -c 'nicht merken' <<< "${HINWEISE[*]}")" "$((n + 1)) 0 1"
 printf '%s\n%s\n' "$(letzter_stand home)" "$(letzter_stand home)" > "$T/extern-platte-unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
 soll "Bestätigen endet, Liste bleibt" "$([ -e "$T/fertig" ] && echo ja) $(wc -l < "$T/extern-platte-unbestaetigt")" "ja 2"
-rmdir "$T/.merken"; echo "abc" >> "$T/extern-platte-unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+unset -f mktemp; echo "abc" >> "$T/extern-platte-unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
 fi
 
 elif [ "$1" = zustand ] || [ "$1" = nachholen ] || [ "$1" = vermerk ]; then

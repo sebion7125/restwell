@@ -2,6 +2,22 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 28)
+- Important, fixed: If the cloud backup and a backup to a drive ran at the same time, they could overwrite each other's notes (bug in test
+  version 27). In the worst case, the comparison that detects ransomware would have been skipped, and Restwell would have deleted old
+  snapshots that it would otherwise have kept. Now every backup writes to its own file
+- Fixed: With restic 0.20, for example on Arch, no new backup could be made in an archive with a damaged entry. Restwell now continues to
+  back up, reads all files again for this and asks you to check the archive
+- Fixed: If the connection dropped while the list of snapshots was being read during a restore, the warning that there might be newer
+  ones could be missing
+- Fixed: If a different speed limit applied at the start of the cloud backup than the last time, for example by day instead of by night,
+  Restwell could stop it once while it was still preparing and start over. This cost time, no data was lost
+- New: While a backup is being prepared, the overview shows what is happening and since when, for example "Connecting to the cloud
+  storage" or "Looking for old locks in the archive". Before, it only said "Preparing", and the program seemed to hang
+- New: Every line in the log starts with date and time. "Detailed" also shows every single step if you want. In the terminal, use
+  `sicherung.sh protokoll cloud ausfuehrlich`
+- When Restwell pauses or restarts the cloud backup by itself, the reason is now always in the log
+
 ## Fassung 19 (Testversion 27)
 - Fixed: If the computer's clock was set back, Restwell could record the wrong snapshot as complete after a backup, in the worst case an
   incomplete one. It now records exactly the snapshot that restic has just created

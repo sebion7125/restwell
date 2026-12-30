@@ -1090,7 +1090,8 @@ class Uebersicht(QWidget):
                 r.fein.setText(txt("{0} von {1} dieser Quelle{2}\n{3}").format(groesse(d['bytes']), groesse(d['gesamt']), rest, datei))
             else:
                 r.balken.setRange(0, 0)
-                r.fein.setText("")
+                seit = d.get("schritt_seit")
+                r.fein.setText(txt("Dieser Schritt läuft seit {0:%H:%M:%S} Uhr").format(dt.datetime.fromtimestamp(seit)) if seit else "")
             if not vorher:
                 self.f.ampel()
         for k in (self.h, *self.externe.values()):   # nacheinander, nicht gleichzeitig
@@ -1119,7 +1120,7 @@ class Uebersicht(QWidget):
         if d.get("etappe"):
             teile.append(txt("Etappe {0} von {1}").format(d['etappe'][0], d['etappe'][1]))
         z = [", ".join(teile)]
-        lage = {"upload": txt("Lädt hoch"), "vorbereitung": txt("Bereitet vor"), "abschluss": txt("Schließt ab"),
+        lage = {"upload": txt("Lädt hoch"), "vorbereitung": txt("Bereitet vor: liest das Archivverzeichnis und vergleicht die Dateien"), "abschluss": txt("Schließt ab"),
                 "lesen": txt("Liest Dateien ein, gerade gibt es nichts hochzuladen"),
                 "unbekannt": txt("Vereinfachte Anzeige: Ob gerade etwas hochgeht, lässt sich nicht messen")}.get(d["lage"], "")
         if d["lage"] == "steht":
@@ -1608,13 +1609,17 @@ class Protokoll(QWidget):
         v = QVBoxLayout(self)
         z = QHBoxLayout()
         self.wahl = QComboBox()
-        for t, d in ((txt("Alle"), "*"), (txt("Tägliche Sicherung"), "taeglich"), (txt("Externe Platten"), "extern@*"),
+        for t, d in ((txt("Alle"), "alle"), (txt("Tägliche Sicherung"), "taeglich"), (txt("Externe Platten"), "extern"),
                      (txt("Cloud"), "cloud"), (txt("Bericht"), "bericht")):
             self.wahl.addItem(t, d)
         self.wahl.currentIndexChanged.connect(self.laden)
         k = QPushButton(txt("Aktualisieren"))
         k.clicked.connect(self.laden)
+        self.genau = QCheckBox(txt("Ausführlich"))
+        self.genau.setToolTip(txt("Zeigt auch jeden einzelnen Schritt, zum Beispiel beim Vorbereiten"))
+        self.genau.toggled.connect(self.laden)
         z.addWidget(self.wahl)
+        z.addWidget(self.genau)
         z.addWidget(k)
         z.addStretch()
         v.addLayout(z)
@@ -1624,8 +1629,7 @@ class Protokoll(QWidget):
         v.addWidget(self.feld)
 
     def laden(self):
-        Befehl(self, "journalctl", "-u", f"sicherung-{self.wahl.currentData()}", "-n", "400",
-               "--no-pager", "-o", "cat").fertig.connect(self._fertig)
+        skript(self, "protokoll", self.wahl.currentData(), *(["ausfuehrlich"] if self.genau.isChecked() else [])).fertig.connect(self._fertig)
 
     def _fertig(self, rc, aus, fehler):
         self.feld.setPlainText(aus or fehler or txt("Noch keine Einträge."))

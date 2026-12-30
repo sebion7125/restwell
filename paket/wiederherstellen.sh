@@ -71,14 +71,15 @@ titel "$(txt 'Stand wählen')"
 QUELLE=home; fehl="$(mktemp)"; lesbar=()
 if ! LISTE="$(restic snapshots --json 2>"$fehl")"; then
   # Ab restic 0.20 verhindert ein einziger beschädigter Eintrag die ganze Liste. Die übrigen Stände lassen sich trotzdem zurückholen.
-  mapfile -t kennungen < <(restic list snapshots 2>/dev/null)
+  namen="$(restic list snapshots 2>/dev/null)" && ganz=ja || ganz=""      # reißt die Verbindung ab, kann schon ein Teil da sein
+  mapfile -t kennungen < <(grep . <<< "$namen")
   if [ ${#kennungen[@]} -eq 0 ]; then cat "$fehl" >&2; rm -f "$fehl"; exit 1; fi
   sag 'Die Liste der Stände lässt sich nicht am Stück lesen. Sie werden einzeln gelesen, das dauert etwas: %s' "${#kennungen[@]}"
   LISTE="$(for k in "${kennungen[@]}"; do restic snapshots --json "$k" 2>/dev/null; done \
     | python3 -Ic 'import json,sys; print(json.dumps([s for z in sys.stdin if z.strip() for s in json.loads(z) or []]))')"
   mapfile -t lesbar < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin)], sep="\n")' <<< "$LISTE" | grep .)
   if [ ${#lesbar[@]} -eq 0 ]; then cat "$fehl" >&2; rm -f "$fehl"; exit 1; fi
-  if [ ${#lesbar[@]} -lt ${#kennungen[@]} ]; then echo 'Ignoring "' > "$fehl"; else : > "$fehl"; fi
+  if [ -z "$ganz" ] || [ ${#lesbar[@]} -lt ${#kennungen[@]} ]; then echo 'Ignoring "' > "$fehl"; else : > "$fehl"; fi
 fi
 python3 -Ic 'import json,sys; sys.exit(0 if any(t in ("home", "home-teil") for s in json.load(sys.stdin) or [] for t in s.get("tags") or []) else 1)' <<< "$LISTE" || QUELLE=cloud
 [ "$QUELLE" = home ] || sag 'Cloud-Archiv: enthält nur die Auswahl aus cloud.txt, nicht das ganze Home.'

@@ -231,7 +231,8 @@ Im Startmenü als "Restwell", im Terminal `sicherung-oberflaeche`.
 - **Übersicht:** Zustand aller Ziele, laufende Sicherung mit Fortschritt, Starten, Abbrechen, Prüfen
 - **Zurückholen:** Ziel öffnen, Stand wählen, Dateien markieren. Sie landen in einem neuen
   Ordner unter `~/Wiederhergestellt`, vorhandene Dateien werden nie überschrieben.
-- **Protokoll:** was die Dienste gemeldet haben
+- **Protokoll:** was die Dienste gemeldet haben, mit Datum und Uhrzeit. „Ausführlich“ zeigt jeden einzelnen Schritt.
+  Im Terminal: `sicherung.sh protokoll cloud ausfuehrlich`
 
 Sie ist nur eine Fernbedienung. Gesichert wird von `sicherung.sh` und den Zeitgebern, auch
 wenn das Fenster nie geöffnet wird. Beim Schließen bleibt sie als Symbol in der Kontrollleiste.

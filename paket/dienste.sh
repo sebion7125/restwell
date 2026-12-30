@@ -96,7 +96,9 @@ ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-pause
 [Service]
 Type=oneshot
 ExecStart=$HELFER cloud-takt
+# Ohne die täglich hunderten Start- und Endmeldungen, aber mit dem, was der Takt selbst sagt
 LogLevelMax=notice
+SyslogLevel=notice
 U
 printf '[Unit]\nDescription=%s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
   "$(txt 'Takt für unterbrochene Sicherungen')" > "$UNITS/sicherung-cloud-takt.timer"

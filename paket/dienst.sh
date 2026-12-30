@@ -57,8 +57,10 @@ log() { printf '%s  %s\n' "$(date '+%F %T')" "$*"; }
 
 phase() {   # phase TEXT: Zwischenstand für die Oberfläche
   [ -n "$FORT" ] || return 0
-  printf '{"ziel":"%s","quelle":"","text":"%s","pid":%d}\n' "$ZIELNAME" "$1" "$$" > "$FORT.neu" \
+  printf '{"ziel":"%s","quelle":"","text":"%s","pid":%d,"schritt_seit":%d}\n' "$ZIELNAME" "$1" "$$" "$(date +%s)" > "$FORT.neu" \
     && mv "$FORT.neu" "$FORT"
+  # Für das ausführliche Protokoll: <7> macht daraus im Journal eine Meldung der untersten Stufe
+  if [ -n "${JOURNAL_STREAM:-}" ]; then printf '<7>%s\n' "$1" >&2; fi
 }
 
 tg_aufruf() {   # tg_aufruf METHODE [curl-Optionen]; die Adresse enthält den
@@ -158,6 +160,7 @@ sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten
   # unlock entfernt nur Sperren, deren Prozess nicht mehr läuft oder die älter als 30 Minuten sind (laufende werden erneuert).
   # Sicherungsdaten fasst es nicht an, deshalb gilt es auch für die Cloud. Nie --remove-all, das nähme auch laufende.
   local n aus merker="$STATUS_DIR/sperren-entfernt"
+  phase "$(txt 'Suche alte Sperren im Archiv und entferne sie')"
   if ! aus="$(restic unlock 2>&1)"; then
     HINWEISE+=("$(txt '⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s' "$(tail -n 1 <<< "$aus")")")
     log "${HINWEISE[-1]}"; return 0
@@ -170,7 +173,12 @@ sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten
 }
 
 merken() {   # merken DATEI TEXT: ganz oder gar nicht schreiben. Rückgabe 1: ging nicht, dann wird in diesem Lauf nichts gelöscht
-  if { printf '%s\n' "$2" > "$STATUS_DIR/.merken" && sync "$STATUS_DIR/.merken" && mv "$STATUS_DIR/.merken" "$1"; } 2>/dev/null; then return 0; fi
+  # Cloud und Platten sichern gleichzeitig, deshalb jedes Mal eine eigene Zwischendatei. Sonst landete der Inhalt der einen in der anderen
+  local neu
+  if neu="$(mktemp "$STATUS_DIR/.merken.XXXXXX" 2>/dev/null)"; then
+    if { printf '%s\n' "$2" > "$neu" && sync "$neu" && mv "$neu" "$1"; } 2>/dev/null; then return 0; fi
+    rm -f "$neu"
+  fi
   MERKEN_KAPUTT=1
   hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"
   return 1
@@ -178,11 +186,12 @@ merken() {   # merken DATEI TEXT: ganz oder gar nicht schreiben. Rückgabe 1: gi
 
 staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = vollständig, 1 = nicht lesbar, 2 = einzelne Stände fehlen in der Liste
   # restic meldet beides nur als Text und endet trotzdem mit 0. Jede Entscheidung über Stände muss deshalb hier durch.
-  local rc=0 f="$TMP/staende-fehler"
+  local rc=0 f="$TMP/staende-fehler" namen
   # Bis 0.19 überspringt restic einen beschädigten Eintrag, ab 0.20 bricht es ab. Sind die Namen aller Einträge trotzdem lesbar, steht die
   # Verbindung, und es liegt an einzelnen. Dann kommt eine leere Liste mit Rückgabe 2, sonst hielte ein Schaden jede Cloudsicherung auf.
   restic snapshots --json "$@" 2>"$f" || rc=1
-  if [ "$rc" = 1 ] && [ -n "$(restic list snapshots --no-lock 2>/dev/null | head -n 1)" ]; then echo '[]'; return 2; fi
+  # Nur wenn restic auch die Namen ohne Fehler geliefert hat, eine abgerissene Verbindung kann mittendrin aufhören.
+  if [ "$rc" = 1 ] && namen="$(restic list snapshots --no-lock 2>/dev/null)" && [ -n "$namen" ]; then echo '[]'; return 2; fi
   if grep -q '^could not load snapshots' "$f"; then rc=1; elif [ "$rc" = 0 ] && grep -q '^Ignoring "' "$f"; then rc=2; fi
   return "$rc"
 }
@@ -266,17 +275,26 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc offen tag=(--tag "${TAG:-$1}"); shift
-  NEU_STAND=""; : > "$TMP/neuer-stand"
+  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0; shift
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   log "$(txt 'Sichere %s ...' "$name")"
   phase "$(txt 'Sichere %s' "$name")"
+  while :; do
+  NEU_STAND=""; : > "$TMP/neuer-stand"
   # Fällt die Anzeige aus, läuft die Sicherung trotzdem weiter.
   RESTIC_PROGRESS_FPS=1 restic backup --json "${tag[@]}" --retry-lock 10m "$@" 2>&1 \
     | { { [ -n "$FORT" ] && [ -r "$FORTSCHRITT" ] && FORTSCHRITT_STAND="$TMP/neuer-stand" python3 "$FORTSCHRITT" "$FORT" "$ZIELNAME" "$name" "$$"; } \
       || grep -v '"message_type":"status"' | tee -a "$TMP/neuer-stand" | grep -v '"message_type":"summary"'; }
   rc=${PIPESTATUS[0]}
   NEU_STAND="$(grep -ohE '"snapshot_id": ?"[0-9a-f]{64}"' "$TMP/neuer-stand" | tail -n 1 | cut -d'"' -f4)"
+  # Ab restic 0.20 scheitert an einem einzigen beschädigten Eintrag schon die Suche nach dem vorigen Stand. Dann noch einmal ohne ihn:
+  # restic liest alle Dateien neu ein, gespeichert wird trotzdem nur, was fehlt.
+  [ "$rc" = 1 ] && [ -z "$NEU_STAND" ] && [[ " $* " != *" --force "* && " $* " != *" --parent "* ]] || break
+  staende_lesen --no-lock >/dev/null || liste=$?
+  [ "$liste" = 2 ] || break
+  hinweis "$(txt '⚠️ %s: Im Archiv ist ein Eintrag beschädigt. Gesichert wird trotzdem, es dauert aber länger. Bitte das ganze Archiv prüfen' "$name")"
+  set -- --force "$@"
+  done
   if [ -z "${TAG:-}" ] && [ -n "$NEU_STAND" ]; then      # Was seit dem Vergleichsstand dazukam, gehört zum offenen Vergleich
     offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name"
     if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
@@ -322,6 +340,7 @@ bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzte
       UNMARKIERT=1; UNVOLL+=" $1 "; hinweis "$(txt '⚠️ %s: restic hat die Kennung des neuen Standes nicht genannt. Er gilt deshalb als unvollständig' "$1")"
     elif ! merken "$offen" "$(cat "$offen" 2>/dev/null; echo "$NEU_STAND")"; then UNVOLL+=" $1 "; return 0; fi
   fi
+  if [ -s "$offen" ]; then phase "$(txt 'Vermerke im Archiv, welche Sicherungsstände vollständig sind')"; fi
   while [ -s "$offen" ]; do
     id="$(head -n 1 "$offen")"
     if [[ "$id" =~ ^[0-9a-f]{64}$ ]]; then      # sonst Rest einer beschädigten Merkdatei
@@ -372,6 +391,7 @@ vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
   offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
   if [ -e "$offen" ]; then merk="$(cat "$offen")"; elif [ -z "$merk" ]; then return 0; fi
   if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
+  phase "$(txt 'Vergleiche mit der vorigen Sicherung: %s' "$name")"
   if ! da="$(staende_lesen --retry-lock 10m)" || ! da="$(vergleichspaar "$merk" "$name" <<< "$da")"; then unverglichen "$name"; return 0; fi
   { read -r alt; read -r neu; } <<< "$da"
   if [ -z "$alt" ] || [ "$alt" = "$neu" ]; then rm -f "$offen"; return 0; fi      # kein früherer Stand da, oder seitdem kam nichts dazu
@@ -440,12 +460,11 @@ unverglichen() {
 }
 
 koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
-  local k
-  : > "$KOEDER_SUMMEN.neu"
+  local k neu; neu="$(mktemp "$KOEDER_SUMMEN.XXXXXX")" || return 0      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
   for k in "${KOEDER[@]}"; do
-    if [ -f "$k" ]; then sha256sum "$k" >> "$KOEDER_SUMMEN.neu"; else log "$(txt 'Köder fehlt noch: %s' "$k")"; fi
+    if [ -f "$k" ]; then sha256sum "$k" >> "$neu"; else log "$(txt 'Köder fehlt noch: %s' "$k")"; fi
   done
-  mv "$KOEDER_SUMMEN.neu" "$KOEDER_SUMMEN"
+  mv "$neu" "$KOEDER_SUMMEN"
 }
 
 koeder_pruefen() {
@@ -506,7 +525,7 @@ zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand en
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
   da="$(staende_lesen --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0
   mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null <<< "$da" | grep .)
-  if [ ${#ids[@]} -gt 0 ]; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
+  if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
 normal() {   # Quelle mit Ausschlussliste und ohne Container
@@ -573,6 +592,7 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
   local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z; shift
   vergleiche_nachholen
   loeschen_erlaubt || return 0
+  phase "$(txt 'Räume alte Sicherungsstände auf')"
   if ! staende_lesen --retry-lock 10m >/dev/null; then
     hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 0
   fi
@@ -934,6 +954,7 @@ except (ValueError,KeyError,TypeError): print(0, 0)' || echo 0 0
 
 cloud_etappen() {   # erster Upload: alle paar GB ein Zwischenstand, damit Pausen fast nichts kosten
   local f teil hinweise=("${HINWEISE[@]}")
+  phase "$(txt 'Teile den ersten Upload in Etappen ein')"
   teil="$(letzter_stand cloud-teil)"
   if [ -n "$teil" ]; then restic snapshots --json --no-lock "$teil" 2>/dev/null; fi \
     | python3 -Ic 'import json,sys
@@ -1043,7 +1064,9 @@ lauf_cloud() {
     touch "$ANZEIGE/cloud-unfertig"
   fi
   warte_auf cloud "$(txt 'Die Sicherung in die Cloud')"
-  nur_einmal -cloud; ZIELNAME=cloud; FORT="$ANZEIGE/fortschritt-cloud.json"; phase "$(txt 'Bereite vor')"; vorbereiten
+  nur_einmal -cloud
+  rm -f "$STATUS_DIR/cloud-limit"      # vom vorigen Lauf. Der Takt hielte es sonst für das jetzige und startete schon das Vorbereiten neu
+  ZIELNAME=cloud; FORT="$ANZEIGE/fortschritt-cloud.json"; phase "$(txt 'Bereite vor')"; vorbereiten
   koeder_pruefen
   if [ -e "$ALARM" ]; then abbruch "$(txt 'Offener Alarm, es wird nichts in die Cloud geladen.')"; fi
   liste_lesen cloud.txt > "$TMP/cloud"
@@ -1052,6 +1075,7 @@ lauf_cloud() {
   if [ -e "$ANZEIGE/cloud-unfertig" ]; then neu=""; else touch "$STATUS_DIR/cloud-voran"; fi
   touch "$ANZEIGE/cloud-unfertig"
   cloud_gewechselt
+  phase "$(txt 'Verbinde mit dem Cloudspeicher')"
   if ! restic cat config >/dev/null 2>"$TMP/fehler"; then
     # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
     if [ -e "$STATUS_DIR/cloud-angelegt" ]; then
@@ -1067,6 +1091,7 @@ lauf_cloud() {
   CLOUD_OPT=(--exclude-caches --iexclude-file "$KONF_DIR/ausschluss.txt" --exclude-file "$TMP/container"
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
   bestaetigen
+  phase "$(txt 'Lies die vorhandenen Sicherungsstände in der Cloud')"
   cloud_luecken
   vorher="$(letzter_stand cloud)"
   case $? in
@@ -1093,6 +1118,7 @@ lauf_cloud() {
   rm -f "$STATUS_DIR/zwischen-cloud-cloud"
   zwischenstaende_weg cloud
   cloud_aufbewahren
+  phase "$(txt 'Frage den freien Platz in der Cloud ab')"
   platz="$(cloud_platz)"
   if [[ "$platz" == ⚠️* ]]; then HINWEISE+=("$(txt 'Cloudspeicher: %s' "$platz")"); fi
   abschluss "$(txt 'Cloudsicherung')" cloud

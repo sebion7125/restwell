@@ -1,5 +1,21 @@
 # Änderungen
 
+## Fassung 19 (Testversion 28)
+- Wichtig, behoben: Liefen die Cloudsicherung und eine Sicherung auf eine Platte gleichzeitig, konnten sie sich gegenseitig eine Notiz
+  überschreiben (Fehler in Testversion 27). Im schlimmsten Fall wäre der Vergleich zur Erkennung von Trojanern ausgefallen, und
+  Restwell hätte alte Sicherungsstände gelöscht, die es sonst behalten hätte. Jetzt schreibt jede Sicherung in ihre eigene Datei
+- Behoben: Mit restic 0.20, zum Beispiel auf Arch, kam in einem Archiv mit einem beschädigten Eintrag keine neue Sicherung mehr zustande.
+  Jetzt sichert Restwell weiter, liest dafür alle Dateien neu ein und bittet um eine Prüfung des Archivs
+- Behoben: Riss beim Zurückholen die Verbindung ab, während die Liste der Sicherungsstände gelesen wurde, fehlte unter Umständen die
+  Warnung, dass es noch neuere geben könnte
+- Behoben: Galt beim Start der Cloudsicherung ein anderes Tempolimit als beim vorigen Mal, zum Beispiel tags statt nachts, brach Restwell
+  sie womöglich schon beim Vorbereiten einmal ab und begann von vorn. Das kostete Zeit, Daten gingen dabei nicht verloren
+- Neu: Beim Vorbereiten einer Sicherung zeigt die Übersicht, was gerade geschieht und seit wann, zum Beispiel „Verbinde mit dem
+  Cloudspeicher“ oder „Suche alte Sperren im Archiv“. Bisher stand dort nur „Bereite vor“, und es sah aus, als hinge das Programm
+- Neu: Jede Zeile im Protokoll beginnt mit Datum und Uhrzeit. „Ausführlich“ zeigt auf Wunsch auch jeden einzelnen Schritt. Im Terminal
+  geht das mit `sicherung.sh protokoll cloud ausfuehrlich`
+- Hält Restwell die Cloudsicherung von selbst an oder startet sie neu, steht der Grund jetzt immer im Protokoll
+
 ## Fassung 19 (Testversion 27)
 - Behoben: Stellte sich die Uhr des Rechners zurück, konnte Restwell nach einer Sicherung den falschen Sicherungsstand als vollständig
   vermerken, im schlimmsten Fall einen unvollständigen. Jetzt vermerkt es genau den Stand, den restic gerade angelegt hat

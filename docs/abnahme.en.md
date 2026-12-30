@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 30 Dec 2026, test version 27. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 30 Dec 2026, test version 28. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,15 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 28, only in one VM with Ubuntu 26.04 (restic 0.18.1), not repeated on the other distributions:
+- `distribution.sh`, then `cloud-takt.sh`: cloud backup over SFTP to a second user with an artificially slow connection. The regular check no
+  longer interrupts the preparation, a change of the speed limit restarts the upload and is logged with its reason, old locks are
+  removed, cloud and internal drive run through at the same time. Log, short and detailed
+- `harter-abbruch.sh` with an archive damaged on purpose
+- Only with restic, without the service, with real restic 0.16.4, 0.18.1 and 0.20.0 (`tests/staende.sh`): two backups write their state files
+  with a forced overlap, new backup into an archive with one damaged entry, list of snapshots only partly read
+- Not tested: real cloud storage on the internet and the new display on a real computer
 
 Test version 27 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch (restic 0.16.4 to 0.20.0):
 - `distribution.sh`, `oeffnen.sh`, `distribution-zurueck.sh`, `harter-abbruch.sh` and `stromausfall.sh`, Arch updated with `pacman -Syu` first

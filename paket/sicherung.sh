@@ -37,6 +37,8 @@ Ohne Passwort:
   sicherung.sh alarm           offenen Alarm anzeigen
   sicherung.sh platten         Platten und mögliche Quellen zeigen
   sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind
+  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt
+                               AUFTRAG: taeglich, extern, cloud, bericht oder alle
   sicherung.sh fassung         installierte Fassung zeigen
 Mit deinem Linux-Passwort:
   sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen
@@ -149,10 +151,27 @@ einhaengen() {   # einhaengen NAME: fragt nach dem Passwort, falls die Platte ei
   done
 }
 
+zeiten() {   # Journal lesbar machen: Datum und Uhrzeit vorn, ohne Prozessnamen und ohne die eigene Uhrzeit mancher Meldungen
+  sed -uE 's/^([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9:]{8})[^ ]* [^ ]+: ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}  )?/\1 \2  /'
+}
+
+protokoll() {   # protokoll [AUFTRAG] [ausfuehrlich]: ausführlich zeigt auch die einzelnen Schritte, siehe phase() in dienst.sh
+  local was="*" stufe=(-p info) zeilen=400 a
+  for a in "$@"; do
+    case "$a" in
+      alle) was="*" ;; taeglich|cloud|bericht) was="$a" ;; extern) was="extern@*" ;;
+      ausfuehrlich|ausführlich) stufe=(); zeilen=2000 ;;
+      *) hilfe ;;
+    esac
+  done
+  [ "$was" != cloud ] || stufe+=(-u sicherung-cloud-takt)      # er hält die Cloud an und startet sie neu
+  journalctl -u "sicherung-$was" "${stufe[@]}" -n "$zeilen" --no-pager --no-hostname -o short-iso | zeiten
+}
+
 auftrag() {   # auftrag NAME [PLATTE]: starten, im Terminal das Protokoll zeigen, auf das Ende warten
   local unit="sicherung-$1${2:+@$2}.service" pid="" rc
   if [ -t 1 ]; then
-    journalctl -f -n 0 -o cat -u "$unit" 2>/dev/null & pid=$!
+    journalctl -f -n 0 -p info --no-hostname -o short-iso -u "$unit" 2>/dev/null > >(zeiten) & pid=$!
     sag 'Der Auftrag läuft als Dienst weiter, auch wenn du dieses Fenster schließt.'
     sag 'Strg+C bricht die Sicherung ab.'
   fi
@@ -718,6 +737,7 @@ case "${1:-}" in
   sftp-finger) python3 -I "$LIB/assistent.py" sftp-finger "${@:2}" ;;      # für die Oberfläche
   rclone-anmelden) rclone_anmelden "$2" ;;      # für die Oberfläche
   schutz)     schutz ;;
+  protokoll)  protokoll "${@:2}" ;;
   sprache)
     if [ -n "${2:-}" ]; then mit_passwort sprache "$2" && echo "$(python3 -I "$LIB/sprache.py" namen | sed -n "s/^$2|//p")"
     else python3 -I "$LIB/sprache.py" namen | sed "s/^$(python3 -I "$LIB/sprache.py" welche)|/* &/; t; s/^/  /" | tr '|' ' '; fi ;;
