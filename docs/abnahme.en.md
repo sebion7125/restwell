@@ -68,21 +68,18 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
-Test version 32 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
-- All runs as with test version 31, 130 or 131 checks per system. New in `tests/vm/zurueckdrehen.sh`: backups triggered at startup wait for the
-  swap, also when requested through Telegram. A setting that was excluded back then stays, also inside a program folder, what was added later
-  goes away, and undo restores both. If `.config` is a link into the documents, the swap is refused and nothing changes there
+Test version 32, interim state. Turning back settings was rebuilt afterwards (`docs/zurueckdrehen.md`):
+- Before the rebuild: all runs in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch, 130 or 131 checks
+  per system. **Not repeated yet for the rebuild**
+- After the rebuild in VMs with Ubuntu 24.04 and 26.04 and Fedora 44, `tests/vm/zurueckdrehen.sh`, not yet run to the end. Good so far: exactly
+  as backed up, protected storage area, naming changed files, undo, apply again, power cut during the swap, hanging swap
+- Found and fixed on the way: if a snapshot could not be listed completely, Restwell carried on with the incomplete list
+- Only simulated: `tests/zurueckdrehen.py` interrupts at 8244 points, plus interference in the middle of a run, several times in a row, warnings.
+  The new windows with a dummy (`tests/oberflaeche.py`). Also damaged system settings, incomplete snapshots, a cloud with only some folders, all
+  of `/home` as a source (`tests/benutzer.sh`)
 - Found and fixed: On Ubuntu 24.04 the backup right after formatting an external drive failed because the drive was taken for encrypted.
   Measured there: before in 25 of 25 attempts, afterwards in none of 25
-- `tests/zurueckdrehen.py` now interrupts at 1944 points, also while the result is being recorded, while kept files are copied and after a
-  program has deleted files
-- Changed after this run, not repeated on the six systems: everything in a program folder that is missing in the snapshot now stays there as a
-  copy, including what was added later, and the previous state is kept in full. Stricter checks of what did not exist back then and of the end
-  of the backed-up system settings. So far only checked with simulated data
-- Duration of the copy on the drive of a VM: 40,000 small files and 1.2 GB in large ones about 4.5 seconds. Not measured on a spinning hard drive
-- Only checked with simulated data (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): damaged system settings, incomplete snapshots, a cloud with
-  only some folders, links in the holding area, all of `/home` as a source, repairing a stuck display from test version 31
-- Not tested: the note about incomplete snapshots in the interface, otherwise the same as with test version 31
+- Not tested: the same as with test version 31
 
 Test version 31 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
 - All runs as with test version 30, 118 or 119 checks per system. `tests/vm/benutzer.sh` now also checks that another user can be removed in one

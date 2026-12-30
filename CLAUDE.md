@@ -48,6 +48,8 @@ Kryptisch ist nur die Verschlüsselung.
 7. **Nichts Persönliches ins Repo**, auch nicht in Tests, Commits oder Beispiele. Es ist öffentlich. Eigenes gehört in `privat/` (von git ignoriert).
 8. **Fällt die Anzeige aus, läuft die Sicherung weiter.**
 9. In der Cloud wird ohne ausdrückliche Einstellung nichts gelöscht.
+10. **Zurückdrehen von Einstellungen** folgt `docs/zurueckdrehen.md`: genau wie gesichert, immer umkehrbar, nie still mischen, vorher warnen und
+    Betroffenes nennen, nichts ungefragt löschen. Kein Vorgang vernichtet die einzige Kopie von Daten des Benutzers.
 
 ## Aufbau (`paket/`)
 | Datei | Läuft als | Aufgabe |

@@ -390,11 +390,15 @@ Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurück
   (`zurueckdrehen-verwerfen`).
 - **Mit Daten:** Bei Programmen wie Firefox oder Thunderbird gehen auch Lesezeichen und Mails zurück. Sie stehen getrennt und mit Warnung.
 - **Nicht dabei:** Schlüssel (`.ssh`, `.gnupg`), Passwortspeicher (KWallet), `sudo`-Regeln, `/etc/fstab` und eigene Dienste.
-- **Später Dazugekommenes:** Einstellungen, die es damals nachweislich noch nicht gab, gehen weg, auch in den Ordnern der Programme. War der
-  Stand unvollständig oder die Datei ausgeschlossen, bleibt sie an ihrem Platz.
+- **Genau wie damals:** Was erst später dazukam, ist danach nicht mehr aktiv, es liegt in der Ablage. Fehlt etwas in der Sicherung, weil es
+  ausgeschlossen war oder der Stand unvollständig ist, fragt Restwell: genau wie gesichert, auf dem heutigen Stand behalten oder abbrechen.
 - **Verknüpfungen:** Führt ein Einstellungsordner wie `.config` als Verknüpfung woandershin, lehnt Restwell das Zurückdrehen ab.
-- **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Das geht nur für das letzte Mal. Das Bisherige liegt
-  so lange in `~/.local/state/sicherung/zurueck` und braucht dort Platz.
+- **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Es gilt wieder genau der Zustand von vorher. Hast du
+  seitdem etwas geändert, zum Beispiel neue Lesezeichen, nennt Restwell die Dateien, warnt und bietet an, sie zuerst zu sichern.
+- **Ablage:** Bei jedem Wechsel bleibt der vorherige Zustand vollständig erhalten, bis du ihn löschst: Knopf „Ablage“ oder `zurueckdrehen-ablage`.
+  Dort kannst du ihn wieder einsetzen, eine Kopie herausholen (`zurueckdrehen-herausholen`) oder löschen (`zurueckdrehen-loeschen`). Er braucht
+  Platz und liegt in `~/.local/state/sicherung/ablage`, geschützt vor deinen Programmen. Eine Sicherung ist die Ablage nicht.
+- **Mehrmals zurückgedreht:** Rückgängig geht es Schritt für Schritt rückwärts. Schritte, die verschiedene Programme betreffen, sind unabhängig.
 - **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach drei
   Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Nach drei Versuchen gibt Restwell auf. Nach der Anmeldung meldet es, ob es geklappt hat. Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
 

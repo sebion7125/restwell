@@ -1,19 +1,21 @@
 # Änderungen
 
 ## Fassung 19 (Testversion 32)
-Diese Testversion behebt Fehler aus Testversion 31, vor allem beim Zurückdrehen von Einstellungen.
+Diese Testversion überarbeitet das Zurückdrehen von Einstellungen gründlich. Es ist jetzt genau, immer umkehrbar und warnt vorher.
+- Neu: Drehst du ein Programm oder den Desktop zurück, gilt danach genau der gesicherte Zustand. Was erst später dazukam, ist nicht mehr aktiv
+- Neu: Der Zustand von vorher kommt vollständig in eine geschützte Ablage, an die kein Programm herankommt. Dort bleibt er, bis du ihn löschst.
+  Bisher verschwand er beim nächsten Zurückdrehen. Unter „Zurückholen“ zeigt der Knopf „Ablage“, was darin liegt. Du kannst es wieder
+  einsetzen, eine Kopie herausholen oder löschen
+- Neu: Fehlen Dateien in der Sicherung, etwa weil du sie ausgeschlossen hast, fragt Restwell vorher: genau wie gesichert, auf dem heutigen
+  Stand behalten oder abbrechen. Alt und Neu mischt es nie ohne deine Zustimmung
+- Neu: Vor dem Rückgängigmachen warnt Restwell vor Datenverlust, nennt alle Dateien, die sich seit dem Zurückdrehen geändert haben, und bietet
+  an, sie zuerst zu sichern. Auch dieser Zustand kommt in die Ablage und lässt sich wieder anwenden
+- Neu: Du kannst mehrmals hintereinander zurückdrehen und es Schritt für Schritt rückgängig machen
 - Wichtig, behoben: Hatte ein Programm nach dem Zurückdrehen eine Einstellungsdatei gelöscht und fiel dann beim Rückgängigmachen der Strom aus,
   konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück
 - Wichtig, behoben: Ist ein Einstellungsordner nur eine Verknüpfung auf einen anderen Ordner, zum Beispiel auf deine Dokumente, konnte das
-  Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab und prüft es direkt vor dem Austausch noch einmal
-- Wichtig, behoben: Einstellungen, die im gewählten Sicherungsstand fehlten, nahm Restwell beim Zurückdrehen des Desktops weg. Sie können dort
-  aber auch fehlen, weil der Stand unvollständig war oder du sie von der Sicherung ausgeschlossen hattest. Jetzt gehen sie nur weg, wenn
-  feststeht, dass es sie damals noch nicht gab. Sonst bleiben sie, und Restwell sagt es dir. Vor unvollständigen Ständen warnt es
-- Wichtig, behoben: Beim Zurückdrehen eines Programms verschwanden Dateien aus seinem Ordner, die im gewählten Sicherungsstand fehlten,
-  zum Beispiel weil sie nie gesichert wurden. Jetzt bleiben sie dort. Auch was du seitdem dazu angelegt hast, bleibt also liegen
-- Das Rückgängigmachen bringt alles genau so wieder, wie es vor dem Zurückdrehen war, auch wenn ein Programm danach Dateien löscht oder
-  ändert. Nur bei sehr großen Datenmengen in einem Programmordner sind die Dateien, die im Sicherungsstand fehlten, zwar vor dem Löschen
-  geschützt, nicht aber vor späteren Änderungen
+  Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab
+- Behoben: War der gewählte Sicherungsstand unvollständig, sagte Restwell das nicht. Jetzt warnt es davor
 - Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
   schon passiert, bringt dieses Update die Anzeige in Ordnung
 - Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er

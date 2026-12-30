@@ -3,19 +3,21 @@
 The headings stay German, the updater reads them. They are translated when shown.
 
 ## Fassung 19 (Testversion 32)
-This test version fixes errors in test version 31, mainly when turning back settings.
+This test version thoroughly reworks turning back settings. It is now exact, can always be undone and warns you beforehand.
+- New: When you turn back a program or the desktop, exactly the backed-up state applies afterwards. What was added later is no longer active
+- New: The state from before goes completely into a protected storage area that no program can reach. It stays there until you delete it. Until
+  now it disappeared the next time you turned something back. Under “Restore” the button “Storage area” shows what is in it. You can put it back
+  in place, take out a copy or delete it
+- New: If files are missing in the backup, for example because you excluded them, Restwell asks first: exactly as backed up, keep them as they
+  are today, or cancel. It never mixes old and new without your consent
+- New: Before undoing, Restwell warns about data loss, names all files that have changed since you turned the settings back and offers to back
+  them up first. That state also goes to the storage area and can be applied again
+- New: You can turn settings back several times in a row and undo it step by step
 - Important, fixed: If a program had deleted a settings file after you turned settings back, and the power then failed during the undo, the
   original file could be missing although Restwell reported success. Now it comes back in every case
 - Important, fixed: If a settings folder is only a link to another folder, for example to your documents, turning settings back could replace
-  files there. Now Restwell refuses with an explanation and checks again right before the swap
-- Important, fixed: When turning back the desktop, Restwell removed settings that were missing in the chosen snapshot. They may also be missing
-  because the snapshot was incomplete or because you had excluded them from the backup. Now they are only removed if it is certain that they
-  did not exist back then. Otherwise they stay and Restwell tells you. It also warns about incomplete snapshots
-- Important, fixed: When turning back a program, files disappeared from its folder if they were missing in the chosen snapshot, for example
-  because they had never been backed up. Now they stay there. This means that anything you have added since stays as well
-- Undoing brings everything back exactly as it was before you turned the settings back, even if a program deletes or changes files
-  afterwards. Only with very large amounts of data in a program folder are the files that were missing in the snapshot protected against
-  deletion but not against later changes
+  files there. Now Restwell refuses with an explanation
+- Fixed: If the chosen snapshot was incomplete, Restwell did not say so. Now it warns you
 - Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
   happened to you, this update puts the display right
 - Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed

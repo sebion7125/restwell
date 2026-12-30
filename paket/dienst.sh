@@ -1308,25 +1308,18 @@ case "${1:-}" in
     if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     python3 -I "$LIB/sitzung.py" --tar "$stand" "${@:5}" -- "${zusatz[@]}" ;;
-  zurueck-liste)      # zurueck-liste ZIEL [STAND]: Stände, oder was ein Stand an Einstellungen enthält
+  zurueck-liste)      # zurueck-liste ZIEL [STAND [SYSTEMSTAND]]: Stände, oder was ein Stand an Einstellungen enthält, und die Ausschlusslisten von damals
     ziel "${2:-}" >&2
     if [ -z "${3:-}" ]; then restic snapshots --no-lock --json; exit; fi
     quelle_lesen home
-    restic ls --no-lock --json "$3" "$Q_PFAD" || exit 1
-    # Nicht jeden dieser Ordner gibt es überall
-    for o in .config .local/share .var/app snap; do restic ls --no-lock --json --recursive "$3" "$Q_PFAD/$o" 2>/dev/null || true; done ;;
-  zurueck-belegt)     # zurueck-belegt ZIEL STAND SYSTEMSTAND WEG...: was es damals nachweislich nicht gab, siehe belegt() in zurueckdrehen.py
-    ziel "${2:-}" >&2; quelle_lesen home
-    # Klappt eine Abfrage nicht, ist nichts belegt. "Nicht gefunden" allein wäre kein Beleg
-    restic snapshots --no-lock --json > "$TMP/staende" || exit 0
-    # /etc steht vorn. Nach dem Fund ist Schluss, sonst käme aus der Cloud der ganze Systemteil. Deshalb zählt nur, was tar meldet
-    mkdir "$TMP/damals"
-    restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null \
-      | tar -x --no-same-permissions -C "$TMP/damals" --occurrence=1 etc/sicherung/ausschluss.txt etc/sicherung/container.txt 2>/dev/null
-    [ "${PIPESTATUS[1]}" = 0 ] || exit 0
-    while read -r o; do restic ls --no-lock --json "$3" "$o" >> "$TMP/inhalt" || exit 0; done \
-      < <(for p in "${@:5}"; do dirname "$Q_PFAD/$p"; done | sort -u)
-    python3 -I "$LIB/zurueckdrehen.py" belegt "$Q_PFAD" "$3" "$4" "$TMP" "${@:5}" ;;
+    # Klappt etwas nicht, dann lieber gar keine Antwort: Mit einer lückenhaften Liste sähe alles Fehlende neu aus
+    oben="$(restic ls --no-lock --json "$3" "$Q_PFAD")" || exit 1
+    printf '%s\n' "$oben"
+    mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$LIB/zurueckdrehen.py" ordner "$Q_PFAD" && printf 'ganz\0')
+    [ "${ordner[-1]:-}" = ganz ] || exit 1
+    unset "ordner[-1]"
+    for o in "${ordner[@]}"; do restic ls --no-lock --json --recursive "$3" "$o" 2>/dev/null || exit 1; done      # Fehlt ein Ordner, ist das kein Fehler
+    if [ -n "${4:-}" ]; then restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null | python3 -I "$LIB/zurueckdrehen.py" listen; fi; exit 0 ;;
   zurueck-holen)      # zurueck-holen ZIEL STAND PFAD_IM_HOME...: als tar auf die Standardausgabe
     ziel "${2:-}" >&2; quelle_lesen home
     PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"; einschluss=()

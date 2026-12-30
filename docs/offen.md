@@ -21,3 +21,16 @@
 - Andere Benutzer holen ihre eigenen Dateien selbst zurück, ohne das restic-Passwort zu kennen. Der Dienst müsste dafür sicher begrenzen, was er
   herausgibt. Bis dahin macht das der Verwalter (`benutzer-holen`)
 - Berichte auf Wunsch an einen Helfer
+- **Symbolische Verknüpfungen (Symlinks) überall gleich behandeln.** Regel: Eine Verknüpfung darf gesichert und zurückgeholt werden, sie
+  erweitert aber nie, was gesichert oder verändert wird. Beim Zurückdrehen gilt das im Wesentlichen schon (`docs/zurueckdrehen.md`), für
+  Sicherung und Wiederherstellung fehlt die durchgehende Prüfung:
+  - Sichern: Verknüpfungen als solche, auch ungültige, nie das Ziel. Ihr Ziel ist nur gesichert, wenn es selbst zu einer Quelle gehört.
+    Prüfen, ob Restwell darauf hinweisen soll, wenn ein Ziel außerhalb aller Quellen liegt
+  - Zurückholen: unverändert, auch absolute Ziele nicht umschreiben. Nie durch eine vorhandene Verknüpfung in ihr Ziel schreiben. Wechsel
+    zwischen Datei, Ordner und Verknüpfung berücksichtigen. Durchsehen: `wiederherstellen.sh` (`tar` mit `--keep-directory-symlink`,
+    `restic restore` ins vorhandene Home, `chown -R`), `benutzer-holen`, Zurückholen in der Oberfläche
+  - Umsetzung an einer Stelle statt vieler Einzelprüfungen: über geöffnete Ordner arbeiten, `openat2` mit `RESOLVE_NO_SYMLINKS` prüfen.
+    `O_NOFOLLOW` allein schützt nur den letzten Teil eines Pfads, ein Schrägstrich am Ende hebt Prüfungen wie `islink` auf
+  - Tests: Verknüpfung auf Datei und Ordner, absolut und relativ, ungültig, im Kreis, Wechsel zwischen Ordner und Verknüpfung, im
+    übergeordneten Pfad, nach außerhalb, mit Schrägstrich am Ende, Austausch zwischen Prüfen und Schreiben, Stromausfall, mehrfaches
+    Zurückdrehen und Rückgängigmachen mit wechselnden Zielen. Jedes Mal auch prüfen, dass das Ziel außerhalb unverändert blieb

@@ -1293,18 +1293,209 @@ class Uebersicht(QWidget):
             skript(self, "entwarnung", "ja").fertig.connect(lambda *_: self.laden())
 
 
+class Liste(Dialog):
+    """Absätze, Listen von Dateien und Knöpfe. wahl ist danach die Kennung des Knopfs, leer = abgebrochen"""
+    BREITE = 760
+
+    def __init__(self, eltern, titel):
+        super().__init__(eltern)
+        self.setWindowTitle(titel)
+        self.wahl = ""
+        self.v = QVBoxLayout(self)
+        self.knoepfe = QHBoxLayout()
+        self.knoepfe.addStretch()
+        self.v.addLayout(self.knoepfe)
+
+    def absatz(self, text):
+        t = QLabel()
+        t.setTextFormat(Qt.TextFormat.PlainText)
+        t.setText(text)
+        t.setWordWrap(True)
+        self.v.insertWidget(self.v.count() - 1, t)
+
+    def liste(self, zeilen, kopf):
+        b = QTreeWidget()
+        b.setRootIsDecorated(False)
+        b.setHeaderLabels(list(kopf))
+        b.addTopLevelItems([QTreeWidgetItem(list(z)) for z in zeilen])
+        b.header().setStretchLastSection(len(kopf) == 1)
+        b.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for i in range(1, len(kopf)):
+            b.header().setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        b.setMinimumHeight(min(260, 60 + 24 * len(zeilen)))
+        self.v.insertWidget(self.v.count() - 1, b, 1)
+        return b
+
+    def knopf(self, text, wahl, vorgabe=False):
+        k = QPushButton(text)
+        k.setDefault(vorgabe)
+        k.setAutoDefault(vorgabe)
+        k.clicked.connect(lambda: self.waehlen(wahl))
+        self.knoepfe.addWidget(k)
+        return k
+
+    def waehlen(self, wahl):
+        self.wahl = wahl
+        (self.accept if wahl else self.reject)()
+
+
+class Ablage(Dialog):
+    """Was beim Zurückdrehen beiseitegelegt wurde: ansehen, wieder einsetzen, herausholen, löschen"""
+    BREITE = 960
+
+    def __init__(self, eltern):
+        super().__init__(eltern)
+        self.setWindowTitle(txt("Ablage"))
+        v = QVBoxLayout(self)
+        t = QLabel(txt("Bei jedem Zurückdrehen und Rückgängigmachen legt Restwell den Zustand, der gerade galt, vollständig hierher. Gelöscht wird nur, was du hier löschst."))
+        t.setWordWrap(True)
+        v.addWidget(t)
+        self.liste = QTreeWidget()
+        self.liste.setRootIsDecorated(False)
+        self.liste.setHeaderLabels([txt("Was"), txt("Gilt gerade"), txt("In der Ablage"), txt("Größe")])
+        self.liste.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.liste.header().setStretchLastSection(False)
+        self.liste.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for i, b in ((0, 190), (1, 260), (3, 80)):
+            self.liste.setColumnWidth(i, b)
+        self.liste.setMinimumHeight(240)
+        self.liste.itemSelectionChanged.connect(self.zeigen)
+        v.addWidget(self.liste, 1)
+        self.warum = QLabel()
+        self.warum.setWordWrap(True)
+        v.addWidget(self.warum)
+        z = QHBoxLayout()
+        self.weg, self.heraus, self.tausch, zu = (QPushButton(x) for x in (txt("Löschen ..."), txt("Zum Nachsehen herausholen"), txt("Rückgängig ..."), txt("Schließen")))
+        for k, tun in ((self.weg, self.loeschen), (self.heraus, self.herausholen), (self.tausch, self.tauschen), (zu, self.accept)):
+            k.setAutoDefault(False)
+            k.clicked.connect(tun)
+        for k in (self.weg, self.heraus):
+            z.addWidget(k)
+        z.addStretch()
+        for k in (self.tausch, zu):
+            z.addWidget(k)
+        v.addLayout(z)
+        self.laden()
+
+    def laden(self):
+        self.liste.clear()
+        self.alle = zurueckdrehen.register()
+        for e in reversed(self.alle):
+            i = QTreeWidgetItem([", ".join(e["namen"]), *zurueckdrehen.eintrag_text(e), groesse(e["groesse"]) if e["groesse"] else ""])
+            i.setData(0, Qt.ItemDataRole.UserRole, e["id"])
+            for n in range(3):
+                i.setToolTip(n, i.text(n))
+            self.liste.addTopLevelItem(i)
+        if self.alle:
+            self.liste.setCurrentItem(self.liste.topLevelItem(0))
+        self.zeigen()
+
+    def gewaehlt(self):
+        i = self.liste.currentItem()
+        return next((e for e in self.alle if i and e["id"] == i.data(0, Qt.ItemDataRole.UserRole)), None)
+
+    def zeigen(self):
+        e = self.gewaehlt()
+        w = zurueckdrehen.lage()
+        wartet = bool(w and w["lage"] in ("wartet", "unfertig"))
+        vorher = zurueckdrehen.im_weg(e, self.alle) if e else None
+        self.weg.setEnabled(bool(e) and not wartet)
+        self.heraus.setEnabled(bool(e) and "home" in e["orte"])
+        self.tausch.setEnabled(bool(e) and not vorher and not wartet)
+        self.tausch.setText(txt("Wieder anwenden ...") if e and e["lage"] == "zurueck" else txt("Rückgängig ..."))
+        if not e:
+            text = txt("In der Ablage liegt nichts.")
+        elif wartet:
+            text = txt("Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.")
+        elif vorher:
+            text = txt("Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})").format(", ".join(vorher["namen"]), vorher["stand"]) \
+                if e["lage"] == "eingespielt" else txt("Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon.")
+        else:
+            text = ""
+        self.warum.setText(text)
+
+    def rufen(self, *befehl, danach=None):
+        self.setEnabled(False)
+
+        def fertig(rc, aus, fehler):
+            self.setEnabled(True)
+            if rc:
+                QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Unbekannter Fehler."))
+            elif danach:
+                danach(aus.strip())
+            self.laden()
+        skript(self, *befehl).fertig.connect(fertig)
+
+    def tauschen(self):
+        if wechsel_fragen(self, self.gewaehlt(), self.laden):
+            self.setEnabled(False)
+
+    def herausholen(self):
+        self.rufen("zurueckdrehen-herausholen", self.gewaehlt()["id"], danach=lambda ort: QMessageBox.information(
+            self, txt("Ablage"), txt("Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst.").format(ort)))
+
+    def loeschen(self):
+        e = self.gewaehlt()
+        if QMessageBox.warning(self, txt("Endgültig löschen?"), f"{', '.join(e['namen'])}\n{zurueckdrehen.eintrag_text(e)[1]}\n\n" + txt(
+                "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes:
+            self.rufen("zurueckdrehen-entfernen", e["id"])
+
+
+def wechsel_fragen(eltern, e, danach, liste=False, gesehen=""):
+    """Vor jedem Rückgängig oder Wiederanwenden: warnen, Betroffenes nennen, Sicherung anbieten. True = es läuft etwas, danach() folgt"""
+    if liste is False:
+        liste = zurueckdrehen.aenderungen(e)
+    k = Liste(eltern, txt("Rückgängig machen") if e["lage"] == "eingespielt" else txt("Wieder anwenden"))
+    k.absatz(", ".join(e["namen"]) + "\n" + txt("Beim nächsten Neustart gilt wieder: {0}").format(zurueckdrehen.eintrag_text(e)[1]))
+    k.absatz(zurueckdrehen.warnung(e, liste))
+    if liste:
+        k.liste([(p, zurueckdrehen.ART[a]) for p, a in liste], (txt("Datei oder Ordner"), txt("Seitdem")))
+    k.knopf(txt("Abbrechen"), "", vorgabe=True)
+    if liste or liste is None:
+        k.absatz(zurueckdrehen.hinweis_ablage())
+        k.knopf(txt("Ohne Sicherung vormerken"), "los")
+        k.knopf(txt("Zuerst sichern (empfohlen)"), "sichern")
+    else:
+        k.knopf(txt("Vormerken"), "los")
+    k.exec()
+    if not k.wahl:
+        return False
+
+    def fertig(rc, aus, fehler):
+        eltern.setEnabled(True)
+        if rc == 4 and k.wahl == "los":      # am Systemteil hat sich etwas geändert, das nur root sehen kann
+            summe, neu = zurueckdrehen.systemteil_geaendert(aus)
+            if not wechsel_fragen(eltern, e, danach, neu, summe):
+                danach()
+            return
+        if rc:
+            QMessageBox.warning(eltern, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
+        elif k.wahl == "sichern":
+            QMessageBox.information(eltern, txt("Gesichert"), txt("Gesichert. Was von der Sicherung ausgeschlossen ist, liegt danach nur in der Ablage."))
+            if wechsel_fragen(eltern, e, danach):
+                return
+        else:
+            QMessageBox.information(eltern, txt("Vorgemerkt"), txt("Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."))
+        danach()
+    eltern.setEnabled(False)
+    skript(eltern, *(("zurueckdrehen-sichern",) if k.wahl == "sichern" else ("zurueckdrehen-wechseln", e["id"], gesehen))).fertig.connect(fertig)
+    return True
+
+
 class Zurueckdrehen(Dialog):
     """Auswählen, welche Einstellungen auf den Stand von damals zurückgehen, holen und für den nächsten Neustart vormerken."""
     BREITE = 720
 
-    def __init__(self, eltern, gruppen, stand, sysstand, ziel, halb=False):
+    def __init__(self, eltern, gruppen, stand, sysstand, ziel, halb=False, damals=(), listen=None):
         super().__init__(eltern)
         self.setWindowTitle(txt("Einstellungen zurückdrehen"))
+        self.damals, self.listen, self.halb = set(damals), listen, halb
         self.ziel, self.stand, self.sysstand = ziel, stand["id"], sysstand
         self.zeit = zurueckdrehen.zeitpunkt(stand).astimezone().strftime("%d.%m.%Y %H:%M")
         v = QVBoxLayout(self)
-        t = QLabel(txt("Auf den Stand vom {0}. Deine Dokumente und Bilder bleiben, wie sie sind. Ausgetauscht wird beim nächsten Neustart vor der Anmeldung. Das "
-                       "Bisherige bleibt aufgehoben, bis du das nächste Mal etwas zurückdrehst.").format(self.zeit))
+        t = QLabel(txt("Auf den Stand vom {0}. Deine Dokumente und Bilder bleiben, wie sie sind. Ausgetauscht wird beim nächsten Neustart vor der Anmeldung. Der "
+                       "jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst.").format(self.zeit))
         t.setWordWrap(True)
         v.addWidget(t)
         if halb:
@@ -1357,10 +1548,33 @@ class Zurueckdrehen(Dialog):
         g, system = self.gewaehlt()
         self.los.setEnabled(bool(g or system) and not self.laeuft)
         daten = [x["name"] for x in g if x["art"] == "daten"]
-        self.warnung.setText(txt("⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, fehlt dann, bis du es rückgängig machst.").format(", ".join(daten), self.zeit) if daten else "")
+        self.warnung.setText(txt("⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, liegt dann nur noch in der Ablage.").format(", ".join(daten), self.zeit) if daten else "")
+
+    def modus(self):
+        """Was fehlt im Stand? Ohne Antwort des Benutzers wird nie gemischt. Rückgabe (modus, behalten) oder None"""
+        ab = zurueckdrehen.abweichungen(HEIM, *self.gewaehlt(), self.damals, self.listen, self.halb)
+        if not ab["fragen"] and not ab["weg"]:
+            return "exakt", []
+        k = Liste(self, txt("Was in der Sicherung fehlt"))
+        if ab["fragen"]:
+            k.absatz(txt("⚠️ Diese Dateien fehlen in der Sicherung. Genau wie damals wird es nur, wenn sie in die Ablage kommen. Bleiben sie, bekommt das Programm eine Mischung aus "
+                         "Alt und Neu und kann damit Probleme haben."))
+            k.liste([(a, b) for a, b in ab["fragen"]], (txt("Datei oder Ordner"), txt("Warum")))
+        if ab["weg"]:
+            k.absatz(txt("Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"))
+            k.liste([(a,) for a in ab["weg"]], (txt("Datei oder Ordner"),))
+        k.knopf(txt("Abbrechen"), "", vorgabe=True)
+        if ab["fragen"]:
+            k.knopf(txt("Auf dem heutigen Stand behalten"), "behalten")
+        k.knopf(txt("Genau wie gesichert (empfohlen)") if ab["fragen"] else txt("Weiter"), "exakt")
+        k.exec()
+        return (k.wahl, [a for a, _ in ab["fragen"] if not a.startswith("/")] if k.wahl == "behalten" else []) if k.wahl else None
 
     def holen(self):
-        plan = zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand)
+        wie = self.modus()
+        if not wie:
+            return
+        plan = zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie)
         self.laeuft = True
         self.liste.setEnabled(False)
         self.ab.setEnabled(False)
@@ -1454,6 +1668,9 @@ class Zurueckholen(QWidget):
         self.zurueck_weg = QPushButton()
         self.zurueck_weg.clicked.connect(self.zurueck_aendern)
         u.addWidget(self.zurueck_weg)
+        self.ablage = QPushButton(txt("Ablage ..."))
+        self.ablage.clicked.connect(lambda: (Ablage(self).exec(), self.lage_zeigen()))
+        u.addWidget(self.ablage)
         self.drehen = QPushButton(txt("Einstellungen zurückdrehen ..."))
         self.drehen.clicked.connect(self.zurueckdrehen)
         u.addWidget(self.drehen)
@@ -1487,46 +1704,56 @@ class Zurueckholen(QWidget):
     def lage_zeigen(self):
         w = zurueckdrehen.lage()
         self.lage.setText(zurueckdrehen.lage_text(w) or txt("Programme oder den Desktop auf die Einstellungen eines früheren Tages bringen:"))
-        art = {"wartet": (txt("Verwerfen"), "zurueckdrehen-verwerfen"), **dict.fromkeys(("eingespielt", "aufgegeben"), (txt("Rückgängig ..."), "zurueckdrehen-rueckgaengig"))}.get(w["lage"] if w else "")
-        self.zurueck_befehl = art[1] if art else ""
-        self.zurueck_weg.setText(art[0] if art else "")
-        self.zurueck_weg.setVisible(bool(art))
+        alle = zurueckdrehen.register()
+        self.ablage.setVisible(bool(alle))
+        geht = [e for e in alle if e["lage"] == "eingespielt" and not zurueckdrehen.im_weg(e, alle)]
+        self.letztes = max(geht, key=lambda e: e["wechsel"]) if geht else None
+        self.wartet = bool(w and w["lage"] == "wartet")
+        self.zurueck_weg.setText(txt("Verwerfen") if self.wartet else txt("Rückgängig ..."))
+        self.zurueck_weg.setVisible(self.wartet or bool(self.letztes) and w["lage"] != "unfertig")
 
     def zurueck_aendern(self):
-        if self.zurueck_befehl == "zurueckdrehen-rueckgaengig" and QMessageBox.question(
-                self, txt("Rückgängig"), txt("Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?")) != QMessageBox.StandardButton.Yes:
-            return
-
         def fertig(rc, _, fehler):
             if rc:
                 QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:])
             self.lage_zeigen()
-        skript(self, self.zurueck_befehl).fertig.connect(fertig)
+        if self.wartet:
+            skript(self, "zurueckdrehen-verwerfen").fertig.connect(fertig)
+        else:
+            wechsel_fragen(self, self.letztes, self.lage_zeigen)
 
     def zurueckdrehen(self):
         """Alles, was der Stand an Einstellungen enthält, über die offene Sitzung lesen, dann auswählen lassen"""
         s, teile = self.stand.currentData(), []
-        orte = [("ls", "--json", s["id"], HEIM)] + [("ls", "--json", "--recursive", s["id"], f"{HEIM}/{o}") for o in (".config", ".local/share", ".var/app", "snap")]
+        sysstand = zurueckdrehen.systemstand(self.staende, s["id"])
+        orte = [("ls", "--json", s["id"], HEIM)]
         self.holt = True
         self.knoepfe()
         self.hinweis.setText(txt("Sehe nach, welche Einstellungen in diesem Stand sind ..."))
 
         def gelesen(rc, aus, fehler):
             teile.append(aus.decode("utf-8", "replace"))
-            if rc and len(teile) == 1:
-                orte.clear()
+            if rc:
+                orte.clear()      # Mit einer lückenhaften Liste sähe alles Fehlende neu aus
+                teile.clear()
+            elif len(teile) == 1:
+                orte.extend(("ls", "--json", "--recursive", s["id"], f"{HEIM}/{o}") for o in zurueckdrehen.rekursiv(teile[0], HEIM))
+                if sysstand:
+                    orte.append(("listen", sysstand))
             if len(teile) < len(orte):
                 self.halter.fragen(list(orte[len(teile)]), gelesen)
                 return
             self.holt = False
             self.knoepfe()
             self.hinweis.setText(txt("Dateien oder Ordner markieren, mehrere mit gedrückter Strg-Taste."))
-            gruppen = zurueckdrehen.gruppen(zurueckdrehen.aus_ls("\n".join(teile), HEIM), zurueckdrehen.heute(HEIM))
-            sysstand = zurueckdrehen.systemstand(self.staende, s["id"])
-            if not gruppen and not sysstand:
+            text = "\n".join(teile)
+            damals = zurueckdrehen.aus_ls(text, HEIM)
+            gruppen = zurueckdrehen.gruppen(damals, zurueckdrehen.heute(HEIM))
+            listen = zurueckdrehen.listen_aus(text) if zurueckdrehen.gleicher_lauf(self.staende, s["id"], sysstand) else None
+            if not teile or not gruppen and not sysstand:
                 QMessageBox.information(self, txt("Einstellungen zurückdrehen"), fehler.strip()[-500:] or txt("In diesem Stand sind keine Einstellungen enthalten."))
                 return
-            Zurueckdrehen(self, gruppen, s, sysstand, self.offen, zurueckdrehen.unvollstaendig(s, self.staende)).exec()
+            Zurueckdrehen(self, gruppen, s, sysstand, self.offen, zurueckdrehen.unvollstaendig(s, self.staende), [k for k, _ in damals], listen).exec()
             self.lage_zeigen()
         self.halter.fragen(list(orte[0]), gelesen)
 

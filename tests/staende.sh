@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -417,4 +417,15 @@ abfragen() { ( L="$T/l"; rm -rf "$L"; mkdir -p "$L"; art="$1"; wie="$2"; set -o 
 for p in apt-mark pacman dnf zypper; do
   soll "$p: gut, Fehler, leer" "$(abfragen $p gut) / $(abfragen $p kaputt) / $(abfragen $p leer)" "weiter /  / "
 done
+fi
+
+if [ "$1" = zurueckliste ]; then      # Zurückdrehen: lieber keine Antwort als eine lückenhafte, sonst sähe alles Fehlende neu aus
+neu zl; H="$T/heim"; mkdir -p "$H/.config/kate" "$H/Dokumente"; echo a > "$H/.config/kate/x"; echo b > "$H/Dokumente/brief"
+command restic backup -q "$H"; ID="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
+ziel() { :; }; quelle_lesen() { Q_PFAD="$H"; }; LIB="$PAKET"
+zweig="$(sed -n '/^  zurueck-liste)/,/;;$/p' dienst.sh)"
+liste() { ( eval "case zurueck-liste in $zweig"$'\n'"esac" ) 2>/dev/null; }      # genau der Zweig aus dem Dienst
+aus="$(liste zurueck-liste ort "$ID")"; soll "Zurückdrehen: Liste gelesen" "$? $(grep -c 'kate/x"' <<< "$aus")" "0 1"
+( python3() { return 1; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Ordner nicht ermittelt, keine Antwort" "$?" 1
+( restic() { [ "$2 $3" != "--no-lock --json" ] || [ "$4" = --recursive ] || { command restic "$@"; return 1; }; command restic "$@"; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Archiv bricht ab, keine Antwort" "$?" 1
 fi

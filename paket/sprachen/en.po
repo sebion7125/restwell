@@ -1705,8 +1705,44 @@ msgid "Nein, Alarm behalten"
 msgstr "No, keep the alarm"
 
 #: oberflaeche.py
+msgid "Ablage"
+msgstr "Storage area"
+
+#: oberflaeche.py
+msgid "Bei jedem Zurückdrehen und Rückgängigmachen legt Restwell den Zustand, der gerade galt, vollständig hierher. Gelöscht wird nur, was du hier löschst."
+msgstr "Whenever settings are turned back or this is undone, Restwell puts the complete state that was in use here. Only what you delete here is deleted."
+
+#: oberflaeche.py
+msgid "In der Ablage liegt nichts."
+msgstr "The storage area is empty."
+
+#: oberflaeche.py
+msgid "Rückgängig machen"
+msgstr "Undo"
+
+#: oberflaeche.py
+msgid "Wieder anwenden"
+msgstr "Apply again"
+
+#: oberflaeche.py
+msgid "Ohne Sicherung vormerken"
+msgstr "Schedule without a backup"
+
+#: oberflaeche.py
+msgid "Zuerst sichern (empfohlen)"
+msgstr "Back up first (recommended)"
+
+#: oberflaeche.py
+msgid "Vormerken"
+msgstr "Schedule"
+
+#: oberflaeche.py
 msgid "Einstellungen zurückdrehen"
 msgstr "Turn back settings"
+
+#: oberflaeche.py
+msgid "Was in der Sicherung fehlt"
+msgstr "What is missing in the backup"
 
 #: oberflaeche.py
 msgid "Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."
@@ -1723,6 +1759,10 @@ msgstr "Choose the backup you want to restore from and click Open."
 #: oberflaeche.py
 msgid "Ausgewähltes zurückholen ..."
 msgstr "Restore selected ..."
+
+#: oberflaeche.py
+msgid "Ablage ..."
+msgstr "Storage area ..."
 
 #: oberflaeche.py
 msgid "Einstellungen zurückdrehen ..."
@@ -2261,12 +2301,52 @@ msgid "Platte austragen?"
 msgstr "Unregister drive?"
 
 #: oberflaeche.py
-msgid "Name"
-msgstr "Name"
+msgid "Was"
+msgstr "What"
+
+#: oberflaeche.py
+msgid "Gilt gerade"
+msgstr "Currently in use"
+
+#: oberflaeche.py
+msgid "In der Ablage"
+msgstr "In the storage area"
 
 #: oberflaeche.py
 msgid "Größe"
 msgstr "Size"
+
+#: oberflaeche.py
+msgid "Wieder anwenden ..."
+msgstr "Apply again ..."
+
+#: oberflaeche.py
+msgid "Rückgängig ..."
+msgstr "Undo ..."
+
+#: oberflaeche.py
+msgid "Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."
+msgstr "Something is already scheduled. Please restart first or discard it."
+
+#: oberflaeche.py
+msgid "Endgültig löschen?"
+msgstr "Delete permanently?"
+
+#: oberflaeche.py
+msgid "Datei oder Ordner"
+msgstr "File or folder"
+
+#: oberflaeche.py
+msgid "Seitdem"
+msgstr "Since then"
+
+#: oberflaeche.py
+msgid "Nicht möglich"
+msgstr "Not possible"
+
+#: oberflaeche.py
+msgid "Name"
+msgstr "Name"
 
 #: oberflaeche.py
 msgid "Desktop und Terminal"
@@ -2287,6 +2367,22 @@ msgstr "⚠️ With data: bookmarks, mail, saved games and the like are turned b
 #: oberflaeche.py
 msgid "Holen und vormerken"
 msgstr "Get and schedule"
+
+#: oberflaeche.py
+msgid "⚠️ Diese Dateien fehlen in der Sicherung. Genau wie damals wird es nur, wenn sie in die Ablage kommen. Bleiben sie, bekommt das Programm eine Mischung aus Alt und Neu und kann damit Probleme haben."
+msgstr "⚠️ These files are missing in the backup. Things will only be exactly as they were back then if these files go to the storage area. If they stay, the program gets a mix of old and new and may have problems with it."
+
+#: oberflaeche.py
+msgid "Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"
+msgstr "This did not exist back then. It goes to the storage area and is no longer active afterwards:"
+
+#: oberflaeche.py
+msgid "Auf dem heutigen Stand behalten"
+msgstr "Keep as they are today"
+
+#: oberflaeche.py
+msgid "Genau wie gesichert (empfohlen)"
+msgstr "Exactly as backed up (recommended)"
 
 #: oberflaeche.py
 msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
@@ -2609,10 +2705,6 @@ msgid "Den laufenden Vorgang abbrechen?"
 msgstr "Cancel the running operation?"
 
 #: oberflaeche.py
-msgid "Nicht möglich"
-msgstr "Not possible"
-
-#: oberflaeche.py
 msgid "Was kommt auf „{0}“?"
 msgstr "What goes on “{0}”?"
 
@@ -2733,20 +2825,48 @@ msgid "Sicherung nicht gestartet"
 msgstr "Backup not started"
 
 #: oberflaeche.py
-msgid "Auf den Stand vom {0}. Deine Dokumente und Bilder bleiben, wie sie sind. Ausgetauscht wird beim nächsten Neustart vor der Anmeldung. Das Bisherige bleibt aufgehoben, bis du das nächste Mal etwas zurückdrehst."
-msgstr "Back to the snapshot of {0}. Your documents and pictures stay as they are. The settings are swapped at the next restart, before you log in. The current ones are kept until the next time you turn something back."
+msgid "Löschen ..."
+msgstr "Delete ..."
+
+#: oberflaeche.py
+msgid "Zum Nachsehen herausholen"
+msgstr "Take out a copy to look at"
+
+#: oberflaeche.py
+msgid "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."
+msgstr "This state cannot be brought back afterwards. What is currently in use stays."
+
+#: oberflaeche.py
+msgid "Beim nächsten Neustart gilt wieder: {0}"
+msgstr "After the next restart this applies again: {0}"
+
+#: oberflaeche.py
+msgid "Die Sicherung hat nicht geklappt. Es wurde nichts geändert."
+msgstr "The backup did not work. Nothing was changed."
+
+#: oberflaeche.py
+msgid "Gesichert"
+msgstr "Backed up"
+
+#: oberflaeche.py
+msgid "Gesichert. Was von der Sicherung ausgeschlossen ist, liegt danach nur in der Ablage."
+msgstr "Backed up. Anything excluded from the backup will only be in the storage area afterwards."
+
+#: oberflaeche.py
+msgid "Vorgemerkt"
+msgstr "Scheduled"
+
+#: oberflaeche.py
+msgid "Auf den Stand vom {0}. Deine Dokumente und Bilder bleiben, wie sie sind. Ausgetauscht wird beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."
+msgstr "To the snapshot of {0}. Your documents and pictures stay as they are. The swap happens at the next restart, before login. The current state goes to the storage area and stays there until you delete it."
+
+#: oberflaeche.py
+msgid "Warum"
+msgstr "Why"
 
 #: oberflaeche.py
 msgid "Nicht alles hat geklappt"
 msgstr "Not everything worked"
-
-#: oberflaeche.py
-msgid "Rückgängig"
-msgstr "Undo"
-
-#: oberflaeche.py
-msgid "Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?"
-msgstr "At the next restart, the settings from before you turned them back will apply again. Schedule this?"
 
 #: oberflaeche.py
 msgid "Bitte die Platte jetzt einstecken. Falls sie verschlüsselt ist, erscheint gleich die Passwortabfrage."
@@ -2965,8 +3085,12 @@ msgid "Unbekannter Fehler."
 msgstr "Unknown error."
 
 #: oberflaeche.py
-msgid "⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, fehlt dann, bis du es rückgängig machst."
-msgstr "⚠️ Everything in {0} goes back to {1}. Anything added since then will be missing until you undo this."
+msgid "Seitdem wurde an denselben Einstellungen etwas zurückgedreht. Wieder anwenden geht deshalb nicht, herausholen schon."
+msgstr "The same settings have been turned back again since. That is why this cannot be applied again, but you can take out a copy."
+
+#: oberflaeche.py
+msgid "⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, liegt dann nur noch in der Ablage."
+msgstr "⚠️ For {0}, everything goes back to {1}. What was added since will then only be in the storage area."
 
 #: oberflaeche.py
 msgid "In diesem Stand sind keine Einstellungen enthalten."
@@ -3097,10 +3221,6 @@ msgid "Es wurde nichts geändert."
 msgstr "Nothing was changed."
 
 #: oberflaeche.py
-msgid "Rückgängig ..."
-msgstr "Undo ..."
-
-#: oberflaeche.py
 msgid "%d.%m.%Y, %H:%M Uhr"
 msgstr "%d %b %Y, %H:%M"
 
@@ -3199,6 +3319,14 @@ msgstr "Release internal drive"
 #: oberflaeche.py
 msgid "Test-Wiederherstellung: {0}"
 msgstr "Test restore: {0}"
+
+#: oberflaeche.py
+msgid "Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})"
+msgstr "Another step comes first because it affects the same settings: {0} (snapshot of {1})"
+
+#: oberflaeche.py
+msgid "Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst."
+msgstr "A copy is now in {0}. The dots at the start of the folder names are left out there so that you can see them."
 
 #: oberflaeche.py
 msgid "Nicht lesbar: "
@@ -3457,6 +3585,22 @@ msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung u
 msgstr "⚠️ This snapshot is incomplete, for example because the backup was interrupted. Some settings may be missing afterwards. Another snapshot is a better choice."
 
 #: zurueckdrehen.py
+msgid "neu"
+msgstr "new"
+
+#: zurueckdrehen.py
+msgid "geändert"
+msgstr "changed"
+
+#: zurueckdrehen.py
+msgid "gelöscht"
+msgstr "deleted"
+
+#: zurueckdrehen.py
+msgid "Sichere sie deshalb am besten zuerst. Restwell legt sie außerdem in die Ablage. Dort kommst du nur noch über Restwell heran, und eine Sicherung ist sie nicht. Was du bis zum Neustart noch änderst, kommt ebenfalls dorthin."
+msgstr "So it is best to back them up first. Restwell also puts them in the storage area. There you can only reach them through Restwell, and it is not a backup. Anything you change before the restart goes there as well."
+
+#: zurueckdrehen.py
 msgid "KDE Plasma: Aussehen, Leisten, Fenster, Tastenkürzel, Bildschirme"
 msgstr "KDE Plasma: appearance, panels, windows, shortcuts, screens"
 
@@ -3477,6 +3621,14 @@ msgid "Drucker"
 msgstr "Printers"
 
 #: zurueckdrehen.py
+msgid "Rückgängig gemacht"
+msgstr "Undone"
+
+#: zurueckdrehen.py
+msgid "Seit dem letzten Austausch hat sich an diesen Einstellungen nichts geändert."
+msgstr "Nothing about these settings has changed since the last swap."
+
+#: zurueckdrehen.py
 msgid "Welcher Stand? Nummer:"
 msgstr "Which snapshot? Number:"
 
@@ -3489,12 +3641,8 @@ msgid "Was zurückdrehen? Nummern mit Leerzeichen, leer = abbrechen:"
 msgstr "What should be turned back? Numbers separated by spaces, empty = cancel:"
 
 #: zurueckdrehen.py
-msgid "Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Das Bisherige bleibt aufgehoben, bis du das nächste Mal etwas zurückdrehst."
-msgstr "The settings are fetched now and swapped at the next restart, before you log in. The current ones are kept until the next time you turn something back."
-
-#: zurueckdrehen.py
-msgid "Hier gibt es nichts rückgängig zu machen."
-msgstr "There is nothing to undo here."
+msgid "Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."
+msgstr "The files are fetched now and swapped at the next restart, before login. The current state goes to the storage area and stays there until you delete it."
 
 #: zurueckdrehen.py
 msgid "Der Plan zum Zurückdrehen ist unlesbar."
@@ -3503,18 +3651,6 @@ msgstr "The plan for turning back settings cannot be read."
 #: zurueckdrehen.py
 msgid "Im Home ist dafür nicht genug Platz frei."
 msgstr "There is not enough free space in your home for this."
-
-#: zurueckdrehen.py
-msgid "Es ist nichts mehr vorgemerkt, nur die Anzeige war veraltet. Jetzt stimmt sie wieder."
-msgstr "Nothing is scheduled any more, only the display was out of date. It is correct again now."
-
-#: zurueckdrehen.py
-msgid "Es ist nichts vorgemerkt."
-msgstr "Nothing is scheduled."
-
-#: zurueckdrehen.py
-msgid "Hier gibt es noch keinen Stand von deinem Home."
-msgstr "There is no snapshot of your home here yet."
 
 #: zurueckdrehen.py
 msgid "Das Holen aus dem Archiv hat nicht geklappt."
@@ -3529,16 +3665,116 @@ msgid "Die gesicherten Systemeinstellungen ließen sich nicht entpacken. Es wurd
 msgstr "The backed-up system settings could not be unpacked. Nothing was changed."
 
 #: zurueckdrehen.py
+msgid "ungültige Kennung"
+msgstr "invalid ID"
+
+#: zurueckdrehen.py
+msgid "Diesen Eintrag gibt es in der Ablage nicht."
+msgstr "There is no such entry in the storage area."
+
+#: zurueckdrehen.py
+msgid "Es ist nichts mehr vorgemerkt, nur die Anzeige war veraltet. Jetzt stimmt sie wieder."
+msgstr "Nothing is scheduled any more, only the display was out of date. It is correct again now."
+
+#: zurueckdrehen.py
+msgid "Es ist nichts vorgemerkt."
+msgstr "Nothing is scheduled."
+
+#: zurueckdrehen.py
+msgid "Dieser Eintrag ist für den nächsten Neustart vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."
+msgstr "This entry is scheduled for the next restart. Please restart first or discard the scheduled swap."
+
+#: zurueckdrehen.py
+msgid "Dieser Eintrag enthält nur WLAN-, VPN- oder Druckereinstellungen. Sie lassen sich nur im Ganzen wieder anwenden."
+msgstr "This entry only contains Wi-Fi, VPN or printer settings. They can only be applied again as a whole."
+
+#: zurueckdrehen.py
+msgid "⚠️ ACHTUNG, möglicher Datenverlust: Seit dem letzten Austausch hat sich etwas geändert (Dateien und Ordner: {0}). Danach gilt wieder der ältere Zustand, und diese Änderungen sind nicht mehr da, zum Beispiel neue Lesezeichen oder Mails."
+msgstr "⚠️ WARNING, possible data loss: something has changed since the last swap (files and folders: {0}). Afterwards the older state applies again and these changes are gone, for example new bookmarks or mails."
+
+#: zurueckdrehen.py
+msgid "Hier gibt es noch keinen Stand von deinem Home."
+msgstr "There is no snapshot of your home here yet."
+
+#: zurueckdrehen.py
+msgid "Sehe nach, was sich seitdem geändert hat ..."
+msgstr "Checking what has changed since ..."
+
+#: zurueckdrehen.py
+msgid "⚠️ Diese Dateien fehlen in der Sicherung:"
+msgstr "⚠️ These files are missing in the backup:"
+
+#: zurueckdrehen.py
+msgid "1 oder 2, leer = abbrechen:"
+msgstr "1 or 2, empty = cancel:"
+
+#: zurueckdrehen.py
+msgid "Auf diesem Dateisystem lassen sich Einstellungen nicht sicher austauschen."
+msgstr "Settings cannot be swapped safely on this file system."
+
+#: zurueckdrehen.py
 msgid "Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt"
 msgstr "Swapping settings is not finished yet. Please restart so that Restwell can complete it or give up after three attempts"
 
 #: zurueckdrehen.py
-msgid "Einige Einstellungen, die in diesem Stand fehlen, bleiben wie sie sind: Es ist nicht sicher, dass es sie damals noch nicht gab."
-msgstr "Some settings that are missing in this snapshot stay as they are: it is not certain that they did not exist back then."
+msgid "Wie von dir gewählt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt."
+msgstr "As you chose, files missing in the backup were kept as they were. So old and new are mixed."
+
+#: zurueckdrehen.py
+msgid "Stand vom {0} mit allem, was du daran bis zum Rückgängigmachen geändert hast"
+msgstr "Snapshot of {0} with everything you changed in it until you undid it"
+
+#: zurueckdrehen.py
+msgid "⚠️ Es lässt sich nicht feststellen, was sich seit dem letzten Austausch geändert hat. Alles Neuere an diesen Einstellungen und Daten ist danach nicht mehr da: {0}"
+msgstr "⚠️ It is not possible to tell what has changed since the last swap. Anything newer in these settings and data will be gone afterwards: {0}"
 
 #: zurueckdrehen.py
 msgid "Rückgängig machen kannst du es in Restwell unter „Zurückholen“."
 msgstr "You can undo this in Restwell under “Restore”."
+
+#: zurueckdrehen.py
+msgid "Genau wie gesichert (empfohlen): Sie kommen in die Ablage und fehlen dem Programm danach"
+msgstr "Exactly as backed up (recommended): they go to the storage area and the program no longer has them"
+
+#: zurueckdrehen.py
+msgid "Auf dem heutigen Stand behalten: Das Programm bekommt eine Mischung aus Alt und Neu und kann damit Probleme haben"
+msgstr "Keep as they are today: the program gets a mix of old and new and may have problems with it"
+
+#: zurueckdrehen.py
+msgid "Hier gibt es nichts rückgängig zu machen."
+msgstr "There is nothing to undo here."
+
+#: zurueckdrehen.py
+msgid "Jetzt zuerst sichern?"
+msgstr "Back up first now?"
+
+#: zurueckdrehen.py
+msgid "Beim nächsten Neustart den Zustand aus der Ablage wieder einsetzen?"
+msgstr "Put the state from the storage area back in place at the next restart?"
+
+#: zurueckdrehen.py
+msgid "{0} gehört jemand anderem als erwartet."
+msgstr "{0} belongs to someone other than expected."
+
+#: zurueckdrehen.py
+msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
+msgstr "This snapshot does not contain {0}. Nothing was changed."
+
+#: zurueckdrehen.py
+msgid "Es gilt der Stand vom {0}"
+msgstr "The snapshot of {0} is in use"
+
+#: zurueckdrehen.py
+msgid "Zustand von vor dem Zurückdrehen am {0}"
+msgstr "State before turning back on {0}"
+
+#: zurueckdrehen.py
+msgid "Was du zuletzt daran geändert hattest, liegt in Restwell unter „Zurückholen“ in der Ablage."
+msgstr "What you had changed most recently is in Restwell under “Restore” in the storage area."
+
+#: zurueckdrehen.py
+msgid "war von der Sicherung ausgeschlossen"
+msgstr "was excluded from the backup"
 
 #: zurueckdrehen.py
 msgid "{0} hat sich während des Austauschs geändert."
@@ -3557,8 +3793,8 @@ msgid "{0} liegt auf einem anderen Laufwerk. Das lässt sich so nicht zurückdre
 msgstr "{0} is on a different drive. It cannot be turned back this way."
 
 #: zurueckdrehen.py
-msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
-msgstr "This snapshot does not contain {0}. Nothing was changed."
+msgid "fehlt vielleicht nur, weil der Stand unvollständig ist"
+msgstr "may only be missing because the snapshot is incomplete"
 
 #: zurueckdrehen.py
 msgid "unvollständig"
@@ -3567,6 +3803,10 @@ msgstr "incomplete"
 #: zurueckdrehen.py
 msgid "mit Daten"
 msgstr "with data"
+
+#: zurueckdrehen.py
+msgid "und {0} weitere"
+msgstr "and {0} more"
 
 #: zurueckdrehen.py
 msgid "Es hat länger als {0} Sekunden gedauert."
@@ -3581,10 +3821,6 @@ msgid "Rückgängig gemacht: {0} (Stand vom {1})"
 msgstr "Undone: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
-msgid "Das Zurückdrehen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"
-msgstr "Turning back failed, everything is as it was before: {0} (snapshot of {1})"
-
-#: zurueckdrehen.py
 msgid "Das Zurückdrehen wurde nach drei Versuchen aufgegeben, vielleicht ist nur ein Teil ausgetauscht. Mit „Rückgängig“ wird alles wie vorher: {0} (Stand vom {1})"
 msgstr "Turning back was given up after three attempts, perhaps only a part was swapped. “Undo” returns everything to how it was before: {0} (snapshot of {1})"
 
@@ -3593,16 +3829,16 @@ msgid "Das Zurückdrehen ist nicht fertig, der nächste Neustart versucht es noc
 msgstr "Turning back is not finished, the next restart will try again: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
+msgid "unklar, ob es das damals schon gab"
+msgstr "unclear whether it existed back then"
+
+#: zurueckdrehen.py
 msgid "Weiter?"
 msgstr "Continue?"
 
 #: zurueckdrehen.py
-msgid "Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht."
-msgstr "{0} is missing from the staging folder. Nothing was swapped."
-
-#: zurueckdrehen.py
-msgid "{0} fehlt in diesem Sicherungsstand und lässt sich nicht kopieren, vermutlich gehört es einem anderen Benutzer. Es wurde nichts ausgetauscht."
-msgstr "{0} is missing in this snapshot and cannot be copied, it probably belongs to another user. Nothing was swapped."
+msgid "Vorher ist {0} an der Reihe"
+msgstr "{0} comes first"
 
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
@@ -3611,6 +3847,26 @@ msgstr "Scheduled, will be swapped at the next restart: {0} (snapshot of {1})"
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart rückgängig gemacht: {0} (Stand vom {1})"
 msgstr "Scheduled, will be undone at the next restart: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "Das Zurückdrehen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"
+msgstr "Turning back failed, everything is as it was before: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "Das Rückgängigmachen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"
+msgstr "Undoing did not work, everything is as before: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "der Ordner war in der Sicherung leer, vielleicht lag er auf einem anderen Laufwerk"
+msgstr "the folder was empty in the backup, it may have been on another drive"
+
+#: zurueckdrehen.py
+msgid "Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht."
+msgstr "{0} is missing from the staging folder. Nothing was swapped."
+
+#: zurueckdrehen.py
+msgid "⚠️ Endgültig löschen? Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."
+msgstr "⚠️ Delete permanently? This state cannot be brought back afterwards. What is currently in use stays."
 
 #: zurueckdrehen.py
 msgid "Es ist nichts zurückgedreht oder vorgemerkt."
@@ -4897,8 +5153,8 @@ msgid "Noch nicht eingerichtet: install.sh starten"
 msgstr "Not set up yet: run install.sh"
 
 #: sicherung.sh
-msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)\n  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern\n  sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben\n  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen\n                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus \"liste\"\n  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen\n  sicherung.sh zurueckdrehen-rueckgaengig     das letzte Zurückdrehen rückgängig machen\n  sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde\n  sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
-msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh benutzer        other users of this computer and whether they are backed up (without password)\n  sicherung.sh benutzer-neu NAME              back up this user's home as well\n  sicherung.sh benutzer-ohne NAME             do not or no longer back them up, nor to the cloud. Existing snapshots stay\n  sicherung.sh benutzer-holen NAME TARGET PATH [SNAPSHOT]   restore their files into a new folder in their home\n                               PATH: inside their home, a dot means everything. SNAPSHOT: ID from \"liste\"\n  sicherung.sh zurueckdrehen [DEST]           return settings of programs and desktop to an earlier snapshot\n  sicherung.sh zurueckdrehen-rueckgaengig     undo the last time settings were turned back\n  sicherung.sh zurueckdrehen-verwerfen        changed your mind, as long as you have not restarted yet\n  sicherung.sh zurueckdrehen-lage             what is scheduled or turned back (no password)\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)\n  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern\n  sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben\n  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen\n                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus \"liste\"\n  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen\n  sicherung.sh zurueckdrehen-rueckgaengig [KENNUNG]    rückgängig machen oder wieder anwenden, ohne KENNUNG das letzte Zurückdrehen\n  sicherung.sh zurueckdrehen-ablage           was beim Zurückdrehen beiseitegelegt wurde, mit KENNUNG (ohne Passwort)\n  sicherung.sh zurueckdrehen-herausholen KENNUNG       Beiseitegelegtes zum Nachsehen in einen neuen Ordner kopieren\n  sicherung.sh zurueckdrehen-loeschen KENNUNG          Beiseitegelegtes endgültig löschen\n  sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde\n  sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh benutzer        other users of this computer and whether they are backed up (without password)\n  sicherung.sh benutzer-neu NAME              back up this user's home as well\n  sicherung.sh benutzer-ohne NAME             do not or no longer back them up, nor to the cloud. Existing snapshots stay\n  sicherung.sh benutzer-holen NAME TARGET PATH [SNAPSHOT]   restore their files into a new folder in their home\n                               PATH: inside their home, a dot means everything. SNAPSHOT: ID from \"liste\"\n  sicherung.sh zurueckdrehen [DEST]           return settings of programs and desktop to an earlier snapshot\n  sicherung.sh zurueckdrehen-rueckgaengig [ID]    undo or apply again, without an ID the last time settings were turned back\n  sicherung.sh zurueckdrehen-ablage           what was put in the storage area when turning back, with IDs (no password)\n  sicherung.sh zurueckdrehen-herausholen ID   copy an entry of the storage area to a new folder to look at\n  sicherung.sh zurueckdrehen-loeschen ID      permanently delete an entry of the storage area\n  sicherung.sh zurueckdrehen-verwerfen        changed your mind, as long as you have not restarted yet\n  sicherung.sh zurueckdrehen-lage             what is scheduled or turned back (no password)\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
 
 #: sicherung.sh
 msgid "✅ %s: wird mitgesichert, Quelle \"%s\" (%s). Ziele: %s"
@@ -5041,8 +5297,8 @@ msgid "Der Schlüssel von Restwell bleibt beim Cloudanbieter hinterlegt, bis du 
 msgstr "The key of Restwell stays registered with your cloud provider until you remove it there."
 
 #: sicherung.sh
-msgid "Zurückgedrehte Einstellungen lassen sich danach nicht mehr mit Restwell rückgängig machen. Was vorher galt, bleibt in %s liegen, bis du es selbst löschst. Frühere WLAN-, VPN- und Druckereinstellungen gehen verloren, wenn du auch die Einstellungen von Restwell löschst."
-msgstr "After this, Restwell can no longer undo settings that were turned back. What applied before stays in %s until you delete it yourself. Earlier Wi-Fi, VPN and printer settings are lost if you also delete Restwell’s own settings."
+msgid "Zurückgedrehte Einstellungen lassen sich danach nicht mehr mit Restwell rückgängig machen. Was vorher galt, bleibt in %s liegen. Der Ordner gehört dem System, löschen kannst du ihn dann nur mit sudo. Was du nicht mehr brauchst, lösche besser vorher in Restwell unter „Zurückholen“. Frühere WLAN-, VPN- und Druckereinstellungen gehen verloren, wenn du auch die Einstellungen von Restwell löschst."
+msgstr "Settings that were turned back can then no longer be undone with Restwell. What applied before stays in %s. The folder belongs to the system, so you can then only delete it with sudo. It is better to delete what you no longer need in Restwell under “Restore” beforehand. Earlier Wi-Fi, VPN and printer settings are lost if you also delete Restwell's settings."
 
 #: sicherung.sh
 msgid "Restwell wird von diesem Rechner entfernt: Programme, Dienste, Zeitplan und Oberfläche."
@@ -5393,6 +5649,10 @@ msgid "Ausgetragen: %s. Vorhandene Stände bleiben erhalten."
 msgstr "Removed: %s. Existing snapshots are kept."
 
 #: sicherung.sh
+msgid "Es ist kein Ziel für die Sicherung erreichbar. Schließe zuerst deine externe Platte an."
+msgstr "No backup destination can be reached. Connect your external drive first."
+
+#: sicherung.sh
 msgid "Wer das restic-Passwort kennt, kann danach auch die gesicherten Dateien von %s lesen. Am besten vorher mit %s absprechen."
 msgstr "Anyone who knows the restic password can then also read the backed up files of %s. It is best to agree on this with %s beforehand."
 
@@ -5561,12 +5821,8 @@ msgid "Eingetragen, aber der Dienst darf dort noch nicht schreiben. Bitte das La
 msgstr "Registered, but the service is not allowed to write there yet. Please mount the drive again (log out and in)."
 
 #: verwalten.sh
-msgid "Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen."
-msgstr "Something is already scheduled. Please restart first or discard it."
-
-#: verwalten.sh
-msgid "Sehe nach, was es damals noch nicht gab ..."
-msgstr "Checking what did not exist back then ..."
+msgid "Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist."
+msgstr "Another task for turning back settings is already running. Please wait until it has finished."
 
 #: verwalten.sh
 msgid "Hole die Einstellungen aus dem Archiv ..."
@@ -5575,10 +5831,6 @@ msgstr "Getting the settings from the archive ..."
 #: verwalten.sh
 msgid "Hole die Systemeinstellungen aus dem Archiv ..."
 msgstr "Getting the system settings from the archive ..."
-
-#: verwalten.sh
-msgid "ungültige Kennung"
-msgstr "invalid ID"
 
 #: verwalten.sh
 msgid "unbekannte Abfrage"
@@ -5597,8 +5849,12 @@ msgid "Partition nicht angeschlossen"
 msgstr "Partition not connected"
 
 #: verwalten.sh
-msgid "Vorgemerkt. Der nächste Neustart macht es rückgängig."
-msgstr "Scheduled. The next restart will undo it."
+msgid "Vorgemerkt. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
+msgstr "Scheduled. The swap happens at the next restart, before login."
+
+#: verwalten.sh
+msgid "Gelöscht."
+msgstr "Deleted."
 
 #: verwalten.sh
 msgid "Die Vormerkung ist verworfen."

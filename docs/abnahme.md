@@ -66,24 +66,18 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
-Testversion 32 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
-- Alle Abläufe wie bei Testversion 31, je System 130 oder 131 Punkte. Neu in `tests/vm/zurueckdrehen.sh`: Beim Start angestoßene Sicherungen
-  warten auf den Austausch, auch per Telegram-Auftrag. Eine damals ausgeschlossene Einstellung bleibt, auch in einem Programmordner, später
-  Dazugekommenes geht weg, Rückgängig stellt beides wieder her. Führt `.config` als Verknüpfung in die Dokumente, wird der Austausch abgelehnt,
-  und dort ändert sich nichts
+Testversion 32, Zwischenstand. Das Zurückdrehen ist danach neu gebaut worden (`docs/zurueckdrehen.md`):
+- Vor dem Umbau: alle Abläufe in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch, je System 130
+  oder 131 Punkte. **Für den Umbau ist das noch nicht wiederholt**
+- Nach dem Umbau in VMs mit Ubuntu 24.04 und 26.04 und Fedora 44, `tests/vm/zurueckdrehen.sh`, noch nicht bis zum Ende gelaufen. Bisher gut:
+  genau wie gesichert, geschützte Ablage, geänderte Dateien nennen, rückgängig, wieder anwenden, Strom weg beim Austausch, hängender Austausch
+- Dabei gefunden und behoben: Ließ sich ein Sicherungsstand nicht vollständig auflisten, arbeitete Restwell mit der lückenhaften Liste weiter
+- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 8244 Stellen ab, dazu Eingriffe mitten im Vorgang, mehrmals hintereinander, Warnungen.
+  Die neuen Fenster mit einer Attrappe (`tests/oberflaeche.py`). Außerdem beschädigte Systemeinstellungen, unvollständige Stände, eine Cloud mit
+  nur einzelnen Ordnern, ganz `/home` als Quelle (`tests/benutzer.sh`)
 - Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
   galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25
-- `tests/zurueckdrehen.py` bricht jetzt an 1944 Stellen ab, auch beim Vermerken des Ergebnisses, beim Kopieren von Behaltenem und nachdem ein
-  Programm Dateien gelöscht hat
-- Nach diesem Durchlauf geändert, die sechs Systeme sind damit nicht wiederholt: Alles, was in einem Programmordner im Stand fehlt, bleibt dort
-  jetzt als Kopie, also auch später Dazugekommenes, und das Bisherige bleibt vollständig aufgehoben. Strengere Prüfung, was es damals nicht gab,
-  und des Endes der gesicherten Systemeinstellungen. Bisher nur mit nachgestellten Daten geprüft
-- Dauer der Kopie auf der Platte einer VM: 40.000 kleine Dateien und 1,2 GB in großen rund 4,5 Sekunden. Auf einer Festplatte mit
-  Drehteller nicht gemessen
-- Nur mit nachgestellten Daten geprüft (`tests/zurueckdrehen.py`, `tests/benutzer.sh`): beschädigte Systemeinstellungen, unvollständige Stände,
-  eine Cloud mit nur einzelnen Ordnern, Verknüpfungen in der Ablage, ganz `/home` als Quelle, die Reparatur einer hängenden Anzeige aus
-  Testversion 31
-- Nicht getestet: der Hinweis auf unvollständige Stände in der Oberfläche, sonst dasselbe wie bei Testversion 31
+- Nicht getestet: dasselbe wie bei Testversion 31
 
 Testversion 31 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
 - Alle Abläufe wie bei Testversion 30, je System 118 oder 119 Punkte. `tests/vm/benutzer.sh` prüft zusätzlich, dass man einen anderen Benutzer in
