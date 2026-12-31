@@ -1469,7 +1469,7 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
     if liste is False:
         liste, doppelt = zurueckdrehen.aenderungen(e), zurueckdrehen.hardlinks(e)
     k = Liste(eltern, txt("Rückgängig machen") if e["lage"] == schritte.AN else txt("Wieder anwenden"))
-    k.absatz(zurueckdrehen.EXPERIMENTELL)
+    k.absatz(zurueckdrehen.VORHER_LESEN)
     k.absatz(", ".join(e["namen"]) + "\n" + txt("Beim nächsten Neustart gilt wieder: {0}").format(zurueckdrehen.eintrag_text(e)[1]))
     k.absatz(zurueckdrehen.warnung(e, liste, not gesehen))
     if liste:
@@ -1522,7 +1522,7 @@ class Zurueckdrehen(Dialog):
                        "jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst.").format(self.zeit))
         t.setWordWrap(True)
         v.addWidget(t)
-        t = QLabel(zurueckdrehen.EXPERIMENTELL)
+        t = QLabel(zurueckdrehen.VORHER_LESEN)
         t.setWordWrap(True)
         v.addWidget(t)
         if halb:
@@ -1747,6 +1747,7 @@ class Zurueckholen(QWidget):
         self.drehen.setToolTip("" if self.drehen.isEnabled() else txt("Zuerst eine Sicherung öffnen und bei „Was“ das Home wählen."))
 
     def lage_zeigen(self):
+        self.gelesen = zurueckdrehen.unklar_summe() if zurueckdrehen.unklar() else ""      # vor dem Text: Ändert sich dazwischen etwas, wird die Bestätigung abgelehnt
         w = zurueckdrehen.lage()
         self.lage.setText(zurueckdrehen.lage_text(w) or txt("Programme oder den Desktop auf die Einstellungen eines früheren Tages bringen:"))
         alle = zurueckdrehen.register()
@@ -1773,7 +1774,7 @@ class Zurueckholen(QWidget):
             k.knopf(txt("Ja, alles in Ordnung"), "ja")
             k.exec()
             if k.wahl:
-                skript(self, "zurueckdrehen-inordnung").fertig.connect(fertig)
+                skript(self, "zurueckdrehen-inordnung", self.gelesen).fertig.connect(fertig)
             return
         if not self.reparatur:
             skript(self, "zurueckdrehen-nochmal").fertig.connect(fertig)

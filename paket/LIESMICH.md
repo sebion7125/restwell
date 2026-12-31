@@ -386,6 +386,10 @@ Einer verwaltet die Sicherung für alle. Andere Benutzer werden nur mitgesichert
 
 Bringt den Desktop oder einzelne Programme auf den Stand eines früheren Tages, ohne Dokumente und Bilder anzufassen: unter „Zurückholen“ eine
 Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurückdrehen“. Im Terminal: `sicherung.sh zurueckdrehen`.
+
+**Vorher lesen:** Benutze das Zurückdrehen nur, wenn du zusätzlich ein aktuelles und geprüftes Abbild deines ganzen Systems hast (Image, zum Beispiel mit
+Clonezilla), samt deiner Daten. Ob ein Programm, vor allem eine neuere Version, mit älteren Einstellungen zurechtkommt, lässt sich nie ganz sicher sagen.
+Diese Empfehlung gilt dauerhaft. Außerdem ist die Funktion derzeit noch experimentell. Beides betrifft nur das Zurückdrehen, nicht das Sichern.
 - **Ablauf:** Geholt wird sofort, ausgetauscht beim nächsten Neustart vor der Anmeldung. Bis dahin kannst du es verwerfen
   (`zurueckdrehen-verwerfen`).
 - **Mit Daten:** Bei Programmen wie Firefox oder Thunderbird gehen auch Lesezeichen und Mails zurück. Sie stehen getrennt und mit Warnung.

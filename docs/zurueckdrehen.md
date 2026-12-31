@@ -233,7 +233,8 @@ Grenzen: Der Test hat keine echten Prozesse nebeneinander, Programme kommen nur 
 bildet er nicht nach. Zeiten und SELinux prüft `tests/austausch.py`, echte Abstürze die VMs.
 
 Geprüft wird immer auch die Ablage: Jeder erhaltenswerte Inhalt ist noch da und richtig zugeordnet. Danach VMs mit allen sechs Distributionen,
-Neustart und Stromausfall. Bei der Freigabe steht vor der Funktion eine deutliche Warnung, dass sie experimentell ist.
+Neustart und Stromausfall. Vor der Funktion stehen zwei getrennte Hinweise: `EXPERIMENTELL` entfällt, wenn
+genug Erfahrung da ist. `ABBILD` (nur mit einem Systemabbild benutzen) bleibt für immer, denn Wechselwirkungen mit anderen Programmen kann kein Test ausschließen.
 
 ## 11. Bewusst weggelassen
 - „Weitere Hardlinks suchen“ und das Mitauswählen anderer Programme, vorgemerkt in `offen.md`

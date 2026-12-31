@@ -3697,8 +3697,12 @@ msgid "Zuerst musst du bestätigen, dass deine Einstellungen in Ordnung sind: un
 msgstr "First you have to confirm that your settings are in order: under “Restore” with “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen)."
 
 #: zurueckdrehen.py
-msgid "⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an mehreren Stellen zugleich benutzt werden (Hardlinks). Sichere vorher und verlass dich nicht allein darauf."
-msgstr "⚠️ Turning back settings is still experimental. It has been tested carefully, but errors are possible, for example when other programs write at the same time or files are used in several places at once (hard links). Make a backup first and do not rely on this alone."
+msgid "⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an mehreren Stellen zugleich benutzt werden (Hardlinks)."
+msgstr "⚠️ Turning back settings is still experimental. It has been tested carefully, but errors are possible, for example when other programs write at the same time or files are used in several places at once (hard links)."
+
+#: zurueckdrehen.py
+msgid "⚠️ Benutze es nur, wenn du zusätzlich ein aktuelles und geprüftes Abbild deines ganzen Systems hast (Image), samt deiner Daten. Das ist eine vollständige Kopie der Platte, zum Beispiel mit Clonezilla. Eine Sicherung mit Restwell ist kein solches Abbild. Der Grund: Zurückdrehen greift in die Einstellungen von Programmen und System ein. Ob ein Programm, vor allem eine neuere Version, mit älteren Einstellungen zurechtkommt, lässt sich nie ganz sicher sagen."
+msgstr "⚠️ Only use it if you also have a current and verified image of your whole system, including your data. That is a complete copy of the drive, for example made with Clonezilla. A backup with Restwell is not such an image. The reason: turning back changes the settings of programs and the system. Whether a program, especially a newer version, can handle older settings is never completely certain."
 
 #: zurueckdrehen.py
 msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand."
@@ -3771,6 +3775,10 @@ msgstr "Printers"
 #: zurueckdrehen.py
 msgid "Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist."
 msgstr "Another task for turning back settings is already running. Please wait until it has finished."
+
+#: zurueckdrehen.py
+msgid "Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."
+msgstr "Restwell knows more now than it did a moment ago. Please read the message under “Restore” again, take a look and then confirm once more."
 
 #: zurueckdrehen.py
 msgid "Dieser Eintrag ist nur halb gelöscht. Lösche ihn noch einmal."
@@ -3923,10 +3931,6 @@ msgstr "Restwell does not delete anything there by itself. If you need the space
 #: zurueckdrehen.py
 msgid "Jetzt zuerst sichern?"
 msgstr "Back up first now?"
-
-#: zurueckdrehen.py
-msgid "Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."
-msgstr "Restwell knows more now than it did a moment ago. Please read the message under “Restore” again, take a look and then confirm once more."
 
 #: zurueckdrehen.py
 msgid "⚠️ Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Restwell findet nicht alles, was damals beiseitegelegt wurde. Fehlt dir etwas, hole es zuerst aus einer älteren Sicherung, solange es sie noch gibt."

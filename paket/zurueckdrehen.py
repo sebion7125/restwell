@@ -550,18 +550,26 @@ def unklar():
     return os.path.exists(datei("unklar"))
 
 
-def bestaetigen():
+def unklar_summe():
+    """Prüfsumme dessen, was die Meldung gerade sagt, in jeder Sprache gleich. Wer bestätigt, gibt die der gelesenen Meldung mit"""
+    w = dateien.lesen(datei("unklar")) or {}
+    return hashlib.sha256(json.dumps([w.get(k) for k in ("namen", "stand", "fehlt")]).encode()).hexdigest()[:16]
+
+
+def bestaetigen(gelesen):
     if not unklar():
         raise Problem(txt("Es gibt nichts zu bestätigen."))
+    neues = Problem(txt("Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."))
+    if unklar_summe() != gelesen:
+        raise neues
     alt = os.path.join(FRUEHER, "zurueck-stand.json")
     if os.path.exists(alt):      # Die Übernahme ist nicht fertig. Bestätigen kann der Benutzer nur, was er schon gelesen hat
-        gelesen = lage_text(lage())
         with contextlib.suppress(Problem, OSError):      # Geht es nicht, hat trotzdem der Benutzer das letzte Wort. Was fehlt, stand schon da
             uebernahme()
         if not unklar():
             return
-        if lage_text(lage()) != gelesen:
-            raise Problem(txt("Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."))
+        if unklar_summe() != gelesen:
+            raise neues
         if os.path.exists(alt):
             os.replace(alt, alt + ".uebernommen")
     lage_schreiben("verworfen", dateien.lesen(datei("unklar")))
@@ -1023,7 +1031,7 @@ def herausholen(nr):
 
 def system_ort(s):
     """In das Home des Benutzers kommt davon nichts, denn darin können Passwörter stehen. Er soll aber wissen, wo es liegt"""
-    orte = [f"{ABLAGE}/system/{e['id']}" for e in eintraege(s) if "system" in e["arten"] and not e.get("frueher")]
+    orte = [(f"{FRUEHER}/zurueck/" if e.get("frueher") else f"{ABLAGE}/system/") + e["id"] for e in eintraege(s) if "system" in e["arten"]]
     return "\n" + txt("WLAN-, VPN- und Druckereinstellungen kopiert Restwell nicht in dein Home, weil Passwörter darin stehen können. Ansehen kannst du sie im Terminal mit sudo, sie liegen in: {0}").format(", ".join(orte)) if orte else ""
 
 
@@ -1325,7 +1333,12 @@ def system_hardlinks(text):
 ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen"), "entstanden": txt("bei einem Austausch entstanden"),
        "verworfen": txt("zurückgeholt, aber nicht übernommen")}
 EXPERIMENTELL = txt("⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an "
-                    "mehreren Stellen zugleich benutzt werden (Hardlinks). Sichere vorher und verlass dich nicht allein darauf.")
+                    "mehreren Stellen zugleich benutzt werden (Hardlinks).")
+# Gilt dauerhaft, auch wenn es einmal nicht mehr experimentell ist: Ob ein Programm mit älteren Einstellungen zurechtkommt, kann Restwell nicht wissen
+ABBILD = txt("⚠️ Benutze es nur, wenn du zusätzlich ein aktuelles und geprüftes Abbild deines ganzen Systems hast (Image), samt deiner Daten. Das ist eine vollständige Kopie der Platte, zum Beispiel mit Clonezilla. "
+             "Eine Sicherung mit Restwell ist kein solches Abbild. Der Grund: Zurückdrehen greift in die Einstellungen von Programmen und System ein. Ob ein Programm, vor allem eine neuere Version, mit älteren Einstellungen "
+             "zurechtkommt, lässt sich nie ganz sicher sagen.")
+VORHER_LESEN = EXPERIMENTELL + "\n\n" + ABBILD
 
 
 def einmalig_warnung():
@@ -1611,7 +1624,7 @@ def fragen(ziel):
             if all(x.isdigit() and 1 <= int(x) <= bis for x in t):
                 return [int(x) - 1 for x in dict.fromkeys(t)]
     heim = os.path.expanduser("~")
-    print(EXPERIMENTELL + "\n")
+    print(VORHER_LESEN + "\n")
     alle = json.loads(hol("zurueckdrehen-liste", ziel) or "[]")
     quelle = "cloud" if ziel == "cloud" else "home"
     st = sorted((s for s in alle if quelle in (s.get("tags") or [])), key=zeitpunkt, reverse=True)[:60]
@@ -1722,7 +1735,7 @@ def fragen_wechsel(nr):
     print(", ".join(e["namen"]) + "\n" + eintrag_text(e)[0])
     if sperrgrund(e):
         sys.exit(sperrgrund(e))
-    print("\n" + EXPERIMENTELL)
+    print("\n" + VORHER_LESEN)
     liste, doppelt = aenderungen(e), hardlinks(e)
     while True:
         if doppelt:
@@ -1778,10 +1791,11 @@ def fragen_reparatur():
 def fragen_bestaetigen():
     if not unklar():
         sys.exit(txt("Es gibt nichts zu bestätigen."))
+    gelesen = unklar_summe()
     print(lage_text(lage()) + "\n\n" + bestaetigen_frage())
     if input(txt("Zum Bestätigen „ja“ eingeben, leer = abbrechen:") + " ").strip().lower() != txt("ja"):
         sys.exit(txt("Nichts geändert."))
-    sys.exit(subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-inordnung"], check=False).returncode)
+    sys.exit(subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-inordnung", gelesen], check=False).returncode)
 
 
 REPARATUR_WAHL = (txt("Noch einmal versuchen, alles wie vorher zu machen (empfohlen)"),
@@ -1845,7 +1859,7 @@ def main():
         elif was == "nochmal":
             nochmal()
         elif was == "bestaetigen":
-            bestaetigen()
+            bestaetigen(*rest[:1] or [""])
         elif was == "inordnung":
             fragen_bestaetigen()
         elif was == "reparieren":

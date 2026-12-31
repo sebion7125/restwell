@@ -80,7 +80,7 @@ P
   klemmt) cp -p $LIB/austausch.py /root/echt.py; sed -i -E 's/^    def (vergleichen|zuruecktauschen)\(self, b\):$/&\n        raise Problem("klemmt")/' $LIB/austausch.py; grep -c 'Problem("klemmt")' $LIB/austausch.py; sync ;;
   reparieren) $V zurueckdrehen-reparatur "${2:-}" ;;
   unklar) echo '{}' > /etc/sicherung-ablage/unklar; $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $?"; systemctl start sicherung-taeglich
-    echo "unvollständig: $($R snapshots --latest 1 --json --tag home,unvollstaendig,zurueckdrehen-unfertig | grep -c '"id"')"; $V zurueckdrehen-inordnung; ls /etc/sicherung-ablage/unklar 2>&1 ;;
+    echo "unvollständig: $($R snapshots --latest 1 --json --tag home,unvollstaendig,zurueckdrehen-unfertig | grep -c '"id"')"; $V zurueckdrehen-inordnung falsch 2>&1 | head -c 300; $V zurueckdrehen-inordnung "$(python3 -c "import sys; sys.path.insert(0, '$LIB'); import zurueckdrehen as z; print(z.unklar_summe())")"; ls /etc/sicherung-ablage/unklar 2>&1 ;;
   offen) ls /etc/sicherung-ablage | grep -xE 'unfertig|reparatur|wartet' || echo "nichts offen" ;;
   wiederholen) $V zurueckdrehen-nochmal ;;
   sichernoffen) systemctl start sicherung-taeglich; $R snapshots --tag home,unvollstaendig,zurueckdrehen-unfertig 2>&1 | tail -n 1 ;;

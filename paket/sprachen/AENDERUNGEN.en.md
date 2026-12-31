@@ -4,8 +4,9 @@ The headings stay German, the updater reads them. They are translated when shown
 
 ## Fassung 19 (Testversion 33)
 In this test version you can turn back settings again, which means returning the desktop and programs to the state of an earlier day. The feature was
-locked in test version 32 and has been rebuilt from scratch. **It is still experimental: make a backup first and do not rely on it alone.** Restwell
-tells you exactly that before you use it.
+locked in test version 32 and has been rebuilt from scratch. **It is still experimental. Only use it if you also have a
+current, verified image of your whole system (for example made with Clonezilla).** Restwell recommends this permanently, because it is never completely
+certain that a program can handle older settings. Backing up and restoring files are not affected by this.
 - New: When you turn back a program or the desktop, exactly the backed-up state applies afterwards. What was added later is no longer active
 - New: The state from before goes completely into a protected storage area that no program can reach. It stays there until you delete it. Until
   now it disappeared the next time you turned something back. Under “Restore” the button “Storage area” shows what is in it. You can put it back

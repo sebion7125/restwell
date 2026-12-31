@@ -2,8 +2,9 @@
 
 ## Fassung 19 (Testversion 33)
 In dieser Testversion kannst du wieder Einstellungen zurückdrehen, also Desktop und Programme auf den Stand eines früheren Tages bringen. Die
-Funktion war in Testversion 32 gesperrt und ist von Grund auf neu gebaut. **Sie ist noch experimentell: Sichere vorher und verlass dich nicht allein darauf.**
-Genau das sagt Restwell auch, bevor du sie benutzt.
+Funktion war in Testversion 32 gesperrt und ist von Grund auf neu gebaut. **Sie ist noch experimentell. Benutze sie nur, wenn du
+zusätzlich ein aktuelles, geprüftes Abbild deines ganzen Systems hast (Image, zum Beispiel mit Clonezilla).** Das empfiehlt Restwell dauerhaft, denn ob
+ein Programm mit älteren Einstellungen zurechtkommt, lässt sich nie ganz sicher sagen. Das Sichern und das Zurückholen von Dateien betrifft das nicht.
 - Neu: Drehst du ein Programm oder den Desktop zurück, gilt danach genau der gesicherte Zustand. Was erst später dazukam, ist nicht mehr aktiv
 - Neu: Der Zustand von vorher kommt vollständig in eine geschützte Ablage, an die kein Programm herankommt. Dort bleibt er, bis du ihn löschst.
   Bisher verschwand er beim nächsten Zurückdrehen. Unter „Zurückholen“ zeigt der Knopf „Ablage“, was darin liegt. Du kannst es wieder

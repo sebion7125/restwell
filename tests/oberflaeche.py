@@ -275,10 +275,11 @@ with open(T + "/ablage/unklar", "w", encoding="utf-8") as g:
     g.write("{}")
 f.zurueck.lage_zeigen()
 pruefe("Unklarer Zustand: ein Knopf zum Bestätigen, kein Rückgängig", f.zurueck.nochmal.text() == "Einstellungen sind in Ordnung ..." and not f.zurueck.nochmal.isHidden() and f.zurueck.zurueck_weg.isHidden())
-for knopf, soll_ruf in (("", []), ("Ja, alles", [("zurueckdrehen-inordnung",)])):
+for knopf, soll_ruf in (("", []), ("Ja, alles", [("zurueckdrehen-inordnung", f.zurueck.gelesen)])):
     gerufen.clear()
     druecken(knopf)
     f.zurueck.nochmal_versuchen()
+    pruefe("Die gelesene Meldung geht mit", len(f.zurueck.gelesen) == 16)
     pruefe(f"Bestätigen, Knopf {knopf!r}: {gerufen}", gerufen == soll_ruf)
 os.unlink(T + "/ablage/unklar")
 oberflaeche.skript, oberflaeche.QMessageBox.information = echt, ja

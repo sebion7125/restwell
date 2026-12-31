@@ -538,8 +538,8 @@ def ablauf():
             gleich("Bis zur Bestätigung geht nichts anderes, und der Dienst weiß es", ("bestätigen" in str(still(z.wechseln, "1", "")[1]), "bestätigen" in str(holen()), z.unklar(), dienst_fragen()), (True, True, True, "gesperrt offen"))
             neustart()
             gleich("Auch ein Neustart ändert daran nichts", (z.unklar(), aktiv()), (True, davor))
-            still(z.bestaetigen)
-            gleich("Danach ist alles wieder gewöhnlich", (z.unklar(), dienst_fragen(), z.lage_text(z.lage()), still(z.bestaetigen)[1] != 0), (False, "erlaubt gut", "", True))
+            still(z.bestaetigen, z.unklar_summe())
+            gleich("Danach ist alles wieder gewöhnlich", (z.unklar(), dienst_fragen(), z.lage_text(z.lage()), still(z.bestaetigen, z.unklar_summe())[1] != 0), (False, "erlaubt gut", "", True))
             gleich(f"Nicht eindeutig ({art}): nur herausholen, beide Fassungen", ("herausholen" in str(still(z.wechseln, "1", "")[1]), aktiv()[1], any(k.startswith("Zurückgedreht") for k in da),
                    any(k.startswith("Von vor") for k in da)), (True, davor[1], True, art != "system"))
         elif soll:
@@ -596,14 +596,21 @@ def ablauf():
         neustart()
         gleich(f"und der nächste Start holt sie nach ({k})", (os.path.exists(z.FRUEHER + "/zurueck-stand.json"), [s["lage"] for s in z.register()], dienst_fragen(), "nicht ganz fertig" in z.lage_text(z.lage()), aktiv()),
                (False, ["verfallen"], "gesperrt offen", True, davor))
-        gleich("Erst die Bestätigung gibt frei", (still(z.bestaetigen)[1], dienst_fragen()), (0, "erlaubt gut"))
+        gleich("Erst die Bestätigung gibt frei", (still(z.bestaetigen, z.unklar_summe())[1], dienst_fragen()), (0, "erlaubt gut"))
         k += 1
     gleich("Es gab mehrere Stellen", k > 5, True)
     # Bestätigen, bevor beide Fassungen in der Ablage liegen, gilt noch nicht
     frueher()
     mit_stopp(z.uebernahme, 3)
-    gleich("Zu früh bestätigt", ("weiß jetzt mehr" in str(still(z.bestaetigen)[1]), dienst_fragen()), (True, "gesperrt offen"))
-    gleich("Danach gilt es", (still(z.bestaetigen)[1], dienst_fragen()), (0, "erlaubt gut"))
+    gleich("Zu früh bestätigt", ("weiß jetzt mehr" in str(still(z.bestaetigen, z.unklar_summe())[1]), dienst_fragen()), (True, "gesperrt offen"))
+    gleich("Danach gilt es", (still(z.bestaetigen, z.unklar_summe())[1], dienst_fragen()), (0, "erlaubt gut"))
+    # Zwischen Lesen und Bestätigen kam ein anderer Start dazwischen: Die alte Bestätigung gilt nicht
+    frueher()
+    mit_stopp(z.uebernahme, 3)
+    alte = z.unklar_summe()
+    neustart()
+    gleich("Bestätigt wird nur, was gelesen wurde", ("weiß jetzt mehr" in str(still(z.bestaetigen, alte)[1]), "weiß jetzt mehr" in str(still(z.bestaetigen, "")[1]), dienst_fragen()), (True, True, "gesperrt offen"))
+    gleich("Neu gelesen gilt es", (still(z.bestaetigen, z.unklar_summe())[1], dienst_fragen()), (0, "erlaubt gut"))
     # Unlesbar: nichts wird gelöscht, der Start geht weiter, und der Benutzer kann es trotzdem abschließen
     for kaputt in "{", "{}", '{"namen": ["Kate"], "stand": "1.1.", "zeit": 1, "richtung": "vor"}':
         frueher()
@@ -611,7 +618,7 @@ def ablauf():
         with contextlib.redirect_stderr(io.StringIO()):
             neustart()
         gleich(f"Unlesbar ({kaputt}): geschützt und genannt", (dienst_fragen(), "findet nicht alles" in z.lage_text(z.lage()), "ältere" in z.bestaetigen_frage()), ("gesperrt offen", True, True))
-        gleich("Der Benutzer hat das letzte Wort", (still(z.bestaetigen)[1], dienst_fragen()), (0, "erlaubt gut"))
+        gleich("Der Benutzer hat das letzte Wort", (still(z.bestaetigen, z.unklar_summe())[1], dienst_fragen()), (0, "erlaubt gut"))
 
     # Ein Teil von damals fehlt. Dann ist nichts bewiesen, auch wenn der andere fertig aussieht. Taucht er auf, zählt er wieder
     for fehlt, kommt in (("system", False), ("system", True), ("home", False), ("alles", False), ("alles", True)):
@@ -633,6 +640,8 @@ def ablauf():
             neustart()
             gleich(f"Es fehlt {fehlt}: nichts gilt als fertig, und Restwell sagt, was fehlt", (dienst_fragen(), all(o in z.lage_text(z.lage()) for o in weg), "findet nicht alles" in z.lage_text(z.lage()), "älteren Sicherung" in z.bestaetigen_frage()), ("gesperrt offen", True, True, True))
             gleich("In der Ablage steht nur, was da ist", [(s["lage"], s["wechsel"][0]["arten"]) for s in z.register()], [] if fehlt == "alles" else [("verfallen", ["home" if fehlt == "system" else "system"])])
+        if fehlt == "home":
+            gleich("Restwell sagt, wo der Systemteil von damals liegt", (f"{z.FRUEHER}/zurueck/{nr}" in z.sperrgrund(z.register()[0]), f"{z.FRUEHER}/zurueck/{nr}" in str(still(z.herausholen, "1")[1])), (True, True))
         if fehlt == "system":
             gleich("und lässt sich herausholen", "heute" in bild(still(z.herausholen, "1")[0].strip()).values(), True)
         if kommt:
@@ -645,7 +654,7 @@ def ablauf():
             neustart()
             gleich("und lässt sich rückgängig machen", aktiv(), (VORHER, "drucker heute"))
         else:
-            gleich("Erst die Bestätigung gibt frei", (still(z.bestaetigen)[1], dienst_fragen(), os.path.exists(z.FRUEHER + "/zurueck-stand.json")), (0, "erlaubt gut", False))
+            gleich("Erst die Bestätigung gibt frei", (still(z.bestaetigen, z.unklar_summe())[1], dienst_fragen(), os.path.exists(z.FRUEHER + "/zurueck-stand.json")), (0, "erlaubt gut", False))
 
     # Ein zurückgenommenes Ziel kommt vollständig heraus, auch wenn es niemand geändert hat. Im Archiv kann es längst gelöscht sein
     neu_anfangen()
