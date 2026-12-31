@@ -79,6 +79,7 @@ P
   haengt) cp -p $LIB/austausch.py /root/echt.py; sed -i 's/^    def tauschen(self, b):$/&\n        time.sleep(1000)/' $LIB/austausch.py; grep -c 'time.sleep(1000)' $LIB/austausch.py; sync ;;
   klemmt) cp -p $LIB/austausch.py /root/echt.py; sed -i -E 's/^    def (vergleichen|zuruecktauschen)\(self, b\):$/&\n        raise Problem("klemmt")/' $LIB/austausch.py; grep -c 'Problem("klemmt")' $LIB/austausch.py; sync ;;
   reparieren) $V zurueckdrehen-reparatur "${2:-}" ;;
+  offen) ls /etc/sicherung-ablage | grep -xE 'unfertig|reparatur|wartet' || echo "nichts offen" ;;
   wiederholen) $V zurueckdrehen-nochmal ;;
   sichernoffen) systemctl start sicherung-taeglich; $R snapshots --tag home,unvollstaendig,zurueckdrehen-unfertig 2>&1 | tail -n 1 ;;
   mount) als 'mkdir -p Dokumente/anderswo; echo brief > Dokumente/anderswo/b'; mount --bind "$H/Dokumente/anderswo" "$H/.config/kate"; $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $?"; umount "$H/.config/kate"; cat "$H/Dokumente/anderswo/b" ;;
@@ -165,9 +166,12 @@ soll "hängt: nichts kaputt" "$(t stand)" "$DAMALS"; t echt; soll "noch einmal v
 # Austausch und Rückweg klemmen beide: Reparatur, auf beiden Wegen
 for womit in "" kopie; do
   soll "vor der Reparatur: vormerken" "$(t holen)" "Bereit. "; soll "klemmt" "$(t klemmt)" 2; neustart; soll "Anmeldung kommt trotzdem" "$(t anmeldung)" "active offen"; soll "Reparatur nötig" "$(t lage)" "Reparatur nötig"
+  if [ "$womit" = kopie ]; then      # Auch der Reparaturversuch scheitert, danach muss trotzdem der Zustand von ganz am Anfang kommen
+    soll "Reparaturversuch vormerken" "$(t reparieren kopie)" "Vorgemerkt. Repariert"; neustart; soll "Reparaturversuch gescheitert: weiter Reparatur nötig" "$(t lage)" "Reparatur nötig"
+  fi
   t echt; soll "bis dahin ist anderes gesperrt" "$(t nochmal)" "noch eine Reparatur nötig"; a="$(t sichernoffen)"; soll "Sicherung ist gekennzeichnet" "$a" " snapshots"; echo "        $a"
   soll "Reparatur vormerken ${womit:-nochmal}" "$(t reparieren $womit)" "Vorgemerkt. Repariert"; neustart; soll "repariert: alles wie vorher" "$(t stand)" "$HEUTE"; soll "repariert: Meldung" "$(t lage)" "Repariert"
-  t vor > /dev/null
+  soll "repariert: nichts mehr offen" "$(t offen)" "nichts offen"; t vor > /dev/null
 done
 soll "neuer Plan" "$(t holen; t verwerfen)" "Verworfen."; a="$(t mount)"; soll "Laufwerk im betroffenen Ordner: abgelehnt" "$a" "rc 1"; soll "mit diesem Grund" "$a" "Laufwerk"; soll "Laufwerk unberührt" "$a" brief
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
