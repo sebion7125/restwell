@@ -77,7 +77,9 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
 - Der Stand danach (`a6be9cf` im öffentlichen Repo) lief vollständig auf allen sechs Systemen, je 201 bis 203 Prüfpunkte ohne Fehler, samt
   Warten auf eine wirklich gesperrte Paketverwaltung unter Ubuntu und Debian. Der nächste (`42b5496`) ebenso auf Fedora 44 und Ubuntu 26.04
 - Danach fand ein Review ohne Vorwissen acht weitere Fehler, zwei davon beim gewöhnlichen Sichern (fehlende Container, Systemteil gemischt nach einem
-  Abbruch). **Diese Korrekturen sind bisher nur nachgestellt und gezielt in einer VM geprüft**
+  Abbruch). Ein gezielter Lauf auf Fedora 44 bestand mit 136 Punkten und einem Fehler: Beim Zurückdrehen aus dem Archiv ging die Dateigruppe verloren
+- Ein zweites unabhängiges Review fand weitere Fehler: Aufräumen löschte Stände anderer Rechner, Laufwerke im Home fehlten ohne Hinweis, die Sicherung vor dem
+  Rückgängigmachen wurde verdrängt. **Diese Korrekturen und die der Dateigruppe sind bisher nur nachgestellt, mit echtem restic, aber in keiner VM**
 - Vorher fanden vier weitere Reviews und drei Fassungen eines neuen Tests noch 24 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
   Abschließen, Programme mit lange offenen Dateien, abgebrochene Austausche von Testversion 31, beschädigte Kopien. Alle Abläufe liefen mit dem Stand nach
   dem ersten dieser Reviews auf Fedora 44 und Ubuntu 26.04 ohne Fehler

@@ -105,6 +105,10 @@ msgid "Kurzer Name dafür"
 msgstr "Short name for it"
 
 #: assistent.py
+msgid "Mitsichern?"
+msgstr "Back it up too?"
+
+#: assistent.py
 msgid "Welche?"
 msgstr "Which one?"
 
@@ -259,6 +263,10 @@ msgstr "⚠️ This is NOT the fingerprint published by Hetzner. Please only con
 #: assistent.py
 msgid "Stimmt er mit dem überein, den dein Anbieter nennt oder der auf dem Server angezeigt wird?"
 msgstr "Does it match the one your provider states or the one shown on the server?"
+
+#: assistent.py
+msgid "{0} liegt in deinem Home, ist aber ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk). Von selbst wird es nicht gesichert."
+msgstr "{0} is inside your home folder, but it is a separate drive or a separate area (Btrfs subvolume). It is not backed up automatically."
 
 #: assistent.py
 msgid "Ordner"
@@ -693,6 +701,10 @@ msgid "Das System meldet einen Fehler: {0}"
 msgstr "The system reports an error: {0}"
 
 #: dateien.py
+msgid "{0} hat ein Sonderrecht (setuid oder setgid), das Restwell beim Neustart nicht wiederherstellen darf. Restwell dreht deshalb nichts zurück. Brauchst du es nicht, entferne es im Terminal mit: chmod u-s,g-s '{0}'. Hat es nur die alte Fassung aus der Sicherung, wähle dieses Programm ab."
+msgstr "{0} has a special permission (setuid or setgid) that Restwell is not allowed to restore during a restart. Restwell therefore does not roll anything back. If you do not need it, remove it in a terminal with: chmod u-s,g-s '{0}'. If only the old version from the backup has it, deselect this program."
+
+#: dateien.py
 msgid "{0} lässt sich nicht lesen. Prüfe die Zugriffsrechte und versuche es noch einmal."
 msgstr "{0} cannot be read. Check the access rights and try again."
 
@@ -1109,6 +1121,10 @@ msgid "Entfernen"
 msgstr "Remove"
 
 #: einrichtung.py
+msgid "Alle davon hinzufügen"
+msgstr "Add all of them"
+
+#: einrichtung.py
 msgid "Welcher Ordner soll gesichert werden?"
 msgstr "Which folder should be backed up?"
 
@@ -1299,6 +1315,10 @@ msgstr "Volume at {0}, {1} free\nUse it as it is (works for VeraCrypt too)."
 #: einrichtung.py
 msgid "Der Server antwortet nicht."
 msgstr "The server does not answer."
+
+#: einrichtung.py
+msgid "⚠️ Diese Ordner in deinem Home sind eigene Laufwerke oder abgetrennte Bereiche (Btrfs-Unterlaufwerke). Sie werden nur gesichert, wenn du sie hier hinzufügst: {0}"
+msgstr "⚠️ These folders in your home folder are separate drives or separate areas (Btrfs subvolumes). They are only backed up if you add them here: {0}"
 
 #: einrichtung.py
 msgid "Darauf ist jetzt: {0}"
@@ -1835,6 +1855,10 @@ msgstr "Turn back settings"
 #: oberflaeche.py
 msgid "Bitte vorher ansehen"
 msgstr "Please look at this first"
+
+#: oberflaeche.py
+msgid "Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Den Fortschritt zeigt die Übersicht."
+msgstr "Backing up your current state first. Depending on the amount of data, this takes a few minutes to several hours. The overview shows the progress."
 
 #: oberflaeche.py
 msgid "Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."
@@ -2497,6 +2521,18 @@ msgid "Trotzdem weiter"
 msgstr "Continue anyway"
 
 #: oberflaeche.py
+msgid "Zuerst sichern?"
+msgstr "Back up first?"
+
+#: oberflaeche.py
+msgid "Der jetzige Zustand kommt in die Ablage. Eine Sicherung ist sie nicht. Sichere ihn deshalb am besten zuerst."
+msgstr "The current state goes into the storage area. That is not a backup. So it is best to back it up first."
+
+#: oberflaeche.py
+msgid "Ohne Sicherung weiter"
+msgstr "Continue without backup"
+
+#: oberflaeche.py
 msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
 msgstr "Ready. The settings are swapped at the next restart, before you log in."
 
@@ -2969,14 +3005,6 @@ msgid "Die Sicherung hat nicht geklappt. Es wurde nichts geändert."
 msgstr "The backup did not work. Nothing was changed."
 
 #: oberflaeche.py
-msgid "Gesichert"
-msgstr "Backed up"
-
-#: oberflaeche.py
-msgid "Gesichert. Was von der Sicherung ausgeschlossen ist, liegt danach nur in der Ablage."
-msgstr "Backed up. Anything excluded from the backup will only be in the storage area afterwards."
-
-#: oberflaeche.py
 msgid "Vorgemerkt"
 msgstr "Scheduled"
 
@@ -2987,6 +3015,10 @@ msgstr "To the snapshot of {0}. Your documents and pictures stay as they are. Th
 #: oberflaeche.py
 msgid "Warum"
 msgstr "Why"
+
+#: oberflaeche.py
+msgid "Gerade ist deine externe Platte zum Ansehen geöffnet. Zum Sichern brich hier ab, schließe das Archiv und klicke in der Übersicht bei der Platte auf „Jetzt sichern“."
+msgstr "Your external drive is currently open for viewing. To back up, cancel here, close the archive and click “Back up now” next to the drive in the overview."
 
 #: oberflaeche.py
 msgid "Nicht alles hat geklappt"
@@ -3717,6 +3749,10 @@ msgid "⚠️ Benutze es nur, wenn du zusätzlich ein aktuelles und geprüftes A
 msgstr "⚠️ Only use it if you also have a current and verified image of your whole system, including your data. That is a complete copy of the drive, for example made with Clonezilla. A backup with Restwell is not such an image. The reason: turning back changes the settings of programs and the system. Whether a program, especially a newer version, can handle older settings is never completely certain."
 
 #: zurueckdrehen.py
+msgid "⚠️ Das gab es damals noch nicht. Es bleibt trotzdem, wie es heute ist, weil auch Daten darin liegen können. Das Programm bekommt also alte Einstellungen und neue Daten:"
+msgstr "⚠️ This did not exist back then. It still stays as it is today, because it may also contain data. So the program gets old settings and new data:"
+
+#: zurueckdrehen.py
 msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand."
 msgstr "⚠️ This snapshot is incomplete, for example because the backup was interrupted. Some settings may be missing afterwards. Another snapshot is a better choice."
 
@@ -3801,6 +3837,10 @@ msgid "Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zur
 msgstr "Restwell knows more now than it did a moment ago. Please read the message under “Restore” again, take a look and then confirm once more."
 
 #: zurueckdrehen.py
+msgid "Restwell konnte nicht nachsehen, ob seit dem Vormerken neue Einstellungen dazukamen."
+msgstr "Restwell could not check whether new settings were added since the change was scheduled."
+
+#: zurueckdrehen.py
 msgid "Dieser Eintrag ist nur halb gelöscht. Lösche ihn noch einmal."
 msgstr "This entry is only half deleted. Delete it once more."
 
@@ -3811,6 +3851,10 @@ msgstr "A repair is needed here first. You can still take out a copy."
 #: zurueckdrehen.py
 msgid "Diese Dateien haben an einem anderen Ort noch einen zweiten Namen (Hardlinks). Bisher wirkt jede Änderung an beiden Stellen. Beim Zurückdrehen löst Restwell diese Verbindung: Der andere Ort behält den heutigen Inhalt, und Änderungen kommen dort nicht mehr an. Programme, die beide Stellen nutzen, können sich dadurch anders verhalten:"
 msgstr "These files have a second name in another place (hard links). Until now, every change applies in both places. When turning back, Restwell separates them: the other place keeps today's content, and changes no longer reach it. Programs that use both places may therefore behave differently:"
+
+#: zurueckdrehen.py
+msgid "Gesichert"
+msgstr "Backed up"
 
 #: zurueckdrehen.py
 msgid "Welcher Stand? Nummer:"
@@ -3827,6 +3871,14 @@ msgstr "What should be turned back? Numbers separated by spaces, empty = cancel:
 #: zurueckdrehen.py
 msgid "Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."
 msgstr "The files are fetched now and swapped at the next restart, before login. The current state goes to the storage area and stays there until you delete it."
+
+#: zurueckdrehen.py
+msgid "Eine Sicherung ist die Ablage nicht. Sichere den jetzigen Zustand deshalb am besten zuerst."
+msgstr "The storage area is not a backup. So it is best to back up the current state first."
+
+#: zurueckdrehen.py
+msgid "Jetzt zuerst sichern?"
+msgstr "Back up first now?"
 
 #: zurueckdrehen.py
 msgid "Diesen Eintrag gibt es in der Ablage nicht."
@@ -3889,8 +3941,8 @@ msgid "Im Home ist dafür nicht genug Platz frei."
 msgstr "There is not enough free space in your home for this."
 
 #: zurueckdrehen.py
-msgid "Wie von dir gewählt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt."
-msgstr "As you chose, files missing in the backup were kept as they were. So old and new are mixed."
+msgid "Wie vorher angezeigt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt."
+msgstr "As shown beforehand, files that are missing from the backup were left as they are today. So old and new are mixed."
 
 #: zurueckdrehen.py
 msgid "Nicht vollständig gelöscht"
@@ -3929,6 +3981,22 @@ msgid "⚠️ Achtung: Gemeinsam genutzte Dateien erkannt"
 msgstr "⚠️ Warning: shared files found"
 
 #: zurueckdrehen.py
+msgid "WLAN-, VPN- und Druckereinstellungen sammelt Restwell nur einmal am Tag ein. Was du daran heute geändert hast, ist vielleicht noch nicht dabei."
+msgstr "Restwell collects Wi-Fi, VPN and printer settings only once a day. What you changed there today may not be included yet."
+
+#: zurueckdrehen.py
+msgid "Nicht bestätigt"
+msgstr "Not confirmed"
+
+#: zurueckdrehen.py
+msgid "Nicht alles gesichert"
+msgstr "Not everything is backed up"
+
+#: zurueckdrehen.py
+msgid "Gesichert. Deine jetzigen Einstellungen sind vollständig in der neuen Sicherung."
+msgstr "Backed up. Your current settings are completely contained in the new backup."
+
+#: zurueckdrehen.py
 msgid "Hier gibt es noch keinen Stand von deinem Home."
 msgstr "There is no snapshot of your home here yet."
 
@@ -3949,10 +4017,6 @@ msgid "Von selbst löscht Restwell dort nichts. Brauchst du den Platz, lösche E
 msgstr "Restwell does not delete anything there by itself. If you need the space, delete entries you no longer need."
 
 #: zurueckdrehen.py
-msgid "Jetzt zuerst sichern?"
-msgstr "Back up first now?"
-
-#: zurueckdrehen.py
 msgid "⚠️ Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Restwell findet nicht alles, was damals beiseitegelegt wurde. Fehlt dir etwas, hole es zuerst aus einer älteren Sicherung, solange es sie noch gibt."
 msgstr "⚠️ Have you checked your settings and, if necessary, put them right by hand? Restwell cannot find everything that was put aside back then. If something is missing, first restore it from an older backup while it still exists."
 
@@ -3967,6 +4031,10 @@ msgstr "A repair is scheduled. It cannot be discarded, please restart."
 #: zurueckdrehen.py
 msgid "Der Rechner ging dreimal währenddessen aus, oder es hat zu lange gedauert."
 msgstr "The computer went off three times during the swap, or it took too long."
+
+#: zurueckdrehen.py
+msgid "Seit dem Vormerken kam etwas dazu, das zu diesen Einstellungen gehört: {0}. Alt und Neu wären sonst gemischt. Verwirf diesen Versuch und drehe noch einmal zurück, dann ist es mit dabei."
+msgstr "Since this was scheduled, something was added that belongs to these settings: {0}. Old and new would otherwise be mixed. Discard this attempt and roll back once more, then it will be included."
 
 #: zurueckdrehen.py
 msgid "An diesem Eintrag ist noch etwas vorgemerkt oder zu reparieren. Bitte schließe das zuerst ab."
@@ -4009,10 +4077,6 @@ msgid "Du kannst es noch einmal versuchen oder verwerfen."
 msgstr "You can try once more or discard it."
 
 #: zurueckdrehen.py
-msgid "Was währenddessen geändert wurde, liegt in der Ablage. Zurückdrehen kannst du jederzeit neu."
-msgstr "What was changed in the meantime is in the storage area. You can turn back settings again at any time."
-
-#: zurueckdrehen.py
 msgid "Das Löschen wurde unterbrochen. Versuche es noch einmal."
 msgstr "Deleting was interrupted. Try once more."
 
@@ -4043,6 +4107,10 @@ msgstr "Restwell found no changes since the last swap. Anything you still change
 #: zurueckdrehen.py
 msgid "⚠️ ACHTUNG, möglicher Datenverlust: Seit dem letzten Austausch hat sich etwas geändert (Dateien und Ordner: {0}). Danach gilt wieder der ältere Zustand, und diese Änderungen sind nicht mehr da, zum Beispiel neue Lesezeichen oder Mails."
 msgstr "⚠️ WARNING, possible data loss: something has changed since the last swap (files and folders: {0}). Afterwards the older state applies again and these changes are gone, for example new bookmarks or mails."
+
+#: zurueckdrehen.py
+msgid "⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Sieh in der Übersicht nach, ob die Sicherung geklappt hat. Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage."
+msgstr "⚠️ Restwell cannot confirm that your current settings are completely backed up. Check in the overview whether the backup worked. If you continue anyway, the current state may afterwards exist only in the storage area."
 
 #: zurueckdrehen.py
 msgid "Rückgängig machen kannst du es in Restwell unter „Zurückholen“."
@@ -4137,6 +4205,10 @@ msgid "⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Ei
 msgstr "⚠️ With an older version of Restwell, a swap of settings was not quite completed. Some old and some new settings may therefore be in use. Both are in the storage area in Restwell under “Restore”. You can take them out from there. Please check and then click “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen). Until then, new backups count as incomplete, and Restwell does not delete any old snapshots: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
+msgid "Was währenddessen geändert wurde, liegt in der Ablage. Zurückdrehen kannst du jederzeit neu."
+msgstr "What was changed in the meantime is in the storage area. You can turn back settings again at any time."
+
+#: zurueckdrehen.py
 msgid "⚠️ Der Zugriffsschutz deines Systems (SELinux) ließ sich dabei nicht für alle Dateien einstellen. Manche Programme kommen deshalb vielleicht nicht an ihre Einstellungen. Beheben kannst du das im Terminal mit: {0}"
 msgstr "⚠️ The access protection of your system (SELinux) could not be set for all files. Some programs may therefore be unable to read their settings. You can fix this in the terminal with: {0}"
 
@@ -4195,6 +4267,10 @@ msgstr "Turning back failed, everything is as it was before: {0} (snapshot of {1
 #: zurueckdrehen.py
 msgid "Das Rückgängigmachen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"
 msgstr "Undoing did not work, everything is as before: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "⚠️ Das ist nicht in der Sicherung, zum Beispiel weil es ausgeschlossen ist oder dein Ziel nur einen Teil deines Homes bekommt. Es liegt danach nur in der Ablage:"
+msgstr "⚠️ This is not in the backup, for example because it is excluded or because your destination only receives part of your home folder. Afterwards it exists only in the storage area:"
 
 #: zurueckdrehen.py
 msgid "Was du zuletzt daran geändert hattest, liegt in Restwell unter „Zurückholen“ in der Ablage."
@@ -4279,6 +4355,10 @@ msgstr "Swapping settings is still scheduled for the next restart. You can cance
 #: deinstallieren.sh
 msgid "Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt"
 msgstr "A swap of settings is not finished yet. Please restart so that Restwell can complete it"
+
+#: deinstallieren.sh
+msgid "Ein Austausch von Einstellungen hat nicht geklappt und wartet noch auf deine Entscheidung. Klicke zuerst unter „Zurückholen“ auf „Verwerfen“ (im Terminal: sicherung.sh zurueckdrehen-verwerfen). Was dabei aufgehoben wurde, bleibt in der Ablage"
+msgstr "A swap of settings did not work and is still waiting for your decision. First click “Discard” under “Restore” (in a terminal: sicherung.sh zurueckdrehen-verwerfen). Anything that was kept in the process stays in the storage area"
 
 #: deinstallieren.sh
 msgid "Es läuft noch ein Auftrag der Sicherung (%s)"
@@ -4541,6 +4621,18 @@ msgid "Zwischenstände bleiben vorerst stehen."
 msgstr "The intermediate snapshots stay for now."
 
 #: dienst.sh
+msgid "ℹ️ Nicht mitgesichert: %s. Das ist ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk), und so etwas sichert Restwell nur, wenn du es auswählst. Soll es mit, klicke in Restwell bei deiner Platte unter „Mehr“ auf „Was wird gesichert? ...“ und dort auf „Eigenen Ordner hinzufügen ...“ (im Terminal: sicherung.sh ordner-neu NAME PFAD, danach sicherung.sh platte-quellen). Soll es nicht mit, trage es in den Einstellungen in die Liste ein, was nicht gesichert wird. Dann verschwindet dieser Hinweis"
+msgstr "ℹ️ Not backed up: %s. This is a separate drive or a separate area (Btrfs subvolume), and Restwell only backs those up if you select them. To include it, click “What is backed up? ...” under “More” next to your drive in Restwell and then “Add a folder of your own ...” (in a terminal: sicherung.sh ordner-neu NAME PATH, then sicherung.sh platte-quellen). To leave it out, add it in the settings to the list of what is not backed up. This note then disappears"
+
+#: dienst.sh
+msgid " und %s weitere"
+msgstr " and %s more"
+
+#: dienst.sh
+msgid "ℹ️ Nicht mitgesichert, weil sehr groß oder ein Sprach- oder Bildmodell: %s. Soll es mit, trage es in den Einstellungen bei den Dateien ein, die trotzdem gesichert werden (Datei /etc/sicherung/trotzdem-sichern.txt). Soll es nicht mit, trage es in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis"
+msgstr "ℹ️ Not backed up because it is very large or a language or image model: %s. To include it, add it in the settings to the files that are backed up anyway (file /etc/sicherung/trotzdem-sichern.txt). To leave it out, add it to /etc/sicherung/system-ausnahmen.txt. This note then disappears"
+
+#: dienst.sh
 msgid "Unbekannte Quelle \"%s\""
 msgstr "Unknown source \"%s\""
 
@@ -4571,6 +4663,10 @@ msgstr "Cleaning up old snapshots"
 #: dienst.sh
 msgid "⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen"
 msgstr "⚠️ The list of snapshots is not completely readable. Old snapshots are therefore not deleted this time. If this persists, please check the whole archive"
+
+#: dienst.sh
+msgid "⚠️ Restwell kann gerade nicht feststellen, welche Sicherungen zu deinen zurückgedrehten Einstellungen gehören. Alte Stände werden deshalb diesmal nicht gelöscht"
+msgstr "⚠️ Restwell currently cannot tell which backups belong to the settings you rolled back. Old snapshots are therefore not deleted this time"
 
 #: dienst.sh
 msgid "Aufräumen alter Stände"
@@ -6601,6 +6697,14 @@ msgid "sudo-Regeln fehlerhaft, bitte sofort mit visudo prüfen"
 msgstr "sudo rules broken, please check with visudo immediately"
 
 #: wiederherstellen.sh
+msgid "Die Sammlung der Systemeinstellungen ist beschädigt. Vielleicht fehlen Dateien aus /usr/local, /opt und /srv"
+msgstr "The collection of system settings is damaged. Files from /usr/local, /opt and /srv may be missing"
+
+#: wiederherstellen.sh
+msgid "Nicht alle eigenen Programme und Dateien aus /usr/local, /opt und /srv kamen zurück, oft weil der Platz nicht reicht. Schaffe Platz und starte dieses Skript noch einmal. Einzelheiten: %s"
+msgstr "Not all of your own programs and files from /usr/local, /opt and /srv were restored, often because there is not enough space. Free up some space and run this script again. Details: %s"
+
+#: wiederherstellen.sh
 msgid "  fstab ergänzt: %s"
 msgstr "  fstab extended: %s"
 
@@ -6731,6 +6835,10 @@ msgstr "Turn your own system services on again?"
 #: wiederherstellen.sh
 msgid "Dienst: %s"
 msgstr "Service: %s"
+
+#: wiederherstellen.sh
+msgid "Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: ~/nicht-gesichert.txt"
+msgstr "These files were too large for the backup or are models and are therefore missing, list: ~/nicht-gesichert.txt"
 
 #: wiederherstellen.sh
 msgid "Modelle neu laden, Liste: ~/modelle-neu-laden.txt"

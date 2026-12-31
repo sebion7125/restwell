@@ -188,6 +188,7 @@ class Teil:
                 pass
             except d.Kopierfehler as x:
                 fehler = x
+            os.sync()      # Schreibt ein Programm über eingeblendeten Speicher (mmap), stellt der Kernel die ctime oft erst jetzt nach
             if self._pruefen() == heute:
                 if fehler:
                     raise fehler
@@ -223,7 +224,7 @@ class Teil:
 
     def sicher_pruefen(self):
         """Vor jeder Verwendung: Ist die geschützte Kopie noch genau so da, wie sie geschrieben wurde? Sonst sähe Verschwundenes so aus, als hätte es das
-        nie gegeben. Die ctime darin kann kein Programm zurückstellen. Die Prüfsummen bemerken auch, was am Kernel vorbei geschieht, etwa eine defekte Platte"""
+        nie gegeben. Die ctime darin kann kein Programm zurückstellen, bei mmap kommt sie aber verspätet. Die Prüfsummen bemerken auch, was am Kernel vorbei geschieht, etwa eine defekte Platte"""
         kopie, summen = d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"), {})
         if not kopie or kopie != self._kopie() or any(self._summe(p, x) != w for p in summen for x, w in summen[p].items()):
             raise Problem(txt("Die geschützte Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Restwell setzt sie deshalb nicht ein. Mit „Herausholen“ bekommst du, was noch da ist."))

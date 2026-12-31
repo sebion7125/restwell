@@ -44,6 +44,28 @@ certain that a program can handle older settings. Backing up and restoring files
 - New: After copying your current settings to the storage area, Restwell reads every file again. If one does not match, nothing is turned back
 - New: If a program changes something during the swap and only the second attempt works, the state from before the first one stays in the storage area too.
   If you take the entry out, it is in the folder “Before an earlier attempt”
+- Important, fixed: If several computers share one archive, each of them also deleted old snapshots of the others during cleanup, even while a ransomware
+  alarm was open there. Now every computer only cleans up its own. If you rename a computer, its earlier snapshots stay
+- Important, fixed: If another drive is mounted inside your home folder, or if it contains a separate area (Btrfs subvolume), it was not backed up to drives,
+  and Restwell did not tell you. Now it names such folders in the message, in the weekly report and in the setup assistant, and explains how to
+  include them
+- Important, fixed: If you backed up your current settings before undoing, the very next backup on the same day could already replace that backup. Now it
+  stays as long as the entry is in the storage area
+- Fixed: Afterwards it always said “Backed up”, even if the destination does not receive your settings at all, for example because only documents go to the
+  cloud. Now Restwell tells you what is missing
+- New: Restwell now also offers to back up the current state before you turn settings back
+- Fixed: If a new settings file of a program was added after the day of the backup, it silently stayed in effect when you turned that program back. Now it goes to
+  the storage area too. If it also contains data, it stays, and Restwell tells you beforehand. If something new appears only between scheduling and the
+  restart, Restwell swaps nothing and names it
+- Fixed: If a file belonged to a group other than your own, this was lost when turning settings back. Files with certain special permissions (setuid,
+  setgid) are now refused right away instead of only after the restart
+- Fixed: Very large files and models outside your home folder, for example in `/opt`, were missing from the backup without Restwell saying so. Now they are listed in
+  the message and in the weekly report, and after a restore in the list of what is still to be done
+- Fixed: If your own programs from `/usr/local`, `/opt` or `/srv` were not completely restored, for example because there was not enough space, you did not
+  notice. Now it is in the list of what is still to be done
+- Fixed: If someone had left a link on your external drive in place of the enclosed instructions, Restwell could overwrite files elsewhere on your computer
+  when you plugged the drive in. Now it replaces the link itself
+- Fixed: If turning settings back had failed and was not yet discarded, removing Restwell could delete part of it. Now Restwell asks you to decide first
 - New: If the Wi-Fi, VPN and printer settings from the chosen time were only backed up incompletely, Restwell uses the nearest complete ones. If there are
   none, it asks you first
 - Fixed: If the chosen snapshot was incomplete, Restwell did not say so. Now it warns you

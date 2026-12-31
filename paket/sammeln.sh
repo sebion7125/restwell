@@ -143,13 +143,20 @@ done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
 elif hat rpm; then rpm -qa --list; fi | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
-python3 - "$T" <<'PY'
+python3 - "$T" "$L/zu-gross-oder-modell" <<'PY'
 import sys
 t = sys.argv[1]
 pakete = set(open(t + "/aus-paketen", "rb").read().splitlines())
 alle = open(t + "/alle.liste", "rb").read().split(b"\0")
 with open(t + "/dateien.liste", "wb") as f:
     f.write(b"".join(p + b"\0" for p in alle if p and p not in pakete))
+# Was zu groß war: Auch hier bringt das Paket seine Dateien selbst wieder mit
+name = sys.argv[2]
+gross = [z for z in open(name, "rb").read().splitlines() if z.partition(b"\t")[2] not in pakete]
+with open(name, "wb") as f:
+    f.write(b"".join(z + b"\n" for z in gross))
+with open(t + "/zu-gross", "wb") as f:
+    f.write(b"".join(b"/" + z.partition(b"\t")[2] + b"\n" for z in gross))
 PY
 tar --create --file "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs \
   --files-from "$T/dateien.liste" 2>"$T/tar.log"
@@ -188,6 +195,7 @@ for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverände
   if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
   elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
+if [ -s "$T/zu-gross" ]; then cp "$T/zu-gross" "$NEU/zu-gross" || exit 1; fi      # nennt der Dienst
 if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi
 date '+%F %T' > "$NEU/stand" || exit 1
 sync -f "$NEU" || exit 1

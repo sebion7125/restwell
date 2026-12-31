@@ -155,9 +155,11 @@ pruefe(f"Zurückdrehen: Plan {p}", (p["pfade"], p["weg"], p["system"]) == ([".co
 def druecken(wahl, name=""):
     """Im nächsten Fenster vom Typ Liste den Knopf mit dieser Beschriftung drücken, leer = schließen. Hinterlässt dessen Texte in gesehen"""
     def tun():
-        k = next((w for w in oberflaeche.QApplication.topLevelWidgets() if isinstance(w, oberflaeche.Liste) and w.isVisible()), None)
+        # Ein gerade beantwortetes Fenster kann noch kurz da sein, das ist nicht gemeint
+        k = next((w for w in oberflaeche.QApplication.topLevelWidgets() if isinstance(w, oberflaeche.Liste) and w.isVisible() and not w.property("beantwortet")), None)
         if not k:
             return oberflaeche.QTimer.singleShot(20, tun)
+        k.setProperty("beantwortet", True)
         gesehen[:] = [w.text() for w in k.findChildren(oberflaeche.QLabel)] + [i.text(0) for b in k.findChildren(oberflaeche.QTreeWidget) for i in (b.topLevelItem(n) for n in range(b.topLevelItemCount()))]
         vorgabe[:] = [b.text() for b in k.findChildren(oberflaeche.QPushButton) if b.isDefault()]
         if name:
@@ -235,6 +237,22 @@ druecken("Ohne Sicherung")
 oberflaeche.QTimer.singleShot(300, lambda: druecken(""))
 f.zurueck.zurueck_aendern()
 pruefe(f"Geändertes am Systemteil wird genannt: {gesehen}", {"/etc/cups/printers.conf", "/etc/cups/ppd"} <= set(gesehen) and any("Hardlinks" in x for x in gesehen) and len(gerufen) == 1)
+# Vor dem ersten Zurückdrehen wird ebenfalls eine Sicherung angeboten. „Gesichert“ steht nur da, wenn es stimmt
+gerufen.clear()
+gesagt = []
+oberflaeche.QMessageBox.information = lambda *a: gesagt.append(a[1])
+for wahl_, soll in (("Zuerst sichern", ["zurueckdrehen-sichern", "zurueckdrehen-holen"]), ("Ohne Sicherung", ["zurueckdrehen-holen"]), ("Abbrechen", [])):
+    d = oberflaeche.Zurueckdrehen(f.zurueck, [{"id": "prog:x", "name": "X", "art": "einstellungen", "pfade": [".config/gibtsnicht"], "weg": [], "bleibt": [], "groesse": 1}],
+                                  {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "", "cloud", False, [".config/gibtsnicht"], {"ausschluss.txt": [], "container.txt": []})
+    d.eintraege[0][0].setCheckState(0, oberflaeche.Qt.CheckState.Checked)
+    oberflaeche.skript = Antwort()
+    gerufen.clear()
+    gesagt.clear()
+    druecken(wahl_)
+    d.holen()
+    pruefe(f"Vor dem Zurückdrehen, {wahl_}: {[a[0] for a in gerufen]} {gesagt[:1]}", [a[0] for a in gerufen] == soll and vorgabe == ["Abbrechen"] and (wahl_ != "Zuerst sichern" or gesagt[0] == "Nicht bestätigt"))
+    d.close()
+oberflaeche.QMessageBox.information = lambda *a: None
 gerufen.clear()
 d = oberflaeche.Zurueckdrehen(f.zurueck, grup, {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "d" * 64, "cloud")
 oberflaeche.skript = Antwort(4, "Achtung: Hardlinks\n    /etc/cups/ppd\n")
@@ -265,7 +283,8 @@ for lage, mehr, knoepfe in (("gescheitert", {"nochmal": True}, ("Noch einmal ver
     pruefe(f"Knöpfe bei {lage}: {ist}", ist == knoepfe)
     gerufen.clear()
     oberflaeche.skript = Antwort()
-    druecken("Geschützte Kopie")
+    if lage == "reparatur":      # sonst kommt kein Fenster, und der Klick träfe ein späteres
+        druecken("Geschützte Kopie")
     f.zurueck.nochmal_versuchen()
     pruefe(f"{lage}: {gerufen}", gerufen == [("zurueckdrehen-nochmal",) if lage == "gescheitert" else ("zurueckdrehen-reparatur", "kopie")])
 # Halb Fertiges von einer älteren Fassung: Der Benutzer bestätigt, dass alles in Ordnung ist, oder bricht ab

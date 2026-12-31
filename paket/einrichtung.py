@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
 
 import assistent as plan_werkzeug
 import benutzer as weitere_benutzer
+import etappen
 import passwort as pw
 from sprache import txt
 
@@ -534,6 +535,12 @@ class Was(Seite):
             z.addWidget(k)
         z.addStretch()
         self.v.addLayout(z)
+        anders = etappen.abgetrennt(HEIM)
+        if anders:
+            self.v.addWidget(text(txt("⚠️ Diese Ordner in deinem Home sind eigene Laufwerke oder abgetrennte Bereiche (Btrfs-Unterlaufwerke). Sie werden nur gesichert, wenn du sie hier hinzufügst: {0}").format(", ".join(anders))))
+            k = QPushButton(txt("Alle davon hinzufügen"))
+            k.clicked.connect(lambda: [self.dazu(p) for p in anders if p not in {q["pfad"] for q in self.ordner()}])
+            self.v.addWidget(k, alignment=Qt.AlignmentFlag.AlignLeft)
         self.benutzer = {}
         offen = [b for b in weitere_benutzer.liste() if b["lage"] == "offen"]
         if offen:
@@ -548,7 +555,7 @@ class Was(Seite):
         if not pfad:
             return
         pfad = os.path.realpath(pfad)
-        if (pfad + "/").startswith(HEIM + "/"):
+        if (pfad + "/").startswith(HEIM + "/") and os.stat(pfad).st_dev == os.stat(HEIM).st_dev:      # sonst ein eigenes Laufwerk, das nicht von selbst mitkommt
             QMessageBox.information(self, txt("Schon dabei"), txt("Dieser Ordner liegt in deinem Home und wird ohnehin gesichert."))
             return
         um = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})

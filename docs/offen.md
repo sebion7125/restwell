@@ -41,3 +41,5 @@
   automatisch und nur, wenn sie im gewählten Sicherungsstand enthalten sind. Sie zählen dann wie jede Auswahl für Ablage und Reihenfolge. Sonst bleibt:
   trennen oder abbrechen. Werden nicht alle gefunden (Linux kennt nur ihre Zahl), sagt Restwell das. Systembereiche und Ordner anderer Benutzer nie.
   Entschieden: Dokumente kommen nie dazu. Liegt der andere Name dort, bleibt nur trennen oder abbrechen
+- **Daten beim Stromausfall wirklich auf der Platte?** Ein Test prüft, dass vor dem Austausch ein `sync` kommt. Ob die Platte ihn befolgt, zeigt nur ein Lauf mit
+  `dm-log-writes` oder hartes Ausschalten der VM bei jedem Schreibschritt

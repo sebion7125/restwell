@@ -113,6 +113,13 @@ def xattrs(fd):
 
 
 # --- Verzeichnis --------------------------------------------------------------------------------------
+def ohne_sonderrechte(s, voll):
+    """setuid und setgid darf der Dienst beim Start nicht setzen (RestrictSUIDSGID). Lieber gleich und verständlich ablehnen als erst nach dem Neustart"""
+    if not stat.S_ISLNK(s.st_mode) and s.st_mode & (stat.S_ISUID | stat.S_ISGID):
+        raise Problem(txt("{0} hat ein Sonderrecht (setuid oder setgid), das Restwell beim Neustart nicht wiederherstellen darf. Restwell dreht deshalb nichts zurück. "
+                          "Brauchst du es nicht, entferne es im Terminal mit: chmod u-s,g-s '{0}'. Hat es nur die alte Fassung aus der Sicherung, wähle dieses Programm ab.").format(voll))
+
+
 def alles(pfad, streng=None):
     """Der Pfad selbst und alles darunter: (Pfad darunter, stat, geöffneter Ordner, Name darin). Was sich nicht lesen lässt, beendet alles mit
     einer Meldung, denn übersprungen fiele es niemandem auf. streng: Einhängung wie von einhaengung(), in der alles liegen muss"""
@@ -279,6 +286,8 @@ class Kopierer:
         ordner = stat.S_ISDIR(s.st_mode)
         if not ordner and not stat.S_ISREG(s.st_mode):
             return
+        if not self.egal:
+            ohne_sonderrechte(s, von)
         if not ordner:
             fertig = self.namen.get((s.st_dev, s.st_ino))
             fertig, wert = (fertig, self.summen[fertig]) if fertig else self.schon.get(von, ("", ""))

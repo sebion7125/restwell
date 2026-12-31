@@ -43,6 +43,8 @@ Stand nachträglich verändert. Auf Platten und mit Aufbewahrung wird das Tag en
 Auch diese beiden sind keine Quellen.
 Neu seit Testversion 33: Ist beim Zurückdrehen von Einstellungen eine Reparatur nötig, tragen neue Stände von `home`, `cloud` und `system` zusätzlich
 `unvollstaendig` und `zurueckdrehen-unfertig`. Auch das ist keine Quelle.
+Ein eigenes Kennzeichen für die Sicherung vor einem Zurückdrehen gibt es nicht: Das Aufräumen lässt den letzten Stand vor jedem Austausch stehen, solange
+dessen Eintrag in der Ablage liegt. Aufgeräumt werden auf jedem Ziel nur Stände des eigenen Rechners (`uname -n`).
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
 eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 

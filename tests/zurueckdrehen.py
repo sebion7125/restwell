@@ -178,6 +178,31 @@ def aktiv():
     return {k: w for k, w in b.items() if not k.startswith((".local", "Wiederhergestellt"))}, lies(T + "/wurzel/etc/cups/drucker")
 
 
+def seitdem():
+    """Zwischen Vormerken und Neustart entsteht etwas, das zu denselben Einstellungen gehört"""
+    for neu, abgelehnt in ((".config/plasma-localerc", True), (".config/kate", True), (".local/share/vlc", True), (".config/okularrc", False), ("Dokumente/plasmarc", False)):
+        neu_anfangen({".config/kwinrc": "heute", ".config/katerc": "heute", ".config/vlcrc": "heute", ".config/plasmarc": "heute"})
+        gleich("Vormerken", holen(ein_plan((".config/kwinrc", ".config/katerc", ".config/vlcrc"), [".config/plasmarc"], (), gruppen=["plasma", "prog:kate", "prog:vlc"]),
+                                  {".config/kwinrc": "damals", ".config/katerc": "damals", ".config/vlcrc": "damals"}), 0)
+        leg(f"{HOME}/{neu}" + ("/x" if neu.endswith(("kate", "vlc")) else ""), "neu")
+        neustart()
+        w = z.lage()
+        gleich(f"Seit dem Vormerken neu: {neu}", (w["lage"], lies(HOME + "/.config/kwinrc"), neu in w["grund"], w["nochmal"]),
+               ("gescheitert", "heute", True, False) if abgelehnt else ("eingespielt", "damals", False, False))
+        if abgelehnt:
+            gleich("Noch einmal versuchen mischte nur", neu in still(z.nochmal)[1], True)
+            z.verwerfen()
+            gleich("Verworfen ist weg", (lagen(), orte()), (([], "verworfen", False), 0))
+
+
+def sonderrechte():
+    neu_anfangen()
+    os.chmod(HOME + "/.config/kate", 0o2755)
+    rc = holen()
+    gleich("setgid: gleich beim Vormerken abgelehnt, nicht erst nach dem Neustart", (bool(rc), "setgid" in fehler[-1], os.path.exists(z.datei("wartet"))), (True, True, False))
+    neu_anfangen()
+
+
 def orte():
     """Was in der Ablage wirklich liegt"""
     aus = []
@@ -191,6 +216,8 @@ VORHER = {k: w for k, w in HEUTE.items()}
 
 def ablauf():
     global vor_arbeit
+    seitdem()
+    sonderrechte()
     neu_anfangen()
     gleich("Holen und vormerken", holen(), 0)
     gleich("Noch nichts geändert", aktiv(), (VORHER, "drucker heute"))
@@ -1388,7 +1415,15 @@ gleich("Gruppen", {k: x["pfade"] for k, x in g.items()}, {
     "prog:katevi": [".config/katevirc"], "prog:vlc": [".config/vlc"], "daten:kate": [".local/share/kate"], "daten:mozilla": [".mozilla"], "daten:thunderbird": [".thunderbird"],
     "daten:chromium": [".config/chromium"], "daten:org.gimp.gimp": [".var/app/org.gimp.GIMP"], "daten:btop": ["snap/btop"], "daten:gross": [".config/gross"]})
 gleich("Namen wie im Startmenü", [g[k]["name"] for k in ("prog:kate", "daten:mozilla", "daten:org.gimp.gimp", "daten:btop")], ["Kate", "Firefox", "GIMP", "btop"])
-gleich("Später Angelegtes gehört nur bei festen Gruppen dazu", [x["weg"] for x in g.values() if x["weg"]], [[".config/kwinrulesrc"]])
+gleich("Später Angelegtes gehört dazu", [x["weg"] for x in g.values() if x["weg"]], [[".config/kwinrulesrc"]])
+# Auch bei Programmen. Daten verschwinden aber nicht, wenn nur Einstellungen gewählt sind, sie werden genannt
+g = {x["id"]: x for x in z.gruppen([(".config/katerc", 1), (".config/vlc/vlcrc", 1), (".local/share/vlc/x", 1)],
+                                   [(".config/kate", 1), (".config/kate/neu", 1), (".local/share/kate", 1), (".config/vlcrc", 1), (".local/share/vlc", 1), (".config/okularrc", 1), (".ssh", 1)])}
+gleich("Programme: Neues dazu, Daten bleiben und werden genannt", {k: (x["weg"], x["bleibt"]) for k, x in g.items()},
+       {"prog:kate": ([".config/kate"], [".local/share/kate"]), "prog:vlc": ([".config/vlcrc"], []), "daten:vlc": ([], [])})
+p_ = z.plan_machen([g["prog:kate"]], [], "a" * 64, "1.1.", "")
+z.plan_pruefen(json.dumps(p_))
+gleich("Im Plan", (p_["gruppen"], p_["weg"], p_["bleibt"]), (["prog:kate"], [".config/kate"], [".local/share/kate"]))
 
 arten = [z.gruppen([(".config/vlc/vlcrc", 1)], j)[0]["art"] for j in ([], [(".config/vlc/neu", 1)], [(".config/vlc/x.sqlite", 1)], [(".config/vlc/film", 30_000_000)])]
 gleich("Daten, die erst seitdem da sind, zählen auch", arten, ["einstellungen", "einstellungen", "daten", "daten"])

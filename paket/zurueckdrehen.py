@@ -121,9 +121,20 @@ def gruppen(damals, jetzt=()):
         # auch was erst seitdem dazukam, verschwände mit
         daten = not k.startswith(".config/") or any(x[1] or x[0] > GROSS for x in (e[k], heute.get(k, (0, False))))
         prog.setdefault((programm(k).casefold(), daten), []).append(k)
+    dazu, bleibt = {}, {}
+    for k in sorted(set(heute) - set(e)):      # Auch bei Programmen: Was es damals nicht gab, bliebe sonst still wirksam
+        if any(passt(k, m) for _, _, m in FEST):
+            continue
+        name = programm(k).casefold()
+        daten = not k.startswith(".config/") or heute[k][1] or heute[k][0] > GROSS
+        ziel = next((x for x in ((name, daten), (name, True)) if x in prog), None)
+        if ziel:
+            dazu.setdefault(ziel, []).append(k)
+        elif (name, False) in prog:      # Daten verschwinden nicht ungefragt, wenn nur Einstellungen gewählt sind. Es wird aber gesagt
+            bleibt.setdefault((name, False), []).append(k)
     for (name, daten), pfade in sorted(prog.items()):
-        aus.append({"id": ("daten:" if daten else "prog:") + name, "name": anzeigename(programm(pfade[0])), "art": "daten" if daten else "einstellungen", "pfade": pfade, "weg": [],
-                    "groesse": sum(e[k][0] for k in pfade)})
+        aus.append({"id": ("daten:" if daten else "prog:") + name, "name": anzeigename(programm(pfade[0])), "art": "daten" if daten else "einstellungen", "pfade": pfade,
+                    "weg": dazu.get((name, daten), []), "bleibt": bleibt.get((name, daten), []), "groesse": sum(e[k][0] for k in pfade)})
     return aus
 
 
@@ -132,13 +143,27 @@ SYSTEM = {      # Nur Unkritisches. sudo-Regeln, fstab, Dienste, Startvorgang un
     "drucker": (txt("Drucker"), ["etc/cups"])}
 
 
+def spaeter(heim, gewaehlt, bekannt):
+    """Einträge im Home, die zu einer gewählten Gruppe gehören und beim Vormerken noch nicht da waren"""
+    da = {einheit(k) for k, _ in heute(heim, False)} - {""} - set(bekannt)
+    fest = {kennung: muster for kennung, _, muster in FEST}
+    aus = []
+    for k in sorted(da):
+        if passt(k, NIE):
+            continue
+        wo = next((kennung for kennung, muster in fest.items() if passt(k, muster)), None)
+        if wo in gewaehlt if wo else {"prog:" + programm(k).casefold(), "daten:" + programm(k).casefold()} & set(gewaehlt):
+            aus.append(k)
+    return aus
+
+
 def erlaubt(p):
     return pfad_gut(p) and einheit(p) == p and not passt(p, NIE)
 
 
 def plan_pruefen(text):
     """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse, modus, behalten}, dazu
-    hardlinks, wenn der Benutzer die Warnung von system_hardlinks() gesehen hat
+    hardlinks, wenn der Benutzer die Warnung von system_hardlinks() gesehen hat, und {gruppen, bleibt} für spaeter()
     modus: exakt oder behalten (dann bleibt, was in behalten steht, auf dem heutigen Stand)"""
     try:
         p = json.loads(text)
@@ -147,7 +172,7 @@ def plan_pruefen(text):
                and all(erlaubt(x) for x in alle) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
                and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"])
                and p["modus"] in ("exakt", "behalten") and (p["modus"] == "behalten" or not p["behalten"]) and all(pfad_gut(k) and einheit(k) in alle for k in p["behalten"])
-               and isinstance(p.get("hardlinks", False), bool))
+               and isinstance(p.get("hardlinks", False), bool) and all(isinstance(x, str) for x in p.get("gruppen", [])) and all(erlaubt(x) for x in p.get("bleibt", [])))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -361,7 +386,8 @@ def eintraege(s):
 
 def lage_schreiben(lage, w, grund=""):
     offen_schreiben("lage.json", {"lage": lage, "grund": grund[-500:], "zeit": time.time(), **{k: w.get(k) for k in ("nr", "namen", "stand", "richtung", "gemischt", "kennzeichen", "pfade")},
-                                  "nochmal": lage == "gescheitert" and os.path.exists(datei("gescheitert"))})
+                                  "dazugekommen": bool(w.get("dazugekommen")),
+                                  "nochmal": lage == "gescheitert" and not w.get("dazugekommen") and os.path.exists(datei("gescheitert"))})
 
 
 def neue_kennung():
@@ -397,6 +423,8 @@ def auspacken(text):
     p, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
     platz_pruefen(p["groesse"] + menge(os.path.join(heim, x) for x in p["pfade"] + p["weg"]))
     os.mkdir("neu", 0o700)
+    # Vor dem tar steht eine Zeile mit den Gruppen, siehe gruppen_angabe(). Ein tar beginnt nie mit dieser Klammer
+    genannt = json.loads(sys.stdin.buffer.readline()) if sys.stdin.buffer.peek(1)[:1] == b"{" else None
     lesen, schreiben = os.pipe()
     gruppen_ = {}
     leser = threading.Thread(target=gruppen_lesen, args=(lesen, gruppen_))
@@ -412,8 +440,17 @@ def auspacken(text):
     leser.join()
     if p.returncode or "" in gruppen_:
         raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt."))
+    if genannt is not None:
+        gruppen_ = {k: (*w, gruppen_[k][2]) for k, w in genannt.items() if k in gruppen_}
     gruppen_setzen(gruppen_)
     print("[]")
+
+
+def gruppen_angabe(text, heim):
+    """Im Dienst: {Pfad im Home: [Name der Gruppe, Nummer]} aus restic find --json. Der Dienst packt ohne das Recht aus, Gruppen zu setzen. In seinem tar
+    gehört deshalb alles ihm selbst"""
+    vorn = heim.rstrip("/") + "/"
+    return {m["path"][len(vorn):]: [m.get("group") or "", m.get("gid", 0)] for s in json.loads(text) or [] for m in s["matches"] if m["path"].startswith(vorn)}
 
 
 def gruppen_lesen(fd, aus):
@@ -509,6 +546,8 @@ def einrichten(text, art, behalten):
 
 
 def eintrag_fertig():
+    for pfad, s, _, _ in dateien.alles("tausch"):      # Mit so einem Ziel ließe sich der Austausch später nicht mehr rückgängig machen
+        dateien.ohne_sonderrechte(s, pfad)
     t = austausch.Teil(".")
     t.probe()
     t.ziel_merken()
@@ -579,7 +618,8 @@ def vormerken(benutzer, nr, text, groesse_home, groesse_system):
     p = plan_pruefen(text)
     pfade = plan_pfade(p)
     neu_erlaubt()
-    vorgang_schreiben({"id": nr, "was": "neu", "richtung_schritt": "vor", "benutzer": benutzer, "namen": p["namen"], "stand": p["zeit"], "gemischt": p["modus"] == "behalten", "pfade": pfade,
+    vorgang_schreiben({"id": nr, "was": "neu", "richtung_schritt": "vor", "benutzer": benutzer, "namen": p["namen"], "stand": p["zeit"], "gemischt": p["modus"] == "behalten" or bool(p.get("bleibt")), "pfade": pfade,
+                       "gruppen": p.get("gruppen", []), "bekannt": p["pfade"] + p["weg"] + p.get("bleibt", []),
                        "groesse": int(groesse_home or 0) + int(groesse_system or 0)}, [art for art, da in (("system", p["system"]), ("home", p["pfade"])) if da])
 
 
@@ -735,6 +775,8 @@ def nochmal():
     w = dateien.lesen(datei("gescheitert"))
     if not w:
         raise Problem(txt("Es gibt keinen gescheiterten Austausch, der sich wiederholen lässt."))
+    if w.get("dazugekommen"):
+        raise Problem(w["grund"])
     neu_erlaubt()
     if w["was"] != "neu" and schritte.richtung(buch()["liste"], w["nr"]) != w["richtung_schritt"]:
         raise Problem(txt("Inzwischen ist ein anderer Schritt an der Reihe. Bitte verwirf diesen Versuch."))
@@ -809,11 +851,32 @@ def start():
             w.update({"zustand": austausch.FERTIG, "ergebnis": austausch.ABGELEHNT} if w["zustand"] == austausch.VORBEREITET else {"zustand": austausch.REPARATUR, "reparatur": w["grund"]})
         merken(w)
 
+        neu_da(w)
+
         def ruf(art, was, angabe):
             return auftrag(w["benutzer"], art, w["id"], was, angabe, ZEIT + 10 if was == "vorbereiten" else GRENZE)
         austausch.Vorgang(w, ruf, merken, ZEIT).laufen()
     verbuchen(w)
     system_auffrischen()
+
+
+def neu_da(w):
+    """Kam seit dem Vormerken etwas dazu, das zu denselben Einstellungen gehört? Es bliebe wirksam, und Alt und Neu wären still gemischt. Dann lieber ablehnen"""
+    if w["zustand"] != austausch.VORBEREITET or w["was"] != "neu" or not w.get("gruppen"):
+        return
+    p = im_ort(w["benutzer"], "home", w["id"], "spaeter", json.dumps([w["gruppen"], w["bekannt"]]), stdout=subprocess.PIPE, timeout=GRENZE) if "home" in w["teile"] else None
+    if not p:
+        return
+    try:
+        neues_ = json.loads(p.stdout) if not p.returncode else None
+    except ValueError:
+        neues_ = None
+    if neues_ == []:
+        return
+    grund = txt("Restwell konnte nicht nachsehen, ob seit dem Vormerken neue Einstellungen dazukamen.") if neues_ is None else \
+        txt("Seit dem Vormerken kam etwas dazu, das zu diesen Einstellungen gehört: {0}. Alt und Neu wären sonst gemischt. Verwirf diesen Versuch und drehe noch einmal zurück, dann ist es mit dabei.").format(", ".join(neues_[:10]))
+    w.update(zustand=austausch.FERTIG, ergebnis=austausch.ABGELEHNT, grund=grund, dazugekommen=bool(neues_))
+    merken(w)
 
 
 def system_auffrischen():
@@ -1262,9 +1325,9 @@ def lage_text(w):
     if w["grund"]:
         text += "\n" + w["grund"]
     if w["lage"] == "gescheitert":
-        text += "\n" + (txt("Du kannst es noch einmal versuchen oder verwerfen.") if w.get("nochmal") else txt("Was währenddessen geändert wurde, liegt in der Ablage. Zurückdrehen kannst du jederzeit neu."))
+        text += "\n" + (txt("Du kannst es noch einmal versuchen oder verwerfen.") if w.get("nochmal") else "" if w.get("dazugekommen") else txt("Was währenddessen geändert wurde, liegt in der Ablage. Zurückdrehen kannst du jederzeit neu."))
     if w.get("gemischt") and vor and w["lage"] in ("wartet", "eingespielt"):
-        text += "\n" + txt("Wie von dir gewählt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt.")
+        text += "\n" + txt("Wie vorher angezeigt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt.")
     if w.get("kennzeichen") and w["lage"] in ("eingespielt", "zurueck", "repariert"):
         orte = [p if p.startswith("/") else "~/" + p for p in w.get("pfade") or []]
         text += "\n" + txt("⚠️ Der Zugriffsschutz deines Systems (SELinux) ließ sich dabei nicht für alle Dateien einstellen. Manche Programme kommen deshalb vielleicht nicht an ihre "
@@ -1440,6 +1503,89 @@ def hinweis_ablage():
                "Was du bis zum Neustart noch änderst, kommt ebenfalls dorthin.")
 
 
+GESICHERT = "/var/lib/sicherung/anzeige/gesichert.json"
+KONF = "/etc/sicherung"
+
+
+def nicht_gesichert(pfade, seit):
+    """Welche dieser Dateien und Ordner (im Home ohne Schrägstrich vorn) sind nicht in der Sicherung, die nach seit begann? None = sie ist nicht als vollständig
+    bestätigt. Der Dienst vermerkt nur vollständige Stände. Was er auslässt, steht in den Listen, liegt auf einem anderen Laufwerk oder ist ein Zwischenspeicher"""
+    heim = os.path.realpath(os.path.expanduser("~"))
+    try:
+        with open(GESICHERT, encoding="utf-8") as f:
+            quellen = [(q["name"], os.path.realpath(p)) for q in json.load(f) if q["beginn"] >= int(seit) for p in q["pfade"]]
+        with open(os.path.join(KONF, "ausschluss.txt"), encoding="utf-8") as f:
+            muster = f.read()
+        with open(os.path.join(KONF, "container.txt"), encoding="utf-8") as f:
+            muster += "\n" + f.read()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not quellen:
+        return None
+    drin = lambda p, q: (p + "/").startswith(q.rstrip("/") + "/")      # noqa: E731
+    aus = []
+
+    def ansehen(p, geraet):
+        try:
+            s = os.lstat(p)
+        except FileNotFoundError:
+            return
+        if any(n in ("ausnahmen", "container") and drin(p, q) for n, q in quellen):
+            return
+        k = os.path.relpath(p, heim)
+        if zwischenspeicher(heim, k):
+            return
+        if s.st_dev != geraet or ausgeschlossen(p, muster):
+            aus.append(k)
+        elif stat.S_ISDIR(s.st_mode):
+            try:
+                namen = sorted(os.listdir(p))
+            except OSError:
+                aus.append(k)
+                return
+            for n in namen:
+                ansehen(os.path.join(p, n), geraet)
+    for k in pfade:
+        p = os.path.join(heim, k)
+        if k.startswith("/") or not os.path.lexists(p):
+            continue
+        q = next((q for n, q in quellen if n in ("home", "cloud") and drin(p, q)), None)
+        if q is None:
+            aus.append(k)
+        else:
+            ansehen(p, os.stat(q).st_dev)
+    return aus
+
+
+def gesichert_text(pfade, seit):
+    """(Überschrift, Text) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn wirklich alles dabei ist"""
+    fehlt = nicht_gesichert(pfade, seit)
+    system = "\n" + txt("WLAN-, VPN- und Druckereinstellungen sammelt Restwell nur einmal am Tag ein. Was du daran heute geändert hast, ist vielleicht noch nicht dabei.") if any(p.startswith("/") for p in pfade) else ""
+    if fehlt is None:
+        return txt("Nicht bestätigt"), txt("⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Sieh in der Übersicht nach, ob die Sicherung geklappt hat. "
+                                           "Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage.") + system
+    if fehlt:
+        liste = "\n".join("    " + k for k in fehlt[:15]) + ("\n    " + txt("und {0} weitere").format(len(fehlt) - 15) if len(fehlt) > 15 else "")
+        return txt("Nicht alles gesichert"), txt("⚠️ Das ist nicht in der Sicherung, zum Beispiel weil es ausgeschlossen ist oder dein Ziel nur einen Teil deines Homes bekommt. "
+                                                 "Es liegt danach nur in der Ablage:") + "\n" + liste + system
+    return txt("Gesichert"), txt("Gesichert. Deine jetzigen Einstellungen sind vollständig in der neuen Sicherung.") + system
+
+
+def behalten_staende(staende, rechner, datei_):
+    """Im Dienst: Diese Stände löscht das Aufräumen nicht, solange der Eintrag in der Ablage liegt. Es sind je Quelle die letzten vor jedem Austausch. Sonst verdrängte
+    sie der nächste Stand vom selben Tag, in dem das Neuere schon fehlt"""
+    with open(datei_, encoding="utf-8") as f:
+        liste = json.load(f)["liste"]
+    aus = set()
+    for t in [e["zeit"] for s in liste if not s.get("geloescht") or s.get("offen") for e in s["wechsel"]]:
+        for q in ("home", "cloud", "system", "ausnahmen"):
+            davor = [s for s in staende if s.get("hostname") == rechner and q in (s.get("tags") or []) and zeitpunkt(s).timestamp() <= t]
+            for x in (davor, [s for s in davor if not unvollstaendig(s, staende)]):      # der letzte überhaupt und der letzte vollständige
+                if x:
+                    aus.add(max(x, key=zeitpunkt)["id"])
+    return sorted(aus)
+
+
 def neues(gemeldet):
     """Für die Meldung nach der Anmeldung: erste Zeile Kennung und Art, dann der Text. Nichts, wenn es nichts Neues gibt"""
     w = lage()
@@ -1473,11 +1619,11 @@ def darin(pfad, name):
                 return
 
 
-def heute(heim):
-    """Was es im Home gerade gibt: die oberste Ebene der Einstellungen, in .config auch, was darin liegt"""
+def heute(heim, tief=True):
+    """Was es im Home gerade gibt: die oberste Ebene der Einstellungen, in .config auch, was darin liegt (tief)"""
     aus = []
     try:
-        for n in os.listdir(os.path.join(heim, ".config")):
+        for n in os.listdir(os.path.join(heim, ".config")) if tief else ():
             p = os.path.join(heim, ".config", n)
             if os.path.isdir(p) and not os.path.islink(p) and not passt(".config/" + n, NIE):
                 aus += darin(p, ".config/" + n)
@@ -1485,7 +1631,7 @@ def heute(heim):
                 aus.append((".config/" + n, os.path.getsize(p)))
     except OSError:
         pass
-    for o in ("", ".config", ".local/share"):
+    for o in ("", ".config", ".local/share", ".var/app", "snap"):
         try:
             aus += [(os.path.join(o, n), 0) for n in os.listdir(os.path.join(heim, o))]
         except OSError:
@@ -1673,9 +1819,19 @@ def system_halb(staende, sysstand):
     return any(unvollstaendig(x, staende) for x in staende if x["id"] == sysstand)
 
 
+def bleibendes(gewaehlt):
+    """Was heute zu den gewählten Einstellungen gehört, aber auch Daten enthält und deshalb bleibt"""
+    mit = {p for g in gewaehlt for p in g["pfade"] + g["weg"]}
+    return sorted({p for g in gewaehlt for p in g.get("bleibt", [])} - mit)
+
+
+BLEIBT = txt("⚠️ Das gab es damals noch nicht. Es bleibt trotzdem, wie es heute ist, weil auch Daten darin liegen können. Das Programm bekommt also alte Einstellungen und neue Daten:")
+
+
 def plan_machen(gewaehlt, system, stand, zeit, sysstand, modus="exakt", behalten=()):
     return {"modus": modus, "behalten": list(behalten), "stand": stand, "zeit": zeit, "systemstand": sysstand, "namen": [g["name"].split(":")[0] for g in gewaehlt] + [SYSTEM[k][0] for k in system],
-            "pfade": [p for g in gewaehlt for p in g["pfade"]], "weg": [p for g in gewaehlt for p in g["weg"]], "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
+            "pfade": [p for g in gewaehlt for p in g["pfade"]], "weg": [p for g in gewaehlt for p in g["weg"]], "gruppen": [g["id"] for g in gewaehlt if "id" in g],
+            "bleibt": bleibendes(gewaehlt), "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
 
 
 HALB = txt("⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand.")
@@ -1753,12 +1909,17 @@ def fragen(ziel):
         if w[0] == 1:
             modus, behalten = "behalten", [k for k, _ in ab["fragen"] if not k.startswith("/")]
     plan = plan_machen(*wahl, s["id"], zeit, sysstand, modus, behalten)
+    if plan["bleibt"]:
+        print(BLEIBT)
+        aufzaehlen(plan["bleibt"])
     doppelt = hardlinks_heute(os.path.realpath(heim), plan["pfade"] + plan["weg"])
     if doppelt:
         print("\n" + hardlink_warnung())
         aufzaehlen(doppelt)
     print("\n" + ", ".join(plan["namen"]))
     print(txt("Geholt wird jetzt, ausgetauscht beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."))
+    print(txt("Eine Sicherung ist die Ablage nicht. Sichere den jetzigen Zustand deshalb am besten zuerst."))
+    zuerst_sichern(plan_pfade(plan))
     if input(txt("Weiter?") + " [j/N] ")[:1].lower() not in ("j", "y"):
         sys.exit(txt("Nichts geändert."))
     sys.stdout.flush()
@@ -1805,6 +1966,15 @@ def ablage_zeigen():
         print("\n" + platz_text(alle))
 
 
+def zuerst_sichern(pfade):
+    if ja(txt("Jetzt zuerst sichern?")):
+        seit = time.time()
+        sys.stdout.flush()
+        if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], check=False).returncode:
+            sys.exit(txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
+        print("\n" + gesichert_text(pfade, seit)[1])
+
+
 def fragen_wechsel(nr):
     """Rückgängig oder wieder anwenden im Terminal: warnen, Betroffenes nennen, Sicherung anbieten"""
     if not nr:
@@ -1826,10 +1996,7 @@ def fragen_wechsel(nr):
         if liste or liste is None:
             aufzaehlen([f"{k} ({ART[a]})" for k, a in liste or []])
             print(hinweis_ablage())
-        if ja(txt("Jetzt zuerst sichern?")):
-            if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], check=False).returncode:
-                sys.exit(txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
-            print(txt("Gesichert. Was von der Sicherung ausgeschlossen ist, liegt danach nur in der Ablage."))
+        zuerst_sichern(e["pfade"])
         if not ja(txt("Beim nächsten Neustart den Zustand aus der Ablage wieder einsetzen?")):
             sys.exit(txt("Nichts geändert."))
         p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-wechseln", str(e["nr"]), gesehen], stdout=subprocess.PIPE, text=True, check=False)
@@ -1904,6 +2071,8 @@ def main():
         # Im Ordner eines Eintrags, aufgerufen von im_ort()
         if was == "arbeiten" and len(rest) == 1 and rest[0] in ARBEITEN:
             arbeiten(rest[0])
+        elif was == "spaeter" and len(rest) == 1:
+            print(json.dumps(spaeter(os.path.realpath(os.path.expanduser("~")), *json.loads(rest[0]))))
         elif was == "auspacken" and len(rest) == 1:
             auspacken(rest[0])
         elif was == "system-auspacken" and len(rest) == 1:
@@ -1954,6 +2123,10 @@ def main():
         # Im Dienst
         elif was == "listen" and len(rest) == 1:
             print(listen_lesen(sys.stdin.buffer, rest[0]))
+        elif was == "gruppen" and len(rest) == 1:
+            print(json.dumps(gruppen_angabe(sys.stdin.read(), rest[0])))
+        elif was == "behalten" and len(rest) == 2:
+            print("\n".join(behalten_staende(json.load(sys.stdin) or [], *rest)))
         elif was == "listen-merken" and len(rest) == len(LISTEN):
             print(listen_merken(*rest))
         elif was == "ordner" and len(rest) == 1:      # Ausgabe von restic ls auf stdin, gibt mit NUL getrennt die ganz zu lesenden Ordner

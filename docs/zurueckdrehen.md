@@ -19,7 +19,10 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 5. **Im Zweifel ablehnen und verständlich erklären**, statt jeden Sonderfall zu unterstützen.
 6. **Was einmal aktiv war, gehört dem Benutzer und ist kein Zwischenstand mehr.** Restwell löscht davon nie etwas von selbst, nur der Benutzer nach einer
    Warnung (Abschnitt 5). Der Preis ist mehr Platzbedarf.
-7. Vor jedem Wechsel: Warnung, geänderte Dateien mit Namen und das Angebot einer Sicherung, auch wenn keine Änderung gefunden wurde.
+7. Vor jedem Wechsel, auch dem ersten: Warnung, geänderte Dateien mit Namen und das Angebot einer Sicherung, auch wenn keine Änderung gefunden wurde.
+   „Gesichert“ steht danach nur da, wenn der Dienst den Stand als vollständig vermerkt hat (`gesichert.json`) und nichts Betroffenes ausgeschlossen ist,
+   auf einem anderen Laufwerk liegt oder dem Ziel fehlt. Sonst nennt Restwell, was fehlt. Der letzte Stand vor jedem Austausch bleibt beim Aufräumen
+   erhalten, solange der Eintrag in der Ablage liegt (`behalten_staende`).
 8. **Restwell verspricht nur, was es geprüft hat.** Eine Abweichung wird genannt, nicht verschwiegen.
 
 ## 2. Was ein Eintrag der Ablage enthält
@@ -35,7 +38,12 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 **Was als geschützte Kopie gilt:** Nach dem Kopieren liest Restwell Original und Kopie jeder Datei noch einmal ganz und vergleicht sie. Jede Datei muss
 beim Öffnen aus derselben Einhängung kommen, und Inode, Rechte, Besitzer, Gruppe, Zeiten und Attribute müssen stimmen. Sonst wird abgelehnt. Vor jeder
 Verwendung wird die Kopie wieder gegen ihre Prüfsummen gelesen. Unverändertes aus einer früheren, so geprüften Kopie wird übernommen.
-Der Home-Teil läuft mit den Rechten und Gruppen des Benutzers. Gehört eine Datei zu einer Gruppe, in der er nicht ist, wird abgelehnt.
+Der Home-Teil läuft mit den Rechten und Gruppen des Benutzers. Gehört eine Datei zu einer Gruppe, in der er nicht ist, wird abgelehnt. Die Gruppen des
+gesicherten Standes liest der Dienst aus dem Archiv und schickt sie als erste Zeile vor dem tar, denn beim Auspacken gehört dort alles ihm selbst.
+Dateien und Ordner mit setuid oder setgid lehnt Restwell schon beim Vormerken ab: Der Dienst beim Start darf diese Rechte nicht setzen (`RestrictSUIDSGID`).
+
+Schreibt ein Programm über eingeblendeten Speicher (mmap), setzt der Kernel die Zeit der Änderung verspätet. Restwell schreibt deshalb vor dem Vergleich alles
+auf die Platte. Ganz ausschließen lässt sich eine unbemerkte Änderung im selben Augenblick nicht. Das Original bleibt dann trotzdem in `tausch/`.
 
 Zwischen `sicher/`, `tausch/` und den aktiven Dateien gibt es keine Hardlinks. Einzige Ausnahme ist die spätere Wiederverbindung in Abschnitt 5. Verbindungen
 innerhalb der Auswahl bleiben in jeder Kopie erhalten, gruppiert nach Gerät und Inode. Lücken in Dateien (sparse) bleiben Lücken. Kopien ohne
@@ -55,6 +63,8 @@ A ist der heutige Zustand, B der gewünschte.
 | 5. `tausch/` mit `sicher/` vergleichen | B | A | A | Der Vergleich wird wiederholt |
 | 6. Protokoll: „fertig, gelungen“ | B | A | A | Fertig |
 
+- **Neues seit dem Vormerken:** Schritt 2 sieht nach, ob inzwischen ein Eintrag entstand, der zur selben Auswahl gehört. Dann wird abgelehnt und er genannt,
+  sonst wären Alt und Neu still gemischt. „Noch einmal versuchen“ gibt es dann nicht, nur neu zurückdrehen.
 - **Schritt 2** hat eine Zeitgrenze von zwei Minuten. Reicht sie nicht, wird abgelehnt, ohne etwas zu ändern. „Heutig behalten“ heißt:
   der Zustand beim Neustart. Wurde so eine Datei inzwischen gelöscht, verschwindet sie auch aus dem Ziel. Ändert sich etwas während des Kopierens,
   wird es wiederholt, danach abgelehnt.
@@ -253,6 +263,9 @@ genug Erfahrung da ist. `ABBILD` (nur mit einem Systemabbild benutzen) bleibt f�
 - Anhalten fremder Systemdienste
 
 ## 12. Wann nachgefragt wird
+Einstellungen eines Programms, die es damals noch nicht gab, kommen wie bei den festen Gruppen in die Ablage. Liegen auch Daten darin und ist „mit Daten“ nicht
+gewählt, bleiben sie. Restwell nennt sie vorher, und der Vorgang gilt als gemischt.
+
 Bei einem konkreten Anlass: Die Datei steht auf der Ausschluss- oder Containerliste von damals, der Stand ist unvollständig, die Listen von damals
 sind unbekannt, oder der Ordner war im Stand leer (vielleicht ein eingehängtes Laufwerk). Sonst gilt die
 Datei als später dazugekommen. Ein Irrtum bleibt möglich, verloren geht dabei nichts.

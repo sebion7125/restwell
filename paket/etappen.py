@@ -16,12 +16,19 @@ SEIT      Beginn des letzten vollständigen Standes (Unixzeit), 0 = es gibt kein
 TEIL      Datei zum letzten Zwischenstand eines abgebrochenen Laufs, darf fehlen
 ZIEL      Ordner: 001, 002, ... sind Ausschlusslisten für restic, 001.json, ... dasselbe zum Merken als TEIL.
           Leer, wenn sich Zwischenstände nicht lohnen. Nach dem letzten folgt immer der normale, vollständige Lauf,
-          Irrtümer hier kosten also nur Zeit."""
+          Irrtümer hier kosten also nur Zeit.
+          "anders" nennt Ordner auf anderen Laufwerken und Btrfs-Unterlaufwerke, die restic auslässt.
+
+  findmnt -rno TARGET,FSTYPE | etappen.py --anders DATEI QUELLE...
+Was davon den Benutzer angeht: nichts Leeres, nichts aus dem Netz, nichts, was ohnehin eine eigene Quelle ist"""
+import codecs
+import contextlib
 import fnmatch
 import json
 import os
 import re
 import stat
+import subprocess
 import sys
 
 
@@ -40,6 +47,55 @@ def woertlich(pfad):
     return re.sub(r"([\\*?\[\]$])", lambda m: "$$" if m[1] == "$" else "\\" + m[1], pfad)
 
 
+# Nur zum Lesen da, aus dem Netz oder flüchtig. fuseblk ist NTFS
+KEIN_LAUFWERK = re.compile(r"fuse\..*|nfs.*|cifs|smb.*|9p|davfs.*|ceph.*|autofs|tmpfs|ramfs|overlay|squashfs|iso9660|udf|proc|sysfs|devtmpfs|efivarfs")
+
+
+def einhaengungen(text):
+    aus = {}
+    for z in text.splitlines():
+        ort, _, art = z.rpartition(" ")
+        aus[codecs.escape_decode(ort.encode())[0].decode("utf-8", "replace")] = art
+    return aus
+
+
+def wichtig(orte, eingehaengt, belegt):
+    """orte: Ordner auf anderen Laufwerken. belegt: Ordner, die schon eine eigene Quelle sind"""
+    belegt = {b.rstrip("/") for b in belegt}
+    aus = []
+    for p in orte:
+        teile = p.split("/")
+        if KEIN_LAUFWERK.fullmatch(eingehaengt.get(p, "")) or ".snapshots" in teile or "/.local/share/containers/" in p + "/" or p in belegt:
+            continue
+        try:
+            if os.listdir(p):
+                aus.append(p)
+        except OSError:
+            aus.append(p)
+    return sorted(set(aus))
+
+
+def abgetrennt(heim, belegt=()):
+    """Für den Assistenten, bevor es eine Sicherung gibt: Laufwerke irgendwo im Home, Unterlaufwerke bis zwei Ebenen tief"""
+    try:
+        aus = subprocess.run(["findmnt", "-rno", "TARGET,FSTYPE"], stdout=subprocess.PIPE, text=True, check=False).stdout
+        eingehaengt, geraet = einhaengungen(aus), os.stat(heim).st_dev
+    except OSError:
+        return []
+    orte = [p for p in eingehaengt if p.startswith(heim.rstrip("/") + "/")]
+
+    def suchen(o, tiefe):
+        with contextlib.suppress(OSError):
+            for k in os.scandir(o):
+                if k.path not in eingehaengt and k.is_dir(follow_symlinks=False):
+                    if k.stat(follow_symlinks=False).st_dev != geraet:
+                        orte.append(k.path)
+                    elif tiefe:
+                        suchen(k.path, tiefe - 1)
+    suchen(heim, 1)
+    return wichtig(orte, eingehaengt, belegt)
+
+
 def neues():
     liste, aus, seit, teil, ziel, grenze = sys.argv[2:8]
     seit, grenze = float(seit), int(grenze)
@@ -50,6 +106,7 @@ def neues():
         teil_seit, offen = float(t["zeit"]), set(t["offen"])
     except (OSError, ValueError, KeyError, TypeError):
         teil_seit, offen = None, set()
+    anders = []
     neu = {}        # Ordner -> (neue Bytes, nichts Altes darin)
 
     def ist_neu(s, unter_offen):
@@ -68,6 +125,8 @@ def neues():
                     if s.st_dev == geraet:
                         n, r = messen(k.path, geraet, u)
                         summe, rein = summe + n, rein and r
+                    else:
+                        anders.append(k.path)
                 elif stat.S_ISREG(s.st_mode):
                     if ist_neu(s, u):
                         summe += s.st_size
@@ -105,6 +164,8 @@ def neues():
         wurzeln = [os.path.normpath(z.rstrip("\n")) for z in f if z.strip()]
     wurzeln = [(w, os.lstat(w).st_dev) for w in wurzeln if os.path.isdir(w) and not os.path.islink(w)]
     gesamt = sum(messen(w, g, any(w == o or w.startswith(o + "/") for o in offen))[0] for w, g in wurzeln)
+    with open(os.path.join(ziel, "anders"), "w", encoding="utf-8", errors="surrogateescape") as f:
+        f.writelines(p + "\n" for p in anders if "\n" not in p)
     grenze = max(grenze, gesamt // 50)
     if gesamt < grenze * 3 // 2:
         return
@@ -224,4 +285,12 @@ def main():
 
 
 if __name__ == "__main__":
-    neues() if sys.argv[1:2] == ["--neu"] else main()
+    if sys.argv[1:2] == ["--neu"]:
+        neues()
+    elif sys.argv[1:2] == ["--anders"]:
+        with open(sys.argv[2], encoding="utf-8", errors="surrogateescape") as f_:
+            alle = f_.read().splitlines()
+        for ort_ in wichtig(alle, einhaengungen(sys.stdin.read()), [q.split("|")[1] for q in sys.argv[3:]]):
+            sys.stdout.buffer.write(os.fsencode(ort_) + b"\n")
+    else:
+        main()

@@ -395,8 +395,14 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   }
   if ! regeln_gut; then offen "$(txt 'sudo-Regeln fehlerhaft, bitte sofort mit visudo prüfen')"; fi
   # Ohne --keep-directory-symlink läuft das tar von openSUSE endlos, sobald es einen Ordner schon gibt
-  sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --keep-directory-symlink --acls --xattrs --wildcards \
-    'usr/local/*' 'opt/*' 'srv/*' 'usr/share/sddm/themes/*' 'var/spool/cron/*' 2>/dev/null
+  # tar meldet auch dann einen Fehler, wenn es zu einem Muster nichts gibt. Deshalb nur nach dem fragen, was da ist
+  muster=()
+  # shellcheck disable=SC2024
+  sudo tar tf "$S/dateien.tar" > "$A/inhalt.liste" 2>/dev/null || offen "$(txt 'Die Sammlung der Systemeinstellungen ist beschädigt. Vielleicht fehlen Dateien aus /usr/local, /opt und /srv')"
+  for p in usr/local opt srv usr/share/sddm/themes var/spool/cron; do if grep -q "^$p/." "$A/inhalt.liste"; then muster+=("$p/*"); fi; done
+  if [ ${#muster[@]} -gt 0 ] && ! sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --keep-directory-symlink --acls --xattrs --wildcards "${muster[@]}" 2> "$A/tar.log"; then
+    offen "$(txt 'Nicht alle eigenen Programme und Dateien aus /usr/local, /opt und /srv kamen zurück, oft weil der Platz nicht reicht. Schaffe Platz und starte dieses Skript noch einmal. Einzelheiten: %s' "$A/tar.log")"
+  fi
   # fstab: nur eigene Laufwerke unter /mnt ergänzen, das neue System nicht anfassen
   while read -r zeile; do
     ort="$(awk '{print $2}' <<< "$zeile")"
@@ -511,6 +517,8 @@ if frage "$(txt 'Eigene Systemdienste wieder einschalten?')"; then
     [ -f "$W/etc/systemd/system/$d" ] && { sudo systemctl enable "$d" || offen "$(txt 'Dienst: %s' "$d")"; }
   done < "$L/dienste-aktiv"
 fi
+if [ -s "$L/zu-gross-oder-modell" ]; then cut -f 2- "$L/zu-gross-oder-modell" | sed 's,^,/,' > "$HOME/nicht-gesichert.txt"
+  offen "$(txt 'Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: ~/nicht-gesichert.txt')"; fi
 [ -s "$L/modelle-neu-laden" ] && { cp "$L/modelle-neu-laden" "$HOME/modelle-neu-laden.txt"
   offen "$(txt 'Modelle neu laden, Liste: ~/modelle-neu-laden.txt')"; }
 if [ -s "$L/python-umgebungen" ]; then cp "$L/python-umgebungen" "$HOME/python-umgebungen.txt"

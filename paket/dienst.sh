@@ -286,7 +286,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
+  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb="" beginn; shift; beginn="$(date +%s)"
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   # Vielleicht sind Einstellungen nur halb ausgetauscht. Der Grund steht gleich beim Anlegen im Stand, denn in der Cloud wird keiner nachträglich verändert
   if { zurueck_offen && [[ "$name" =~ ^(home|cloud|system)$ ]]; } || { [ "$name" = system ] && [ -e "${SYSTEMTEIL:-}/unvollstaendig" ]; }; then      # Beim Systemteil zählt auch, was beim Einsammeln galt
@@ -321,7 +321,12 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
         HINWEISE+=("$(txt '%s: Ein Austausch von Einstellungen wurde nicht richtig fertig. Der neue Stand gilt deshalb als unvollständig' "$name")")
         UNVOLL+=" $name "; unvollstaendig "$name"
       elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
-      else bestaetigen "$name"; fi ;;
+      else
+        bestaetigen "$name"
+        if [[ "$UNVOLL" != *" $name "* ]]; then      # für „Zuerst sichern“ beim Zurückdrehen: was wirklich vollständig dabei ist
+          { if [ "${*: -2:1}" = --files-from-verbatim ]; then cat "${@: -1}"; else printf '%s\n' "${@: -1}"; fi; } | sed "s/^/$name\t$beginn\t/" >> "$TMP/gesichert"
+        fi
+      fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
     *) FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")") ;;
@@ -329,9 +334,10 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
 }
 
 listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur so weiß das Zurückdrehen später, ob eine Datei fehlte oder ausgelassen war
-  local o="$STATUS_DIR/listen"
+  local o="$STATUS_DIR/listen" neu=""
   if [ -n "${TAG:-}" ] || [ -z "$NEU_STAND" ] || [ -z "${AUSSCHLUSS:-}" ] || [[ "$1" =~ ^(system|container|ausnahmen)$ ]]; then return 0; fi
-  { mkdir -p "$o" && python3 -I "$LIB/zurueckdrehen.py" listen-merken "$AUSSCHLUSS" "$TMP/container" > "$o/neu" && mv "$o/neu" "$o/$NEU_STAND" \
+  # Ein eigener Name: Sicherungen auf die Platte und in die Cloud laufen auch gleichzeitig
+  { mkdir -p "$o" && neu="$(mktemp "$o/neu.XXXXXX")" && python3 -I "$LIB/zurueckdrehen.py" listen-merken "$AUSSCHLUSS" "$TMP/container" > "$neu" && mv "$neu" "$o/$NEU_STAND" \
     && find "$o" -type f -mtime +1100 -delete; } 2>/dev/null \
     || log "$(txt '%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach.' "$1")"
 }
@@ -559,6 +565,31 @@ zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand en
   if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
+ausgelassen_nennen() {   # ausgelassen_nennen NAME: Eigene Laufwerke und abgetrennte Bereiche (Btrfs-Unterlaufwerke) in einer Quelle lässt restic wegen
+  # --one-file-system aus. Das ist gewollt, sonst käme jede angesteckte Platte mit. Der Benutzer muss es aber wissen
+  local merk="$STATUS_DIR/ausgelassen-$1" orte
+  [ -e "$TMP/zwischen-$1/anders" ] || return 0      # diesmal nicht nachgesehen
+  if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${QUELLEN[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
+  if [ -s "$merk.neu" ]; then mv "$merk.neu" "$merk"; else rm -f "$merk.neu" "$merk"; return 0; fi
+  orte="$(paste -sd '|' "$merk" | sed 's/|/, /g')"
+  hinweis "$(ausgelassen_text "$orte")"
+}
+
+ausgelassen_text() {
+  txt 'ℹ️ Nicht mitgesichert: %s. Das ist ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk), und so etwas sichert Restwell nur, wenn du es auswählst. Soll es mit, klicke in Restwell bei deiner Platte unter „Mehr“ auf „Was wird gesichert? ...“ und dort auf „Eigenen Ordner hinzufügen ...“ (im Terminal: sicherung.sh ordner-neu NAME PFAD, danach sicherung.sh platte-quellen). Soll es nicht mit, trage es in den Einstellungen in die Liste ein, was nicht gesichert wird. Dann verschwindet dieser Hinweis' "$1"
+}
+
+zu_gross_nennen() {   # Was sammeln.sh ausließ und der Benutzer auch nicht selbst eingetragen hat
+  local z orte=() n=0
+  while IFS= read -r z; do
+    if grep -qxF "$z" "$KONF_DIR/trotzdem-sichern.txt" 2>/dev/null; then continue; fi
+    n=$((n + 1)); if [ "$n" -le 5 ]; then orte+=("$z"); fi
+  done < <(cat "$SYSTEMTEIL/zu-gross" 2>/dev/null)
+  [ "$n" -gt 0 ] || return 0
+  z="$(printf '%s, ' "${orte[@]}")"; z="${z%, }"; if [ "$n" -gt 5 ]; then z+="$(txt ' und %s weitere' "$((n - 5))")"; fi
+  txt 'ℹ️ Nicht mitgesichert, weil sehr groß oder ein Sprach- oder Bildmodell: %s. Soll es mit, trage es in den Einstellungen bei den Dateien ein, die trotzdem gesichert werden (Datei /etc/sicherung/trotzdem-sichern.txt). Soll es nicht mit, trage es in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis' "$z"
+}
+
 normal() {   # Quelle mit Ausschlussliste und ohne Container
   local name="$1" vorher fehler=${#FEHLER[@]} bisher=("${FEHLER[@]}"); shift
   local opt=(--one-file-system --exclude-caches --iexclude-file "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" --exclude-file "$TMP/container"
@@ -571,6 +602,7 @@ normal() {   # Quelle mit Ausschlussliste und ohne Container
   FEHLER=()      # Fehler einer anderen Quelle sollen diese nicht aufhalten
   if zwischenstaende "$name" "${ETAPPE_PLATTE:-21474836480}" "$TMP/wurzel" sichern "${opt[@]}"; then sichern "$name" "${opt[@]}"; fi
   unset FORTSCHRITT_TEIL
+  ausgelassen_nennen "$name"
   if [ ${#FEHLER[@]} -eq 0 ]; then rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$name"; ZWISCHEN_FERTIG+=("$name"); fi
   FEHLER=("${bisher[@]}" "${FEHLER[@]}")
   if [ ${#FEHLER[@]} -gt "$fehler" ]; then return; fi
@@ -607,7 +639,10 @@ quelle_sichern() {   # quelle_sichern NAME: eine eingetragene Quelle ins gewähl
 systemteil() {   # /etc, Paketlisten, Docker-Daten usw., gesammelt von sammeln.sh
   [ -e "$SYSTEMTEIL/stand" ] || return 0
   # Unveränderte Dateien bekommen bei jedem Einsammeln nur einen neuen Namen. Ohne --ignore-ctime läse restic sie jedes Mal ganz neu ein
-  if system_festhalten; then sichern system --ignore-ctime "$@" "$SYSTEMTEIL"
+  local z
+  if system_festhalten; then
+    z="$(zu_gross_nennen)"; if [ -n "$z" ]; then hinweis "$z"; fi
+    sichern system --ignore-ctime "$@" "$SYSTEMTEIL"
   else
     HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu')")
     UNVOLL+=" system "
@@ -662,19 +697,43 @@ sys.exit(0 if any(w.rstrip("/") in wege for w in weg) else 1)' "$@"
 }
 
 aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
-  local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z; shift
+  # Nur die Stände dieses Rechners: Ein anderer im selben Archiv hat vielleicht gerade einen Alarm, von dem hier niemand weiß
+  local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z da bleibt weg=() host=(--host "$(uname -n)"); shift
   vergleiche_nachholen
   loeschen_erlaubt || return 0
   phase "$(txt 'Räume alte Sicherungsstände auf')"
-  if ! staende_lesen --retry-lock 10m >/dev/null; then
+  if ! da="$(staende_lesen --retry-lock 10m)"; then
     hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 0
+  fi
+  # Was vor einem Austausch von Einstellungen gesichert wurde, bleibt, solange der Eintrag in der Ablage liegt
+  bleibt=""
+  if [ -e "$ZURUECK_ABLAGE/schritte.json" ] && ! bleibt="$(python3 -I "$LIB/zurueckdrehen.py" behalten "$(uname -n)" "$ZURUECK_ABLAGE/schritte.json" <<< "$da" 2>/dev/null)"; then
+    hinweis "$(txt '⚠️ Restwell kann gerade nicht feststellen, welche Sicherungen zu deinen zurückgedrehten Einstellungen gehören. Alte Stände werden deshalb diesmal nicht gelöscht')"; return 0
   fi
   for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z"; done
   if [ ! -e "$marke" ]; then touch "$marke"
   elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
-  if restic forget --retry-lock 10m --group-by host,tags "$@" "${opt[@]}" >/dev/null; then
+  if if [ -z "$bleibt" ]; then restic forget --retry-lock 10m "${host[@]}" --group-by host,tags "$@" "${opt[@]}" >/dev/null
+    else   # restic kann einzelne Stände nicht ausnehmen. Deshalb sagt es zuerst nur, was es löschen würde
+      z="$(set -o pipefail; restic forget --retry-lock 10m --dry-run --json "${host[@]}" --group-by host,tags "$@" | python3 -Ic 'import json,sys
+bleibt = set(sys.argv[1].split())
+print(*[s["id"] for g in json.load(sys.stdin) or [] for s in g["remove"] or [] if s["id"] not in bleibt], sep="\n")' "$bleibt")" \
+        && { mapfile -t weg < <(grep . <<< "$z"); if [ ${#weg[@]} -gt 0 ]; then restic forget --retry-lock 10m "${weg[@]}" >/dev/null; fi; } \
+        && { [ ${#opt[@]} -eq 0 ] || restic prune --retry-lock 10m >/dev/null; }
+    fi; then
     if [ ${#opt[@]} -gt 0 ]; then touch "$marke"; fi
   else FEHLER+=("$(txt 'Aufräumen alter Stände')"); fi
+}
+
+gesichert_vermerken() {   # Lesbar für den Benutzer: welche Ordner die letzte Sicherung vollständig enthält. Fehlt es, sagt Restwell nicht „Gesichert“
+  [ -s "$TMP/gesichert" ] || return 0
+  { python3 -Ic 'import json,sys
+q = {}
+for z in open(sys.argv[1], encoding="utf-8", errors="surrogateescape"):
+    name, beginn, pfad = z.rstrip("\n").split("\t", 2)
+    q.setdefault((name, int(beginn)), []).append(pfad)
+json.dump([{"name": n, "beginn": b, "pfade": p} for (n, b), p in q.items()], sys.stdout)' "$TMP/gesichert" > "$ANZEIGE/gesichert.json.$$" \
+    && mv "$ANZEIGE/gesichert.json.$$" "$ANZEIGE/gesichert.json"; } 2>/dev/null || true
 }
 
 abschluss() {   # abschluss NAME
@@ -684,6 +743,7 @@ abschluss() {   # abschluss NAME
     melden fehler "$text"; return 1
   fi
   date '+%F %T' > "$STATUS_DIR/zuletzt-$2"
+  gesichert_vermerken
   if [ -n "$UNVOLL" ]; then echo "$UNVOLL" > "$STATUS_DIR/teilweise-$2"; else rm -f "$STATUS_DIR/teilweise-$2"; fi
   if [[ "$2" == extern-* ]]; then rm -f "$STATUS_DIR/erinnert"; fi
   text="$(txt '%s fertig.' "$1")"
@@ -918,6 +978,9 @@ bericht_text() {
   echo
   z="$(stat -c %y "$SYSTEMTEIL/stand" 2>/dev/null)"
   alter "$z" 7; sag '%s Systemteil: %s' "$ZEICHEN" "$ALTER"
+  z="$(zu_gross_nennen)"; if [ -n "$z" ]; then echo; echo "$z"; fi
+  z="$(for e in "${QUELLEN[@]}"; do cat "$STATUS_DIR/ausgelassen-${e%%|*}" 2>/dev/null; done | sort -u | paste -sd '|' | sed 's/|/, /g')"
+  if [ -n "$z" ]; then echo; ausgelassen_text "$z"; echo; fi
   z="$(python3 -I "$LIB/benutzer.py" offen 2>/dev/null | paste -sd ' ')"
   if [ -n "$z" ]; then echo; sag 'ℹ️ Nicht mitgesichert werden die Dateien dieser Benutzer: %s. Entscheiden kannst du das in den Einstellungen unter „Weitere Benutzer“.' "$z"; fi
   while IFS=$'\t' read -r _ z; do echo; echo "⚠️ $z"; done < <(python3 -I "$LIB/benutzer.py" hinweise 2>/dev/null)
@@ -1101,8 +1164,7 @@ cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lese
 
 cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
   [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
-  # nur die eigenen Stände: dasselbe Archiv könnte noch ein anderer Rechner benutzen
-  aufraeumen cloud --host "$(uname -n)" "${CLOUD_BEHALTEN[@]}"
+  aufraeumen cloud "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
   local ids da
   da="$(staende_lesen --no-lock)" || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
@@ -1182,6 +1244,7 @@ lauf_cloud() {
   fi
   if [ ${#FEHLER[@]} -eq 0 ] && [ -e "$SYSTEMTEIL/stand" ]; then
     system_festhalten; cloud_sichern system "$SYSTEMTEIL"; exec 7<&-
+    platz="$(zu_gross_nennen)"; if [ -n "$platz" ]; then hinweis "$platz"; fi
   fi
   if [ ${#FEHLER[@]} -eq 0 ] && [ "$CLOUD_CONTAINER" = ja ] && [ -s "$TMP/container" ]; then
     cloud_sichern container --force --files-from-verbatim "$TMP/container"
@@ -1396,6 +1459,11 @@ case "${1:-}" in
     # In einem Durchgang, denn einzeln müsste restic jedes Mal das Verzeichnis des ganzen Archivs lesen
     restic restore --quiet --no-lock "$3" "${einschluss[@]}" --target "$PROBE" > "$PROBE/meldungen" 2>&1 \
       || { cat "$PROBE/meldungen" >&2; abbruch "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')" >&2; }
+    # Ausgepackt gehört hier alles dem Dienst. Zu welcher Gruppe es damals gehörte, steht nur im Archiv und kommt als erste Zeile vor das tar
+    muster=(); for p in "${@:4}"; do muster+=("$(printf '%s' "$Q_PFAD/$p" | sed 's/[][*?\\]/\\&/g')"); done
+    restic find --json --no-lock -s "$3" "${muster[@]}" 2> "$PROBE/meldungen" | python3 -I "$LIB/zurueckdrehen.py" gruppen "$Q_PFAD" > "$PROBE/gruppen" \
+      || { cat "$PROBE/meldungen" >&2; abbruch "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')" >&2; }
+    cat "$PROBE/gruppen"
     tar -c --acls --xattrs -C "$PROBE$Q_PFAD" . ;;
   zurueck-system)     # zurueck-system ZIEL STAND: die eingesammelten Systemdateien als tar
     ziel "${2:-}" >&2; restic dump --no-lock "$3" "$SYSTEMTEIL/dateien.tar" ;;

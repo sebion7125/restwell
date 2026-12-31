@@ -79,7 +79,10 @@ Test version 33, interim state. After two reviews, turning back settings was reb
 - The state after that (`a6be9cf` in the public repository) ran completely on all six systems, 201 to 203 checks each without errors, including
   waiting for a package manager that was really locked on Ubuntu and Debian. The next one (`42b5496`) did so on Fedora 44 and Ubuntu 26.04
 - Afterwards a review without prior knowledge found eight more errors, two of them in ordinary backups (missing containers, system part mixed after an
-  interruption). **These fixes have so far only been checked in simulation and with a targeted run in one VM**
+  interruption). A targeted run on Fedora 44 passed 136 checks with one error: the file group was lost when turning settings back from the archive
+- A second independent review found more errors: cleanup deleted snapshots of other computers, drives inside the home folder were missing without notice, the
+  backup made before undoing was replaced. **These fixes and the one for the file group have so far only been checked in simulation, with real
+  restic but not in any VM**
 - Before that, four more reviews and three versions of a new test found 24 more errors in exceptional cases: several and failed repairs, power cut while
   finishing, programs keeping files open for a long time, aborted swaps from test version 31, damaged copies. All runs passed with the state after the
   first of these reviews on Fedora 44 and Ubuntu 26.04

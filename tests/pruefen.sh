@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Schnelle Prüfungen ohne root und ohne systemd. Aufruf: tests/pruefen.sh
-# Braucht shellcheck und pyflakes (pip install shellcheck-py pyflakes).
+# Braucht shellcheck und pyflakes (pip install shellcheck-py==0.11.0.1 pyflakes). Andere Fassungen von shellcheck kennen andere Warnungen.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 export RESTWELL_SPRACHE=de   # die Tests vergleichen deutsche Texte
@@ -10,7 +10,7 @@ schlecht() { echo "FEHLER  $1"; rc=1; }
 
 aus="$(for f in bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh; do bash -n "$f" 2>&1; done)"
 if [ -z "$aus" ]; then ok "Syntax der Shell-Skripte"; else schlecht "Syntax"; echo "$aus"; fi
-if aus="$(printf '%s\0' bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh | xargs -0 -n 3 -P 6 shellcheck -S warning 2>&1)"; then ok "shellcheck"; else schlecht "shellcheck"; echo "$aus"; fi
+if aus="$(printf '%s\0' bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh | xargs -0 -n 3 -P 6 shellcheck -S warning 2>&1)"; then ok "shellcheck"; else schlecht "shellcheck (geprüft wird mit 0.11.0, hier ist $(shellcheck --version | sed -n 's/^version: //p'))"; echo "$aus"; fi
 if aus="$(python3 -m pyflakes paket/*.py tests/*.py 2>&1)"; then ok "pyflakes"; else schlecht "pyflakes"; echo "$aus"; fi
 
 # Keine Geheimnisse und nichts Persönliches. Geprüft wird alles, was git kennt oder aufnehmen würde.

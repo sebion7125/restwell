@@ -306,15 +306,23 @@ def fragen(nur_sftp=False):
     sagen(txt("Restwell einrichten. Es wird nichts geändert, bevor du am Ende zustimmst.\n"))
     sagen(txt("1. Was sichern?\nDein Home-Ordner ist immer dabei, ebenso Systemeinstellungen und Paketlisten."))
     plan["quellen"] = []
+    import etappen       # erst hier: ausfuehren() läuft als root und braucht es nicht
+
+    def ordner_dazu(pfad):
+        n = name(txt("Kurzer Name dafür"), re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad)) or "ordner",
+                 [*namen, "h", "intern", "cloud", "container", "ausnahmen", "system", "bericht"])
+        namen.append(n)
+        plan["quellen"].append({"name": n, "pfad": pfad})
+    for pfad in etappen.abgetrennt(os.path.realpath(os.path.expanduser("~"))):
+        sagen(txt("{0} liegt in deinem Home, ist aber ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk). Von selbst wird es nicht gesichert.").format(pfad))
+        if ja(txt("Mitsichern?"), "j"):
+            ordner_dazu(pfad)
     while ja(txt("Noch einen Ordner außerhalb davon sichern?")):
         pfad = os.path.realpath(os.path.expanduser(frage(txt("Ordner"))))
         if not os.path.isdir(pfad):
             sagen(txt("Den Ordner gibt es nicht."))
             continue
-        n = name(txt("Kurzer Name dafür"), re.sub(r"[^A-Za-z0-9]", "", os.path.basename(pfad)) or "ordner",
-                 [*namen, "h", "intern", "cloud", "container", "ausnahmen", "system", "bericht"])
-        namen.append(n)
-        plan["quellen"].append({"name": n, "pfad": pfad})
+        ordner_dazu(pfad)
 
     for b in weitere_benutzer.liste():
         if b["lage"] == "offen":

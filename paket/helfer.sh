@@ -198,11 +198,23 @@ extern_einhaengen() {
   if [ "$rc" -ne 0 ]; then extern_loesen; exit 1; fi
   [ -e "$EXT/$ARCHIV_NAME/config" ] || echo "NOCH_LEER"      # für sicherung.sh
   # Anleitung und Wiederherstellung griffbereit neben das Archiv legen
+  beilegen
+}
+
+beilegen() {   # Die Platte kann an einem fremden Rechner gewesen sein. Liegt dort statt einer Datei oder eines Ordners eine Verknüpfung, schriebe root sonst
+  # an deren Ziel. Deshalb entsteht alles neu daneben (mktemp folgt keiner Verknüpfung) und wird an seinen Platz umbenannt (-T: nie in etwas hinein)
+  local f neu="" alt=""
   for f in wiederherstellen.sh LIESMICH.md; do
-    cp --remove-destination "$LIB/$f" "$EXT/$f" 2>/dev/null || sag 'Hinweis: %s nicht kopiert' "$f"
+    { neu="$(mktemp "$EXT/.restwell.XXXXXX")" && cp -T "$LIB/$f" "$neu" && chmod --reference="$LIB/$f" "$neu" && mv -fT "$neu" "$EXT/$f"; } 2>/dev/null \
+      || { [ -z "$neu" ] || rm -f "$neu"; sag 'Hinweis: %s nicht kopiert' "$f"; }
   done
-  { mkdir -p "$EXT/restwell-sprache/sprachen" && cp --remove-destination "$LIB"/{texte.sh,sprache.py} "$EXT/restwell-sprache/" \
-    && cp --remove-destination "$LIB"/sprachen/*.po "$EXT/restwell-sprache/sprachen/"; } 2>/dev/null || true      # sonst bleibt sie deutsch
+  { neu="$(mktemp -d "$EXT/.restwell.XXXXXX")" && chmod 755 "$neu" && mkdir "$neu/sprachen" && cp "$LIB"/{texte.sh,sprache.py} "$neu/" && cp "$LIB"/sprachen/*.po "$neu/sprachen/"; } 2>/dev/null \
+    || { [ -z "$neu" ] || rm -rf --one-file-system "$neu"; return 0; }      # sonst bleibt sie deutsch
+  if [ -e "$EXT/restwell-sprache" ] || [ -L "$EXT/restwell-sprache" ]; then
+    alt="$(mktemp -d "$EXT/.restwell.XXXXXX")" && mv -T "$EXT/restwell-sprache" "$alt/alt"
+  fi 2>/dev/null
+  mv -T "$neu" "$EXT/restwell-sprache" 2>/dev/null || rm -rf --one-file-system "$neu"
+  if [ -n "$alt" ]; then rm -rf --one-file-system "$alt"; fi
 }
 
 stilllegen() {   # Platte anhalten und abmelden, danach darf sie heraus

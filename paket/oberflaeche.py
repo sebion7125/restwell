@@ -1486,6 +1486,8 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
     if not k.wahl:
         return False
 
+    seit = time.time()
+
     def fertig(rc, aus, fehler):
         eltern.setEnabled(True)
         if rc == 4 and k.wahl == "los":      # am Systemteil hat sich etwas geändert, das nur root sehen kann
@@ -1496,7 +1498,7 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
         if rc:
             QMessageBox.warning(eltern, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
         elif k.wahl == "sichern":
-            QMessageBox.information(eltern, txt("Gesichert"), txt("Gesichert. Was von der Sicherung ausgeschlossen ist, liegt danach nur in der Ablage."))
+            QMessageBox.information(eltern, *zurueckdrehen.gesichert_text(e["pfade"], seit))
             if wechsel_fragen(eltern, e, danach):
                 return
         else:
@@ -1559,7 +1561,7 @@ class Zurueckdrehen(Dialog):
         z.addStretch()
         self.ab, self.los = QPushButton(txt("Abbrechen")), QPushButton(txt("Holen und vormerken"))
         self.ab.clicked.connect(self.reject)
-        self.los.clicked.connect(self.holen)
+        self.los.clicked.connect(lambda: self.holen())
         z.addWidget(self.ab)
         z.addWidget(self.los)
         v.addLayout(z)
@@ -1581,7 +1583,8 @@ class Zurueckdrehen(Dialog):
         """Was fehlt im Stand? Ohne Antwort des Benutzers wird nie gemischt. Rückgabe (modus, behalten) oder None"""
         ab = zurueckdrehen.abweichungen(HEIM, *self.gewaehlt(), self.damals, self.listen, self.halb)
         doppelt = zurueckdrehen.hardlinks_heute(HEIM, [p for g in self.gewaehlt()[0] for p in g["pfade"] + g["weg"]])
-        if not ab["fragen"] and not ab["weg"] and not doppelt:
+        bleibt = zurueckdrehen.bleibendes(self.gewaehlt()[0])
+        if not ab["fragen"] and not ab["weg"] and not doppelt and not bleibt:
             return "exakt", []
         k = Liste(self, txt("Bitte vorher ansehen"))
         if ab["fragen"]:
@@ -1591,6 +1594,9 @@ class Zurueckdrehen(Dialog):
         if ab["weg"]:
             k.absatz(txt("Das gab es damals noch nicht. Es kommt in die Ablage und ist danach nicht mehr aktiv:"))
             k.liste([(a,) for a in ab["weg"]], (txt("Datei oder Ordner"),))
+        if bleibt:
+            k.absatz(zurueckdrehen.BLEIBT)
+            k.liste([(a,) for a in bleibt], (txt("Datei oder Ordner"),))
         if doppelt:
             k.absatz(zurueckdrehen.hardlink_warnung())
             k.liste([(a,) for a in doppelt], (txt("Datei oder Ordner"),))
@@ -1601,8 +1607,8 @@ class Zurueckdrehen(Dialog):
         k.exec()
         return (k.wahl, [a for a, _ in ab["fragen"] if not a.startswith("/")] if k.wahl == "behalten" else []) if k.wahl else None
 
-    def holen(self):
-        if self.gewaehlt()[1] and self.system_halb:
+    def holen(self, gesichert=False):
+        if self.gewaehlt()[1] and self.system_halb and not gesichert:
             k = Liste(self, txt("Bitte vorher ansehen"))
             k.absatz(zurueckdrehen.HALB_SYSTEM)
             k.knopf(txt("Abbrechen"), "", vorgabe=True)
@@ -1613,20 +1619,55 @@ class Zurueckdrehen(Dialog):
         wie = self.modus()
         if not wie:
             return
-        self.holen_lassen(zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie))
+        plan = zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie)
+        if not gesichert:
+            k = Liste(self, txt("Zuerst sichern?"))
+            k.absatz(txt("Der jetzige Zustand kommt in die Ablage. Eine Sicherung ist sie nicht. Sichere ihn deshalb am besten zuerst."))
+            k.knopf(txt("Abbrechen"), "", vorgabe=True)
+            k.knopf(txt("Ohne Sicherung weiter"), "los")
+            if self.sichern_geht():
+                k.knopf(txt("Zuerst sichern (empfohlen)"), "sichern")
+            else:
+                k.absatz(txt("Gerade ist deine externe Platte zum Ansehen geöffnet. Zum Sichern brich hier ab, schließe das Archiv und klicke in der Übersicht bei der Platte auf „Jetzt sichern“."))
+            k.exec()
+            if not k.wahl:
+                return
+            if k.wahl == "sichern":
+                self.sichern(zurueckdrehen.plan_pfade(plan))
+                return
+        self.holen_lassen(plan)
+
+    def sichern_geht(self):
+        """Ist eine externe Platte geöffnet, kann sie nicht zugleich gesichert und danach ausgehängt werden"""
+        intern = (getattr(getattr(self.parent(), "f", None), "ueber", None) and self.parent().f.ueber.h_status or {}).get("intern")
+        return self.ziel == "cloud" or bool(intern)
+
+    def sperren(self, zu, warum=""):
+        self.laeuft = zu
+        self.liste.setEnabled(not zu)
+        self.ab.setEnabled(not zu)
+        self.zeigen()
+        if zu:
+            self.warnung.setText(warum)
+
+    def sichern(self, pfade):
+        seit = time.time()
+
+        def fertig(rc, _, fehler):
+            self.sperren(False)
+            if rc:
+                QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
+                return
+            QMessageBox.information(self, *zurueckdrehen.gesichert_text(pfade, seit))
+            self.holen(True)      # noch einmal nachsehen, denn inzwischen kann sich etwas geändert haben
+        self.sperren(True, txt("Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Den Fortschritt zeigt die Übersicht."))
+        skript(self, "zurueckdrehen-sichern").fertig.connect(fertig)
 
     def holen_lassen(self, plan):
-        self.laeuft = True
-        self.liste.setEnabled(False)
-        self.ab.setEnabled(False)
-        self.zeigen()
-        self.warnung.setText(txt("Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."))
+        self.sperren(True, txt("Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."))
 
         def fertig(rc, aus, fehler):
-            self.laeuft = False
-            self.liste.setEnabled(True)
-            self.ab.setEnabled(True)
-            self.zeigen()
+            self.sperren(False)
             if rc == 4:      # Hardlinks am Systemteil, die nur root sehen kann. Noch ist nichts geholt
                 k = Liste(self, txt("Bitte vorher ansehen"))
                 k.absatz(aus.strip())

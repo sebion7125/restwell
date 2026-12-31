@@ -54,6 +54,9 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     if grep -q '"versuche": 0' "$ablage/wartet"; then abbruch "$(txt 'Für den nächsten Neustart ist noch ein Austausch von Einstellungen vorgemerkt. Du kannst ihn unter „Zurückholen“ mit „Verwerfen“ abbestellen (im Terminal: sicherung.sh zurueckdrehen-verwerfen) oder neu starten und ihn ausführen lassen')"; fi
     abbruch "$(txt 'Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt')"
   fi
+  if [ -e "$ablage/gescheitert" ]; then
+    abbruch "$(txt 'Ein Austausch von Einstellungen hat nicht geklappt und wartet noch auf deine Entscheidung. Klicke zuerst unter „Zurückholen“ auf „Verwerfen“ (im Terminal: sicherung.sh zurueckdrehen-verwerfen). Was dabei aufgehoben wurde, bleibt in der Ablage')"
+  fi
   for z in "${ZEITGEBER[@]}"; do if systemctl is-active --quiet "$z"; then AN+=("$z"); fi; done
   systemctl stop "${ZEITGEBER[@]}" 2>/dev/null
   for _ in {1..20}; do [[ "$(laeuft_etwas)" == *sicherung-status* ]] || break; sleep 1; done      # dauert nur Sekunden

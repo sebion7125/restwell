@@ -55,7 +55,18 @@ Systemeinstellungen, Paketlisten, VeraCrypt-Container und deine Ausnahmen kommen
 Verpasste und unterbrochene Sicherungen werden nachgeholt, sobald der Rechner läuft, du angemeldet bist und die nötigen
 Laufwerke da sind. Gewartet wird nur auf Laufwerke, die der Auftrag wirklich braucht.
 
-Laufen an einem Tag mehrere Sicherungen auf dieselbe Platte, bleibt der letzte Stand des Tages. Nicht gesichert werden
+**Laufwerke im Home:** Ist in einem gesicherten Ordner ein anderes Laufwerk eingehängt oder liegt dort ein Btrfs-Unterlaufwerk (ein abgetrennter Bereich),
+kommt es auf Platten nicht von selbst mit. Restwell nennt es in der Meldung, im Wochenbericht und im Assistenten. Füge es als eigenen Ordner hinzu, oder
+trage es in die Liste ein, was nicht gesichert wird, dann verschwindet der Hinweis.
+
+**Sehr große Dateien außerhalb des Homes** (über 1000 MB in `/opt`, `/usr/local`, `/srv` und `/etc`) und Modelldateien kommen nicht mit. Restwell nennt sie
+ebenfalls. Sollen sie mit, trage sie in `trotzdem-sichern.txt` ein.
+
+**Mehrere Rechner in einem Archiv:** Jeder räumt nur seine eigenen Stände auf. Benennst du einen Rechner um, bleiben die Stände unter dem alten Namen deshalb
+für immer liegen, bis du sie selbst löschst.
+
+Laufen an einem Tag mehrere Sicherungen auf dieselbe Platte, bleibt der letzte Stand des Tages. Ausnahme: Hast du
+Einstellungen zurückgedreht, bleibt auch die letzte Sicherung davor, solange der Eintrag in der Ablage liegt. Nicht gesichert werden
 Modelldateien, Zwischenspeicher, `.venv`, `node_modules` und Ähnliches (siehe `ausschluss.txt`).
 
 ## Interne Platte
@@ -399,6 +410,8 @@ Diese Empfehlung gilt dauerhaft. Außerdem ist die Funktion derzeit noch experim
 - **Nicht dabei:** Schlüssel (`.ssh`, `.gnupg`), Passwortspeicher (KWallet), `sudo`-Regeln, `/etc/fstab` und eigene Dienste.
 - **Genau wie damals:** Was erst später dazukam, ist danach nicht mehr aktiv, es liegt in der Ablage. Fehlt etwas in der Sicherung, weil es
   ausgeschlossen war oder der Stand unvollständig ist, fragt Restwell: genau wie gesichert, auf dem heutigen Stand behalten oder abbrechen.
+  Kommt bis zum Neustart noch etwas Neues dazu, das zu diesen Einstellungen gehört, tauscht Restwell nichts aus und sagt es dir.
+- **Vorher sichern:** Restwell bietet vor jedem Zurückdrehen eine Sicherung an und sagt danach, ob deine jetzigen Einstellungen wirklich dabei sind.
 - **Verknüpfungen:** Führt ein Einstellungsordner wie `.config` als Verknüpfung woandershin, lehnt Restwell das Zurückdrehen ab.
 - **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Es gilt wieder genau der Zustand von vorher. Hast du
   seitdem etwas geändert, zum Beispiel neue Lesezeichen, nennt Restwell die Dateien, warnt und bietet an, sie zuerst zu sichern.

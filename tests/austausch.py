@@ -405,6 +405,18 @@ def einhaengen():
 
 
 def einzelnes():
+    # Vor dem ersten Tausch ist alles auf der Platte: Nach dem letzten Schreiben beim Vorbereiten kommt noch ein sync. Ob die Platte ihn befolgt, zeigen nur VMs
+    f, folge, vorher = Fall(), [], (os.sync, d.schreiben)
+    os.sync = lambda: folge.append("sync")
+    d.schreiben = lambda *x: (folge.append("schreiben"), vorher[1](*x))[1]
+    try:
+        for n in f.ort:
+            folge.clear()
+            f.ruf(n, "vorbereiten", None)
+            gleich(f"Vor dem Austausch auf die Platte geschrieben, {n}", ("schreiben" in folge, folge[-1]), (True, "sync"))
+    finally:
+        os.sync, d.schreiben = vorher
+    f.weg()
     # Seit dem Vormerken geändert, gelöscht, dazugekommen: Es zählt der Zustand beim Neustart
     f = Fall()
     f.ruf("home", "vorbereiten", None)

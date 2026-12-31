@@ -43,6 +43,28 @@ ein Programm mit älteren Einstellungen zurechtkommt, lässt sich nie ganz siche
   zurückgedreht
 - Neu: Ändert ein Programm während des Austauschs etwas und klappt es erst beim zweiten Versuch, bleibt auch der Zustand von vor dem ersten in der
   Ablage. Holst du den Eintrag heraus, liegt er im Ordner „Vor einem früheren Versuch“
+- Wichtig, behoben: Teilen sich mehrere Rechner ein Archiv, löschte jeder beim Aufräumen auch alte Sicherungsstände der anderen, sogar wenn dort gerade ein
+  Trojaner-Alarm offen war. Jetzt räumt jeder Rechner nur seine eigenen auf. Benennst du einen Rechner um, bleiben seine früheren Stände liegen
+- Wichtig, behoben: Ist in deinem Home ein anderes Laufwerk eingehängt oder liegt dort ein abgetrennter Bereich (Btrfs-Unterlaufwerk), wurde es auf Platten
+  nicht mitgesichert, und Restwell sagte nichts davon. Jetzt nennt es solche Ordner in der Meldung, im Wochenbericht und im Assistenten und erklärt, wie
+  du sie dazunimmst
+- Wichtig, behoben: Sicherst du vor dem Rückgängigmachen deine jetzigen Einstellungen, konnte schon die nächste Sicherung am selben Tag diese wieder
+  verdrängen. Jetzt bleibt sie, solange der Eintrag in der Ablage liegt
+- Behoben: Danach stand immer „Gesichert“, auch wenn das Ziel deine Einstellungen gar nicht bekommt, zum Beispiel weil nur Dokumente in die Cloud gehen.
+  Jetzt sagt Restwell, was fehlt
+- Neu: Auch vor dem Zurückdrehen selbst bietet Restwell an, den jetzigen Zustand zuerst zu sichern
+- Behoben: Kam nach dem gesicherten Tag eine neue Einstellungsdatei eines Programms dazu, blieb sie beim Zurückdrehen still wirksam. Jetzt kommt sie mit in die
+  Ablage. Enthält sie auch Daten, bleibt sie, und Restwell sagt es vorher. Entsteht erst zwischen dem Vormerken und dem Neustart etwas Neues, tauscht
+  Restwell nichts aus und nennt es
+- Behoben: Gehörte eine Datei einer anderen Gruppe als deiner eigenen, ging das beim Zurückdrehen verloren. Dateien mit bestimmten Sonderrechten (setuid,
+  setgid) lehnt Restwell jetzt gleich ab statt erst nach dem Neustart
+- Behoben: Sehr große Dateien und Modelle außerhalb deines Homes, zum Beispiel in `/opt`, fehlten in der Sicherung, ohne dass Restwell es sagte. Jetzt stehen sie
+  in der Meldung und im Wochenbericht, und nach dem Wiederherstellen in der Liste, was noch offen ist
+- Behoben: Kamen beim Wiederherstellen eigene Programme aus `/usr/local`, `/opt` oder `/srv` nicht vollständig zurück, etwa weil der Platz nicht reichte, merktest du
+  davon nichts. Jetzt steht es in der Liste, was noch offen ist
+- Behoben: Hatte jemand auf deiner externen Platte statt der beigelegten Anleitung eine Verknüpfung hinterlassen, konnte Restwell beim Anstecken Dateien
+  an einer anderen Stelle deines Rechners überschreiben. Jetzt ersetzt es die Verknüpfung selbst
+- Behoben: War ein Zurückdrehen gescheitert und noch nicht verworfen, konnte beim Entfernen von Restwell ein Teil davon gelöscht werden. Jetzt fragt Restwell zuerst
 - Neu: Sind WLAN-, VPN- und Druckereinstellungen aus der gewählten Zeit nur unvollständig gesichert, nimmt Restwell die nächsten vollständigen. Gibt es
   keine, fragt es dich vorher
 - Behoben: War der gewählte Sicherungsstand unvollständig, sagte Restwell das nicht. Jetzt warnt es davor
