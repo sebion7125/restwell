@@ -1365,6 +1365,9 @@ class Ablage(Dialog):
         self.warum = QLabel()
         self.warum.setWordWrap(True)
         v.addWidget(self.warum)
+        self.platz = QLabel()
+        self.platz.setWordWrap(True)
+        v.addWidget(self.platz)
         z = QHBoxLayout()
         self.weg, self.heraus, self.tausch, zu = (QPushButton(x) for x in (txt("Löschen ..."), txt("Zum Nachsehen herausholen"), txt("Rückgängig ..."), txt("Schließen")))
         for k, tun in ((self.weg, self.loeschen), (self.heraus, self.herausholen), (self.tausch, self.tauschen), (zu, self.accept)):
@@ -1387,6 +1390,7 @@ class Ablage(Dialog):
             for n in range(3):
                 i.setToolTip(n, i.text(n))
             self.liste.addTopLevelItem(i)
+        self.platz.setText(zurueckdrehen.platz_text(self.alle))
         if self.alle:
             self.liste.setCurrentItem(self.liste.topLevelItem(0))
         self.zeigen()
@@ -1764,7 +1768,7 @@ class Zurueckholen(QWidget):
             self.lage_zeigen()
         if self.unklar and not self.reparatur:
             k = Liste(self, txt("Einstellungen sind in Ordnung"))
-            k.absatz(zurueckdrehen.BESTAETIGEN)
+            k.absatz(zurueckdrehen.bestaetigen_frage())
             k.knopf(txt("Abbrechen"), "", vorgabe=True)
             k.knopf(txt("Ja, alles in Ordnung"), "ja")
             k.exec()

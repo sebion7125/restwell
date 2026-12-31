@@ -74,11 +74,11 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
   (ext4), Fedora 44 (Btrfs, SELinux) und openSUSE (XFS)
 - Dabei gefunden und behoben: XFS ändert beim Tauschen die Zeit der Ordner, deshalb nahm Restwell dort jeden Austausch zurück. Ubuntu 24.04, Debian und
   Arch liefen mit dem Stand direkt vor dieser Korrektur, ohne Fehler beim Zurückdrehen. Mit der Korrektur selbst wurden sie nicht wiederholt
-- Danach fanden drei weitere Reviews und zwei Fassungen eines neuen Tests noch 20 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
+- Danach fanden vier weitere Reviews und drei Fassungen eines neuen Tests noch 24 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
   Abschließen, Programme mit lange offenen Dateien, abgebrochene Austausche von Testversion 31, beschädigte Kopien. Alle Abläufe liefen mit dem Stand nach
   dem ersten dieser Reviews auf Fedora 44 und Ubuntu 26.04 ohne Fehler. **Die Korrekturen danach sind bisher nur nachgestellt geprüft**
 - Ein Lauf in der VM zeigte außerdem: Aktualisiert sich Ubuntu gerade selbst, konnte `wiederherstellen.sh` keine Programme installieren. Jetzt wartet es. In den
-  Test-VMs sind diese Updates seitdem abgeschaltet, das Warten selbst ist nicht getestet
+  Test-VMs sind diese Updates seitdem abgeschaltet, dafür hält `distribution-zurueck.sh` dort selbst die Sperre
 - Nachgestellt: `tests/zurueckdrehen.py garantien` prüft nach jedem von rund 9500 Vorgängen in 480 zufälligen Abfolgen fünf feste Garantien
 - Nur nachgestellt: `tests/austausch.py` (Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, volle Platte),
   `tests/schritte.py` (alle Abfolgen bis zu einer festen Länge), `tests/zurueckdrehen.py` (72 Stromausfälle im ganzen Ablauf, Übernahme aus

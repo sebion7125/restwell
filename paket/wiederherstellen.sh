@@ -38,9 +38,27 @@ frage() { ja_sagen "$1"; }
 titel() { printf '\n=== %s ===\n' "$*"; }
 offen() { sag '  OFFEN: %s' "$*"; printf '%s\n' "$*" >> "$OFFEN"; }
 
+# Kurz nach dem Hochfahren sucht das System oft selbst nach Updates und sperrt so lange die Paketverwaltung
+apt_frei() { [ -x /usr/bin/python3 ] || return 0; sudo /usr/bin/python3 -Ic 'import fcntl, sys
+for p in ("/var/lib/apt/lists/lock", "/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"):
+    try:
+        with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError: pass
+    except OSError: sys.exit(75)'; [ $? -ne 75 ]; }      # nur eine Sperre zählt, nicht ein falsches Passwort
+APT_WARTEN=60
+apt_los() {   # wie apt-get, wartet aber vorher, bis kein anderes Programm mehr installiert. Meldungen auch dann, wenn die Ausgabe sonst verschwindet
+  if [ "$APT_WARTEN" -gt 5 ] && ! apt_frei; then
+    sag 'Gerade installiert oder sucht ein anderes Programm Updates, zum Beispiel dein System selbst. Restwell wartet, bis es fertig ist, höchstens 10 Minuten ...' >&3
+    for _ in {1..120}; do if apt_frei; then break; fi; sleep 5; done
+    if ! apt_frei; then APT_WARTEN=5; offen "$(txt 'Ein anderes Programm hat die ganze Zeit Updates installiert. Starte das Skript noch einmal, wenn es fertig ist')" >&3; fi      # nicht bei jedem Paket wieder so lange
+  fi
+  sudo apt-get -o DPkg::Lock::Timeout="$APT_WARTEN" "$@"
+}
+exec 3>&1
+
 holen() {   # holen PROGRAMM: installieren, falls es fehlt
   command -v "$1" >/dev/null && return 0
-  if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get -o DPkg::Lock::Timeout=300 install -y "$1"
+  if command -v apt-get >/dev/null; then apt_los update && apt_los install -y "$1"
   elif command -v dnf >/dev/null; then sudo dnf install -y "$1"
   elif command -v pacman >/dev/null; then sudo pacman -S --needed "$1"
   elif command -v zypper >/dev/null; then sudo zypper install "$1"
@@ -190,7 +208,7 @@ ist_da() {
 }
 einspielen() {      # ohne "ja zu allem": Die Paketverwaltung zeigt selbst noch einmal, was sie vorhat
   case "$art" in
-    apt-get) sudo apt-get -o DPkg::Lock::Timeout=300 install "$@" ;;
+    apt-get) apt_los install "$@" ;;
     dnf) sudo dnf install "$@" ;;
     pacman) sudo pacman -S --needed "$@" ;;
     zypper) sudo zypper install "$@" ;;
@@ -230,7 +248,7 @@ umzug_pakete() {      # Gleiche Namen und gleiche Programme suchen, zeigen, warn
   grep -iE "$SYSTEMNAH" "$A/soll" > "$A/systemnah"; grep -ivE "$SYSTEMNAH" "$A/soll" > "$A/gesucht"
   sag 'Suche, welche Programme es hier auch gibt. Das kann einige Minuten dauern.'
   case "$art" in
-    apt-get) sudo apt-get update ;;
+    apt-get) apt_los update ;;
     dnf) sudo dnf makecache ;;
     pacman) sudo pacman -Syu && sudo pacman -Fy ;;      # Arch verträgt keine neuen Pakete auf einem sonst alten System
     zypper) sudo zypper refresh ;;
@@ -299,19 +317,19 @@ elif frage "$(txt 'Paketquellen übernehmen und %s Pakete installieren?' "$(wc -
   sudo tar xpf "$S/dateien.tar" -C "${W:-/}" --keep-newer-files --keep-directory-symlink --wildcards \
     'etc/apt/sources.list.d/*' 'etc/apt/keyrings/*' 'etc/apt/preferences.d/*' 'etc/apt/trusted.gpg.d/*' \
     'usr/share/keyrings/*' 2>/dev/null
-  sudo apt update || offen "$(txt 'apt update meldete Fehler, Paketquellen prüfen')"
+  apt_los update || offen "$(txt 'apt update meldete Fehler, Paketquellen prüfen')"
   apt-cache pkgnames | sort > "$A/verfuegbar"
   grep -vE '^linux-(image|headers|modules|tools)-[0-9]' "$L/apt-manuell" | sed 's/:.*//' | sort -u > "$A/soll"
   comm -12 "$A/soll" "$A/verfuegbar" > "$A/installieren"
   comm -23 "$A/soll" "$A/verfuegbar" > "$A/fehlt"
   mapfile -t pk < "$A/installieren"
-  if ! sudo apt install -y "${pk[@]}"; then
+  if ! apt_los install -y "${pk[@]}"; then
     sag 'Im Ganzen ging es nicht, versuche einzeln ...'
-    for p in "${pk[@]}"; do sudo apt install -y "$p" >/dev/null 2>&1 || offen "$(txt 'Paket nicht installiert: %s' "$p")"; done
+    for p in "${pk[@]}"; do apt_los install -y "$p" >/dev/null 2>&1 || offen "$(txt 'Paket nicht installiert: %s' "$p")"; done
   fi
   shopt -s nullglob; debs=("$A"/deb/*.deb); shopt -u nullglob
   if [ ${#debs[@]} -gt 0 ]; then
-    sudo apt install -y "${debs[@]}" || offen "$(txt 'Eigene .deb-Pakete prüfen: %s/deb' "$A")"
+    apt_los install -y "${debs[@]}" || offen "$(txt 'Eigene .deb-Pakete prüfen: %s/deb' "$A")"
   fi
   while read -r p; do
     dpkg -s "$p" >/dev/null 2>&1 || offen "$(txt 'Paket nicht verfügbar: %s' "$p")"

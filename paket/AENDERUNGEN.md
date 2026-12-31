@@ -13,7 +13,10 @@ Genau das sagt Restwell auch, bevor du sie benutzt.
 - Neu: Geht beim Austausch etwas so schief, dass Restwell es nicht selbst in Ordnung bringt, steht unter „Zurückholen“ der Knopf „Reparieren“.
   Bis dahin löscht Restwell keine alten Sicherungsstände, deine Daten bleiben in der Ablage erhalten, und anderes lässt sich nicht zurückdrehen
 - Neu: Was einmal aktiv war, löscht Restwell nie von selbst, auch nicht nach einem gescheiterten Zurückdrehen. Das braucht mehr Platz: Nach jedem
-  Austausch liegen die früheren Einstellungen meist doppelt in der Ablage. Brauchst du den Platz, lösche den Eintrag dort
+  Austausch liegen die früheren Einstellungen meist doppelt in der Ablage. Wie viel sie zusammen belegt, steht jetzt dort. Brauchst du den Platz,
+  lösche den Eintrag
+- Neu: Hat ein Zurückdrehen nicht geklappt, bleibt auch der zurückgeholte frühere Stand in der Ablage. Holst du den Eintrag heraus, liegt er im Ordner
+  „Nicht übernommen“
 - Neu: Vor dem Löschen aus der Ablage nennt Restwell Dateien, die es vielleicht nur noch dort gibt
 - Neu: Entfernst du Restwell samt Einstellungen, bleibt die Ablage trotzdem liegen, und Restwell sagt dir, wo sie ist
 - Neu: Fehlen Dateien in der Sicherung, etwa weil du sie ausgeschlossen hast, fragt Restwell vorher: genau wie gesichert, auf dem heutigen
@@ -34,7 +37,7 @@ Genau das sagt Restwell auch, bevor du sie benutzt.
 - Behoben: Suchte das System bei der Installation von Restwell gerade selbst nach Updates, wie oft kurz nach dem Hochfahren, brach die
   Installation unter Ubuntu und Debian mit schwer verständlichen Meldungen ab. Jetzt wartet Restwell bis zu 10 Minuten und sagt, worauf
 - Behoben: Aktualisierte sich Ubuntu oder Debian gerade selbst, während du deinen Rechner mit dem Wiederherstellungsskript zurückholtest, fehlten
-  danach Programme. Jetzt wartet das Skript bis zu 5 Minuten, bis das System fertig ist
+  danach Programme. Jetzt sagt das Skript, worauf es wartet, und wartet bis zu 10 Minuten
 - Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
   schon passiert, bringt dieses Update die Anzeige in Ordnung
 - Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er

@@ -152,8 +152,9 @@ Mehrere Namen derselben Datei werden nur gemeinsam behandelt. `sicher/` bleibt i
 wird gewarnt, auch bei WLAN, VPN und Druckern: trennen oder abbrechen.
 
 **Verbleib:** Ein Original und jedes Ziel, das auch nur kurz aktiv gewesen sein kann (Datei `eingesetzt`), bleiben liegen, bis der Benutzer den Eintrag löscht.
-Wird ein gescheiterter Versuch verworfen oder durch einen neuen Auftrag ersetzt, kommt er vorher sichtbar in die Ablage. Beim Herausholen liegt Geändertes
-getrennt unter „Später geändert“.
+Wird ein gescheiterter Versuch verworfen oder durch einen neuen Auftrag ersetzt, kommt er vorher als Ganzes sichtbar in die Ablage. Nur ein Versuch, von dem
+gar nichts aktiv war, verschwindet beim Verwerfen. Beim Herausholen liegt Geändertes getrennt unter „Später geändert“ und das Ziel eines gescheiterten Versuchs unter
+„Nicht übernommen“, denn im Archiv kann es längst gelöscht sein. Beides nennt auch die Warnung vor dem Löschen. Verglichen wird immer mit `sicher/`.
 
 Bis zu einem Zwischenstand von Testversion 33 räumte ein späterer Neustart Unverändertes weg. Das war nicht sicher: Entsteht ein zweiter Name außerhalb (Hardlink), während
 das Ziel aktiv ist, überlebt er den Neustart. Ein Programm kann die Datei darüber wieder öffnen und den Namen löschen. Dann sieht niemand mehr, dass noch hineingeschrieben wird.
@@ -203,6 +204,7 @@ verglichen. Grenze: Setzt ein Programm auf XFS in diesen Sekunden nur die Zeit e
   bestätigen kann, ob der alte Zustand unverändert ist. Blieb der alte Austausch oder sein Rückgängigmachen mittendrin stehen, ist nicht sicher, was gerade
   aktiv ist. Dann gibt es nur Herausholen, mit beiden Fassungen in getrennten Ordnern, und eine deutliche Meldung.
   Schon bevor die Übernahme beginnt, löscht der Dienst nichts (`zurueck-stand.json` liegt noch da). Bricht sie ab, versucht es der nächste Start noch einmal.
+  Fehlt ein Ordner von damals, beweist der Rest nichts: Es bleibt unklar, Restwell nennt den fehlenden Ort und sieht bei jedem Start wieder nach. Bestätigen gilt nur für das, was schon angezeigt wurde.
   Die Datei `unklar` sperrt Löschen und kennzeichnet neue Sicherungen wie bei einer Reparatur, bis der Benutzer ausdrücklich bestätigt, dass alles in Ordnung ist.
 
 ## 9. Archiv

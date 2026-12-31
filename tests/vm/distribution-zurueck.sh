@@ -28,8 +28,15 @@ if command -v dpkg-deb >/dev/null; then
   install -d /tmp/fremd/DEBIAN; printf 'Package: restwell-fremd\nVersion: 1\nArchitecture: all\nMaintainer: Test <test@example.org>\nDescription: Test\n' > /tmp/fremd/DEBIAN/control
   install -d -o test "$heim/zurueck" "$heim/zurueck/deb"; dpkg-deb -b /tmp/fremd "$heim/zurueck/deb/fremd.deb" >/dev/null; chown test: "$heim/zurueck/deb/fremd.deb"
 fi
-a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh /var/lib/sicherung/archiv/restic-archiv" 2>&1)"
+# Ein anderes Programm hält die Paketverwaltung gesperrt, wie die Updates von Ubuntu kurz nach dem Hochfahren
+if command -v dpkg >/dev/null; then rm -f /root/frei; systemd-run --quiet --collect /usr/bin/python3 -c 'import fcntl, os, time
+f = open("/var/lib/dpkg/lock-frontend", "r+b"); fcntl.lockf(f, fcntl.LOCK_EX); open("/root/gesperrt", "w").close()
+for _ in range(240):
+    time.sleep(1)
+    if os.path.exists("/root/frei"): break'; for _ in {1..20}; do [ ! -e /root/gesperrt ] || break; sleep 0.5; done; rm -f /root/ausgabe; touch /root/ausgabe; (for _ in {1..230}; do if grep -q "Restwell wartet" /root/ausgabe; then break; fi; sleep 1; done; sleep 15; touch /root/frei) & fi
+a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh /var/lib/sicherung/archiv/restic-archiv" 2>&1 | tee /root/ausgabe)"
 echo "$a" | tail -n 40
+if command -v dpkg >/dev/null; then soll "hat auf die gesperrte Paketverwaltung gewartet" "$a" "Restwell wartet, bis es fertig ist"; fi
 soll "Programm wieder da" "$(da)" da
 if command -v dpkg-deb >/dev/null; then soll "fremdes Paket nicht installiert" "$(dpkg -s restwell-fremd >/dev/null 2>&1 && echo da || echo weg)" weg; fi
 soll "Home wieder da" "$(summe)" "$vorher"

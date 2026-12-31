@@ -3697,16 +3697,16 @@ msgid "Zuerst musst du bestätigen, dass deine Einstellungen in Ordnung sind: un
 msgstr "First you have to confirm that your settings are in order: under “Restore” with “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen)."
 
 #: zurueckdrehen.py
-msgid "Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Beide Fassungen bekommst du unter „Ablage“ mit „Herausholen“. Danach gelten neue Sicherungen wieder als vollständig, und alte Sicherungsstände werden wieder wie eingestellt gelöscht. Gelöscht wird jetzt nichts."
-msgstr "Have you checked your settings and, if necessary, put them right by hand? You get both versions under “Storage area” with “Take out”. After that, new backups count as complete again, and old snapshots are deleted again as configured. Nothing is deleted now."
-
-#: zurueckdrehen.py
 msgid "⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an mehreren Stellen zugleich benutzt werden (Hardlinks). Sichere vorher und verlass dich nicht allein darauf."
 msgstr "⚠️ Turning back settings is still experimental. It has been tested carefully, but errors are possible, for example when other programs write at the same time or files are used in several places at once (hard links). Make a backup first and do not rely on this alone."
 
 #: zurueckdrehen.py
 msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand."
 msgstr "⚠️ This snapshot is incomplete, for example because the backup was interrupted. Some settings may be missing afterwards. Another snapshot is a better choice."
+
+#: zurueckdrehen.py
+msgid "Danach gelten neue Sicherungen wieder als vollständig, und alte Sicherungsstände werden wieder wie eingestellt gelöscht. Gelöscht wird jetzt nichts."
+msgstr "After that, new backups count as complete again, and old snapshots are deleted again as configured. Nothing is deleted now."
 
 #: zurueckdrehen.py
 msgid "neu"
@@ -3727,6 +3727,10 @@ msgstr "cannot be determined"
 #: zurueckdrehen.py
 msgid "bei einem Austausch entstanden"
 msgstr "created during a swap"
+
+#: zurueckdrehen.py
+msgid "zurückgeholt, aber nicht übernommen"
+msgstr "fetched, but not applied"
 
 #: zurueckdrehen.py
 msgid "⚠️ ACHTUNG, möglicher Datenverlust: Diese Fassungen gibt es vielleicht nur noch in der Ablage. Hole sie vorher heraus, wenn du sie noch brauchst:"
@@ -3821,6 +3825,10 @@ msgid "Es gibt nichts zu bestätigen."
 msgstr "There is nothing to confirm."
 
 #: zurueckdrehen.py
+msgid "Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Beide Fassungen bekommst du unter „Ablage“ mit „Herausholen“."
+msgstr "Have you checked your settings and, if necessary, put them right by hand? You get both versions under “Storage area” with “Take out”."
+
+#: zurueckdrehen.py
 msgid "Zuerst ist noch eine Reparatur nötig: {0} (Stand vom {1}). Klicke dafür unter „Zurückholen“ auf „Reparieren“."
 msgstr "A repair is needed first: {0} (snapshot of {1}). To do so, click “Repair” under “Restore”."
 
@@ -3909,8 +3917,20 @@ msgid "1 oder 2, leer = abbrechen:"
 msgstr "1 or 2, empty = cancel:"
 
 #: zurueckdrehen.py
+msgid "Von selbst löscht Restwell dort nichts. Brauchst du den Platz, lösche Einträge, die du nicht mehr brauchst."
+msgstr "Restwell does not delete anything there by itself. If you need the space, delete entries you no longer need."
+
+#: zurueckdrehen.py
 msgid "Jetzt zuerst sichern?"
 msgstr "Back up first now?"
+
+#: zurueckdrehen.py
+msgid "Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."
+msgstr "Restwell knows more now than it did a moment ago. Please read the message under “Restore” again, take a look and then confirm once more."
+
+#: zurueckdrehen.py
+msgid "⚠️ Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Restwell findet nicht alles, was damals beiseitegelegt wurde. Fehlt dir etwas, hole es zuerst aus einer älteren Sicherung, solange es sie noch gibt."
+msgstr "⚠️ Have you checked your settings and, if necessary, put them right by hand? Restwell cannot find everything that was put aside back then. If something is missing, first restore it from an older backup while it still exists."
 
 #: zurueckdrehen.py
 msgid "Dieser Zustand lässt sich nur noch zum Nachsehen herausholen."
@@ -3941,12 +3961,24 @@ msgid "Ältere Zustände"
 msgstr "Older states"
 
 #: zurueckdrehen.py
+msgid "Später geändert"
+msgstr "Changed later"
+
+#: zurueckdrehen.py
+msgid "Nicht übernommen"
+msgstr "Not applied"
+
+#: zurueckdrehen.py
 msgid "Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverändert liegen."
 msgstr "What was turned back earlier could not be taken over. It stays where it is, unchanged."
 
 #: zurueckdrehen.py
 msgid "⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})"
 msgstr "⚠️ The swap was interrupted, perhaps only a part was swapped. Please restart so that Restwell can complete it. Until then, Restwell does not delete any old snapshots: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen vielleicht nicht ganz fertig. Restwell findet nicht alles, was dabei beiseitegelegt wurde. Deine früheren Einstellungen lassen sich deshalb vielleicht nicht über die Ablage herausholen. Bitte sieh nach, ob deine Einstellungen stimmen. Fehlt etwas, hole es unter „Zurückholen“ aus einer älteren Sicherung. Klicke danach auf „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh zurueckdrehen-bestaetigen). Bis dahin gelten neue Sicherungen als unvollständig, Restwell löscht keine alten Sicherungsstände und sieht bei jedem Neustart wieder nach."
+msgstr "⚠️ An older version of Restwell may not have completely finished swapping settings. Restwell cannot find everything that was put aside. You may therefore not be able to take your previous settings out of the storage area. Please check whether your settings are right. If something is missing, restore it from an older backup under “Restore”. Then click “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen). Until then, new backups count as incomplete, and Restwell does not delete any old snapshots and looks again at every restart."
 
 #: zurueckdrehen.py
 msgid "Du kannst es noch einmal versuchen oder verwerfen."
@@ -4005,6 +4037,10 @@ msgid "Trotzdem weiter?"
 msgstr "Continue anyway?"
 
 #: zurueckdrehen.py
+msgid "Einträge ohne Angabe stammen von einer älteren Fassung, ihre Größe ist nicht mitgezählt."
+msgstr "Entries without a size come from an older version, their size is not included."
+
+#: zurueckdrehen.py
 msgid "Hier gibt es nichts rückgängig zu machen."
 msgstr "There is nothing to undo here."
 
@@ -4029,10 +4065,6 @@ msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
 msgstr "This snapshot does not contain {0}. Nothing was changed."
 
 #: zurueckdrehen.py
-msgid "Beide Fassungen liegen erst jetzt in der Ablage. Bitte sieh nach und bestätige es dann noch einmal."
-msgstr "Both versions are in the storage area only now. Please take a look and then confirm once more."
-
-#: zurueckdrehen.py
 msgid "Nicht alles ließ sich löschen, der Eintrag bleibt deshalb sichtbar: {0}"
 msgstr "Not everything could be deleted, so the entry stays visible: {0}"
 
@@ -4043,6 +4075,10 @@ msgstr "Restwell does not copy Wi-Fi, VPN and printer settings to your home fold
 #: zurueckdrehen.py
 msgid "Währenddessen entstanden"
 msgstr "Created in the meantime"
+
+#: zurueckdrehen.py
+msgid "Nicht gefunden oder nicht lesbar: {0}"
+msgstr "Not found or not readable: {0}"
 
 #: zurueckdrehen.py
 msgid "Zurückgedreht: {0} (Stand vom {1})"
@@ -4145,8 +4181,8 @@ msgid "und {0} weitere"
 msgstr "and {0} more"
 
 #: zurueckdrehen.py
-msgid "Später geändert"
-msgstr "Changed later"
+msgid "Die Ablage belegt zusammen etwa {0}."
+msgstr "The storage area takes up about {0} in total."
 
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart repariert: {0} (Stand vom {1})"
@@ -6259,6 +6295,10 @@ msgstr "Restores Linux after a fresh installation.\n\nBefore that: install the s
 #: wiederherstellen.sh
 msgid "  OFFEN: %s"
 msgstr "  OPEN: %s"
+
+#: wiederherstellen.sh
+msgid "Ein anderes Programm hat die ganze Zeit Updates installiert. Starte das Skript noch einmal, wenn es fertig ist"
+msgstr "Another program was installing updates the whole time. Start the script again when it is done"
 
 #: wiederherstellen.sh
 msgid "Hinweis: Dieses restic ist wahrscheinlich zu alt für das Archiv, nötig ist mindestens 0.14."

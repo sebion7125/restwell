@@ -554,23 +554,29 @@ def bestaetigen():
     if not unklar():
         raise Problem(txt("Es gibt nichts zu bestätigen."))
     alt = os.path.join(FRUEHER, "zurueck-stand.json")
-    if os.path.exists(alt):      # Die Übernahme kam noch gar nicht zu Ende, der Benutzer konnte also noch nicht alles sehen
-        try:
+    if os.path.exists(alt):      # Die Übernahme ist nicht fertig. Bestätigen kann der Benutzer nur, was er schon gelesen hat
+        gelesen = lage_text(lage())
+        with contextlib.suppress(Problem, OSError):      # Geht es nicht, hat trotzdem der Benutzer das letzte Wort. Was fehlt, stand schon da
             uebernahme()
-        except (Problem, OSError):      # Es geht nicht. Dann bleibt es liegen, wo es ist, und der Benutzer hat trotzdem das letzte Wort
-            os.replace(alt, alt + ".uebernommen")
-        else:
-            if unklar():
-                raise Problem(txt("Beide Fassungen liegen erst jetzt in der Ablage. Bitte sieh nach und bestätige es dann noch einmal."))
+        if not unklar():
             return
+        if lage_text(lage()) != gelesen:
+            raise Problem(txt("Restwell weiß jetzt mehr als vorhin. Bitte lies die Meldung unter „Zurückholen“ noch einmal, sieh nach und bestätige es dann erneut."))
+        if os.path.exists(alt):
+            os.replace(alt, alt + ".uebernommen")
     lage_schreiben("verworfen", dateien.lesen(datei("unklar")))
     weg("unklar")
 
 
 ZUERST_BESTAETIGEN = txt("Zuerst musst du bestätigen, dass deine Einstellungen in Ordnung sind: unter „Zurückholen“ mit „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh "
                          "zurueckdrehen-bestaetigen).")
-BESTAETIGEN = txt("Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Beide Fassungen bekommst du unter „Ablage“ mit „Herausholen“. Danach "
-                  "gelten neue Sicherungen wieder als vollständig, und alte Sicherungsstände werden wieder wie eingestellt gelöscht. Gelöscht wird jetzt nichts.")
+def bestaetigen_frage():
+    """Was der Benutzer mit der Bestätigung sagt, und was danach geschieht"""
+    folgen = txt("Danach gelten neue Sicherungen wieder als vollständig, und alte Sicherungsstände werden wieder wie eingestellt gelöscht. Gelöscht wird jetzt nichts.")
+    if unklar() and (dateien.lesen(datei("unklar")) or {}).get("fehlt"):
+        return txt("⚠️ Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Restwell findet nicht alles, was damals beiseitegelegt wurde. "
+                   "Fehlt dir etwas, hole es zuerst aus einer älteren Sicherung, solange es sie noch gibt.") + " " + folgen
+    return txt("Hast du deine Einstellungen nachgesehen und, wenn nötig, von Hand in Ordnung gebracht? Beide Fassungen bekommst du unter „Ablage“ mit „Herausholen“.") + " " + folgen
 
 
 def zuerst_reparieren(x):
@@ -593,25 +599,25 @@ def gescheitertes_weg():
 
 
 def einmal_aktiv(w):
-    """Die Teile eines Versuchs, in denen etwas liegt, das schon einmal aktiv war"""
-    return [art for art in w["teile"] if liegt(w["benutzer"], art, w["id"], "getauscht", "eingesetzt", "zusatz")]
+    """Liegt in einem Teil dieses Versuchs etwas, das schon einmal aktiv war?"""
+    return any(liegt(w["benutzer"], art, w["id"], "getauscht", "eingesetzt", "zusatz") for art in w["teile"])
 
 
 def versuch_aufheben(w):
-    """Was einmal aktiv war, sind Daten des Benutzers. Es kommt sichtbar in die Ablage, bevor der Versuch vergessen wird, und nur der Benutzer löscht es"""
-    arten = einmal_aktiv(w)
-    if arten:
+    """Was einmal aktiv war, sind Daten des Benutzers. Es kommt sichtbar in die Ablage, bevor der Versuch vergessen wird, und nur der Benutzer löscht es.
+    Der Versuch bleibt dabei ganz, auch der Teil, der nie aktiv war. Sonst läge der nach einem Stromausfall unsichtbar da"""
+    if einmal_aktiv(w):
         b = buch()
         nr = w["nr"] if w["was"] != "neu" and any(s["nr"] == w["nr"] for s in b["liste"]) else scheitern_eintragen(b, w, schritte.VERFALLEN)
-        dazu(b, nr, {"id": w["id"], "zeit": time.time(), "arten": arten})
+        dazu(b, nr, {"id": w["id"], "zeit": time.time(), "arten": list(w["teile"])})
         s = schritte.finden(b["liste"], nr)
         s["groesse"] = sum(platz(s["benutzer"], e) for e in eintraege(s))
         buch_schreiben(b)
 
 
 def versuch_loeschen(w):
-    """Was nur geholt oder kopiert wurde und nie aktiv war"""
-    for art in w["teile"]:
+    """Was nur geholt oder kopiert wurde. War ein Teil davon aktiv, steht der ganze Versuch in der Ablage und bleibt"""
+    for art in w["teile"] if not einmal_aktiv(w) else ():
         ort_loeschen(w["benutzer"], art, w["id"], nur_geholtes=True)
 
 
@@ -1040,11 +1046,11 @@ def heraus_kopieren(ordner, ziel, tag):
         pfade = [p["pfad"] for p in json.load(f)["punkte"]]
     paare = [(f"{ordner}/{p}", os.path.join(hin, ohne_punkte(p))) for p in pfade if dateien.kennung(f"{ordner}/{p}")]
     if ordner == "sicher":
-        t, schon = austausch.Teil("."), []
+        t, schon, wohin = austausch.Teil("."), [], {"geändert": txt("Später geändert"), "verworfen": txt("Nicht übernommen")}
         for p, was in t.einmalig():
-            if was == "geändert" and not any((p + "/").startswith(o + "/") for o in schon):      # ein Ordner kommt mit allem darin
-                schon.append(p)
-                paare.append((f"tausch/{p}", os.path.join(hin, txt("Später geändert"), ohne_punkte(p))))
+            if was in wohin and not any(was == a and (p + "/").startswith(o + "/") for a, o in schon):      # ein Ordner kommt mit allem darin
+                schon.append((was, p))
+                paare.append((f"tausch/{p}", os.path.join(hin, wohin[was], ohne_punkte(p))))
         for nr in sorted(os.listdir("zusatz")) if os.path.isdir("zusatz") else []:
             paare += [(f"zusatz/{nr}/{p}", os.path.join(hin, txt("Währenddessen entstanden"), nr, ohne_punkte(p))) for p in pfade if dateien.kennung(f"zusatz/{nr}/{p}")]
     if ordner == "beide":      # Von Testversion 31, mittendrin stehen geblieben: Was wovon noch aktiv ist, lässt sich nicht sicher sagen
@@ -1067,47 +1073,60 @@ def heraus_kopieren(ordner, ziel, tag):
 
 # --- Von Testversion 31 und 32 ------------------------------------------------------------------------
 def uebernahme():
-    """Was früher zurückgedreht wurde, einmal in die neue Liste aufnehmen. Die Dateien bleiben, wo sie sind. Was damals nur vorgemerkt war, verfällt.
-    Bis feststeht, was gilt, liegt schon die Datei unklar da: Bricht es ab, löscht der Dienst solange nichts, und der nächste Start versucht es noch einmal"""
+    """Was früher zurückgedreht wurde, in die neue Liste aufnehmen. Die Dateien bleiben, wo sie sind. Was damals nur vorgemerkt war, verfällt.
+    Bis feststeht, was gilt, liegt schon die Datei unklar da: Bricht es ab, löscht der Dienst solange nichts, und der nächste Start versucht es noch einmal.
+    Fehlt ein Teil, der da sein müsste, ist nichts bewiesen: Vielleicht ist er nur gerade nicht erreichbar. Dann bleibt alles unklar, mit fehlt: wo er liegen
+    müsste, und jeder Start sieht wieder nach, bis der Benutzer bestätigt"""
     alt, marke = os.path.join(FRUEHER, "zurueck-stand.json"), os.path.join(FRUEHER, "zurueck/wartet")
     if not os.path.exists(alt):
         return
     if not unklar():
-        offen_schreiben("unklar", {"namen": [], "stand": "?", "richtung": "vor", "zeit": time.time()})
+        offen_schreiben("unklar", {"namen": [], "stand": "?", "richtung": "vor", "zeit": time.time(), "fehlt": [alt]})
     try:
         w = dateien.lesen(alt)
-        offen_schreiben("unklar", {k: w[k] for k in ("namen", "stand", "richtung", "zeit")})
-        w["orte"], w["benutzer"], w["lage"]      # noqa: B018
+        kurz = {k: w[k] for k in ("namen", "stand", "richtung", "zeit")}
+        orte, benutzer, lage_ = dict(w["orte"]), w["benutzer"], w["lage"]
+        nr = os.path.basename(next(iter(orte.values()), ""))
     except (ValueError, KeyError, TypeError) as x:
         raise Problem(txt("Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverändert liegen.")) from x
-    nr, arten = os.path.basename(next(iter(w["orte"].values()))), list(w["orte"])
-    lagen, pfade = set(), []
-    for art in arten:
+    lagen, pfade, arten, fehlt = set(), [], [], []
+    for art, ort in orte.items():
         try:
-            p = im_ort(w["benutzer"], art, nr, "frueher", frueher=True, stdout=subprocess.PIPE)
+            p = im_ort(benutzer, art, nr, "frueher", frueher=True, stdout=subprocess.PIPE)
         except FileNotFoundError:
-            continue      # gibt es nicht mehr
+            fehlt.append(ort)
+            continue
         if p.returncode:
             raise Problem(txt("Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverändert liegen."))
         stand, *namen = p.stdout.splitlines()
+        arten.append(art)
         lagen.add(stand)
         pfade += ["/" + n if art == "system" else n for n in namen]
-    b, eindeutig = buch(), lagen in ({"vor"}, {"zurueck"})
-    if lagen - {""} and not any(e["id"] == nr for s in b["liste"] for e in [*eintraege(s), *s.get("offen", [])]):
-        an = lagen == {"vor"}
-        b["liste"].append({"nr": b["naechste"], "benutzer": w["benutzer"], "pfade": pfade, "namen": w["namen"], "stand": w["stand"], "gemischt": bool(w.get("gemischt")), "angelegt": w["zeit"], "groesse": 0,
-                           "lage": schritte.AN if an else schritte.VERFALLEN, "dazu": [], "wechsel": [{"id": nr, "zeit": w["zeit"], "arten": arten, "frueher": True, "ordner": "alt" if an else "neu" if eindeutig else "beide"}]})
-        b["naechste"] += 1
+    if lage_ == "verworfen" and not lagen - {""}:      # Da war nichts ausgetauscht, und Testversion 31 räumte beim Verwerfen selbst auf
+        fehlt = []
+    b, eindeutig = buch(), not fehlt and lagen in ({"vor"}, {"zurueck"})
+    da = next((s for s in b["liste"] if any(e["id"] == nr for e in [*eintraege(s), *s.get("offen", [])])), None)
+    if lagen - {""} and (not da or [e["arten"] for e in da["wechsel"]] != [arten] and not da.get("geloescht")):      # neu, oder inzwischen fand sich mehr davon
+        an = eindeutig and lagen == {"vor"}
+        neu = {"nr": da["nr"] if da else b["naechste"], "benutzer": benutzer, "pfade": pfade, "namen": w["namen"], "stand": w["stand"], "gemischt": bool(w.get("gemischt")), "angelegt": w["zeit"], "groesse": 0,
+               "lage": schritte.AN if an else schritte.VERFALLEN, "dazu": [], "wechsel": [{"id": nr, "zeit": w["zeit"], "arten": arten, "frueher": True, "ordner": "alt" if an else "neu" if eindeutig else "beide"}]}
+        if da:
+            b["liste"][b["liste"].index(da)] = neu
+        else:
+            b["liste"].append(neu)
+            b["naechste"] += 1
         buch_schreiben(b)
-    if lagen - {""} and not eindeutig:
+    if fehlt or lagen - {""} and not eindeutig:
+        offen_schreiben("unklar", {**kurz, "fehlt": fehlt})
         lage_schreiben("uebernommen", {**w, "nr": None})
     else:
-        if w["lage"] in ("wartet", "unfertig"):
+        if lage_ in ("wartet", "unfertig"):
             lage_schreiben("verfallen", {**w, "nr": None})
         weg("unklar")
     if os.path.exists(marke):
         os.unlink(marke)
-    os.replace(alt, alt + ".uebernommen")
+    if not fehlt:
+        os.replace(alt, alt + ".uebernommen")
 
 
 def frueher_lage():
@@ -1139,7 +1158,7 @@ def lage():
         if not unklar():
             return None
         w = {"lage": ""}
-    if unklar() and w["lage"] != "uebernommen":
+    if unklar():
         w = {**w, **dateien.lesen(datei("unklar")), "lage": "uebernommen", "grund": "", "nochmal": False}
     if w["lage"] == "wartet" and not os.path.exists(datei("wartet")):      # Der Strom ging mitten im Verwerfen weg
         w.update(lage="reparatur" if os.path.exists(datei("reparatur")) else "verworfen", richtung="vor")
@@ -1152,6 +1171,11 @@ def lage_text(w):
     was = ", ".join(w["namen"])
     if w["lage"] == "wartet" and os.path.exists(datei("unfertig")):
         return txt("⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})").format(was, w["stand"])
+    if w["lage"] == "uebernommen" and w.get("fehlt"):
+        return txt("⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen vielleicht nicht ganz fertig. Restwell findet nicht alles, was dabei beiseitegelegt wurde. "
+                   "Deine früheren Einstellungen lassen sich deshalb vielleicht nicht über die Ablage herausholen. Bitte sieh nach, ob deine Einstellungen stimmen. Fehlt etwas, hole es unter „Zurückholen“ aus einer älteren Sicherung. "
+                   "Klicke danach auf „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh zurueckdrehen-bestaetigen). Bis dahin gelten neue Sicherungen als unvollständig, "
+                   "Restwell löscht keine alten Sicherungsstände und sieht bei jedem Neustart wieder nach.") + "\n" + txt("Nicht gefunden oder nicht lesbar: {0}").format(", ".join(w["fehlt"]))
     vor = w["richtung"] == "vor"
     text = {"wartet": txt("Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})") if vor else txt("Vorgemerkt, wird beim nächsten Neustart repariert: {0} (Stand vom {1})")
             if w["richtung"] == "reparatur" else txt("Vorgemerkt, wird beim nächsten Neustart rückgängig gemacht: {0} (Stand vom {1})"),
@@ -1298,7 +1322,8 @@ def system_hardlinks(text):
     return "" if p.get("hardlinks") or not doppelt else hardlink_warnung() + "\n" + "\n".join("    /" + x for x in doppelt)
 
 
-ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen"), "entstanden": txt("bei einem Austausch entstanden")}
+ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen"), "entstanden": txt("bei einem Austausch entstanden"),
+       "verworfen": txt("zurückgeholt, aber nicht übernommen")}
 EXPERIMENTELL = txt("⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an "
                     "mehreren Stellen zugleich benutzt werden (Hardlinks). Sichere vorher und verlass dich nicht allein darauf.")
 
@@ -1569,7 +1594,7 @@ HALB = txt("⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicher
 
 
 def groesse(n):
-    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.0f} kB"
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.0f} kB"
 
 
 def fragen(ziel):
@@ -1664,6 +1689,14 @@ def ja(frage):
     return input(frage + " [j/N] ")[:1].lower() in ("j", "y")
 
 
+def platz_text(alle):
+    """Was die ganze Ablage belegt"""
+    if not alle:
+        return ""
+    return txt("Die Ablage belegt zusammen etwa {0}.").format(groesse(sum(s.get("groesse") or 0 for s in alle))) + " " + txt("Von selbst löscht Restwell dort nichts. Brauchst du den Platz, lösche Einträge, die du nicht mehr brauchst.") \
+        + (" " + txt("Einträge ohne Angabe stammen von einer älteren Fassung, ihre Größe ist nicht mitgezählt.") if any(not s.get("groesse") for s in alle) else "")
+
+
 def ablage_zeigen():
     alle = register()
     if not alle:
@@ -1674,6 +1707,8 @@ def ablage_zeigen():
         print(f"{s['nr']:4}  {', '.join(s['namen'])}\n      {gilt}\n      {txt('In der Ablage')}: {liegt}" + (f", {groesse(s['groesse'])}" if s.get("groesse") else ""))
         if grund:
             print("      " + grund)
+    if alle:
+        print("\n" + platz_text(alle))
 
 
 def fragen_wechsel(nr):
@@ -1743,7 +1778,7 @@ def fragen_reparatur():
 def fragen_bestaetigen():
     if not unklar():
         sys.exit(txt("Es gibt nichts zu bestätigen."))
-    print(lage_text(lage()) + "\n\n" + BESTAETIGEN)
+    print(lage_text(lage()) + "\n\n" + bestaetigen_frage())
     if input(txt("Zum Bestätigen „ja“ eingeben, leer = abbrechen:") + " ").strip().lower() != txt("ja"):
         sys.exit(txt("Nichts geändert."))
     sys.exit(subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-inordnung"], check=False).returncode)

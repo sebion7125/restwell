@@ -76,11 +76,11 @@ Test version 33, interim state. After two reviews, turning back settings was reb
   44 (Btrfs, SELinux) and openSUSE (XFS)
 - Found and fixed: XFS changes the time of folders when swapping them, so Restwell reversed every swap there. Ubuntu 24.04, Debian and Arch ran with
   the state right before this fix, without errors when turning back settings. They were not repeated with the fix itself
-- Afterwards three more reviews and two versions of a new test found 20 more errors in exceptional cases: several and failed repairs, power cut while
+- Afterwards four more reviews and three versions of a new test found 24 more errors in exceptional cases: several and failed repairs, power cut while
   finishing, programs keeping files open for a long time, aborted swaps from test version 31, damaged copies. All runs passed with the state after the
   first of these reviews on Fedora 44 and Ubuntu 26.04. **The fixes since then have only been checked in simulation**
 - A run in the VM also showed: while Ubuntu was updating itself, `wiederherstellen.sh` could not install programs. Now it waits. These updates have been turned
-  off in the test VMs since then, the waiting itself is not tested
+  off in the test VMs since then, instead `distribution-zurueck.sh` holds the lock there itself
 - Simulated: `tests/zurueckdrehen.py garantien` checks five fixed guarantees after each of about 9500 actions in 480 random sequences
 - Only simulated: `tests/austausch.py` (interruption and errors at every writing step, programs writing in between, full drive), `tests/schritte.py` (all
   sequences up to a fixed length), `tests/zurueckdrehen.py` (72 power cuts during the whole process, taking over entries from test version 31), the

@@ -469,9 +469,12 @@ class Teil:
             return [p]
 
     def einmalig(self, _=None):
-        """[[Pfad, geändert | entstanden]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst"""
-        pruefen = self._anders if os.path.lexists(self.in_("getauscht")) else self._ziel_anders if os.path.lexists(self.in_("eingesetzt")) else lambda p: []
-        aus = [[x, "geändert"] for p in self.pfade for x in pruefen(p)]
+        """[[Pfad, geändert | verworfen | entstanden]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst.
+        verworfen: Teil eines Ziels, das nicht übernommen wurde. Im Archiv kann es längst gelöscht sein"""
+        aus, original, aktiv = [], os.path.lexists(self.in_("getauscht")), os.path.lexists(self.in_("eingesetzt"))
+        for p in self.pfade:
+            spaeter = self._ziel_anders(p) if aktiv and not original else []
+            aus += [[x, "geändert" if original else "verworfen"] for x in self._anders(p) if x not in spaeter] + [[x, "geändert"] for x in spaeter]
         for nr in sorted(os.listdir(self.in_("zusatz"))) if os.path.isdir(self.in_("zusatz")) else []:
             aus += [[x, "entstanden"] for x, s, _, _ in d.alles(self.in_("zusatz", nr)) if not stat.S_ISDIR(s.st_mode)]
         return aus

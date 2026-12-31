@@ -15,7 +15,10 @@ tells you exactly that before you use it.
 - New: If something goes so wrong during the swap that Restwell cannot fix it by itself, the button “Repair” appears under “Restore”. Until then,
   Restwell does not delete any old snapshots, your data stays safe in the storage area, and nothing else can be turned back
 - New: Restwell never deletes anything by itself that was once active, not even after a failed attempt to turn settings back. This needs more space:
-  After each swap, the previous settings are usually in the storage area twice. If you need the space, delete the entry there
+  After each swap, the previous settings are usually in the storage area twice. It now shows how much space it takes up in total. If you need the
+  space, delete the entry
+- New: If turning settings back failed, the earlier state that was fetched stays in the storage area too. If you take the entry out, it is in the folder
+  “Not applied”
 - New: Before you delete something from the storage area, Restwell names files that may exist only there
 - New: If you remove Restwell including its settings, the storage area still stays, and Restwell tells you where it is
 - New: If files are missing in the backup, for example because you excluded them, Restwell asks first: exactly as backed up, keep them as they
@@ -36,7 +39,7 @@ tells you exactly that before you use it.
 - Fixed: If the system itself was looking for updates while Restwell was being installed, as it often does shortly after booting, the
   installation on Ubuntu and Debian stopped with messages that were hard to understand. Now Restwell waits up to 10 minutes and says why
 - Fixed: If Ubuntu or Debian was updating itself while you were restoring your computer with the restore script, programs were missing afterwards. Now
-  the script waits up to 5 minutes until the system is done
+  the script says what it is waiting for and waits up to 10 minutes
 - Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
   happened to you, this update puts the display right
 - Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed

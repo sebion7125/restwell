@@ -371,6 +371,15 @@ def einzelnes():
         g.write("später")
     gleich("Verändertes Original ist einmalig", t.einmalig(), [[".config/brc", "geändert"]])
     f.weg()
+    # Zurückgenommen: Das unveränderte Ziel wird auch genannt, das veränderte als geändert
+    f = Fall()
+    f.vor_ruf = lambda n, was: (_ for _ in ()).throw(a.Problem("klemmt")) if (n, was) == ("home", "vergleichen") else None
+    f.laufen()
+    with open(os.path.join(f.ort["home"], "tausch/.config/brc"), "a", encoding="utf-8") as g:
+        g.write("später")
+    da = dict(a.Teil(f.ort["home"]).einmalig())
+    gleich("Zurückgenommenes Ziel", (da.get(".config/brc"), da.get(".config/a/x"), da.get(".config/a/bleibt")), ("geändert", "verworfen", None))
+    f.weg()
     # Noch ein Versuch nach einem zurückgenommenen: Ein Programm hat den Ordner noch offen und legt genau dort etwas an, wo gerade Platz frei wird
     for bleibt in True, False:
         for wann in "weggelegt", "eingesetzt":

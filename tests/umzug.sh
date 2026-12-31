@@ -29,4 +29,11 @@ soll "Ja: nur der Rest in der Liste" "$(sed -n '2,/^$/p' "$HOME/pakete-manuell.t
 soll "Systemnahes getrennt" "$(sed '1,/^$/d' "$HOME/pakete-manuell.txt" | sed 1d | paste -sd ' ')" "intel-microcode libssl3 linux-generic ubuntu-desktop"
 sudo() { return 1; }; rm "$T/befehle"; umzug_pakete >/dev/null
 soll "Paketquellen nicht erreichbar" "$([ -e "$T/befehle" ] || echo nichts) $(grep -c vlc "$HOME/pakete-manuell.txt")" "nichts 1"
+# Warten auf eine Paketverwaltung, die ein anderes Programm gesperrt hat: einmal, sichtbar, und nicht bei jedem Paket wieder
+# shellcheck source=/dev/null
+source <(sed -n "/^APT_WARTEN=/p; /^apt_los() /,/^}/p" wiederherstellen.sh); exec 3> "$T/zu-sehen"; frei=3; sleep() { :; }; sudo() { echo "$*" >> "$T/apt"; }
+apt_frei() { frei=$((frei - 1)); [ "$frei" -lt 0 ]; }
+apt_los install a > /dev/null; soll "wartet und installiert dann" "$(cat "$T/apt") $(grep -c 'höchstens 10 Minuten' "$T/zu-sehen")" "apt-get -o DPkg::Lock::Timeout=60 install a 1"
+apt_frei() { return 1; }; rm "$T/offen"; apt_los install b > /dev/null; apt_los install c > /dev/null
+soll "gibt irgendwann auf, aber nur einmal" "$(tail -n 1 "$T/apt") $(grep -c 'höchstens 10 Minuten' "$T/zu-sehen") $(wc -l < "$T/offen")" "apt-get -o DPkg::Lock::Timeout=5 install c 2 1"
 echo "alles in Ordnung"
