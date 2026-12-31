@@ -20,9 +20,11 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 6. **Was einmal aktiv war, gehört dem Benutzer und ist kein Zwischenstand mehr.** Restwell löscht davon nie etwas von selbst, nur der Benutzer nach einer
    Warnung (Abschnitt 5). Der Preis ist mehr Platzbedarf.
 7. Vor jedem Wechsel, auch dem ersten: Warnung, geänderte Dateien mit Namen und das Angebot einer Sicherung, auch wenn keine Änderung gefunden wurde.
-   „Gesichert“ steht danach nur da, wenn der Dienst den Stand als vollständig vermerkt hat (`gesichert.json`) und nichts Betroffenes ausgeschlossen ist,
-   auf einem anderen Laufwerk liegt oder dem Ziel fehlt. Sonst nennt Restwell, was fehlt. Der letzte Stand vor jedem Austausch bleibt beim Aufräumen
-   erhalten, solange der Eintrag in der Ablage liegt (`behalten_staende`).
+   Restwell gibt dieser Sicherung eine Zufallszahl mit. Der Dienst kennzeichnet damit genau ihre Stände (`vor-zurueckdrehen`), liest danach aus dem Archiv, was
+   in den bestätigten Ständen steht, und legt es als Prüfwerte ohne Namen ab (`gesichert.json`), denn andere Benutzer derselben Gruppe könnten die Datei lesen.
+   „Gesichert“ steht nur da, wenn jede jetzige Datei mit Größe, Rechten, Gruppe und Zeiten darin vorkommt. Sonst nennt Restwell, was fehlt oder sich geändert hat.
+   WLAN-, VPN- und Druckereinstellungen darf nur root lesen und werden nur täglich gesammelt, sie gelten deshalb nie als bestätigt. Diese Stände löscht
+   Restwell nie von selbst, auch nicht nach dem Löschen des Eintrags in der Ablage.
 8. **Restwell verspricht nur, was es geprüft hat.** Eine Abweichung wird genannt, nicht verschwiegen.
 
 ## 2. Was ein Eintrag der Ablage enthält
@@ -39,7 +41,9 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 beim Öffnen aus derselben Einhängung kommen, und Inode, Rechte, Besitzer, Gruppe, Zeiten und Attribute müssen stimmen. Sonst wird abgelehnt. Vor jeder
 Verwendung wird die Kopie wieder gegen ihre Prüfsummen gelesen. Unverändertes aus einer früheren, so geprüften Kopie wird übernommen.
 Der Home-Teil läuft mit den Rechten und Gruppen des Benutzers. Gehört eine Datei zu einer Gruppe, in der er nicht ist, wird abgelehnt. Die Gruppen des
-gesicherten Standes liest der Dienst aus dem Archiv und schickt sie als erste Zeile vor dem tar, denn beim Auspacken gehört dort alles ihm selbst.
+gesicherten Standes liest der Dienst aus dem Archiv und schickt sie als erste Zeile vor dem tar, denn beim Auspacken gehört dort alles ihm selbst. Fehlt darin
+eine Datei, wird abgelehnt. Gibt es eine Gruppe hier nicht oder ist der Benutzer nicht darin, nennt Restwell die Dateien und fragt, bevor etwas vorgemerkt
+wird. Nach dem Auspacken werden Rechte und Gruppen verglichen.
 Dateien und Ordner mit setuid oder setgid lehnt Restwell schon beim Vormerken ab: Der Dienst beim Start darf diese Rechte nicht setzen (`RestrictSUIDSGID`).
 
 Schreibt ein Programm über eingeblendeten Speicher (mmap), setzt der Kernel die Zeit der Änderung verspätet. Restwell schreibt deshalb vor dem Vergleich alles
@@ -263,6 +267,9 @@ genug Erfahrung da ist. `ABBILD` (nur mit einem Systemabbild benutzen) bleibt f�
 - Anhalten fremder Systemdienste
 
 ## 12. Wann nachgefragt wird
+Welche Dateien zu einem Programm gehören, erkennt Restwell am Namen, dazu kommt eine kurze Liste bekannter Ausnahmen (`GEHOERT_ZU`, zum Beispiel `katevirc` zu Kate).
+Für alle Programme kann das nicht stimmen. Deshalb steht der Hinweis darauf über jeder Auswahl.
+
 Einstellungen eines Programms, die es damals noch nicht gab, kommen wie bei den festen Gruppen in die Ablage. Liegen auch Daten darin und ist „mit Daten“ nicht
 gewählt, bleiben sie. Restwell nennt sie vorher, und der Vorgang gilt als gemischt.
 

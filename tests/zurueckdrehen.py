@@ -70,7 +70,7 @@ def im_haus(benutzer, art, nr, *befehl, frueher=False, dazu=(), **k):
         with contextlib.redirect_stdout(aus):
             z.main()
     except SystemExit as x:
-        rc = 1
+        rc = x.code if isinstance(x.code, int) else 1
         fehler.append(str(x.code))
     finally:
         sys.argv, sys.stdin = alt
@@ -99,6 +99,12 @@ def paket(ort, was):
             x.size, x.mode, x.gid = len(w), 0o644, os.getgid()
             t.addfile(x, io.BytesIO(w.encode()))
     return b.getvalue()
+
+
+def mit_gruppen(daten, name="", nr=None):
+    """Davor die Zeile mit den Gruppen, wie sie der Dienst schickt"""
+    with tarfile.open(fileobj=io.BytesIO(daten)) as t:
+        return json.dumps({os.path.normpath(m.name): [name, os.getgid() if nr is None else nr] for m in t}).encode() + b"\n" + daten
 
 
 def neu_anfangen(heute=None):
@@ -153,7 +159,7 @@ def holen(p=None, home=DAMALS, system=None):
     nr = z.neue_kennung()
     d = json.loads(p)
     if d["pfade"]:
-        eingabe(paket("./", {k: w for k, w in home.items() if any((k + "/").startswith(x + "/") for x in d["pfade"])}))
+        eingabe(mit_gruppen(paket("./", {k: w for k, w in home.items() if any((k + "/").startswith(x + "/") for x in d["pfade"])})))
         aus, rc = still(z.holen, ICH, nr, "home", p)
         if rc:
             return rc
@@ -1411,9 +1417,11 @@ damals = [(p, 100) for p in (
     ".thunderbird/x/Mail/Inbox", ".config/chromium/Default/Bookmarks", ".local/share/kate/x", ".var/app/org.gimp.GIMP/config/x", "snap/btop/1/x", ".local/share/Trash/x")] + [(".config/gross/x", 30_000_000)]
 g = {x["id"]: x for x in z.gruppen(damals, [(".config/kwinrulesrc", 1), (".config/vlc/neu", 1), ("Dokumente/neu", 1)])}
 gleich("Gruppen", {k: x["pfade"] for k, x in g.items()}, {
-    "plasma": [".config/kwinrc", ".config/plasmashellrc", ".local/share/kscreen"], "terminal": [".bashrc"], "prog:kate": [".config/kate", ".config/katerc"],
-    "prog:katevi": [".config/katevirc"], "prog:vlc": [".config/vlc"], "daten:kate": [".local/share/kate"], "daten:mozilla": [".mozilla"], "daten:thunderbird": [".thunderbird"],
+    "plasma": [".config/kwinrc", ".config/plasmashellrc", ".local/share/kscreen"], "terminal": [".bashrc"], "prog:kate": [".config/kate", ".config/katerc", ".config/katevirc"],
+    "prog:vlc": [".config/vlc"], "daten:kate": [".local/share/kate"], "daten:mozilla": [".mozilla"], "daten:thunderbird": [".thunderbird"],
     "daten:chromium": [".config/chromium"], "daten:org.gimp.gimp": [".var/app/org.gimp.GIMP"], "daten:btop": ["snap/btop"], "daten:gross": [".config/gross"]})
+gleich("Zusätzliche Dateien gehören zu ihrem Programm", [z.programm(".config/" + n) for n in ("katevirc", "kateschemarc", "katesyntaxhighlightingrc", "katestaterc", "virc", "katexyzrc")],
+       ["kate", "kate", "kate", "kate", "vi", "katexyz"])
 gleich("Namen wie im Startmenü", [g[k]["name"] for k in ("prog:kate", "daten:mozilla", "daten:org.gimp.gimp", "daten:btop")], ["Kate", "Firefox", "GIMP", "btop"])
 gleich("Später Angelegtes gehört dazu", [x["weg"] for x in g.values() if x["weg"]], [[".config/kwinrulesrc"]])
 # Auch bei Programmen. Daten verschwinden aber nicht, wenn nur Einstellungen gewählt sind, sie werden genannt

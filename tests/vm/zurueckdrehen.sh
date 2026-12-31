@@ -55,7 +55,11 @@ P
   benutzen) als 'echo spaeter > .config/kate/x; echo spaeter > .config/kate/spaeter; rm .config/katerc; echo spaeter >> .mozilla/firefox/p/places.sqlite'; if [ "${2:-}" = netz ]; then echo spaeter-netz > $NM/heim.nmconnection; fi ;;
   geaendert) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; e = z.register()[-1]; print(z.aenderungen(e))'" ;;
   gruppe) stat -c '%G %a' "$H/.config/kate/x" ;;
-  belegt) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; print(z.nicht_gesichert([\".config/kate\"], $1))'" ;;
+  zuerst) # zuerst sichern wie in der Oberfläche, mit echtem Helfer und Dienst. Danach nachsehen, dann etwas ändern
+    zahl="$(od -An -N 32 -tx1 /dev/urandom | tr -d ' \n')"; als "sicherung.sh zurueckdrehen-sichern <<< $zahl" > /dev/null; echo "rc $?"
+    nach() { als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; print(z.nicht_gesichert([\".config/kate\"], \"$1\"))'"; }
+    nach "$zahl"; nach "${zahl//[0-9]/a}"; als 'echo x > .config/kate/danach'; nach "$zahl"; als 'rm .config/kate/danach'
+    $R snapshots --json --tag vor-zurueckdrehen | grep -o '"home"' | wc -l; ls /var/lib/sicherung/status/vorsicherung 2>&1 | grep -c 'No such\|nicht gefunden' ;;
   getrennt) # ein echtes Laufwerk im Home: nicht dabei, aber genannt, und der Stand gilt als vollständig
     truncate -s 40M /root/daten.img; mkfs.ext4 -q /root/daten.img; als 'mkdir -p Daten'; mount -o loop /root/daten.img "$H/Daten"; echo wichtig > "$H/Daten/steuer"
     systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich; grep -c "Nicht mitgesichert: $H/Daten" /var/lib/sicherung/anzeige/meldungen
@@ -155,7 +159,7 @@ a="$(t stand)"; soll "ausgetauscht, Dokumente nicht" "$a" "$DAMALS"; soll "Syste
 soll "Meldung" "$(t lage)" "Zurückgedreht: KDE Plasma"; soll "Reihenfolge" "$(t reihe)" "vor der Anmeldung"; a="$(t rechte)"; soll "Rechte" "$a" "root 600 700 0"; soll "Kennzeichen" "$a" verified
 soll "Kennzeichen ohne Fehler gesetzt" "$([[ "$(t lage)" == *Zugriffsschutz* ]] && echo Warnung || echo gut)" gut; soll "weitere Gruppe und Rechte wie damals" "$(t gruppe)" "audio 640"
 a="$(t geschuetzt)"; soll "Ablage gehört dem System" "$a" "root 700"; soll "der Benutzer kommt nicht hinein" "$a" "/ablage'"; soll "und kann nichts löschen" "$(t reste | paste -sd ' ')" "1 1"
-soll "Ablage nicht im Archiv, auch nicht der Systemteil" "$(t sichern | paste -sd " ")" "0 1 0"; soll "Zuerst sichern: nachgewiesen" "$(t belegt 1)" "[]"; soll "sonst nicht" "$(t belegt 99999999999)" None
+soll "Ablage nicht im Archiv, auch nicht der Systemteil" "$(t sichern | paste -sd " ")" "0 1 0"; soll "Zuerst sichern: im Archiv nachgesehen" "$(t zuerst | paste -sd ' ')" "rc 0 [] None ['.config/kate/danach'] 1 1"
 soll "eigenes Laufwerk im Home wird genannt" "$(t getrennt | paste -sd ' ')" "success 1 0";  soll "noch nichts geändert seitdem" "$(t geaendert)" "[]"
 t benutzen netz; a="$(t geaendert)"; soll "Änderungen seitdem werden genannt" "$a" "('.config/kate/spaeter', 'neu'), ('.config/kate/x', 'geändert'), ('.config/katerc', 'gelöscht')"; soll "auch in Firefox" "$a" "('.mozilla/firefox/p/places.sqlite', 'geändert')"
 a="$(t weg)"; soll "Änderung am WLAN wird zuerst genannt" "$a" "heim.nmconnection"; soll "ohne Bestätigung nichts vorgemerkt" "$(t lage)" "Marke weg"

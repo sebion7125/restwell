@@ -43,3 +43,5 @@
   Entschieden: Dokumente kommen nie dazu. Liegt der andere Name dort, bleibt nur trennen oder abbrechen
 - **Daten beim Stromausfall wirklich auf der Platte?** Ein Test prüft, dass vor dem Austausch ein `sync` kommt. Ob die Platte ihn befolgt, zeigt nur ein Lauf mit
   `dm-log-writes` oder hartes Ausschalten der VM bei jedem Schreibschritt
+- **Vorsicherungen wieder loswerden.** Was mit „Zuerst sichern“ entstand, löscht Restwell nie. Wer den Platz braucht, muss heute restic selbst benutzen
+  (`LIESMICH.md`). Denkbar ist ein Knopf mit Passwort und Warnung

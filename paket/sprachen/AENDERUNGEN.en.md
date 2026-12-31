@@ -48,16 +48,20 @@ certain that a program can handle older settings. Backing up and restoring files
   alarm was open there. Now every computer only cleans up its own. If you rename a computer, its earlier snapshots stay
 - Important, fixed: If another drive is mounted inside your home folder, or if it contains a separate area (Btrfs subvolume), it was not backed up to drives,
   and Restwell did not tell you. Now it names such folders in the message, in the weekly report and in the setup assistant, and explains how to
-  include them
-- Important, fixed: If you backed up your current settings before undoing, the very next backup on the same day could already replace that backup. Now it
-  stays as long as the entry is in the storage area
+  include them. If you back up such a drive to only one of your drives, the overview shows for the others that it is not included there
+- Important, fixed: If you backed up your current settings before undoing, the very next backup on the same day could already replace that backup. Now
+  Restwell never deletes a backup by itself that you made with “Back up first”
 - Fixed: Afterwards it always said “Backed up”, even if the destination does not receive your settings at all, for example because only documents go to the
-  cloud. Now Restwell tells you what is missing
+  cloud. Now Restwell checks the archive and names what is missing there or has changed since then
 - New: Restwell now also offers to back up the current state before you turn settings back
 - Fixed: If a new settings file of a program was added after the day of the backup, it silently stayed in effect when you turned that program back. Now it goes to
   the storage area too. If it also contains data, it stays, and Restwell tells you beforehand. If something new appears only between scheduling and the
   restart, Restwell swaps nothing and names it
-- Fixed: If a file belonged to a group other than your own, this was lost when turning settings back. Files with certain special permissions (setuid,
+- Fixed: When turning settings back, Restwell treated some files of Kate, Okular and Konsole like separate programs, so they stayed as they are today. Now they
+  belong to these programs. Because this cannot be recognized reliably for every program, a note about it is shown above the selection
+- Fixed: If the daily collection of the system settings was running during a backup to the cloud, old and new ones could end up mixed there. Now Restwell leaves
+  them out in such a case, tells you and catches up next time
+- Fixed: If a file belonged to a group other than your own, this was lost when turning settings back. If the group cannot be restored, Restwell asks you. Files with certain special permissions (setuid,
   setgid) are now refused right away instead of only after the restart
 - Fixed: Very large files and models outside your home folder, for example in `/opt`, were missing from the backup without Restwell saying so. Now they are listed in
   the message and in the weekly report, and after a restore in the list of what is still to be done

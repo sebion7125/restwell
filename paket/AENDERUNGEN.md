@@ -47,16 +47,20 @@ ein Programm mit älteren Einstellungen zurechtkommt, lässt sich nie ganz siche
   Trojaner-Alarm offen war. Jetzt räumt jeder Rechner nur seine eigenen auf. Benennst du einen Rechner um, bleiben seine früheren Stände liegen
 - Wichtig, behoben: Ist in deinem Home ein anderes Laufwerk eingehängt oder liegt dort ein abgetrennter Bereich (Btrfs-Unterlaufwerk), wurde es auf Platten
   nicht mitgesichert, und Restwell sagte nichts davon. Jetzt nennt es solche Ordner in der Meldung, im Wochenbericht und im Assistenten und erklärt, wie
-  du sie dazunimmst
+  du sie dazunimmst. Sicherst du so ein Laufwerk nur auf eine deiner Platten, steht bei den anderen in der Übersicht, dass es dort nicht dabei ist
 - Wichtig, behoben: Sicherst du vor dem Rückgängigmachen deine jetzigen Einstellungen, konnte schon die nächste Sicherung am selben Tag diese wieder
-  verdrängen. Jetzt bleibt sie, solange der Eintrag in der Ablage liegt
+  verdrängen. Jetzt löscht Restwell eine Sicherung, die du mit „Zuerst sichern“ angelegt hast, nie mehr von selbst
 - Behoben: Danach stand immer „Gesichert“, auch wenn das Ziel deine Einstellungen gar nicht bekommt, zum Beispiel weil nur Dokumente in die Cloud gehen.
-  Jetzt sagt Restwell, was fehlt
+  Jetzt sieht Restwell im Archiv nach und nennt, was dort fehlt oder sich seitdem geändert hat
 - Neu: Auch vor dem Zurückdrehen selbst bietet Restwell an, den jetzigen Zustand zuerst zu sichern
 - Behoben: Kam nach dem gesicherten Tag eine neue Einstellungsdatei eines Programms dazu, blieb sie beim Zurückdrehen still wirksam. Jetzt kommt sie mit in die
   Ablage. Enthält sie auch Daten, bleibt sie, und Restwell sagt es vorher. Entsteht erst zwischen dem Vormerken und dem Neustart etwas Neues, tauscht
   Restwell nichts aus und nennt es
-- Behoben: Gehörte eine Datei einer anderen Gruppe als deiner eigenen, ging das beim Zurückdrehen verloren. Dateien mit bestimmten Sonderrechten (setuid,
+- Behoben: Einige Dateien von Kate, Okular und Konsole behandelte Restwell beim Zurückdrehen wie eigene Programme, sie blieben also auf dem heutigen Stand.
+  Jetzt gehören sie dazu. Weil sich das nicht für jedes Programm sicher erkennen lässt, steht ein Hinweis darauf über der Auswahl
+- Behoben: Fand beim Sichern in die Cloud gerade das tägliche Einsammeln der Systemeinstellungen statt, konnten dort alte und neue gemischt landen. Jetzt lässt
+  Restwell sie in so einem Fall aus, sagt es dir und holt es beim nächsten Mal nach
+- Behoben: Gehörte eine Datei einer anderen Gruppe als deiner eigenen, ging das beim Zurückdrehen verloren. Lässt sich die Gruppe nicht herstellen, fragt Restwell. Dateien mit bestimmten Sonderrechten (setuid,
   setgid) lehnt Restwell jetzt gleich ab statt erst nach dem Neustart
 - Behoben: Sehr große Dateien und Modelle außerhalb deines Homes, zum Beispiel in `/opt`, fehlten in der Sicherung, ohne dass Restwell es sagte. Jetzt stehen sie
   in der Meldung und im Wochenbericht, und nach dem Wiederherstellen in der Liste, was noch offen ist

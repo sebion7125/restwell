@@ -268,7 +268,7 @@ zurueck_allein() {   # Oberfläche und Terminal dürfen sich beim Zurückdrehen 
 }
 
 zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in die Ablage und merkt den Austausch für den nächsten Start vor
-  local plan teile nr z="$LIB/zurueckdrehen.py" platz="" platz_system="" doppelt
+  local plan teile nr z="$LIB/zurueckdrehen.py" platz="" platz_system="" doppelt rc=0
   plan="$(head -c 100000)"; nr="$(python3 -I "$z" kennung)" || exit 1      # sagt selbst, wenn schon etwas vorgemerkt ist
   mapfile -d '' -t teile < <(python3 -I "$z" pruefen <<< "$plan")
   [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
@@ -278,8 +278,9 @@ zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in die Abla
   if [ ${#teile[@]} -gt 2 ]; then
     sag 'Hole die Einstellungen aus dem Archiv ...'
     # Geschrieben wird als der Benutzer selbst, nie als root
-    platz="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null | python3 -I "$z" holen "$BENUTZER" "$nr" home "$plan")" \
-      || { python3 -I "$z" reste "$BENUTZER"; fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"; }
+    platz="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null | python3 -I "$z" holen "$BENUTZER" "$nr" home "$plan")" || rc=$?
+    if [ "$rc" = 5 ]; then python3 -I "$z" reste "$BENUTZER"; printf '%s\n' "$platz"; exit 5; fi      # Gruppen, die sich nicht herstellen lassen: ebenso nachfragen
+    [ "$rc" = 0 ] || { python3 -I "$z" reste "$BENUTZER"; fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"; }
   fi
   if [ -n "${teile[1]}" ]; then
     sag 'Hole die Systemeinstellungen aus dem Archiv ...'

@@ -701,6 +701,12 @@ class PlatteNeu(Dialog):
         skript(self, *args, umgebung=umgebung).fertig.connect(fertig)
 
 
+def nicht_dabei(ziel):
+    """Eigene Laufwerke in den gesicherten Ordnern, die auf diesem Ziel fehlen. Kein Fehler: Vielleicht hat der Benutzer es so gewollt, er soll es nur sehen"""
+    orte = ziel.get("nicht_dabei") or []
+    return "\n" + txt("Nicht dabei, weil eigenes Laufwerk oder abgetrennter Bereich: {0}. Ändern unter „Mehr“, „Was wird gesichert? ...“.").format(", ".join(orte)) if orte else ""
+
+
 class Uebersicht(QWidget):
     def __init__(self, fenster):
         super().__init__()
@@ -857,7 +863,7 @@ class Uebersicht(QWidget):
         elif not s["erreichbar"]:
             self.h.setze(ROT, txt("Nicht erreichbar"), txt("Die Platte ist nicht eingehängt oder das Archiv nicht lesbar."))
         else:
-            self._stand(self.h, s, i["quellen"] + [x for x in ("system", "container") if x in self._gesichert(s)], 2)
+            self._stand(self.h, s, i["quellen"] + [x for x in ("system", "container") if x in self._gesichert(s)], 2, nicht_dabei(i))
         gesehen = set()
         for e in s["externe"]:
             gesehen.add(e["name"])
@@ -872,7 +878,7 @@ class Uebersicht(QWidget):
                 self.ext_ort.addWidget(k)
             t = zeit(e["zuletzt"])
             alt = not t or (dt.datetime.now() - t).days >= s["erinnern_tage"]
-            text = txt("Letzte Sicherung: {0}\nGesichert werden: ").format(zeit_kurz(t)) + ", ".join(QUELLEN.get(q, q) for q in e["quellen"])
+            text = txt("Letzte Sicherung: {0}\nGesichert werden: ").format(zeit_kurz(t)) + ", ".join(QUELLEN.get(q, q) for q in e["quellen"]) + nicht_dabei(e)
             if e["platz"] and len(e["platz"]) == 2:
                 text += txt("\nFrei: {0} von {1} (beim letzten Mal)").format(groesse(e['platz'][1]), groesse(e['platz'][0]))
             k.partuuid = e["partuuid"]
@@ -931,13 +937,13 @@ class Uebersicht(QWidget):
     def _gesichert(s):
         return {*s["quellen"], *s.get("unvollstaendig", {})}
 
-    def _stand(self, karte, s, namen, tage):
+    def _stand(self, karte, s, namen, tage, dazu=""):
         zeiten = {q: zeit(s["quellen"].get(q)) for q in namen}
         # Neuere Stände, denen Dateien fehlen. Sie zählen nicht als vollständig, aber auch nicht als ausgefallen.
         halb = {q: t for q in namen if (t := zeit(s.get("unvollstaendig", {}).get(q)))}
         alt = [q for q in namen if not (t := halb.get(q) or zeiten[q]) or (dt.datetime.now() - t).total_seconds() > tage * 86400]
         text = "\n".join(f"{QUELLEN.get(q, q)}: " + (txt("vollständig {0}, danach nur unvollständig: {1}").format(zeit_kurz(t), zeit_kurz(halb[q]))
-                                                     if q in halb else zeit_kurz(t)) for q, t in zeiten.items())
+                                                     if q in halb else zeit_kurz(t)) for q, t in zeiten.items()) + dazu
         # Nur dieser Rechner weiß, dass der Stand vollständig ist. Ginge er jetzt verloren, wählte ein neuer Rechner einen älteren
         offen = [q for q in namen if q in s.get("ausstehend", []) and q not in halb]
         if offen:
@@ -1486,7 +1492,7 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
     if not k.wahl:
         return False
 
-    seit = time.time()
+    zahl = zurueckdrehen.zufallszahl()
 
     def fertig(rc, aus, fehler):
         eltern.setEnabled(True)
@@ -1498,14 +1504,17 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
         if rc:
             QMessageBox.warning(eltern, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
         elif k.wahl == "sichern":
-            QMessageBox.information(eltern, *zurueckdrehen.gesichert_text(e["pfade"], seit))
+            QMessageBox.information(eltern, *zurueckdrehen.gesichert_text(e["pfade"], zahl))
             if wechsel_fragen(eltern, e, danach):
                 return
         else:
             QMessageBox.information(eltern, txt("Vorgemerkt"), txt("Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."))
         danach()
     eltern.setEnabled(False)
-    skript(eltern, *(("zurueckdrehen-sichern",) if k.wahl == "sichern" else ("zurueckdrehen-wechseln", str(e["nr"]), gesehen))).fertig.connect(fertig)
+    if k.wahl == "sichern":
+        skript(eltern, "zurueckdrehen-sichern", eingabe=zahl).fertig.connect(fertig)
+    else:
+        skript(eltern, "zurueckdrehen-wechseln", str(e["nr"]), gesehen).fertig.connect(fertig)
     return True
 
 
@@ -1651,31 +1660,31 @@ class Zurueckdrehen(Dialog):
             self.warnung.setText(warum)
 
     def sichern(self, pfade):
-        seit = time.time()
+        zahl = zurueckdrehen.zufallszahl()
 
         def fertig(rc, _, fehler):
             self.sperren(False)
             if rc:
                 QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
                 return
-            QMessageBox.information(self, *zurueckdrehen.gesichert_text(pfade, seit))
+            QMessageBox.information(self, *zurueckdrehen.gesichert_text(pfade, zahl))
             self.holen(True)      # noch einmal nachsehen, denn inzwischen kann sich etwas geändert haben
         self.sperren(True, txt("Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Den Fortschritt zeigt die Übersicht."))
-        skript(self, "zurueckdrehen-sichern").fertig.connect(fertig)
+        skript(self, "zurueckdrehen-sichern", eingabe=zahl).fertig.connect(fertig)
 
     def holen_lassen(self, plan):
         self.sperren(True, txt("Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."))
 
         def fertig(rc, aus, fehler):
             self.sperren(False)
-            if rc == 4:      # Hardlinks am Systemteil, die nur root sehen kann. Noch ist nichts geholt
+            if rc in (4, 5):      # Hardlinks am Systemteil, die nur root sehen kann, oder Gruppen, die sich nicht herstellen lassen. Noch ist nichts vorgemerkt
                 k = Liste(self, txt("Bitte vorher ansehen"))
                 k.absatz(aus.strip())
                 k.knopf(txt("Abbrechen"), "", vorgabe=True)
                 k.knopf(txt("Weiter"), "los")
                 k.exec()
                 if k.wahl:
-                    self.holen_lassen({**plan, "hardlinks": True})
+                    self.holen_lassen({**plan, "hardlinks" if rc == 4 else "fremde_gruppen": True})
                 return
             if rc:
                 QMessageBox.warning(self, txt("Nicht alles hat geklappt"), txt("Es wurde nichts geändert.") + "\n\n" + fehler.strip()[-1500:])
@@ -1912,7 +1921,7 @@ class Zurueckholen(QWidget):
             return
         tags = {t for s in self.staende for t in s.get("tags") or []}
         self.gut = {t[13:] for t in tags if t.startswith("vollstaendig-")}         # Vermerke in der Cloud
-        tags = {t for t in tags if t not in ("unvollstaendig", "unbestaetigt", "zurueckdrehen-unfertig") and not t.startswith("vollstaendig-")}     # Kennzeichen, keine Quelle
+        tags = {t for t in tags if t not in ("unvollstaendig", "unbestaetigt", "zurueckdrehen-unfertig", "vor-zurueckdrehen") and not t.startswith("vollstaendig-")}     # Kennzeichen, keine Quelle
         tags = {t.removesuffix("-teil") for t in tags}      # Zwischenstände erscheinen bei ihrer Quelle
         self.quelle.blockSignals(True)
         self.quelle.clear()

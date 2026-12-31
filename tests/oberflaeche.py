@@ -259,6 +259,21 @@ oberflaeche.skript = Antwort(4, "Achtung: Hardlinks\n    /etc/cups/ppd\n")
 druecken("")
 d.holen_lassen({"x": 1})
 pruefe(f"Hardlink am Systemteil vor dem Holen: genannt, abgebrochen: {gesehen}", any("/etc/cups/ppd" in x for x in gesehen) and vorgabe == ["Abbrechen"] and len(gerufen) == 1)
+# Gruppen, die sich nicht herstellen lassen: nur mit Zustimmung weiter, und die gilt genau dafür
+for rc_, frage_ in ((5, "fremde_gruppen"), (4, "hardlinks")):
+    gerufen.clear()
+    plaene = []
+
+    def nacheinander(eltern, *a, rc_=rc_, **k):
+        plaene.append(json.loads(k["eingabe"]))
+        return Antwort(rc_ if len(plaene) == 1 else 1, "    .config/kate/x\n")(eltern, *a)
+    oberflaeche.skript = nacheinander
+    warnen, oberflaeche.QMessageBox.warning = oberflaeche.QMessageBox.warning, lambda *a: None
+    druecken("Weiter")
+    d.holen_lassen({"x": 1})
+    oberflaeche.QMessageBox.warning = warnen
+    pruefe(f"Rückfrage {rc_}: {plaene}", plaene == [{"x": 1}, {"x": 1, frage_: True}] and vorgabe == ["Abbrechen"])
+pruefe("Nicht ausgewählte Laufwerke stehen in der Übersicht", "/daten/x" in oberflaeche.nicht_dabei({"nicht_dabei": ["/daten/x"]}) and oberflaeche.nicht_dabei({}) == "")
 d.close()
 d = oberflaeche.Ablage(f.zurueck)
 d.show()

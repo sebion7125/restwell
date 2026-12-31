@@ -18,11 +18,11 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_lesen ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
-UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
+VORSICHERUNG=""; I_QUELLEN=""; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
 uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
 restic() {
@@ -467,6 +467,11 @@ for ohne in "" ja; do for k in {1..200}; do
   laeufe=$((laeufe + 1)); if [ "$rc" = 0 ]; then break; fi
 done; [ "$rc" = 0 ] || { echo "FEHLER: kam nie bis zum Ende"; exit 1; }; soll "am Ende gilt das Neue, unvollständig, weil eine Reparatur offen ist" "$ist" "zwei zwei zwei halb stand"; done
 soll "nach jedem Befehl abgebrochen ($([ "$laeufe" -gt 40 ] && echo über 40) Stellen): nie gemischt" "$gemischt" 0
+# Wird gerade eingesammelt, bleibt der Systemteil aus, auch in der Cloud, und das steht dabei
+SYSTEMTEIL="$T/wird"; SYSTEMSPERRE="$T/wird-sperre"; mkdir "$SYSTEMTEIL"; date > "$SYSTEMTEIL/stand"; : > "$SYSTEMSPERRE"; cloud_sichern() { echo "$*" >> "$T/gerufen"; }
+exec 6< "$SYSTEMSPERRE"; flock -x 6; HINWEISE=(); UNVOLL=""; SPERRE_WARTEN=1; systemteil cloud_sichern; soll "Cloud: gesperrter Systemteil bleibt aus und wird genannt" "$(cat "$T/gerufen" 2>/dev/null) ${#HINWEISE[@]}$UNVOLL" " 1 system "
+exec 6<&-; systemteil cloud_sichern; soll "danach wieder dabei" "$(cat "$T/gerufen")" "system --ignore-ctime $SYSTEMTEIL"
+soll "auch der Cloudlauf geht diesen Weg" "$(sed -n '/^lauf_cloud()/,/^}/p' dienst.sh | grep -c 'systemteil cloud_sichern') $(sed -n '/^lauf_cloud()/,/^}/p' dienst.sh | grep -c 'cloud_sichern system')" "1 0"
 # Beim Einsammeln war eine Reparatur offen, beim Sichern nicht mehr: trotzdem unvollständig. Danach neu eingesammelt: vollständig
 rm -f "$W/etc/sicherung-ablage/reparatur"; neu st; KONF_DIR="$T"; TMP="$T"; ZIELNAME=platte; SYSTEMTEIL="$ZIEL"; SYSTEMSPERRE="$A/sperre"; ZURUECK_ABLAGE="$W/etc/sicherung-ablage"; ZURUECK_FRUEHER="$W/nichts"
 : > "$T/container.txt"; : > "$T/trotzdem-sichern.txt"; : > "$T/container"; : > "$T/ausnahmen"; UNVOLL=""; HINWEISE=(); LUECKE=""
@@ -487,40 +492,53 @@ for p in apt-mark pacman dnf zypper; do
 done
 fi
 
-if [ "$1" = vorher ]; then      # Die Sicherung vor einem Austausch bleibt, solange der Eintrag in der Ablage liegt, auch wenn am selben Tag noch einmal gesichert wird
-neu vor; heute="$(date +%F)"; mkdir "$ZURUECK_ABLAGE"; H="$T/heim"; mkdir "$H"; TAGE=(--keep-daily 60 --keep-monthly unlimited)
-wann() { date -d "$heute $1" +%s; }
+if [ "$1" = vorher ]; then      # Was der Benutzer ausdrücklich vor einem Zurückdrehen gesichert hat, bleibt immer, auch wenn am selben Tag noch einmal gesichert wird
+neu vor; heute="$(date +%F)"; H="$T/heim"; mkdir "$H"; TAGE=(--keep-daily 60 --keep-monthly unlimited); ZAHL="$(printf 'a%.0s' {1..64})"
 sichern home --time "$(date -d 'yesterday' +%F) 00:01:00" "$H"      # restic behält den ältesten Stand immer. Er darf hier nicht der geprüfte sein
-echo neu > "$H/lesezeichen"; sichern home --time "$heute 00:01:00" "$H"; VOR="$NEU_STAND"; [ -n "$VOR" ] || VOR="$(letzter_stand home)"; aufraeumen vor "${TAGE[@]}"
-buch() { printf '{"naechste": 2, "liste": [{"nr": 1, "lage": "rueckgaengig"%s, "wechsel": [{"id": "x", "zeit": %s, "arten": ["home"]}]}]}' "$1" "$(wann 00:03:00)" > "$ZURUECK_ABLAGE/schritte.json"; }
-buch ""; rm "$H/lesezeichen"; for i in 5 6 7; do sichern home --time "$heute 00:0$i:00" "$H"; aufraeumen vor "${TAGE[@]}"; done
+echo "taeglich $ZAHL" > "$STATUS_DIR/vorsicherung"; vorsicherung_lesen cloud; soll "eine andere Sicherung ist nicht gemeint" "$VORSICHERUNG" ""
+vorsicherung_lesen taeglich; echo neu > "$H/lesezeichen"; sichern home --time "$heute 00:01:00" "$H"; sichern eigene --time "$heute 00:01:00" "$H"
+for i in 20 40; do sichern home --time "$heute 00:01:$i" "$H"; done; VORSICHERUNG=""      # auch die mittlere von dreien am selben Tag bleibt, die erste und letzte behält restic ohnehin
+touch -d '2 days ago' "$STATUS_DIR/vorsicherung"; vorsicherung_lesen taeglich; soll "ein alter Auftrag gilt nicht mehr" "$VORSICHERUNG" ""
+sichern home --time "$heute 00:02:00" "$H"      # eine gewöhnliche Sicherung danach, noch vor dem Austausch: geschützt ist trotzdem die davor
+rm "$H/lesezeichen"; for i in 5 6 7; do for q in home eigene; do sichern "$q" --time "$heute 00:0$i:00" "$H"; done; aufraeumen vor "${TAGE[@]}"; done
 da() { command restic find --json lesezeichen | python3 -c 'import json,sys; print(sum(len(x["matches"]) for x in json.load(sys.stdin) or []))'; }
-soll "Sicherung vor dem Austausch bleibt, sonst nur der letzte Stand des Tages" "$(da) $(zahl --tag home)" "1 3"
-touch -d '40 days ago' "$T/aufgeraeumt-vor"; aufraeumen vor "${TAGE[@]}"; soll "auch wenn Platz freigegeben wird, und das Archiv bleibt heil" "$(da) $(command restic check >/dev/null 2>&1 && echo heil) $(find "$T/aufgeraeumt-vor" -mtime -1 | wc -l)" "1 heil 1"
-echo '{' > "$ZURUECK_ABLAGE/schritte.json"; HINWEISE=(); sichern home --time "$heute 00:08:00" "$H"; aufraeumen vor "${TAGE[@]}"; soll "Ablage nicht lesbar: nichts löschen, sondern sagen" "$(zahl --tag home) ${#HINWEISE[@]}" "4 1"
-buch ', "geloescht": true'; aufraeumen vor "${TAGE[@]}"; soll "Eintrag gelöscht: nur noch der letzte des Tages" "$(da) $(zahl --tag home)" "0 2"
+soll "Vorsicherung bleibt, bei jeder Quelle, sonst nur der älteste und der letzte Stand des Tages" "$(da) $(zahl --tag home) $(zahl --tag eigene) $(zahl --tag vor-zurueckdrehen)" "4 5 3 4"
+touch -d '40 days ago' "$T/aufgeraeumt-vor"; aufraeumen vor "${TAGE[@]}"; soll "auch wenn Platz freigegeben wird, und das Archiv bleibt heil" "$(da) $(command restic check >/dev/null 2>&1 && echo heil) $(find "$T/aufgeraeumt-vor" -mtime -1 | wc -l)" "4 heil 1"
+soll "das Kennzeichen ist keine Quelle" "$(command restic snapshots --json | staende_zeiten | grep -c 'vor-zurueckdrehen')" 0
 
 # Zwei Rechner in einem Archiv: Der Alarm des einen gilt nur dort. Der andere darf dessen heilen Stand nicht löschen
-rm -rf "$ZURUECK_ABLAGE"; neu zwei; RECHNER=zwei; echo heil > "$Q/brief"; sichern home --time "$heute 00:01:00" "$Q"; echo kaputt > "$Q/brief"; sichern home --time "$heute 00:02:00" "$Q"
+neu zwei; RECHNER=zwei; echo heil > "$Q/brief"; sichern home --time "$heute 00:01:00" "$Q"; echo kaputt > "$Q/brief"; sichern home --time "$heute 00:02:00" "$Q"
 sichern home --time "$heute 00:02:30" "$Q"; touch "$ALARM"; aufraeumen zwei --keep-daily 5; soll "Alarm: nichts gelöscht" "$(zahl --host zwei)" 3
 rm "$ALARM"; RECHNER=eins; for i in 3 4 5; do sichern home --time "$heute 00:0$i:00" "$Q"; done; aufraeumen zwei --keep-daily 5
 soll "ein anderer Rechner räumt nur seine eigenen Stände auf" "$(zahl --host zwei) $(zahl --host eins)" "3 2"
 fi
 
-if [ "$1" = gesichert ]; then      # „Gesichert“ steht nur da, wenn wirklich alles dabei ist
+if [ "$1" = gesichert ]; then      # „Gesichert“ steht nur da, wenn es wirklich im Archiv ist, und zwar so, wie es jetzt ist
 source <(funktion dienst.sh abschluss); telegram() { :; }
-neu ges; ANZEIGE="$T/anzeige"; mkdir "$ANZEIGE"; H="$T/heim"; mkdir -p "$H/.config/kate" "$H/Dokumente"; echo 1 > "$H/.config/kate/x"; echo 1 > "$H/.config/kate/geheim"; seit="$(date +%s)"
-echo "*/geheim" > "$T/ausschluss.txt"; : > "$T/container.txt"
+neu ges; ANZEIGE="$T/anzeige"; mkdir "$ANZEIGE"; H="$T/heim"; mkdir -p "$H/.config/kate/tief" "$H/.local/share/kate" "$H/Dokumente"; echo 1 > "$H/.config/kate/x"; echo 1 > "$H/.config/kate/geheim"
+echo 1 > "$H/.config/kate/tief/ü \"y"; ln -s x "$H/.config/kate/link"; echo 1 > "$H/.local/share/kate/z"; echo 1 > "$H/Dokumente/brief"; : > "$T/leer"; quelle_lesen() { Q_PFAD="$H"; }
+ZAHL="$(printf 'b%.0s' {1..64})"; ALT="$(printf 'c%.0s' {1..64})"
 frage() { HOME="$H" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import zurueckdrehen as z
-z.GESICHERT, z.KONF = sys.argv[2] + "/anzeige/gesichert.json", sys.argv[2]
-print(z.nicht_gesichert([".config/kate", ".config/fehlt"], sys.argv[3]), z.gesichert_text([".config/kate"], sys.argv[3])[0])' "$PAKET" "$T" "$1"; }
-lauf() { rm -f "$TMP/gesichert" "$ANZEIGE/gesichert.json"; UNVOLL=""; HINWEISE=(); FEHLER=(); FALL="$1"; sichern "${@:2}"; abschluss Test test; }; SECONDS=0
-soll "noch nie gesichert" "$(frage "$seit")" "None Nicht bestätigt"
-lauf gut home "$H"; soll "Ausgeschlossenes wird genannt" "$(frage "$seit")" "['.config/kate/geheim'] Nicht alles gesichert"
-echo "# nichts" > "$T/ausschluss.txt"; soll "alles dabei" "$(frage "$seit")" "[] Gesichert"
-soll "eine Sicherung von vorher zählt nicht" "$(frage "$((seit + 1000))")" "None Nicht bestätigt"
-lauf teilweise home "$H"; soll "unvollständig" "$(frage "$seit")" "None Nicht bestätigt"
-echo "$H/Dokumente" > "$T/wolke"; lauf gut cloud --files-from-verbatim "$T/wolke"; soll "nur Dokumente in der Cloud: nicht gesichert" "$(frage "$seit")" "['.config/kate'] Nicht alles gesichert"
+z.GESICHERT = sys.argv[2] + "/anzeige/gesichert.json"
+p = sys.argv[4:] or [".config/kate", ".config/fehlt", ".local/share/kate"]
+print(z.nicht_gesichert(p, sys.argv[3]), z.gesichert_text(p, sys.argv[3])[0])' "$PAKET" "$T" "${1:-$ZAHL}" "${@:2}"; }
+lauf() { rm -f "$TMP/gesichert" "$ANZEIGE/gesichert.json"; UNVOLL=""; HINWEISE=(); FEHLER=(); FALL="$1"; VORSICHERUNG="$ZAHL"; sichern "${@:2}"; abschluss Test test; }; SECONDS=0
+soll "noch nie gesichert" "$(frage)" "None Nicht bestätigt"
+echo "*/geheim" > "$T/aus"; lauf gut home --iexclude-file "$T/aus" "$H"; soll "Ausgeschlossenes wird genannt, auch wenn der Ausschluss inzwischen aufgehoben ist" "$(frage)" "['.config/kate/geheim'] Nicht alles gesichert"
+lauf gut home "$H"; soll "alles dabei" "$(frage)" "[] Gesichert"
+soll "zu einer anderen Sicherung" "$(frage "$ALT")" "None Nicht bestätigt"
+soll "keine Namen in der Datei" "$(grep -c 'kate\|geheim' "$ANZEIGE/gesichert.json")" 0
+soll "Systemeinstellungen ohne Systemteil" "$(frage "$ZAHL" /etc/cups)" "['/etc/cups'] Nicht alles gesichert"
+echo 1 > "$H/.config/kate/spaeter"; soll "erst nach der Sicherung entstanden" "$(frage)" "['.config/kate/spaeter'] Nicht alles gesichert"; rm "$H/.config/kate/spaeter"
+cp -p "$H/.config/kate/x" "$T/x"; echo 2 > "$H/.config/kate/x"; touch -r "$T/x" "$H/.config/kate/x"; soll "danach geändert, gleiche Größe und Zeit" "$(frage)" "['.config/kate/x'] Nicht alles gesichert"
+S="$T/s"; mkdir "$S"; echo x > "$S/dateien.tar"; lauf gut home "$H"; sichern system "$S"; rm "$ANZEIGE/gesichert.json"; gesichert_vermerken
+soll "mit Systemteil: auf dessen Alter hingewiesen" "$(frage "$ZAHL" .config/kate /etc/cups)" "[] Nicht alles bestätigt"
+lauf teilweise home "$H"; soll "unvollständig" "$(frage)" "None Nicht bestätigt"
+( restic() { [ "$1" != tag ] || return 1; if [ "$1" = backup ]; then command restic backup -q --host "$RECHNER" "${@:2}"; else command restic "$@"; fi; }; lauf gut home "$H" ); soll "Bestätigen im Archiv misslungen" "$(frage)" "None Nicht bestätigt"
+rm -f "$STATUS_DIR"/*unbestaetigt
+( python3() { [[ "$*" != *einstellungsordner* ]] && command python3 "$@"; }; lauf gut home "$H" ); soll "Archiv nicht lesbar" "$(frage)" "None Nicht bestätigt"
+echo "$H/Dokumente" > "$T/wolke"; lauf gut cloud --files-from-verbatim "$T/wolke"; soll "nur Dokumente in der Cloud: nicht gesichert" "$(frage)" "['.config/kate', '.local/share/kate'] Nicht alles gesichert"
+VORSICHERUNG=""; rm "$ANZEIGE/gesichert.json"; sichern home "$H"; gesichert_vermerken; soll "eine gewöhnliche Sicherung vermerkt nichts" "$(ls "$ANZEIGE")" ""
 fi
 
 if [ "$1" = getrennt ]; then      # Eigene Laufwerke und Unterlaufwerke in einer Quelle: gesagt, nicht verschwiegen. Echte Laufwerke prüft tests/vm/zurueckdrehen.sh
@@ -530,10 +548,15 @@ echo "/dev/shm" > "$T/aus"; python3 "$PAKET/etappen.py" --neu "$T/wurzel" "$T/au
 W="$T/w w"; for i in platte unter netz quelle .snapshots; do mkdir -p "$W/$i"; touch "$W/$i/x"; done; mkdir "$W/leer"
 mkdir -p "$T/zwischen-home"; printf '%s\n' "$W/platte" "$W/unter" "$W/netz" "$W/quelle" "$W/leer" "$W/.snapshots" > "$T/zwischen-home/anders"; ORT="${W// /\\x20}"
 findmnt() { printf '%s\n' "$ORT/platte ext4" "$ORT/netz fuse.rclone" "$ORT/quelle ext4" "$ORT/leer ext4"; }
-QUELLEN=("home|$W||5000|auto" "daten|$W/quelle||1|auto"); HINWEISE=(); UNVOLL=""; ausgelassen_nennen home
-soll "genannt werden nur Laufwerk und Unterlaufwerk, die keine Quelle sind" "$(paste -sd , "$STATUS_DIR/ausgelassen-home") ${#HINWEISE[@]} $(grep -c 'Eigenen Ordner hinzufügen' <<< "${HINWEISE[0]}")" "$W/platte,$W/unter 1 1"
-soll "der Stand gilt trotzdem als vollständig" "$UNVOLL" ""; soll "auch im Bericht" "$(EXTERNE=(); I_NAME=""; bericht_text | grep -c "Nicht mitgesichert: .*$W/platte, ")" 1
-: > "$T/zwischen-home/anders"; HINWEISE=(); ausgelassen_nennen home; soll "danach verschwindet der Hinweis" "$([ -e "$STATUS_DIR/ausgelassen-home" ] && echo da) ${#HINWEISE[@]}" " 0"
+QUELLEN=("home|$W||5000|auto" "daten|$W/quelle||1|auto"); HINWEISE=(); UNVOLL=""; I_NAME=innen; I_QUELLEN="home daten"; ausgelassen_nennen home
+soll "genannt werden nur Laufwerk und Unterlaufwerk, die keine Quelle sind" "$(paste -sd , "$STATUS_DIR/ausgelassen-taeglich-home") ${#HINWEISE[@]} $(grep -c 'Eigenen Ordner hinzufügen' <<< "${HINWEISE[0]}")" "$W/platte,$W/unter 1 1"
+soll "der Stand gilt trotzdem als vollständig" "$UNVOLL" ""; soll "auch im Bericht" "$(ausgelassen_bericht | grep -c "Nicht mitgesichert: .*$W/platte, ")" 1
+# Dasselbe Laufwerk ist eine eigene Quelle, für dieses Ziel aber nicht ausgewählt: steht im Bericht, ohne bei jeder Sicherung zu warnen
+printf '%s\n' "$W/quelle" > "$T/zwischen-home/anders"; HINWEISE=(); I_QUELLEN=home; ausgelassen_nennen home
+soll "nicht ausgewählt: nur im Bericht" "$(cat "$STATUS_DIR/ausgelassen-taeglich-home") ${#HINWEISE[@]} $(ausgelassen_bericht | grep "$W/quelle\. " | grep -c 'innen. nicht dabei: ')" "$W/quelle 0 1"
+EXTERN_NAME=platte; EXTERN_QUELLEN="home daten"; EXTERNE=("platte|x|home daten"); ausgelassen_nennen home; soll "auf der anderen Platte ist es dabei" "$(find "$STATUS_DIR" -name "ausgelassen-extern*" | wc -l) $(ausgelassen_bericht | grep -c '„platte“')" "0 0"
+EXTERN_NAME=""; EXTERN_QUELLEN=""
+: > "$T/zwischen-home/anders"; HINWEISE=(); ausgelassen_nennen home; soll "danach verschwindet der Hinweis" "$([ -e "$STATUS_DIR/ausgelassen-taeglich-home" ] && echo da) ${#HINWEISE[@]}" " 0"
 fi
 
 if [ "$1" = gross ]; then      # Was dem Systemteil zu groß ist, wird genannt
@@ -584,6 +607,10 @@ if [ -n "$andere" ]; then
   plan='{"stand": "'"$ID"'", "zeit": "1.1.", "systemstand": "", "namen": ["Kate"], "pfade": [".config/kate"], "weg": [], "system": [], "groesse": 1, "modus": "exakt", "behalten": []}'
   hol zurueck-holen ort "$ID" .config/kate 2>&1 | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "$plan" > "$T/meldung" 2>&1 )
   soll "Gruppen wie damals, auch bei Ordnern" "$(cd "$T/packen/neu/.config/kate" && stat -c '%G %a' "o [x]/c" x | paste -sd ' ') $(stat -c %G "$T/packen/neu/.config/kate/o [x]")" "$andere 640 $(id -gn) $(stat -c %a "$H/.config/kate/x") $andere"
+  rm -rf "$T/packen/neu"; hol zurueck-holen ort "$ID" .config/kate 2>/dev/null | python3 -c 'import json,sys; z=json.loads(sys.stdin.buffer.readline()); z.pop(".config/kate/x"); sys.stdout.buffer.write(json.dumps(z).encode()+b"\n"+sys.stdin.buffer.read())' \
+    | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "$plan" > "$T/meldung" 2>&1 ); soll "eine Gruppe fehlt in der Angabe: abgelehnt" "$? $(grep -c 'zu welcher Gruppe .config/kate/x' "$T/meldung")" "1 1"
+  for erlaubt in false true; do rm -rf "$T/packen/neu"; hol zurueck-holen ort "$ID" .config/kate 2>/dev/null | python3 -c 'import json,sys; z=json.loads(sys.stdin.buffer.readline()); z[".config/kate/x"]=["gibtesnicht",54321]; sys.stdout.buffer.write(json.dumps(z).encode()+b"\n"+sys.stdin.buffer.read())' \
+    | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "${plan%\}}, \"fremde_gruppen\": $erlaubt}" > "$T/meldung" 2>&1 ); soll "Gruppe gibt es nicht, erlaubt: $erlaubt" "$? $(grep -c '^    .config/kate/x' "$T/meldung")" "$([ $erlaubt = true ] && echo '0 0' || echo '5 1')"; done
 else echo "staende: Gruppen übersprungen, dieser Benutzer hat nur eine"; fi
 ( python3() { return 1; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Ordner nicht ermittelt, keine Antwort" "$?" 1
 ( restic() { [ "$2 $3" != "--no-lock --json" ] || [ "$4" = --recursive ] || { command restic "$@"; return 1; }; command restic "$@"; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Archiv bricht ab, keine Antwort" "$?" 1

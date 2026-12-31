@@ -20,7 +20,7 @@ ZIEL      Ordner: 001, 002, ... sind Ausschlusslisten für restic, 001.json, ...
           "anders" nennt Ordner auf anderen Laufwerken und Btrfs-Unterlaufwerke, die restic auslässt.
 
   findmnt -rno TARGET,FSTYPE | etappen.py --anders DATEI QUELLE...
-Was davon den Benutzer angeht: nichts Leeres, nichts aus dem Netz, nichts, was ohnehin eine eigene Quelle ist"""
+Was davon den Benutzer angeht: nichts Leeres, nichts aus dem Netz, nichts, was für dasselbe Ziel eine eigene Quelle ist"""
 import codecs
 import contextlib
 import fnmatch

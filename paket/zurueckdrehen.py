@@ -13,6 +13,7 @@ import fcntl
 import fnmatch
 import grp
 import hashlib
+import hmac
 import json
 import os
 import pwd
@@ -71,12 +72,17 @@ def einheit(pfad):
     return t[0] if t[0].startswith(".") and t[0] not in (".local", ".var") else ""
 
 
+# Weitere Dateien desselben Programms, deren Name allein das nicht verrät
+GEHOERT_ZU = {"katevi": "kate", "kateschema": "kate", "katesyntaxhighlighting": "kate", "okularpart": "okular", "konsolesshconfig": "konsole"}
+
+
 def programm(eintrag):
     """katerc, katevirc und kate gehören zusammen"""
     name = eintrag.split("/")[-1]
     if eintrag.startswith(".config/"):
         name = re.sub(r"(state)?rc$|\.(conf|json|ini|cfg|xml|toml|yaml)$", "", name) or name
-    return name.lstrip(".")
+    name = name.lstrip(".")
+    return GEHOERT_ZU.get(name, name)
 
 
 NAMEN = {"mozilla": "Firefox", "thunderbird": "Thunderbird", "google-chrome": "Google Chrome", "chromium": "Chromium", "bravesoftware": "Brave", "vlc": "VLC", "gimp": "GIMP",
@@ -163,7 +169,7 @@ def erlaubt(p):
 
 def plan_pruefen(text):
     """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse, modus, behalten}, dazu
-    hardlinks, wenn der Benutzer die Warnung von system_hardlinks() gesehen hat, und {gruppen, bleibt} für spaeter()
+    hardlinks und fremde_gruppen, wenn der Benutzer die Warnung von system_hardlinks() oder gruppen_setzen() gesehen hat, und {gruppen, bleibt} für spaeter()
     modus: exakt oder behalten (dann bleibt, was in behalten steht, auf dem heutigen Stand)"""
     try:
         p = json.loads(text)
@@ -172,7 +178,7 @@ def plan_pruefen(text):
                and all(erlaubt(x) for x in alle) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
                and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"])
                and p["modus"] in ("exakt", "behalten") and (p["modus"] == "behalten" or not p["behalten"]) and all(pfad_gut(k) and einheit(k) in alle for k in p["behalten"])
-               and isinstance(p.get("hardlinks", False), bool) and all(isinstance(x, str) for x in p.get("gruppen", [])) and all(erlaubt(x) for x in p.get("bleibt", [])))
+               and isinstance(p.get("hardlinks", False), bool) and isinstance(p.get("fremde_gruppen", False), bool) and all(isinstance(x, str) for x in p.get("gruppen", [])) and all(erlaubt(x) for x in p.get("bleibt", [])))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -420,11 +426,13 @@ def menge(pfade):
 
 def auspacken(text):
     """Läuft als der Benutzer selbst in einem leeren Ordner neben den Einträgen: tar von stdin. Fremde Programme wie tar arbeiten nur hier, nie in einem Eintrag"""
-    p, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
-    platz_pruefen(p["groesse"] + menge(os.path.join(heim, x) for x in p["pfade"] + p["weg"]))
+    plan, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
+    platz_pruefen(plan["groesse"] + menge(os.path.join(heim, x) for x in plan["pfade"] + plan["weg"]))
     os.mkdir("neu", 0o700)
-    # Vor dem tar steht eine Zeile mit den Gruppen, siehe gruppen_angabe(). Ein tar beginnt nie mit dieser Klammer
-    genannt = json.loads(sys.stdin.buffer.readline()) if sys.stdin.buffer.peek(1)[:1] == b"{" else None
+    try:      # Vor dem tar steht eine Zeile mit den Gruppen, siehe gruppen_angabe()
+        genannt = json.loads(sys.stdin.buffer.readline())
+    except ValueError as x:
+        raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt.")) from x
     lesen, schreiben = os.pipe()
     gruppen_ = {}
     leser = threading.Thread(target=gruppen_lesen, args=(lesen, gruppen_))
@@ -440,10 +448,17 @@ def auspacken(text):
     leser.join()
     if p.returncode or "" in gruppen_:
         raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt."))
-    if genannt is not None:
-        gruppen_ = {k: (*w, gruppen_[k][2]) for k, w in genannt.items() if k in gruppen_}
-    gruppen_setzen(gruppen_)
+    gewaehlt = {k: w[2] for k, w in gruppen_.items() if any((k + "/").startswith(x + "/") for x in plan["pfade"])}      # die Ordner darüber gehören nicht dazu
+    fehlt = sorted(k for k in gewaehlt if wie_json(k) not in genannt)
+    if fehlt:
+        raise Problem(txt("Restwell konnte nicht feststellen, zu welcher Gruppe {0} damals gehörte. Es wurde nichts geändert.").format(fehlt[0]))
+    gruppen_setzen({k: (*genannt[wie_json(k)], rechte) for k, rechte in gewaehlt.items()}, bool(plan.get("fremde_gruppen")))
     print("[]")
+
+
+def wie_json(pfad):
+    """restic ersetzt in seinem JSON, was kein gültiger Text ist"""
+    return os.fsencode(pfad).decode("utf-8", "replace")
 
 
 def gruppen_angabe(text, heim):
@@ -469,11 +484,13 @@ def gruppen_lesen(fd, aus):
             pass
 
 
-def gruppen_setzen(alle):
-    fremd = []
+def gruppen_setzen(alle, erlaubt_=False):
+    """Stellt die Gruppen von damals her und sieht danach nach. Geht es bei einer nicht, entscheidet der Benutzer: Ende mit 5, bis er es erlaubt hat"""
+    fremd, soll = [], {}
     for rel, (name, nr, rechte) in alle.items():
         with contextlib.suppress(KeyError):
             nr = grp.getgrnam(name).gr_gid
+        soll[rel] = nr if nr in os.getgroups() else os.getgid()
         if nr == os.getgid():
             continue
         if nr not in os.getgroups():
@@ -483,8 +500,17 @@ def gruppen_setzen(alle):
             os.chown(n, -1, nr, dir_fd=fd, follow_symlinks=False)
             if rechte is not None:      # Beim Wechsel der Gruppe nimmt der Kernel manche Rechte weg
                 os.chmod(n, stat.S_IMODE(rechte), dir_fd=fd)
-    if fremd:
-        print(txt("Hinweis: {0} Dateien oder Ordner gehörten damals zu einer Gruppe, in der du heute nicht bist. Sie gehören jetzt zu deiner eigenen Gruppe. Die erste ist: {1}").format(len(fremd), fremd[0]), file=sys.stderr)
+    for rel, nr in soll.items():
+        with dateien.darueber(f"neu/{rel}") as (fd, n):
+            s = os.stat(n, dir_fd=fd, follow_symlinks=False)
+        # setuid und setgid lehnt eintrag_fertig() ab
+        if s.st_gid != nr or alle[rel][2] is not None and (s.st_mode ^ alle[rel][2]) & 0o777:
+            raise Problem(txt("Die Rechte oder die Gruppe von {0} ließen sich nicht wie damals herstellen. Es wurde nichts geändert.").format(rel))
+    if fremd and not erlaubt_:
+        print(txt("⚠️ {0} Dateien oder Ordner gehörten damals zu einer Gruppe, die es hier nicht gibt oder in der du nicht bist. Machst du weiter, gehören sie danach zu deiner eigenen Gruppe. "
+                  "Für Einstellungen macht das meist nichts aus. Es kann aber sein, dass ein Programm oder ein anderer Benutzer sie dann nicht mehr lesen kann:").format(len(fremd)))
+        aufzaehlen(sorted(fremd))
+        sys.exit(5)
 
 
 def system_auspacken(text):
@@ -604,7 +630,9 @@ def holen(benutzer, nr, art, text):
                 os.close(nach)
             p = im_ort(benutzer, art, nr, "einrichten", text, art, p.stdout, stdout=subprocess.PIPE)
         if p.returncode:
-            sys.exit(1)
+            if p.returncode == 5:      # siehe gruppen_setzen()
+                print(p.stdout.rstrip())
+            sys.exit(5 if p.returncode == 5 else 1)
         print(p.stdout.strip())
     except BaseException:
         ort_loeschen(benutzer, art, nr, nur_geholtes=True)
@@ -1468,7 +1496,9 @@ EXPERIMENTELL = txt("⚠️ Das Zurückdrehen ist noch experimentell. Es ist sor
 ABBILD = txt("⚠️ Benutze es nur, wenn du zusätzlich ein aktuelles und geprüftes Abbild deines ganzen Systems hast (Image), samt deiner Daten. Das ist eine vollständige Kopie der Platte, zum Beispiel mit Clonezilla. "
              "Eine Sicherung mit Restwell ist kein solches Abbild. Der Grund: Zurückdrehen greift in die Einstellungen von Programmen und System ein. Ob ein Programm, vor allem eine neuere Version, mit älteren Einstellungen "
              "zurechtkommt, lässt sich nie ganz sicher sagen.")
-VORHER_LESEN = EXPERIMENTELL + "\n\n" + ABBILD
+ZUORDNUNG = txt("ℹ️ Welche Dateien zu einem Programm gehören, erkennt Restwell an ihren Namen. Legt ein Programm Einstellungen unter einem ganz anderen Namen ab, stehen sie als eigener Eintrag in der Liste oder bleiben, "
+                "wie sie heute sind. Sieh dir deshalb die ganze Liste an.")
+VORHER_LESEN = EXPERIMENTELL + "\n\n" + ABBILD + "\n\n" + ZUORDNUNG
 
 
 def einmalig_warnung():
@@ -1504,86 +1534,113 @@ def hinweis_ablage():
 
 
 GESICHERT = "/var/lib/sicherung/anzeige/gesichert.json"
-KONF = "/etc/sicherung"
 
 
-def nicht_gesichert(pfade, seit):
-    """Welche dieser Dateien und Ordner (im Home ohne Schrägstrich vorn) sind nicht in der Sicherung, die nach seit begann? None = sie ist nicht als vollständig
-    bestätigt. Der Dienst vermerkt nur vollständige Stände. Was er auslässt, steht in den Listen, liegt auf einem anderen Laufwerk oder ist ein Zwischenspeicher"""
-    heim = os.path.realpath(os.path.expanduser("~"))
+def zufallszahl():
+    """Verbindet „Zuerst sichern“ mit genau dieser einen Sicherung"""
+    return os.urandom(32).hex()
+
+
+def pruefwert(schluessel, *was):
+    return hmac.new(schluessel.encode(), "\0".join(str(x) for x in was).encode("utf-8", "replace"), "sha256").hexdigest()[:20]
+
+
+def nanosekunden(zeit):
+    m = re.fullmatch(r"(.{19})(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)", zeit)
+    return int(datetime.fromisoformat(m[1] + m[3].replace("Z", "+00:00")).timestamp()) * 10**9 + int((m[2] or "0").ljust(9, "0"))
+
+
+def bestaetigte(datei_, staende):
+    """Im Dienst: aus „NAME KENNUNG“ dieser Sicherung die Stände, die im Archiv als vollständig gelten, mit ihrer heutigen Kennung. Fehlt einer davon, gibt es keinen Vermerk"""
+    aus = []
+    with open(datei_, encoding="utf-8") as f:
+        for z in f:
+            name, nr = z.split()
+            s = [x for x in staende if nr in (x["id"], x.get("original")) and not unvollstaendig(x, staende)]
+            if not s:
+                raise Problem("unbestaetigt: " + name)
+            aus.append(name + " " + s[0]["id"])
+    return aus
+
+
+def einstellungsordner(text, heim):
+    """Im Dienst: Ordner im Home mit Einstellungen, aus restic ls. .cache gehört nicht dazu"""
+    vorn = heim.rstrip("/") + "/"
+    alle = [json.loads(z) for z in text.splitlines() if z.strip()]
+    return [x["path"] for x in alle if x.get("type") == "dir" and x["path"].startswith(vorn) and "/" not in (n := x["path"][len(vorn):]) and (n == "snap" or n.startswith(".") and n != ".cache")]
+
+
+def inhalt_vermerken(zeilen, heim):
+    """Im Dienst: erste Zeile die Zufallszahl, zweite Archiv und Stände, dann alles aus restic ls. Ergebnis ohne Namen, siehe gesichert_vermerken in dienst.sh"""
+    schluessel = next(zeilen).strip()
+    archiv, *st = next(zeilen).split()
+    vorn, werte = heim.rstrip("/") + "/", set()
+    for z in zeilen:
+        x = json.loads(z)
+        if not x.get("path", "").startswith(vorn) or not einheit(k := x["path"][len(vorn):]):
+            continue
+        genau = [x["size"] if x["type"] == "file" else 0, nanosekunden(x["mtime"]), nanosekunden(x["ctime"])] if x["type"] != "dir" else []
+        werte.add(pruefwert(schluessel, k, x["type"], x["mode"] & 0o777, x["uid"], x["gid"], *genau))
+    return {"auftrag": pruefwert(schluessel, "auftrag"), "archiv": archiv, "staende": dict(zip(st[::2], st[1::2])), "inhalt": sorted(werte)}
+
+
+ARTEN = {stat.S_IFREG: "file", stat.S_IFDIR: "dir", stat.S_IFLNK: "symlink"}
+
+
+def nicht_gesichert(pfade, schluessel):
+    """Was davon steht so, wie es jetzt ist, nicht in der Sicherung, zu der diese Zufallszahl gehört? None = nicht feststellbar. Verglichen wird mit dem, was der Dienst im Archiv
+    gelesen hat: Größe, Rechte, Gruppe und Zeiten. Schon eine Änderung seit dem Sichern fällt damit auf"""
     try:
         with open(GESICHERT, encoding="utf-8") as f:
-            quellen = [(q["name"], os.path.realpath(p)) for q in json.load(f) if q["beginn"] >= int(seit) for p in q["pfade"]]
-        with open(os.path.join(KONF, "ausschluss.txt"), encoding="utf-8") as f:
-            muster = f.read()
-        with open(os.path.join(KONF, "container.txt"), encoding="utf-8") as f:
-            muster += "\n" + f.read()
+            g = json.load(f)
+        if g["auftrag"] != pruefwert(schluessel, "auftrag"):
+            return None
+        da, staende = set(g["inhalt"]), g["staende"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if not quellen:
-        return None
-    drin = lambda p, q: (p + "/").startswith(q.rstrip("/") + "/")      # noqa: E731
-    aus = []
+    heim, aus = os.path.realpath(os.path.expanduser("~")), []
 
-    def ansehen(p, geraet):
+    def ansehen(k):
         try:
-            s = os.lstat(p)
+            s = os.lstat(os.path.join(heim, k))
         except FileNotFoundError:
             return
-        if any(n in ("ausnahmen", "container") and drin(p, q) for n, q in quellen):
+        art = ARTEN.get(stat.S_IFMT(s.st_mode))
+        if not art or zwischenspeicher(heim, k):      # Sockel und Ähnliches haben keinen Inhalt
             return
-        k = os.path.relpath(p, heim)
-        if zwischenspeicher(heim, k):
-            return
-        if s.st_dev != geraet or ausgeschlossen(p, muster):
+        genau = [s.st_size if art == "file" else 0, s.st_mtime_ns, s.st_ctime_ns] if art != "dir" else []
+        if pruefwert(schluessel, wie_json(k), art, s.st_mode & 0o777, s.st_uid, s.st_gid, *genau) not in da:
             aus.append(k)
-        elif stat.S_ISDIR(s.st_mode):
+        if art == "dir" and (not aus or aus[-1] != k):      # Fehlt schon der Ordner, genügt er
             try:
-                namen = sorted(os.listdir(p))
+                namen = sorted(os.listdir(os.path.join(heim, k)))
             except OSError:
                 aus.append(k)
                 return
             for n in namen:
-                ansehen(os.path.join(p, n), geraet)
+                ansehen(k + "/" + n)
     for k in pfade:
-        p = os.path.join(heim, k)
-        if k.startswith("/") or not os.path.lexists(p):
-            continue
-        q = next((q for n, q in quellen if n in ("home", "cloud") and drin(p, q)), None)
-        if q is None:
+        if not k.startswith("/"):
+            ansehen(k)
+        elif "system" not in staende:
             aus.append(k)
-        else:
-            ansehen(p, os.stat(q).st_dev)
     return aus
 
 
-def gesichert_text(pfade, seit):
-    """(Überschrift, Text) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn wirklich alles dabei ist"""
-    fehlt = nicht_gesichert(pfade, seit)
-    system = "\n" + txt("WLAN-, VPN- und Druckereinstellungen sammelt Restwell nur einmal am Tag ein. Was du daran heute geändert hast, ist vielleicht noch nicht dabei.") if any(p.startswith("/") for p in pfade) else ""
+def gesichert_text(pfade, schluessel):
+    """(Überschrift, Text) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn alles nachweislich im Archiv ist"""
+    fehlt = nicht_gesichert(pfade, schluessel)
     if fehlt is None:
-        return txt("Nicht bestätigt"), txt("⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Sieh in der Übersicht nach, ob die Sicherung geklappt hat. "
-                                           "Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage.") + system
+        return txt("Nicht bestätigt"), txt("⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Vielleicht lief gerade schon eine andere Sicherung. Versuche es noch einmal, oder sieh in der "
+                                           "Übersicht nach, ob die Sicherung geklappt hat. Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage.")
     if fehlt:
         liste = "\n".join("    " + k for k in fehlt[:15]) + ("\n    " + txt("und {0} weitere").format(len(fehlt) - 15) if len(fehlt) > 15 else "")
-        return txt("Nicht alles gesichert"), txt("⚠️ Das ist nicht in der Sicherung, zum Beispiel weil es ausgeschlossen ist oder dein Ziel nur einen Teil deines Homes bekommt. "
-                                                 "Es liegt danach nur in der Ablage:") + "\n" + liste + system
-    return txt("Gesichert"), txt("Gesichert. Deine jetzigen Einstellungen sind vollständig in der neuen Sicherung.") + system
-
-
-def behalten_staende(staende, rechner, datei_):
-    """Im Dienst: Diese Stände löscht das Aufräumen nicht, solange der Eintrag in der Ablage liegt. Es sind je Quelle die letzten vor jedem Austausch. Sonst verdrängte
-    sie der nächste Stand vom selben Tag, in dem das Neuere schon fehlt"""
-    with open(datei_, encoding="utf-8") as f:
-        liste = json.load(f)["liste"]
-    aus = set()
-    for t in [e["zeit"] for s in liste if not s.get("geloescht") or s.get("offen") for e in s["wechsel"]]:
-        for q in ("home", "cloud", "system", "ausnahmen"):
-            davor = [s for s in staende if s.get("hostname") == rechner and q in (s.get("tags") or []) and zeitpunkt(s).timestamp() <= t]
-            for x in (davor, [s for s in davor if not unvollstaendig(s, staende)]):      # der letzte überhaupt und der letzte vollständige
-                if x:
-                    aus.add(max(x, key=zeitpunkt)["id"])
-    return sorted(aus)
+        return txt("Nicht alles gesichert"), txt("⚠️ Das steht nicht so in der Sicherung, wie es jetzt ist. Entweder hat es sich seitdem geändert, es ist ausgeschlossen, oder dein Ziel bekommt nur einen Teil deiner Daten. "
+                                                 "Es liegt danach vielleicht nur in der Ablage:") + "\n" + liste
+    if any(p.startswith("/") for p in pfade):      # Lesen darf sie nur root, deshalb lässt sich hier nichts vergleichen
+        return txt("Nicht alles bestätigt"), txt("⚠️ Die Sicherung enthält WLAN-, VPN- und Druckereinstellungen, aber so, wie Restwell sie zuletzt eingesammelt hat. Das geschieht einmal am Tag. Was du seitdem daran geändert hast, "
+                                                 "liegt danach nur in der Ablage. Alles andere, was du ausgewählt hast, ist geprüft und vollständig in der Sicherung.")
+    return txt("Gesichert"), txt("Gesichert. Restwell hat im Archiv nachgesehen: Deine jetzigen Einstellungen sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst.")
 
 
 def neues(gemeldet):
@@ -1924,12 +1981,15 @@ def fragen(ziel):
         sys.exit(txt("Nichts geändert."))
     sys.stdout.flush()
     # Mit Plan auf der Eingabe muss die Ausgabe im Terminal bleiben, sonst hält sicherung.sh das für einen Aufruf ohne Terminal
-    p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-holen", ziel], input=json.dumps(plan), text=True, check=False)
-    if p.returncode == 4:      # Warnung vor Hardlinks am Systemteil steht schon da
+    while True:
+        p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-holen", ziel], input=json.dumps(plan), text=True, check=False)
+        frage = {4: "hardlinks", 5: "fremde_gruppen"}.get(p.returncode)      # Die Warnung steht schon da
+        if not frage or plan.get(frage):
+            break
         if not ja(txt("Trotzdem weiter?")):
             sys.exit(txt("Nichts geändert."))
+        plan[frage] = True
         sys.stdout.flush()
-        p = subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-holen", ziel], input=json.dumps({**plan, "hardlinks": True}), text=True, check=False)
     sys.exit(p.returncode)
 
 
@@ -1968,11 +2028,11 @@ def ablage_zeigen():
 
 def zuerst_sichern(pfade):
     if ja(txt("Jetzt zuerst sichern?")):
-        seit = time.time()
+        zahl = zufallszahl()
         sys.stdout.flush()
-        if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], check=False).returncode:
+        if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], input=zahl + "\n", text=True, check=False).returncode:
             sys.exit(txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
-        print("\n" + gesichert_text(pfade, seit)[1])
+        print("\n" + gesichert_text(pfade, zahl)[1])
 
 
 def fragen_wechsel(nr):
@@ -2125,8 +2185,12 @@ def main():
             print(listen_lesen(sys.stdin.buffer, rest[0]))
         elif was == "gruppen" and len(rest) == 1:
             print(json.dumps(gruppen_angabe(sys.stdin.read(), rest[0])))
-        elif was == "behalten" and len(rest) == 2:
-            print("\n".join(behalten_staende(json.load(sys.stdin) or [], *rest)))
+        elif was == "bestaetigte" and len(rest) == 1:
+            print("\n".join(bestaetigte(rest[0], json.load(sys.stdin) or [])))
+        elif was == "einstellungsordner" and len(rest) == 1:
+            sys.stdout.write("".join(o + "\0" for o in einstellungsordner(sys.stdin.read(), rest[0])))
+        elif was == "inhalt" and len(rest) == 1:
+            json.dump(inhalt_vermerken(iter(sys.stdin), rest[0]), sys.stdout)
         elif was == "listen-merken" and len(rest) == len(LISTEN):
             print(listen_merken(*rest))
         elif was == "ordner" and len(rest) == 1:      # Ausgabe von restic ls auf stdin, gibt mit NUL getrennt die ganz zu lesenden Ordner
