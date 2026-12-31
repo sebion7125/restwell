@@ -40,7 +40,7 @@ offen() { sag '  OFFEN: %s' "$*"; printf '%s\n' "$*" >> "$OFFEN"; }
 
 holen() {   # holen PROGRAMM: installieren, falls es fehlt
   command -v "$1" >/dev/null && return 0
-  if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install -y "$1"
+  if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get -o DPkg::Lock::Timeout=300 install -y "$1"
   elif command -v dnf >/dev/null; then sudo dnf install -y "$1"
   elif command -v pacman >/dev/null; then sudo pacman -S --needed "$1"
   elif command -v zypper >/dev/null; then sudo zypper install "$1"
@@ -190,7 +190,7 @@ ist_da() {
 }
 einspielen() {      # ohne "ja zu allem": Die Paketverwaltung zeigt selbst noch einmal, was sie vorhat
   case "$art" in
-    apt-get) sudo apt-get install "$@" ;;
+    apt-get) sudo apt-get -o DPkg::Lock::Timeout=300 install "$@" ;;
     dnf) sudo dnf install "$@" ;;
     pacman) sudo pacman -S --needed "$@" ;;
     zypper) sudo zypper install "$@" ;;

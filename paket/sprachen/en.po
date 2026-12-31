@@ -4029,6 +4029,10 @@ msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
 msgstr "This snapshot does not contain {0}. Nothing was changed."
 
 #: zurueckdrehen.py
+msgid "Beide Fassungen liegen erst jetzt in der Ablage. Bitte sieh nach und bestätige es dann noch einmal."
+msgstr "Both versions are in the storage area only now. Please take a look and then confirm once more."
+
+#: zurueckdrehen.py
 msgid "Nicht alles ließ sich löschen, der Eintrag bleibt deshalb sichtbar: {0}"
 msgstr "Not everything could be deleted, so the entry stays visible: {0}"
 
@@ -4941,10 +4945,6 @@ msgid "Tauscht vorgemerkte Einstellungen vor der Anmeldung aus"
 msgstr "Swaps scheduled settings before login"
 
 #: dienste.sh
-msgid "Räumt nach einem Austausch von Einstellungen auf"
-msgstr "Cleans up after a swap of settings"
-
-#: dienste.sh
 msgid "Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an"
 msgstr "Accepts the commands report, backup and cloud via Telegram"
 
@@ -5031,6 +5031,10 @@ msgstr "sudo rule invalid, cancelled"
 #: einrichten.sh
 msgid "Die SELinux-Regel ließ sich nicht eintragen. Die Sicherung startet dann vermutlich nicht."
 msgstr "The SELinux rule could not be installed. The backup will probably not start then."
+
+#: einrichten.sh
+msgid "Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal."
+msgstr "Settings you turned back earlier could not be taken over. They stay where they are, and Restwell tries again at the next restart."
 
 #: einrichten.sh
 msgid "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."

@@ -29,6 +29,7 @@ RCLONE_ORT=/var/lib/sicherung/rclone      # Arbeitskopie des rclone-Zugangs, nur
 EXTERN_ORT="$LAUFZEIT/extern"
 ALARM="$ANZEIGE/alarm"
 ZURUECK_ABLAGE=/etc/sicherung-ablage
+ZURUECK_FRUEHER=/etc/sicherung/zurueck-stand.json      # bis Testversion 32. Liegt es noch da, hat zurueckdrehen.py es noch nicht übernommen
 KOEDER_SUMMEN="$STATUS_DIR/koeder.sha256"
 AUFFAELLIG="$LIB/auffaellig.py"
 export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
@@ -334,7 +335,7 @@ listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur
 }
 
 zurueck_offen() {   # Ist ein Austausch von Einstellungen begonnen und nicht abgeschlossen, muss er repariert werden, oder ist das unklar? Die Dateien schreibt zurueckdrehen.py
-  [ -e "$ZURUECK_ABLAGE/unfertig" ] || [ -e "$ZURUECK_ABLAGE/reparatur" ] || [ -e "$ZURUECK_ABLAGE/unklar" ]
+  [ -e "$ZURUECK_ABLAGE/unfertig" ] || [ -e "$ZURUECK_ABLAGE/reparatur" ] || [ -e "$ZURUECK_ABLAGE/unklar" ] || [ -e "$ZURUECK_FRUEHER" ]
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.

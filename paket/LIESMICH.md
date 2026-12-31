@@ -396,8 +396,8 @@ Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurück
 - **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Es gilt wieder genau der Zustand von vorher. Hast du
   seitdem etwas geändert, zum Beispiel neue Lesezeichen, nennt Restwell die Dateien, warnt und bietet an, sie zuerst zu sichern.
 - **Ablage:** Bei jedem Wechsel bleibt der vorherige Zustand vollständig erhalten, bis du ihn löschst: Knopf „Ablage“ oder `zurueckdrehen-ablage`.
-  Dort kannst du ihn wieder einsetzen, eine Kopie herausholen (`zurueckdrehen-herausholen`) oder löschen (`zurueckdrehen-loeschen`). Er braucht
-  Platz und liegt in `~/.local/state/sicherung/ablage`, geschützt vor deinen Programmen. Eine Sicherung ist die Ablage nicht.
+  Dort kannst du ihn wieder einsetzen, eine Kopie herausholen (`zurueckdrehen-herausholen`) oder löschen (`zurueckdrehen-loeschen`). Von selbst
+  löscht Restwell dort nichts, auch nicht nach einem gescheiterten Versuch. Er braucht Platz, meist das Doppelte der Einstellungen, und liegt in `~/.local/state/sicherung/ablage`, geschützt vor deinen Programmen. Eine Sicherung ist die Ablage nicht.
 - **Mehrmals zurückgedreht:** Rückgängig geht es Schritt für Schritt rückwärts. Schritte, die verschiedene Programme betreffen, sind unabhängig.
 - **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach fünf
   Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Schreibt ein Programm dazwischen, versucht Restwell es genau einmal

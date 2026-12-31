@@ -14,7 +14,7 @@ source /usr/local/lib/sicherung/texte.sh
 # Namentlich, nicht mit Platzhalter: Andere Dienste, die auch mit "sicherung-" anfangen, gehen uns nichts an
 ZEITGEBER=(sicherung-{taeglich,cloud,bericht,system,cloud-takt}.timer)
 DIENSTE=(sicherung-{taeglich,cloud,vorab,extern@,bericht,status,status-cloud,system,aufgewacht,cloud-takt}.service
-  datensicherung-zurueckdrehen.service datensicherung-ablage.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
+  datensicherung-zurueckdrehen.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
 EMPFANG=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 
 laeuft_etwas() {
@@ -66,7 +66,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
 
   # --- Ab hier wird entfernt. Klappt ein Schritt nicht, geht es trotzdem weiter ---
   sag 'Entferne Dienste und Zeitplan ...'
-  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service datensicherung-ablage.service 2>/dev/null
+  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service 2>/dev/null
   for z in "${ZEITGEBER[@]}" "${DIENSTE[@]}"; do rm -f "/etc/systemd/system/${z:?}" || rest "$z"; done
   for z in "${ZEITGEBER[@]}"; do rm -f "/var/lib/systemd/timers/stamp-${z:?}"; done
   systemctl daemon-reload; systemctl reset-failed "${DIENSTE[@]}" 2>/dev/null

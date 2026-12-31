@@ -362,22 +362,53 @@ def einzelnes():
     gleich("Das Original trägt die Änderung", (t[".config/brc"][0], t[".config/a/x"][0]), ("b heute außen", "a heute später"))
     gleich("vergleichen() bemerkt sie", bool(a.Teil(f.ort["home"]).vergleichen(d.lesen(f.datei)["teile"]["home"])), True)
     f.weg()
-    # Was von den Originalen nach einem Neustart weg darf: nur Unverändertes, das nie nach außen verbunden war
+    # Was an einem Original später geändert wurde, wird genannt
     f = Fall()
-    os.link(os.path.join(f.basis["home"], ".ordner/z"), os.path.join(f.basis["home"], "Dokumente/z"))
     f.laufen()
-    os.unlink(os.path.join(f.basis["home"], "Dokumente/z"))      # Auch wenn es den anderen Namen inzwischen nicht mehr gibt
     t = a.Teil(f.ort["home"])
     gleich("Nichts Einmaliges", t.einmalig(), [])
     with open(os.path.join(f.ort["home"], "tausch/.config/brc"), "a", encoding="utf-8") as g:
         g.write("später")
     gleich("Verändertes Original ist einmalig", t.einmalig(), [[".config/brc", "geändert"]])
-    gleich("Es bleibt etwas", t.originale_weg(), True)
-    gleich("Nur Unverändertes ohne Verbindung ist weg", sorted(k for k, w in f.ablage("tausch").items() if isinstance(w, list)), [".config/brc", ".ordner/z"])
-    gleich("Die geschützte Kopie ist ganz", texte(os.path.join(f.ort["home"], "sicher")), {"a heute", "y heute", "b heute", "z heute", "gab es damals nicht", "heutig"})
-    t = a.Teil(f.ort["system"])
-    gleich("Alles weg, wo nichts dagegen spricht", (t.originale_weg(), f.ablage("tausch", "system"), texte(os.path.join(f.ort["system"], "sicher"))), (False, {}, {"drucker heute"}))
     f.weg()
+    # Noch ein Versuch nach einem zurückgenommenen: Ein Programm hat den Ordner noch offen und legt genau dort etwas an, wo gerade Platz frei wird
+    for bleibt in True, False:
+        for wann in "weggelegt", "eingesetzt":
+            f, offen = Fall(), []
+
+            def klemmt(n, was, f=f, offen=offen):
+                if (n, was) == ("home", "vergleichen"):
+                    offen.append(os.open(os.path.join(f.basis["home"], ".config/a"), os.O_RDONLY))
+                    raise a.Problem("klemmt")
+            f.vor_ruf = klemmt
+            gleich("Zurückgenommen", f.laufen()["ergebnis"], a.ZURUECK)
+            f.vor_ruf = lambda n, was: None
+            ziel = os.path.join(f.basis["home"], ".config/a/bleibt")
+            if bleibt:
+                with open(ziel, "w", encoding="utf-8") as g:
+                    g.write("heutig, neuer")
+            else:
+                os.unlink(ziel)
+            vorher, richtig = bild(f.basis["home"]), d.umbenennen
+
+            def anlegen(von, nach, wie=d.NICHT_ERSETZEN, offen=offen, wann=wann, richtig=richtig):
+                richtig(von, nach, wie)
+                if von.endswith("tausch/.config/a/bleibt") if wann == "weggelegt" else nach.endswith("tausch/.config/a/bleibt"):
+                    x = os.open("bleibt" if wann == "weggelegt" else "daneben", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=offen[0])
+                    os.write(x, b"vom Programm")
+                    os.close(x)
+                    offen.append(None)
+            d.umbenennen = anlegen
+            p = f.vorgang()
+            p.setzen(zustand=a.VORBEREITET, ergebnis="", teile={k: {} for k in p.p["teile"]})
+            e = p.laufen()
+            d.umbenennen = richtig
+            if len(offen) > 1:
+                gleich(f"Neues über einen offenen Ordner bleibt ({bleibt}, {wann})", ("vom Programm" in texte(f.o), e["ergebnis"], bild(f.basis["home"]) == vorher), (True, a.ABGELEHNT, True))
+            else:
+                gleich("Nur ohne Behaltenes gibt es nichts einzusetzen", (bleibt, wann), (False, "eingesetzt"))
+            os.close(offen[0])
+            f.weg()
     # Eine veränderte geschützte Kopie wird vor dem Austausch erkannt und neu gemacht
     f = Fall()
     f.ruf("home", "vorbereiten", None)
@@ -423,7 +454,6 @@ def einzelnes():
         os.close(offen)
         t = a.Teil(f.ort["home"])
         gleich("Attribut am Ordner ist einmalig", t.einmalig(), [[".config/a/tief", "geändert"]])
-        gleich("Der Ordner bleibt", (t.originale_weg(), os.getxattr(os.path.join(f.ort["home"], "tausch/.config/a/tief"), "user.test")), (True, b"spaeter"))
         f.weg()
 
     # Nur die Zeit eines Ordners ändert sich. Wer das tut, bevor getauscht wird, fällt immer auf, danach auch

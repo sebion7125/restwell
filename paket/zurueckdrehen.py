@@ -160,7 +160,7 @@ SYSTEM_BASIS = "/"
 ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}(-\d+)?")
 KENNUNG = re.compile(r"[0-9a-f]{8,64}")
 HIER = os.path.realpath(__file__)
-ARBEITEN = {"vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen", "einmalig", "originale_weg", "groesse"}
+ARBEITEN = {"vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen", "einmalig", "groesse"}
 ZEIT, GRENZE = 120, 90      # Sekunden: für das Abgleichen vor der Anmeldung, für jeden einzelnen Schritt danach
 SPERRE_WARTEN = 20      # Sekunden
 GESPERRT = []
@@ -168,7 +168,7 @@ GESPERRT = []
 
 def datei(name):
     """wartet, gescheitert, reparatur: je ein Protokoll eines Austauschs, höchstens eins davon ist wartet. schritte.json, lage.json: für alle
-    lesbar, ohne Geheimnisse. originale: wessen Originale nach dem nächsten Neustart weg dürfen. inhalt/: was seit einem Austausch aktiv ist"""
+    lesbar, ohne Geheimnisse. inhalt/: was seit einem Austausch aktiv ist"""
     return os.path.join(ABLAGE, name)
 
 
@@ -364,7 +364,7 @@ def lage_schreiben(lage, w, grund=""):
 def neue_kennung():
     """Nach der Uhrzeit benannt, aber eindeutig, auch wenn die Uhr verstellt ist"""
     name, i = time.strftime("%Y-%m-%d_%H%M%S"), 1
-    bekannt = {e["id"] for s in buch()["liste"] for e in [*eintraege(s), *s.get("offen", [])]} | {(dateien.lesen(datei(n)) or {}).get("id") for n in ("wartet", "gescheitert", "reparatur")} | {x["id"] for x in dateien.lesen(datei("originale"), [])}
+    bekannt = {e["id"] for s in buch()["liste"] for e in [*eintraege(s), *s.get("offen", [])]} | {(dateien.lesen(datei(n)) or {}).get("id") for n in ("wartet", "gescheitert", "reparatur")}
     nr = name
     while nr in bekannt:
         i += 1
@@ -553,6 +553,16 @@ def unklar():
 def bestaetigen():
     if not unklar():
         raise Problem(txt("Es gibt nichts zu bestätigen."))
+    alt = os.path.join(FRUEHER, "zurueck-stand.json")
+    if os.path.exists(alt):      # Die Übernahme kam noch gar nicht zu Ende, der Benutzer konnte also noch nicht alles sehen
+        try:
+            uebernahme()
+        except (Problem, OSError):      # Es geht nicht. Dann bleibt es liegen, wo es ist, und der Benutzer hat trotzdem das letzte Wort
+            os.replace(alt, alt + ".uebernommen")
+        else:
+            if unklar():
+                raise Problem(txt("Beide Fassungen liegen erst jetzt in der Ablage. Bitte sieh nach und bestätige es dann noch einmal."))
+            return
     lage_schreiben("verworfen", dateien.lesen(datei("unklar")))
     weg("unklar")
 
@@ -577,9 +587,32 @@ def vorgang_schreiben(w, arten):
 def gescheitertes_weg():
     w = dateien.lesen(datei("gescheitert"))
     if w:
+        versuch_aufheben(w)
         os.unlink(datei("gescheitert"))
-        for art in w["teile"]:
-            ort_loeschen(w["benutzer"], art, w["id"], nur_geholtes=True)
+        versuch_loeschen(w)
+
+
+def einmal_aktiv(w):
+    """Die Teile eines Versuchs, in denen etwas liegt, das schon einmal aktiv war"""
+    return [art for art in w["teile"] if liegt(w["benutzer"], art, w["id"], "getauscht", "eingesetzt", "zusatz")]
+
+
+def versuch_aufheben(w):
+    """Was einmal aktiv war, sind Daten des Benutzers. Es kommt sichtbar in die Ablage, bevor der Versuch vergessen wird, und nur der Benutzer löscht es"""
+    arten = einmal_aktiv(w)
+    if arten:
+        b = buch()
+        nr = w["nr"] if w["was"] != "neu" and any(s["nr"] == w["nr"] for s in b["liste"]) else scheitern_eintragen(b, w, schritte.VERFALLEN)
+        dazu(b, nr, {"id": w["id"], "zeit": time.time(), "arten": arten})
+        s = schritte.finden(b["liste"], nr)
+        s["groesse"] = sum(platz(s["benutzer"], e) for e in eintraege(s))
+        buch_schreiben(b)
+
+
+def versuch_loeschen(w):
+    """Was nur geholt oder kopiert wurde und nie aktiv war"""
+    for art in w["teile"]:
+        ort_loeschen(w["benutzer"], art, w["id"], nur_geholtes=True)
 
 
 def wechseln(nr, gesehen):
@@ -658,14 +691,14 @@ def verwerfen():
     w = w or dateien.lesen(datei("gescheitert"))
     if not w:
         raise Problem(txt("Es ist nichts vorgemerkt."))
+    versuch_aufheben(w)
     weg("unfertig")      # Ging der Strom genau zwischen dieser Marke und dem ersten Schritt weg, liegt sie noch da. Ausgetauscht ist nichts
     for n in "wartet", "gescheitert":
         with contextlib.suppress(FileNotFoundError):
             os.unlink(datei(n))
     ordner_sichern(ABLAGE)
     lage_schreiben("reparatur" if os.path.exists(datei("reparatur")) else "verworfen", dateien.lesen(datei("reparatur")) or w)
-    for art in w["teile"]:
-        ort_loeschen(w["benutzer"], art, w["id"], nur_geholtes=True)
+    versuch_loeschen(w)
 
 
 def ordner_sichern(pfad):
@@ -696,6 +729,10 @@ def reparieren(womit):
 
 # --- Beim Start, vor der Anmeldung --------------------------------------------------------------------
 def start():
+    try:
+        uebernahme()      # falls sie beim Update nicht zu Ende kam
+    except Exception as x:      # noqa: BLE001  Was hier auch schiefgeht, darf den Austausch darunter nicht aufhalten
+        print(dateien.fehlertext(x), file=sys.stderr)
     w = dateien.lesen(datei("wartet"))
     if not w:
         return
@@ -729,12 +766,8 @@ def verbuchen(w):
     rest = any(spuren(w["benutzer"], art, w["id"]) for art in w["teile"])
     # Nach einer Reparatur bleibt die geschützte Kopie immer. Bis dahin hat der Benutzer vielleicht weitergearbeitet, und ein Vergleich gälte schon einen
     # Augenblick später nicht mehr
-    rest = rest or was == "reparieren"
+    rest = rest or was == "reparieren" or was == "ersatz" and einmal_aktiv(w)
     ziel = ""
-    if w["zustand"] == austausch.FERTIG and (w["ergebnis"] == austausch.GELUNGEN or any(liegt(w["benutzer"], art, w["id"], "eingesetzt") for art in w["teile"])):
-        # Nach einem späteren Neustart sieht originale() nach, was davon weg darf
-        spaeter = [x for x in dateien.lesen(datei("originale"), []) if x["id"] != w["id"]]
-        dateien.schreiben(datei("originale"), [*spaeter, {**hier, **{k: w.get(k) for k in ("benutzer", "pfade", "namen", "stand", "gemischt")}, "boot": boot()}])
     if w["zustand"] == austausch.FERTIG and w["ergebnis"] == austausch.GELUNGEN:
         inhalt_zeigen(w)
         if not bekannt and was == "neu":
@@ -840,11 +873,6 @@ def platz(benutzer, e):
     return summe
 
 
-def boot():
-    with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
-        return f.read().strip()
-
-
 def inhalt_schreiben(benutzer, ziel, aus):
     os.makedirs(datei("inhalt"), 0o755, exist_ok=True)
     dateien.schreiben(ziel, aus)
@@ -896,37 +924,6 @@ def inhalt_zeigen(w):
 
 
 # --- Aufräumen und löschen ----------------------------------------------------------------------------
-def originale():
-    """Nach dem Start, nebenbei: Originale löschen, die vollständig in der geschützten Kopie liegen, und was ein zurückgenommener Versuch hinterließ. Nur, wenn
-    seit dem Austausch neu gestartet wurde. Fand sich in einem solchen Versuch doch etwas Eigenes, kommt er sichtbar in die Ablage"""
-    if any(os.path.exists(datei(n)) for n in ("reparatur", "unfertig", "unklar")):
-        return      # Erst wenn alles in Ordnung ist. Der übernächste Start versucht es wieder
-    liste, bleibt = dateien.lesen(datei("originale"), []), []
-    for x in liste:
-        if x["boot"] == boot() or x["id"] in [(dateien.lesen(datei(n)) or {}).get("id") for n in ("wartet", "gescheitert")]:
-            bleibt.append(x)
-            continue
-        for art in x["arten"]:
-            with contextlib.suppress(Problem, OSError):      # Klappt es nicht, bleibt das Original eben liegen
-                auftrag(x["benutzer"], art, x["id"], "originale_weg", None, 1800)
-        b = buch()
-        if not any(e["id"] == x["id"] for s in b["liste"] for e in [*eintraege(s), *s.get("offen", [])]):      # ein Versuch, der zu keinem Schritt gehört
-            voll = [art for art in x["arten"] if liegt(x["benutzer"], art, x["id"], "getauscht", "eingesetzt", "zusatz")]
-            if voll:
-                dazu(b, scheitern_eintragen(b, x, schritte.VERFALLEN), {"id": x["id"], "zeit": x["zeit"], "arten": voll})
-            for art in set(x["arten"]) - set(voll):
-                with contextlib.suppress(Problem, OSError):
-                    ort_loeschen(x["benutzer"], art, x["id"], nur_geholtes=True)
-        for s in b["liste"]:
-            if any(e["id"] == x["id"] for e in eintraege(s)):
-                s["groesse"] = sum(platz(s["benutzer"], e) for e in eintraege(s))
-        buch_schreiben(b)
-    if bleibt:
-        dateien.schreiben(datei("originale"), bleibt)
-    else:
-        weg("originale")
-
-
 def entfernen(nr, gesehen):
     """Einen Schritt endgültig aus der Ablage löschen. Enthält er etwas, das es vielleicht nur noch dort gibt, endet das hier zuerst mit 4 und
     nennt es, wie wechseln()"""
@@ -937,6 +934,7 @@ def entfernen(nr, gesehen):
             raise Problem(txt("An diesem Eintrag ist noch etwas vorgemerkt oder zu reparieren. Bitte schließe das zuerst ab."))
     if (dateien.lesen(datei("gescheitert")) or {}).get("nr") == s["nr"]:
         gescheitertes_weg()
+        s = eintrag(nr)      # Was davon einmal aktiv war, gehört jetzt mit zum Eintrag und in die Warnung
     if not s.get("geloescht"):
         zeigen_oder_weiter([x for e in eintraege(s) for x in einmaliges(s["benutzer"], e)], gesehen)
     b = buch()
@@ -1069,11 +1067,19 @@ def heraus_kopieren(ordner, ziel, tag):
 
 # --- Von Testversion 31 und 32 ------------------------------------------------------------------------
 def uebernahme():
-    """Was früher zurückgedreht wurde, einmal in die neue Liste aufnehmen. Die Dateien bleiben, wo sie sind. Was damals nur vorgemerkt war, verfällt"""
+    """Was früher zurückgedreht wurde, einmal in die neue Liste aufnehmen. Die Dateien bleiben, wo sie sind. Was damals nur vorgemerkt war, verfällt.
+    Bis feststeht, was gilt, liegt schon die Datei unklar da: Bricht es ab, löscht der Dienst solange nichts, und der nächste Start versucht es noch einmal"""
     alt, marke = os.path.join(FRUEHER, "zurueck-stand.json"), os.path.join(FRUEHER, "zurueck/wartet")
-    w = dateien.lesen(alt)
-    if not w or not w.get("orte"):
+    if not os.path.exists(alt):
         return
+    if not unklar():
+        offen_schreiben("unklar", {"namen": [], "stand": "?", "richtung": "vor", "zeit": time.time()})
+    try:
+        w = dateien.lesen(alt)
+        offen_schreiben("unklar", {k: w[k] for k in ("namen", "stand", "richtung", "zeit")})
+        w["orte"], w["benutzer"], w["lage"]      # noqa: B018
+    except (ValueError, KeyError, TypeError) as x:
+        raise Problem(txt("Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverändert liegen.")) from x
     nr, arten = os.path.basename(next(iter(w["orte"].values()))), list(w["orte"])
     lagen, pfade = set(), []
     for art in arten:
@@ -1094,10 +1100,11 @@ def uebernahme():
         b["naechste"] += 1
         buch_schreiben(b)
     if lagen - {""} and not eindeutig:
-        offen_schreiben("unklar", {k: w.get(k) for k in ("namen", "stand", "richtung")})      # vor allem anderen, was diese Übernahme abschließt
         lage_schreiben("uebernommen", {**w, "nr": None})
-    elif w["lage"] in ("wartet", "unfertig"):
-        lage_schreiben("verfallen", {**w, "nr": None})
+    else:
+        if w["lage"] in ("wartet", "unfertig"):
+            lage_schreiben("verfallen", {**w, "nr": None})
+        weg("unklar")
     if os.path.exists(marke):
         os.unlink(marke)
     os.replace(alt, alt + ".uebernommen")
@@ -1127,9 +1134,13 @@ def lage():
     try:
         w = dateien.lesen(datei("lage.json"))
     except (OSError, ValueError):
-        return None
+        w = None
     if not isinstance(w, dict):
-        return None
+        if not unklar():
+            return None
+        w = {"lage": ""}
+    if unklar() and w["lage"] != "uebernommen":
+        w = {**w, **dateien.lesen(datei("unklar")), "lage": "uebernommen", "grund": "", "nochmal": False}
     if w["lage"] == "wartet" and not os.path.exists(datei("wartet")):      # Der Strom ging mitten im Verwerfen weg
         w.update(lage="reparatur" if os.path.exists(datei("reparatur")) else "verworfen", richtung="vor")
     return w
@@ -1758,7 +1769,7 @@ def main():
             was, rest = rest[1], rest[2:]
         if was == "uebernahme" and not os.path.exists(os.path.join(FRUEHER, "zurueck-stand.json")):
             return
-        if was in ("start", "holen", "vormerken", "reste", "uebernahme", "wechseln", "nochmal", "reparieren", "bestaetigen", "verwerfen", "entfernen", "herausholen", "originale"):
+        if was in ("start", "holen", "vormerken", "reste", "uebernahme", "wechseln", "nochmal", "reparieren", "bestaetigen", "verwerfen", "entfernen", "herausholen"):
             sperren()
         # Im Ordner eines Eintrags, aufgerufen von im_ort()
         if was == "arbeiten" and len(rest) == 1 and rest[0] in ARBEITEN:
@@ -1778,8 +1789,6 @@ def main():
         # Als root, aus verwalten.sh, einrichten.sh und vom Dienst
         elif was == "start":
             start()
-        elif was == "originale":
-            originale()
         elif was == "system-hardlinks":
             print(system_hardlinks(sys.stdin.read(2_000_000)), end="")
         elif was == "pruefen":      # Stand, Stand des Systemteils, dann die Pfade, mit NUL getrennt

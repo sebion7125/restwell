@@ -7,6 +7,8 @@ rc=0; ok() { echo "ok      $1"; }; schlecht() { echo "FEHLER  $1"; rc=1; }
 laeuft() { systemctl start "$1.service" && systemctl show -p Result --value "$1"; }   # ohne den Dienst selbst wäre "Result" auch success
 soll() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else schlecht "$1: erwartet \"$3\", bekommen: ${2:0:400}"; fi; }
 du() { runuser -l test -c "export RESTWELL_SPRACHE=de PATH=/usr/local/bin:\$PATH XDG_RUNTIME_DIR=/run/user/$(id -u test); $1" </dev/null 2>&1; }
+# Debian und Ubuntu aktualisieren sich in einer frischen VM von selbst, sperren dabei apt und starten Dienste neu
+if command -v apt-get >/dev/null; then systemctl disable --quiet --now apt-daily.timer apt-daily-upgrade.timer; systemctl stop apt-daily.service apt-daily-upgrade.service unattended-upgrades.service; systemctl disable --quiet unattended-upgrades.service; fi 2>/dev/null
 . /etc/os-release; echo "=== $PRETTY_NAME, $(systemctl --version | head -n 1)"
 [ -e /etc/pam.d/sudo ] || cp /usr/lib/pam.d/sudo /etc/pam.d/sudo      # openSUSE
 grep -q pam_permit /etc/pam.d/sudo || sed -i '1a auth sufficient pam_permit.so' /etc/pam.d/sudo

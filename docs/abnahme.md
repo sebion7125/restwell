@@ -70,13 +70,15 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
 - In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: Installation, weitere Benutzer, Stände öffnen,
   Wiederherstellung, harter Abbruch und Stromausfall ohne Fehler
 - Zurückdrehen mit `tests/vm/zurueckdrehen.sh` und echten Neustarts, 113 Punkte: Strom weg mitten im Austausch, hängender Austausch, Reparatur auf beiden
-  Wegen, mehrmals hintereinander, Hardlinks, Verknüpfungen, eingehängter Ordner, Aufräumen nach einem späteren Start. Ohne Fehler auf Ubuntu 26.04
+  Wegen, mehrmals hintereinander, Hardlinks, Verknüpfungen, eingehängter Ordner. Ohne Fehler auf Ubuntu 26.04
   (ext4), Fedora 44 (Btrfs, SELinux) und openSUSE (XFS)
 - Dabei gefunden und behoben: XFS ändert beim Tauschen die Zeit der Ordner, deshalb nahm Restwell dort jeden Austausch zurück. Ubuntu 24.04, Debian und
   Arch liefen mit dem Stand direkt vor dieser Korrektur, ohne Fehler beim Zurückdrehen. Mit der Korrektur selbst wurden sie nicht wiederholt
-- Danach fanden zwei weitere Reviews und zwei Fassungen eines neuen Tests noch 17 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
+- Danach fanden drei weitere Reviews und zwei Fassungen eines neuen Tests noch 20 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
   Abschließen, Programme mit lange offenen Dateien, abgebrochene Austausche von Testversion 31, beschädigte Kopien. Alle Abläufe liefen mit dem Stand nach
   dem ersten dieser Reviews auf Fedora 44 und Ubuntu 26.04 ohne Fehler. **Die Korrekturen danach sind bisher nur nachgestellt geprüft**
+- Ein Lauf in der VM zeigte außerdem: Aktualisiert sich Ubuntu gerade selbst, konnte `wiederherstellen.sh` keine Programme installieren. Jetzt wartet es. In den
+  Test-VMs sind diese Updates seitdem abgeschaltet, das Warten selbst ist nicht getestet
 - Nachgestellt: `tests/zurueckdrehen.py garantien` prüft nach jedem von rund 9500 Vorgängen in 480 zufälligen Abfolgen fünf feste Garantien
 - Nur nachgestellt: `tests/austausch.py` (Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, volle Platte),
   `tests/schritte.py` (alle Abfolgen bis zu einer festen Länge), `tests/zurueckdrehen.py` (72 Stromausfälle im ganzen Ablauf, Übernahme aus

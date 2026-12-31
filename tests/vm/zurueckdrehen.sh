@@ -85,7 +85,7 @@ P
   wiederholen) $V zurueckdrehen-nochmal ;;
   sichernoffen) systemctl start sicherung-taeglich; $R snapshots --tag home,unvollstaendig,zurueckdrehen-unfertig 2>&1 | tail -n 1 ;;
   mount) als 'mkdir -p Dokumente/anderswo; echo brief > Dokumente/anderswo/b'; mount --bind "$H/Dokumente/anderswo" "$H/.config/kate"; $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $?"; umount "$H/.config/kate"; cat "$H/Dokumente/anderswo/b" ;;
-  originale) for _ in {1..30}; do systemctl is-active --quiet datensicherung-ablage || break; sleep 1; done; echo "$(systemctl show -p Result --value datensicherung-ablage) tausch $(find "$H"/.local/state/sicherung/ablage/2*/tausch -type f 2>/dev/null | wc -l) sicher $(find "$H"/.local/state/sicherung/ablage/2*/sicher -type f | wc -l)" ;;
+  originale) echo "$(ls /etc/systemd/system/datensicherung-ablage.service 2>/dev/null | wc -l) tausch $(find "$H"/.local/state/sicherung/ablage/2*/tausch -type f 2>/dev/null | grep -c .)" ;;
   echt) for f in dateien austausch; do if head -n 5 /root/echt.py | cmp -s - <(head -n 5 $LIB/$f.py); then cp -p /root/echt.py $LIB/$f.py; fi; done; grep -cE 'sleep\(2\)|sleep\(1000\)|"klemmt"' $LIB/dateien.py $LIB/austausch.py; sync ;;
   los) systemctl start --no-block $D; systemctl start --no-block sicherung-taeglich sicherung-system sicherung-status datensicherung-auftrag@bericht; sleep "$2"; stand; systemctl is-active $D
     echo "Sicherungen: $(systemctl is-active sicherung-taeglich sicherung-system sicherung-status sicherung-bericht | paste -sd ' ')" ;;
@@ -153,7 +153,7 @@ a="$(t stand)"; soll "rückgängig, auch Gelöschtes" "$a" "$HEUTE"; soll "Syste
 soll "die Änderungen liegen in der Ablage" "$(t heraus)" "spaeter spaeter test"
 soll "Wieder anwenden vormerken" "$(t weg)" "Vorgemerkt."; neustart; a="$(t stand)"; soll "wieder angewendet, samt Änderungen" "$a" "spaeter-netz"; soll "auch im Programmordner" "$(t drin)" "spaeter x"
 soll "wieder rückgängig" "$(t weg)" "Vorgemerkt."; neustart; soll "wie vorher" "$(t stand)" "$HEUTE"
-soll "überzählige Originale räumt ein späterer Start weg" "$(t originale)" "success tausch"; soll "Stand fehlt im Archiv" "$(t falsch)" "rc 1"; soll "gescheitertes Holen hinterlässt nichts" "$(t reste | paste -sd ' ') $(t lage)" "4 4 Rückgängig gemacht"
+a="$(t originale)"; echo "        $a"; soll "nichts löscht Originale von selbst" "$([[ "$a" == "0 tausch "[1-9]* ]] && echo da)" da; soll "Stand fehlt im Archiv" "$(t falsch)" "rc 1"; soll "gescheitertes Holen hinterlässt nichts" "$(t reste | paste -sd ' ') $(t lage)" "4 4 Rückgängig gemacht"
 # Die zweite Sicherung des Tages hat die erste ersetzt, deshalb den Plan neu machen
 soll "noch einmal" "$(t sichern; t vor > /dev/null; t holen)" "Bereit. "; soll "die früheren Einträge bleiben" "$(t reste | paste -sd ' ')" "5 5"
 soll "verlangsamt" "$(t langsam)" 1; a="$(t los 7)"; echo "        mitten drin: ${a//$'\n'/ }"; soll "Austausch läuft noch" "$a" activating

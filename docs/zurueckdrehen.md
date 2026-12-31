@@ -17,7 +17,8 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 3. **Datenerhalt vor Inhaltsgleichheit vor Verknüpfungstreue.**
 4. **Außerhalb der Auswahl wird nie etwas verändert**, besonders keine Dokumente.
 5. **Im Zweifel ablehnen und verständlich erklären**, statt jeden Sonderfall zu unterstützen.
-6. **Was einmal aktiv war, wird aufbewahrt.** Von selbst gelöscht werden nur überzählige Daten nach den Regeln in Abschnitt 5.
+6. **Was einmal aktiv war, gehört dem Benutzer und ist kein Zwischenstand mehr.** Restwell löscht davon nie etwas von selbst, nur der Benutzer nach einer
+   Warnung (Abschnitt 5). Der Preis ist mehr Platzbedarf.
 7. Vor jedem Wechsel: Warnung, geänderte Dateien mit Namen und das Angebot einer Sicherung, auch wenn keine Änderung gefunden wurde.
 8. **Restwell verspricht nur, was es geprüft hat.** Eine Abweichung wird genannt, nicht verschwiegen.
 
@@ -150,18 +151,18 @@ bleibt es bei der Kopie.
 Mehrere Namen derselben Datei werden nur gemeinsam behandelt. `sicher/` bleibt in jedem Fall liegen. Die Datei außerhalb wird nie angefasst. Vor dem Zurückdrehen
 wird gewarnt, auch bei WLAN, VPN und Druckern: trennen oder abbrechen.
 
-| Original in `tausch/` | Verbleib |
-|---|---|
-| unverändert, nie nach außen verbunden | wird nach einem späteren Neustart gelöscht, erkannt an der Boot-Kennung des Kernels, nicht an der Uhr. Unmittelbar vorher ein vollständiger, stabiler Vergleich mit `sicher/` |
-| nach außen verbunden, jetzt oder früher | bleibt, solange der Eintrag in der Ablage liegt |
-| geändert oder unklar | bleibt, bis der Benutzer den Eintrag löscht. Beim Herausholen liegt es getrennt unter „Später geändert“ |
+**Verbleib:** Ein Original und jedes Ziel, das auch nur kurz aktiv gewesen sein kann (Datei `eingesetzt`), bleiben liegen, bis der Benutzer den Eintrag löscht.
+Wird ein gescheiterter Versuch verworfen oder durch einen neuen Auftrag ersetzt, kommt er vorher sichtbar in die Ablage. Beim Herausholen liegt Geändertes
+getrennt unter „Später geändert“.
 
-**Dasselbe gilt für ein zurückgenommenes Ziel.** War es auch nur kurz aktiv (Datei `eingesetzt`), hat es vielleicht noch ein Programm offen und schreibt weiter hinein,
-auch wenn es längst wieder in `tausch/` liegt. Deshalb löscht Restwell im selben Start nie etwas, das einmal aktiv war, auch nicht beim Verwerfen oder bei einem neuen
-Auftrag. Nach einem späteren Neustart wird es mit `aktiv.json` verglichen. Ist es unverändert, verschwindet es. Sonst kommt der Versuch sichtbar in die Ablage.
+Bis zu einem Zwischenstand von Testversion 33 räumte ein späterer Neustart Unverändertes weg. Das war nicht sicher: Entsteht ein zweiter Name außerhalb (Hardlink), während
+das Ziel aktiv ist, überlebt er den Neustart. Ein Programm kann die Datei darüber wieder öffnen und den Namen löschen. Dann sieht niemand mehr, dass noch hineingeschrieben wird.
 
-Nach dem Neustart kann niemand mehr eine alte Datei offen haben, und in die Ablage kommt kein Programm. Nur deshalb ist das Löschen im ersten Fall
-sicher. Löscht der Benutzer einen Eintrag, nennt die Warnung alle Dateien, deren Inhalt es vielleicht nur noch dort gibt.
+**Noch ein Versuch mit demselben Ziel:** Vielleicht hat ein Programm noch einen Ordner davon offen. „Heutig behalten“ wird deshalb abseits kopiert, das Alte kommt nach `zusatz/`,
+und das Neue wird nur an einen freien Platz gesetzt. Liegt dort inzwischen etwas, wird abgelehnt und nichts gelöscht.
+
+Löscht der Benutzer einen Eintrag, nennt die Warnung alle Dateien, deren Inhalt es vielleicht nur noch dort gibt. Grenze: Schreibt in genau diesem Augenblick noch ein
+Programm in eine davon, geht das Geschriebene mit verloren.
 
 **Vergleiche:** Für die Anzeige von Änderungen genügen Größe, Zeiten und Inode. Weicht die ctime ab oder ist sie noch sehr frisch, wird ganz verglichen. Löschen
 und Wiederverbinden verlangen immer den vollständigen Vergleich nach Abschnitt 7. Ändert sich dabei etwas, gilt das Ergebnis als unklar.
@@ -201,6 +202,7 @@ verglichen. Grenze: Setzt ein Programm auf XFS in diesen Sekunden nur die Zeit e
 - **Einträge aus Testversion 31** gelten als ungeprüft. Herausholen geht. Rückgängig geht nur über den neuen Ablauf, mit dem Hinweis, dass Restwell nicht
   bestätigen kann, ob der alte Zustand unverändert ist. Blieb der alte Austausch oder sein Rückgängigmachen mittendrin stehen, ist nicht sicher, was gerade
   aktiv ist. Dann gibt es nur Herausholen, mit beiden Fassungen in getrennten Ordnern, und eine deutliche Meldung.
+  Schon bevor die Übernahme beginnt, löscht der Dienst nichts (`zurueck-stand.json` liegt noch da). Bricht sie ab, versucht es der nächste Start noch einmal.
   Die Datei `unklar` sperrt Löschen und kennzeichnet neue Sicherungen wie bei einer Reparatur, bis der Benutzer ausdrücklich bestätigt, dass alles in Ordnung ist.
 
 ## 9. Archiv
@@ -216,9 +218,9 @@ beschädigte Archive, verstellte Uhr, Entfernen und Neuinstallation, Dateisystem
 machen, reparieren, verwerfen, löschen. Dazu kommen Aufgaben, die scheitern, Stromausfälle bei jedem Schreiben, Umbenennen und Löschen, gezielt auch beim Verbuchen, beim
 Aufräumen und bei Befehlen des Benutzers, und Programme, die Dateien anlegen oder über lange geöffnete Dateien weiterschreiben. Nach **jedem** Vorgang muss gelten:
 1. Jede offene Reparatur ist erreichbar und ausführbar. Ohne weitere Störung kommt am Ende alles in Ordnung.
-2. Was Restwell meldet, gilt wirklich: jede Datei an ihrem Pfad, mit Inhalt, Rechten und Zeit.
-3. Jede zugesagte Kopie ist vollständig, liegt beim richtigen Eintrag und kommt beim Herausholen heraus. Jede Fassung, die ein Programm schrieb, bleibt auffindbar.
-4. Nichts wird gelöscht, solange es noch jemand offen hat, und nichts Zugesagtes ohne den Benutzer.
+2. Was Restwell meldet, gilt wirklich: jede Datei an ihrem Pfad, mit Inhalt, Rechten, Zeit, Verknüpfungen und gemeinsamen Namen. Zu jedem Auftrag sind nur bestimmte Meldungen erlaubt.
+3. Jede zugesagte Kopie ist vollständig, liegt beim richtigen Eintrag und kommt beim Herausholen genau so in einem Ordner heraus. Jede Fassung, die ein Programm schrieb, bleibt auffindbar.
+4. Nichts wird gelöscht, solange es noch jemand offen hat, und nichts Zugesagtes ohne den Benutzer. Vor Einmaligem muss gewarnt werden, keine Warnung ist ein Fehler.
 5. Ist etwas offen oder unklar, löscht der Dienst keine alten Stände und nennt neue unvollständig. Gefragt werden die echten Funktionen aus `dienst.sh`.
 
 Was gelten muss, weiß der Test nur aus dem, was er selbst hingelegt, geschrieben und vor jedem Start gesehen hat, nie aus der Ablage. Wo jemand gleichzeitig schrieb, zählt an

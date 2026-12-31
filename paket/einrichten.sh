@@ -234,8 +234,9 @@ if [ -n "$WECKEN" ]; then
     "$AUTOMATIK" "$WECKEN" "$AUTOMATIK" "$AUTOMATIK" > "$KONF/zeitplan"
 fi
 chown root:root "$KONF/zeitplan"; chmod 644 "$KONF/zeitplan"
+# Vor den Diensten: Blieb mit Testversion 31 ein Austausch von Einstellungen halb stehen, dürfen sie davon keine alten Sicherungsstände löschen
+python3 -I "$LIB/zurueckdrehen.py" uebernahme || sag 'Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal.'
 "$LIB/dienste.sh" "$WER" || sag 'Der Zeitplan ließ sich nicht ganz einrichten, siehe oben.'
-python3 -I "$LIB/zurueckdrehen.py" uebernahme || true
 # Reste früherer Fassungen
 trap - EXIT
 rm -f /usr/local/sbin/sicherung-platte.sh /usr/local/sbin/sicherung-neue-platte.sh \

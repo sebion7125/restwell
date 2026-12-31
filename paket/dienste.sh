@@ -110,7 +110,8 @@ STARTBILD="$(txt 'Restwell tauscht Einstellungen aus. Die Anmeldung kommt gleich
 cat > "$UNITS/datensicherung-zurueckdrehen.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Tauscht vorgemerkte Einstellungen vor der Anmeldung aus')
-ConditionPathExists=/etc/sicherung-ablage/wartet
+ConditionPathExists=|/etc/sicherung-ablage/wartet
+ConditionPathExists=|/etc/sicherung/zurueck-stand.json
 RequiresMountsFor=$(getent passwd "$WER" | cut -d: -f6)
 Before=systemd-user-sessions.service display-manager.service NetworkManager.service cups.service
 
@@ -135,31 +136,8 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER 
 [Install]
 WantedBy=multi-user.target
 U
-# Einen Neustart später, nebenbei und nach der Anmeldung: überzählige Originale löschen, die vollständig in der geschützten Kopie liegen
-cat > "$UNITS/datensicherung-ablage.service" <<U
-[Unit]
-Description=Restwell: $(txt 'Räumt nach einem Austausch von Einstellungen auf')
-ConditionPathExists=/etc/sicherung-ablage/originale
-After=datensicherung-zurueckdrehen.service systemd-user-sessions.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/python3 -I $LIB/zurueckdrehen.py originale
-SyslogIdentifier=restwell
-Environment=RESTWELL_SPRACHE=$(cat "$KONF/sprache" 2>/dev/null || echo de)
-Nice=19
-IOSchedulingClass=idle
-RestrictAddressFamilies=AF_UNIX
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-RestrictSUIDSGID=yes
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
-
-[Install]
-WantedBy=multi-user.target
-U
+# Gab es nur in Testversion 33: löschte Originale nach einem Neustart. Das geschieht nicht mehr von selbst
+if [ -e "$UNITS/datensicherung-ablage.service" ]; then systemctl disable --quiet datensicherung-ablage.service; rm -f "$UNITS/datensicherung-ablage.service"; fi
 MITINTERN=nein; if grep -qE '^INTERN="[^"]' "$KONF/sicherung.conf"; then MITINTERN=ja; fi
 MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MITCLOUD=ja; fi
 # Befehle per Telegram: Der Bot hat einen eigenen Benutzer ohne jedes Recht und sieht weder
@@ -238,7 +216,7 @@ schalten() {   # schalten NAME ja|nein; neu starten, damit eine geänderte Uhrze
 schalten system "$TAEGLICH"; schalten taeglich "$TAEGLICH"; schalten bericht "$BERICHT"
 if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then schalten cloud "$CLOUD"; else schalten cloud nein; fi
 schalten cloud-takt ja
-systemctl enable --quiet datensicherung-zurueckdrehen.service datensicherung-ablage.service
+systemctl enable --quiet datensicherung-zurueckdrehen.service
 if [ "$WECKEN" = ja ] && [ "$TAEGLICH" = ja ]; then
   systemctl enable --quiet sicherung-aufgewacht.service
   # läuft der Wächter schon, mit der neuen Weckzeit neu starten

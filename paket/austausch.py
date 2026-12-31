@@ -7,8 +7,8 @@ Ein Eintrag der Ablage hat je Teil (Home, System) einen Ordner:
   aktiv.json         Verzeichnis dessen, was nach dem Austausch aktiv ist. Daran sieht man später, was sich geändert hat
   aussen.json        Dateien des Originals, die außerhalb der Auswahl noch einen Namen hatten (Hardlink)
   getauscht          liegt da, solange tausch/ ein Original enthalten kann. Dann räumt nichts den Eintrag von selbst weg
-  eingesetzt         liegt da, sobald das Ziel einmal aktiv gewesen sein kann. Auch wenn es wieder in tausch/ liegt, hat es vielleicht noch jemand offen und
-                     schreibt hinein. Von selbst gelöscht wird es deshalb erst nach einem späteren Neustart und nur, wenn es nachweislich unverändert ist
+  eingesetzt         liegt da, sobald das Ziel einmal aktiv gewesen sein kann. Was einmal aktiv war, sind Daten des Benutzers und kein Zwischenstand mehr:
+                     Vielleicht hat es noch ein Programm offen oder unter einem zweiten Namen. Restwell löscht davon nie von selbst etwas
   zusatz/N/          was weder Ziel noch Original ist und trotzdem aktiv war
 Teil arbeitet in einem solchen Ordner, mit den Rechten dessen, dem der Teil gehört. Vorgang führt root aus. Er allein schreibt das Protokoll, und
 zwar immer, bevor geschieht, was darin steht. Jeder Aufruf eines Teils darf an jeder Stelle abbrechen und wiederholt werden.
@@ -102,13 +102,12 @@ class Teil:
         if os.path.realpath(self.basis) != self.basis:
             raise Problem(txt("{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen.").format(self.basis))
         merk, davor = d.lesen(self.in_("ziel.json")), None
-        veraendert = Problem(txt("Was zurückgeholt wurde, hat sich in der Ablage verändert. Es wurde nichts ausgetauscht. Verwirf es und drehe noch einmal zurück."))
         if not merk or merk["verzeichnis"] != self._ziel():
-            raise veraendert
+            raise self._veraendert()
         if os.path.lexists(self.in_("eingesetzt")):      # Es war schon einmal aktiv. Vielleicht schreibt noch jemand hinein, auch in das, was heutig blieb
             davor = d.lesen(self.in_("aktiv.json"))
             if davor != self._tausch():
-                raise veraendert
+                raise self._veraendert()
         self._sichern(frist)
         erneuert = self._behalten(merk, frist)
         for p in self.pfade:      # Die Ordner darüber braucht der Austausch auf beiden Seiten
@@ -127,7 +126,10 @@ class Teil:
         d.schreiben(self.in_("zeiten.json"), self._tausch_aendert_zeit())
         aktiv = self._tausch()
         if merk["verzeichnis"] != self._ohne(aktiv, self.behalten) or davor and self._ohne(davor, erneuert) != self._ohne(aktiv, erneuert):
-            raise veraendert      # Sonst gälte als Ziel, was gerade noch jemand hineingeschrieben hat
+            raise self._veraendert()      # Sonst gälte als Ziel, was gerade noch jemand hineingeschrieben hat
+        for k, w in erneuert.items():      # Liegt dort noch genau das, oder hat jemand über einen offenen Ordner etwas anderes hingelegt?
+            if d.kennung(self.in_("tausch", k)) != w:
+                raise self._veraendert()
         d.schreiben(self.in_("aktiv.json"), aktiv)
         os.sync()      # Erst wenn alles davon wirklich auf der Platte ist, darf der Austausch beginnen
         return {"vor": vor, "ziel": ziel}
@@ -206,36 +208,55 @@ class Teil:
         return {p: d.verzeichnis(self.in_("sicher", p)) for p in self.pfade}
 
     def _behalten(self, merk, frist):
-        """Was auf Wunsch heutig bleibt: der Zustand von jetzt, nicht der beim Vormerken. Was es nicht mehr gibt, verschwindet auch hier"""
-        verz = d.lesen(self.in_("sicher.json"))
-        k_neu, erneuert = d.Kopierer(frist), []
+        """Was auf Wunsch heutig bleibt: der Zustand von jetzt, nicht der beim Vormerken. Was es nicht mehr gibt, verschwindet auch hier. Gibt zurück, was
+        erneuert wurde: {Pfad: Kennung}. War das Ziel schon einmal aktiv, hat vielleicht noch ein Programm einen Ordner davon offen und legt gerade jetzt
+        etwas darin an. Deshalb wird dort nichts gelöscht und nichts überschrieben: Das Alte kommt nach zusatz/, das Neue entsteht abseits und nur an einen freien Platz"""
+        verz, soll, abseits = d.lesen(self.in_("sicher.json")), {}, "bleibt.neu"
         for k in self.behalten:
+            if any(k != o and (k + "/").startswith(o + "/") for o in self.behalten):
+                continue      # kommt mit dem Ordner darüber
             p = next((p for p in self.pfade if (k + "/").startswith(p + "/")), None)
             if p is None:
                 raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
             rel = k[len(p) + 1:]
-            soll = {x: w for x, w in verz[p].items() if not rel or (x + "/").startswith(rel + "/")}
-            if merk["behalten"].get(k) == soll:
-                continue
-            erneuert.append(k)
+            w = {x: w for x, w in verz[p].items() if not rel or (x + "/").startswith(rel + "/")}
+            if merk["behalten"].get(k) != w:
+                soll[k] = w
+        if not soll:
+            return {}
+        d.loeschen(self.in_(abseits))      # höchstens von einem abgebrochenen Versuch, aktiv war davon nie etwas
+        k_neu = d.Kopierer(frist)
+        for k in soll:
+            if soll[k]:
+                k_neu.kopieren(self.in_("sicher", k), self.in_(abseits, k))
+        erneuert = {k: d.kennung(self.in_(abseits, k)) for k in soll}
+        for k in soll:
             zeiten = {}
             for o in _oberhalb(k):
                 with contextlib.suppress(FileNotFoundError), d.darueber(self.in_("tausch", o)) as (fd, n):
                     s = os.stat(n, dir_fd=fd, follow_symlinks=False)
                     zeiten[o] = s.st_atime_ns, s.st_mtime_ns
-            if os.path.lexists(self.in_("eingesetzt")) and d.kennung(self.in_("tausch", k)):
+            if not os.path.lexists(self.in_("eingesetzt")):
+                d.loeschen(self.in_("tausch", k))
+            elif d.kennung(self.in_("tausch", k)):
                 d.umbenennen(self.in_("tausch", k), self.in_("zusatz", f"{self._frei()}/{k}"))
-            d.loeschen(self.in_("tausch", k))
-            if soll:
-                k_neu.kopieren(self.in_("sicher", k), self.in_("tausch", k))
+            if soll[k]:
+                try:
+                    d.umbenennen(self.in_(abseits, k), self.in_("tausch", k))
+                except FileExistsError as x:
+                    raise self._veraendert() from x
             for o, z in zeiten.items():
                 with d.darueber(self.in_("tausch", o)) as (fd, n):
                     os.utime(n, ns=z, dir_fd=fd, follow_symlinks=False)
-            merk["behalten"][k] = soll
-        if erneuert:
-            os.sync()
-            d.schreiben(self.in_("ziel.json"), merk)
+            merk["behalten"][k] = soll[k]
+        d.loeschen(self.in_(abseits))
+        os.sync()
+        d.schreiben(self.in_("ziel.json"), merk)
         return erneuert
+
+    @staticmethod
+    def _veraendert():
+        return Problem(txt("Was zurückgeholt wurde, hat sich in der Ablage verändert. Es wurde nichts ausgetauscht. Verwirf es und drehe noch einmal zurück."))
 
     def _frei(self):
         """Der nächste freie Platz in zusatz/"""
@@ -454,32 +475,6 @@ class Teil:
         for nr in sorted(os.listdir(self.in_("zusatz"))) if os.path.isdir(self.in_("zusatz")) else []:
             aus += [[x, "entstanden"] for x, s, _, _ in d.alles(self.in_("zusatz", nr)) if not stat.S_ISDIR(s.st_mode)]
         return aus
-
-    def originale_weg(self, _=None):
-        """Nach einem Neustart: Originale löschen, die vollständig in sicher/ liegen und nie nach außen verbunden waren, und ein zurückgenommenes Ziel, das
-        unverändert ist. Offen haben kann beides dann niemand mehr, und in die Ablage kommt kein Programm. Im Zweifel bleibt alles. Gibt zurück, ob noch etwas liegt"""
-        if not os.path.lexists(self.in_("getauscht")):
-            if not os.path.lexists(self.in_("eingesetzt")):
-                return False
-            for p in self.pfade:
-                if not self._ziel_anders(p):
-                    d.loeschen(self.in_("tausch", p))
-            if any(os.path.lexists(self.in_("tausch", p)) for p in self.pfade):
-                return True
-            os.sync()
-            os.unlink(self.in_("eingesetzt"))
-            return False
-        verbunden = set(d.lesen(self.in_("aussen.json"), self.pfade)) | set(self.aussen("tausch"))
-        for p in self.pfade:
-            if not any((x + "/").startswith(p + "/") for x in verbunden) and not self._anders(p):
-                d.loeschen(self.in_("tausch", p))
-        if any(os.path.lexists(self.in_("tausch", p)) for p in self.pfade):
-            return True
-        os.sync()
-        os.unlink(self.in_("getauscht"))
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(self.in_("eingesetzt"))
-        return False
 
     def groesse(self, _=None):
         gesehen, summe = set(), 0
