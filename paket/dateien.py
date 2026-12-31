@@ -173,13 +173,11 @@ def verzeichnis(pfad, streng=None):
         grund = [stat.S_IMODE(s.st_mode), s.st_uid, s.st_gid, s.st_mtime_ns, s.st_ino, s.st_ctime_ns if rel else 0]
         neueste = max(neueste, s.st_ctime_ns)
         if stat.S_ISDIR(s.st_mode):
-            aus[rel] = ["o", *grund]
-            if not rel:
-                fd = os.open(n, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ab)
-                try:
-                    aus[rel].append({k: w.hex() for k, w in xattrs(fd).items()})
-                finally:
-                    os.close(fd)
+            fd = os.open(n, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=ab)
+            try:
+                aus[rel] = ["o", *grund, {k: w.hex() for k, w in xattrs(fd).items()}]
+            finally:
+                os.close(fd)
         elif stat.S_ISLNK(s.st_mode):
             aus[rel] = ["v", *grund, os.readlink(n, dir_fd=ab)]
         elif stat.S_ISREG(s.st_mode):
@@ -191,6 +189,11 @@ def verzeichnis(pfad, streng=None):
     if 0 <= time.time_ns() - neueste < 20_000_000:
         time.sleep(0.02)
     return aus
+
+
+def kennzeichen(w):
+    """Zeiten und Inode eines Ordners ändern sich mit jedem Inhalt, und der steht selbst da"""
+    return [*w[:4], *w[7:]] if w and w[0] == "o" else w
 
 
 def gleich(a, n, b, m):

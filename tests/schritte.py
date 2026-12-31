@@ -33,7 +33,7 @@ def geht(aktiv, alle, uhr, folge):
                 erwartet = s["nach"][p] if s["lage"] == r.AN else s["vor"][p]
                 gleich(f"{folge}: Schritt {s['nr']} trifft auf fremden Zustand bei {p}", aktiv[p][0], erwartet)
                 gleich(f"{folge}: Schritt {s['nr']} führt woandershin bei {p}", q[p][0], s["vor"][p] if s["lage"] == r.AN else s["nach"][p])
-            gleich("nie an Reparatur vorbei", [x for x in alle if x["lage"] == r.REPARATUR and r.betrifft(x, s)], [])
+            gleich("nie an einer Reparatur vorbei, auch nicht an anderen Einstellungen", [x for x in alle if x["lage"] == r.REPARATUR], [])
         if s.get("geloescht"):
             gleich("Gelöschtes geht nie wieder", r.richtung(alle, s["nr"]), "")
     if len(folge) == TIEFE:
@@ -56,7 +56,7 @@ def geht(aktiv, alle, uhr, folge):
             gleich("Vor dem Löschen wird genannt, was dadurch verfällt", {n for n in vorher if r.finden(danach, n)["lage"] == r.VERFALLEN} <= genannt, True)
             geht(aktiv, r.aufraeumen(danach), uhr + 1, [*folge, f"löschen {s['nr']}"])
     for pfade in AUSWAHL:
-        if r.neu_moeglich(alle, "x", pfade):
+        if r.neu_moeglich(alle):
             continue
         ziel = {p: (f"{p}{uhr}", 0) for p in pfade}
         a, w = wechsel(aktiv, pfade, None, ziel, uhr)

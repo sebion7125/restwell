@@ -295,12 +295,14 @@ def dazwischen():
             echt["unlink"](p)
     for tat in ersetzen, anhaengen, neu, loeschen:
         for ziel in ".config/brc", ".config/a/x", ".config/nuralt/n", ".config/nurneu", ".ordner":
-            for k in anteil(range(1, 8)):
+            for k in anteil(range(1, 10)):
                 for danach in False, True:
                     f, n = Fall(), [0]
 
                     def um(*x, f=f, n=n, k=k, danach=danach, tat=tat, ziel=ziel):
-                        n[0] += not x[0].endswith(".neu")
+                        if x[0].endswith(".neu"):
+                            return umbenennen(*x)
+                        n[0] += 1
                         if n[0] == k and not danach:
                             with d.contextlib.suppress(OSError):
                                 tat(os.path.join(f.basis["home"], ziel))
@@ -410,6 +412,76 @@ def einzelnes():
     vor = d.verzeichnis(os.path.join(f.basis["home"], ".config/a"))
     os.chmod(os.path.join(f.basis["home"], ".config/a/tief"), 0o700 if os.stat(os.path.join(f.basis["home"], ".config/a/tief")).st_mode & 0o77 else 0o755)
     gleich("Geänderte Ordnerrechte fallen auf", d.verzeichnis(os.path.join(f.basis["home"], ".config/a")) == vor, False)
+    f.weg()
+
+    # Ein Attribut nur am Ordner des Originals, gesetzt von einem Programm, das ihn noch offen hatte: Das Original bleibt
+    if attribut:
+        f = Fall()
+        offen = os.open(os.path.join(f.basis["home"], ".config/a/tief"), os.O_RDONLY)
+        f.laufen()
+        os.setxattr(offen, "user.test", b"spaeter")
+        os.close(offen)
+        t = a.Teil(f.ort["home"])
+        gleich("Attribut am Ordner ist einmalig", t.einmalig(), [[".config/a/tief", "geändert"]])
+        gleich("Der Ordner bleibt", (t.originale_weg(), os.getxattr(os.path.join(f.ort["home"], "tausch/.config/a/tief"), "user.test")), (True, b"spaeter"))
+        f.weg()
+
+    # Nur die Zeit eines Ordners ändert sich. Wer das tut, bevor getauscht wird, fällt immer auf, danach auch
+    for wann in "tauschen", "vergleichen":
+        f, mal = Fall(), [0]
+
+        def zeit_setzen(n, was, f=f, mal=mal, wann=wann):
+            if (n, was) == ("home", wann):
+                mal[0] += 1
+                ort = f.basis["home"] if wann == "tauschen" else os.path.join(f.ort["home"], "tausch")
+                echt["utime"](os.path.join(ort, ".config/a"), ns=(10**9 * mal[0], 10**9 * mal[0]))
+        f.vor_ruf = zeit_setzen
+        p = f.laufen()
+        gleich(f"Zeit eines Ordners vor dem {wann} geändert", (p["ergebnis"], mal[0], p["grund"] != ""), (a.ZURUECK, 2, True))
+        # Danach stellt Restwell auf XFS die Zeit von vor dem Austausch her, siehe docs/zurueckdrehen.md, Abschnitt 7
+        gleich("Zeit des Ordners danach", f.zeit("home", ".config/a"), 2 * 10**9 if wann == "tauschen" else f.zeiten[0][0])
+        f.weg()
+    f = Fall()
+    d.umbenennen = huelle(umbenannt, "umbenennen")      # Dateisystem, das beim Tauschen keine Zeiten ändert: Dort stellt Restwell auch keine zurück
+    gleich("Ohne die Eigenheit von XFS", (f.laufen()["ergebnis"], d.lesen(f.ort["home"] + "/zeiten.json")), (a.GELUNGEN, False))
+    d.umbenennen = huelle(umbenennen, "umbenennen")
+    f.weg()
+
+    # Zwischen Austausch und dem Setzen der SELinux-Kennzeichen ändert ein Programm eine Datei und stellt Größe und Zeit wieder her
+    f = Fall()
+    f.laufen()
+    ziel = os.path.join(f.basis["home"], ".config/a/x")
+    s = os.stat(ziel)
+    with open(ziel, "w", encoding="utf-8") as g:
+        g.write("b" * s.st_size)
+    echt["utime"](ziel, ns=(s.st_atime_ns, s.st_mtime_ns))
+    alt = a.shutil.which, a.subprocess.run
+
+    def kennzeichnen(befehl, **_):
+        for o, _o, da in (x for p in befehl[2:] for x in os.walk(p)):
+            for n in da:
+                if not os.path.islink(os.path.join(o, n)):
+                    os.chmod(os.path.join(o, n), os.stat(os.path.join(o, n)).st_mode & 0o7777)
+    a.shutil.which, a.subprocess.run = lambda *_, **__: "restorecon", kennzeichnen
+    try:
+        inhalt = a.Teil(f.ort["home"]).abschliessen()["inhalt"][".config/a"]
+    finally:
+        a.shutil.which, a.subprocess.run = alt
+    jetzt = d.verzeichnis(os.path.join(f.basis["home"], ".config/a"))
+    gleich("Nur die Änderung des Programms fällt auf", [k for k in jetzt if d.kennzeichen(jetzt[k]) != d.kennzeichen(inhalt.get(k))], ["x"])
+    f.weg()
+
+    # Ist die geschützte Kopie noch genau die geschriebene?
+    f = Fall()
+    f.laufen()
+    t = a.Teil(f.ort["home"])
+    t.sicher_pruefen()
+    os.unlink(os.path.join(f.ort["home"], "sicher/.config/brc"))
+    try:
+        t.sicher_pruefen()
+        sys.exit("Fehlende Datei in der geschützten Kopie nicht bemerkt")
+    except a.Problem:
+        pass
     f.weg()
 
     # Ablehnen, ohne etwas zu ändern

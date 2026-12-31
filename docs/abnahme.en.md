@@ -76,6 +76,9 @@ Test version 33, interim state. After two reviews, turning back settings was reb
   44 (Btrfs, SELinux) and openSUSE (XFS)
 - Found and fixed: XFS changes the time of folders when swapping them, so Restwell reversed every swap there. Ubuntu 24.04, Debian and Arch ran with
   the state right before this fix, without errors when turning back settings. They were not repeated with the fix itself
+- Afterwards another review found eight errors in exceptional cases and a new test a ninth: several repairs, failed repair attempts, aborted swaps from
+  test version 31, damaged copies. So far the fixes have only been checked in simulation, not yet in VMs. The new test
+  (`tests/zurueckdrehen.py garantien`) checks five fixed guarantees after each of about 7000 actions in 480 random sequences with several errors in a row
 - Only simulated: `tests/austausch.py` (interruption and errors at every writing step, programs writing in between, full drive), `tests/schritte.py` (all
   sequences up to a fixed length), `tests/zurueckdrehen.py` (72 power cuts during the whole process, taking over entries from test version 31), the
   windows with a dummy (`tests/oberflaeche.py`)

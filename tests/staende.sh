@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -38,7 +38,7 @@ TMP="$T"; NEU_STAND=""
 neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; UNVERGLICHEN=""; ZWISCHEN_FERTIG=(); LUECKE=""; UNVOLL=""; FALL=gut; }
 zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
-RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; ZURUECK_OFFEN="$T/reparatur"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
+RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; ZURUECK_ABLAGE="$T/ablage"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
 AUFFAELLIG="$PAKET/auffaellig.py"; Q="$T/q"; mkdir "$Q"; echo a > "$Q/a"; echo b > "$Q/b"
 
 set +e   # wie der Dienst selbst, soll() bricht bei Abweichungen ab
@@ -54,14 +54,15 @@ soll "der nächste vollständige löst ihn ab, sonst nichts" "$(zahl --tag home)
 CLOUD_ARCHIV="$T/tage"; FALL=teilweise; sichern home --time "$heute 00:04:00" "$Q"
 soll "Cloud ohne Aufbewahrung bleibt unberührt" "$(zahl --tag home,unvollstaendig)" 1; CLOUD_ARCHIV=""
 # Ein halb ausgetauschter Stand ist gekennzeichnet, und solange die Reparatur aussteht, wird nichts gelöscht
-neu repa; sichern home --time "$gestern 00:01:00" "$Q"; sichern home --time "$gestern 00:02:00" "$Q"; touch "$ZURUECK_OFFEN"
+neu repa; sichern home --time "$gestern 00:01:00" "$Q"; sichern home --time "$gestern 00:02:00" "$Q"; mkdir "$ZURUECK_ABLAGE"; touch "$ZURUECK_ABLAGE/unfertig"
 for q in home cloud system D; do sichern "$q" --time "$heute 00:03:00" "$Q"; done; aufraeumen repa --keep-daily 1
 soll "Reparatur offen: gekennzeichnet, andere Quellen nicht" "$(zahl --tag unvollstaendig,zurueckdrehen-unfertig) $(zahl --tag D,unvollstaendig)" "3 0"
-soll "nichts gelöscht, steht im Bericht" "$(zahl --tag home) $(grep -c 'Bis dahin werden keine alten Stände gelöscht' <<< "${HINWEISE[*]}")" "3 1"
+soll "nichts gelöscht, steht im Bericht" "$(zahl --tag home) $(grep -c 'Bis das behoben ist, werden keine alten Stände gelöscht' <<< "${HINWEISE[*]}")" "3 1"
 soll "das Kennzeichen ist keine Quelle" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; d=json.load(sys.stdin); print(sorted(d["quellen"]), sorted(d["unvollstaendig"]))')" "['D', 'home'] ['cloud', 'home', 'system']"
 CLOUD_ARCHIV="$T/repa"; sichern cloud --time "$heute 00:04:00" "$Q"; CLOUD_ARCHIV=""
 soll "Cloud ohne Aufbewahrung: Grund steht trotzdem im Stand" "$(zahl --tag cloud,unbestaetigt,zurueckdrehen-unfertig)" 1
-rm "$ZURUECK_OFFEN"; aufraeumen repa --keep-daily 1; soll "danach wird wieder aufgeräumt" "$(zahl --tag home)" 2
+mv "$ZURUECK_ABLAGE/unfertig" "$ZURUECK_ABLAGE/reparatur"; sichern system --time "$heute 00:05:00" "$Q"; soll "ebenso, wenn eine Reparatur nötig ist" "$(zahl --tag system,unvollstaendig,zurueckdrehen-unfertig)" 2
+rm "$ZURUECK_ABLAGE/reparatur"; aufraeumen repa --keep-daily 1; soll "danach wird wieder aufgeräumt" "$(zahl --tag home)" 2
 
 elif [ "$1" = schaden ]; then
 # Drei Ergebnisse der Archivprüfung: in Ordnung, beschädigt, nicht möglich. Nach einem Schaden wird nichts gelöscht.

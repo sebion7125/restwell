@@ -160,7 +160,7 @@ SYSTEM_BASIS = "/"
 ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}(-\d+)?")
 KENNUNG = re.compile(r"[0-9a-f]{8,64}")
 HIER = os.path.realpath(__file__)
-ARBEITEN = {"vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen", "einmalig", "originale_weg", "groesse"}
+ARBEITEN = {"vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen", "einmalig", "ueberholt", "originale_weg", "groesse"}
 ZEIT, GRENZE = 120, 90      # Sekunden: für das Abgleichen vor der Anmeldung, für jeden einzelnen Schritt danach
 SPERRE_WARTEN = 20      # Sekunden
 GESPERRT = []
@@ -465,6 +465,16 @@ def eintrag_fertig():
     print(t.groesse())
 
 
+def im_quellordner(fd, tun):
+    hier = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    try:
+        os.fchdir(fd)
+        tun()
+    finally:
+        os.fchdir(hier)
+        os.close(hier)
+
+
 def uebernehmen(quelle, ordner):
     """Im neuen Eintrag: Das Ziel ist eine Kopie aus einem früheren (geöffneter Ordner Nummer quelle). ordner: sicher, oder alt von Testversion 31"""
     vorn = f"fd:{quelle}"
@@ -472,8 +482,8 @@ def uebernehmen(quelle, ordner):
     with open(fd, encoding="utf-8") as f:
         plan = json.load(f)
     pfade = [p["pfad"] for p in plan["punkte"]]
-    if ordner == "alt" and (beginn := frueher_beginn(int(quelle))):      # Mitten im Austausch stehen geblieben: Was noch an seinem Platz liegt, bleibt
-        pfade = [p for p in pfade if not beginn.get(p) or dateien.kennung(f"{vorn}/alt/{p}")]
+    if ordner == "sicher":
+        im_quellordner(int(quelle), lambda: austausch.Teil(".").sicher_pruefen())
     platz_pruefen(menge(f"{vorn}/{ordner}/{p}" for p in pfade) + menge(os.path.join(plan["basis"], p) for p in pfade))
     punkte, k = [], dateien.Kopierer()
     for p in pfade:
@@ -485,21 +495,11 @@ def uebernehmen(quelle, ordner):
     eintrag_fertig()
 
 
-def frueher_beginn(fd):
-    try:
-        with open(os.open("beginn.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), encoding="utf-8") as f:
-            b = json.load(f)
-        os.stat("ergebnis.json", dir_fd=fd)
-        return None      # war schon fertig
-    except FileNotFoundError as x:
-        return b if "ergebnis" in str(x.filename) else None
-
-
 def holen(benutzer, nr, art, text):
     """Eintrag anlegen und füllen, tar kommt von stdin. Ausgepackt wird daneben, erst danach kommt es in den Eintrag"""
     if not ID.fullmatch(nr):
         raise Problem(txt("ungültige Kennung"))
-    neu_erlaubt(benutzer, plan_pfade(plan_pruefen(text)))      # lieber jetzt als nach dem Holen
+    neu_erlaubt()      # lieber jetzt als nach dem Holen
     pack = nr + ".holen"
     try:
         ort_anlegen(benutzer, art, pack)
@@ -527,7 +527,7 @@ def vormerken(benutzer, nr, text, groesse_home, groesse_system):
     nichts_vorgemerkt()
     p = plan_pruefen(text)
     pfade = plan_pfade(p)
-    neu_erlaubt(benutzer, pfade)
+    neu_erlaubt()
     vorgang_schreiben({"id": nr, "was": "neu", "richtung_schritt": "vor", "benutzer": benutzer, "namen": p["namen"], "stand": p["zeit"], "gemischt": p["modus"] == "behalten", "pfade": pfade,
                        "groesse": int(groesse_home or 0) + int(groesse_system or 0)}, [art for art, da in (("system", p["system"]), ("home", p["pfade"])) if da])
 
@@ -536,10 +536,15 @@ def plan_pfade(p):
     return p["pfade"] + [x for x in p["weg"] if x not in p["behalten"]] + ["/" + x for k in p["system"] for x in SYSTEM[k][1]]
 
 
-def neu_erlaubt(benutzer, pfade):
-    x = schritte.neu_moeglich(buch()["liste"], benutzer, pfade)
+def neu_erlaubt():
+    """Solange eine Reparatur offen ist, geht nichts anderes, auch nicht an anderen Einstellungen"""
+    x = schritte.neu_moeglich(buch()["liste"]) or dateien.lesen(datei("reparatur"))
     if x:
-        raise Problem(txt("An denselben Einstellungen ist noch eine Reparatur offen: {0} (Stand vom {1}). Bitte klicke zuerst unter „Zurückholen“ auf „Reparieren“.").format(", ".join(x["namen"]), x["stand"]))
+        raise Problem(zuerst_reparieren(x))
+
+
+def zuerst_reparieren(x):
+    return txt("Zuerst ist noch eine Reparatur nötig: {0} (Stand vom {1}). Klicke dafür unter „Zurückholen“ auf „Reparieren“.").format(", ".join(x["namen"]), x["stand"])
 
 
 def vorgang_schreiben(w, arten):
@@ -562,6 +567,7 @@ def wechseln(nr, gesehen):
     welche, die ihm noch nicht gezeigt wurden, endet das hier mit 4 und nennt sie. gesehen ist deren Prüfsumme aus der ersten Zeile"""
     s = eintrag(nr)
     nichts_vorgemerkt()
+    neu_erlaubt()
     richtung = schritte.richtung(buch()["liste"], s["nr"])
     if not richtung:
         raise Problem(sperrgrund(s) or txt("Dieser Zustand lässt sich nur noch zum Nachsehen herausholen."))
@@ -610,9 +616,8 @@ def nochmal():
     w = dateien.lesen(datei("gescheitert"))
     if not w:
         raise Problem(txt("Es gibt keinen gescheiterten Austausch, der sich wiederholen lässt."))
-    if w["was"] == "neu":
-        neu_erlaubt(w["benutzer"], w["pfade"])
-    elif schritte.richtung(buch()["liste"], w["nr"]) != w["richtung_schritt"]:
+    neu_erlaubt()
+    if w["was"] != "neu" and schritte.richtung(buch()["liste"], w["nr"]) != w["richtung_schritt"]:
         raise Problem(txt("Inzwischen ist ein anderer Schritt an der Reihe. Bitte verwirf diesen Versuch."))
     for k in "ergebnis", "zweiter", "abweichung", "grund":
         w.pop(k, None)
@@ -657,6 +662,9 @@ def reparieren(womit):
     if not w:
         raise Problem(txt("Es gibt nichts zu reparieren."))
     if womit == "kopie":
+        # Immer der Zustand vor dem ersten Fehlschlag. Die Kopie eines gescheiterten Reparaturversuchs enthält vielleicht schon eine Mischung
+        while w.get("davor"):
+            w = w["davor"]
         s = schritte.finden(buch()["liste"], w["nr"])
         neu_aus(s, {"id": w["id"], "arten": list(w["teile"])}, {"was": "ersatz", "richtung_schritt": "zurueck"}, "sicher")
         return
@@ -684,6 +692,10 @@ def start():
 
 
 def merken(w):
+    """unfertig liegt da, bevor die erste Datei den Platz wechselt, und bis das Ergebnis verbucht ist. So lange löscht der Dienst keine alten Stände und
+    kennzeichnet neue, auch wenn hier etwas abgebrochen wird"""
+    if w["zustand"] != austausch.VORBEREITET and not os.path.exists(datei("unfertig")):
+        offen_schreiben("unfertig", 1)
     dateien.schreiben(datei("wartet"), w)
 
 
@@ -693,6 +705,8 @@ def verbuchen(w):
     b, hier, was = buch(), {"id": w["id"], "zeit": time.time(), "arten": list(w["teile"])}, w["was"]
     bekannt = any(e["id"] == w["id"] for s in b["liste"] for e in s["wechsel"])
     rest = any(spuren(w["benutzer"], art, w["id"]) for art in w["teile"])
+    if was == "reparieren" and not rest:      # Bis zur Reparatur hat der Benutzer vielleicht weitergearbeitet. Dann gibt es das von davor nur noch in der Kopie
+        rest = not all(kopie_ueberholt(w["benutzer"], art, w["id"]) for art in w["teile"])
     ziel = ""
     if w["zustand"] == austausch.FERTIG and w["ergebnis"] == austausch.GELUNGEN:
         inhalt_zeigen(w)
@@ -753,6 +767,7 @@ def verbuchen(w):
             w["was"] = w["eigentlich"]
         dateien.schreiben(datei(ziel), w)
     lage_schreiben(lage, {**w, "richtung": w["richtung_schritt"]}, w.get("reparatur", "") if lage == "reparatur" else w.get("grund", "") if lage == "gescheitert" else "")
+    weg("unfertig")      # Steht jetzt noch die Reparatur aus, liegt dafür schon deren eigene Datei da
     weg("wartet")
     if not ziel and not rest and w["zustand"] == austausch.FERTIG and w["ergebnis"] != austausch.GELUNGEN:
         for art in w["teile"]:
@@ -791,6 +806,13 @@ def spuren(benutzer, art, nr):
         return bool({"getauscht", "zusatz"} & set(os.listdir(fd)))
     finally:
         os.close(fd)
+
+
+def kopie_ueberholt(benutzer, art, nr):
+    try:
+        return auftrag(benutzer, art, nr, "ueberholt", None, GRENZE)
+    except (Problem, OSError):      # Im Zweifel bleibt sie
+        return False
 
 
 def platz(benutzer, e):
@@ -833,17 +855,12 @@ def nachfuehren(w, art, jetzt):
         inhalt, neu = aus["inhalt"] if art == "home" else aus, False
         for p in inhalt.keys() & davor.keys() & jetzt.keys():
             for x in inhalt[p].keys() & davor[p].keys() & jetzt[p].keys():
-                if kennzeichen(inhalt[p][x]) == kennzeichen(davor[p][x]):
+                if dateien.kennzeichen(inhalt[p][x]) == dateien.kennzeichen(davor[p][x]):
                     inhalt[p][x], neu = jetzt[p][x], True
         if neu and art == "home":
             inhalt_schreiben(w["benutzer"], ort, aus)
         elif neu:
             dateien.schreiben(ort, aus)
-
-
-def kennzeichen(w):
-    """Zeiten und Inode eines Ordners ändern sich mit jedem Inhalt, und der steht selbst da"""
-    return [*w[:4], *w[7:]] if w and w[0] == "o" else w
 
 
 def inhalt_zeigen(w):
@@ -864,6 +881,8 @@ def inhalt_zeigen(w):
 # --- Aufräumen und löschen ----------------------------------------------------------------------------
 def originale():
     """Nach dem Start, nebenbei: Originale löschen, die vollständig in der geschützten Kopie liegen. Nur, wenn seit dem Austausch neu gestartet wurde"""
+    if os.path.exists(datei("reparatur")) or os.path.exists(datei("unfertig")):
+        return      # Erst wenn alles in Ordnung ist. Der übernächste Start versucht es wieder
     liste, bleibt = dateien.lesen(datei("originale"), []), []
     for x in liste:
         if x["boot"] == boot():
@@ -991,13 +1010,17 @@ def heraus_kopieren(ordner, ziel, tag):
         pfade = [p["pfad"] for p in json.load(f)["punkte"]]
     paare = [(f"{ordner}/{p}", os.path.join(hin, ohne_punkte(p))) for p in pfade if dateien.kennung(f"{ordner}/{p}")]
     if ordner == "sicher":
-        t = austausch.Teil(".")
+        t, schon = austausch.Teil("."), []
         for p, was in t.einmalig():
-            if was == "geändert":
+            if was == "geändert" and not any((p + "/").startswith(o + "/") for o in schon):      # ein Ordner kommt mit allem darin
+                schon.append(p)
                 paare.append((f"tausch/{p}", os.path.join(hin, txt("Später geändert"), ohne_punkte(p))))
         for nr in sorted(os.listdir("zusatz")) if os.path.isdir("zusatz") else []:
             paare += [(f"zusatz/{nr}/{p}", os.path.join(hin, txt("Währenddessen entstanden"), nr, ohne_punkte(p))) for p in pfade if dateien.kennung(f"zusatz/{nr}/{p}")]
-    elif os.path.isdir("spaeter"):
+    if ordner == "beide":      # Von Testversion 31, mittendrin stehen geblieben: Was wovon noch aktiv ist, lässt sich nicht sicher sagen
+        paare = [(f"{o}/{p}", os.path.join(hin, name, ohne_punkte(p))) for o, name in (("alt", txt("Von vor dem Zurückdrehen")), ("neu", txt("Zurückgedreht")))
+                 for p in pfade if dateien.kennung(f"{o}/{p}")]
+    if ordner != "sicher" and os.path.isdir("spaeter"):
         paare += [(f"spaeter/{n}", os.path.join(hin, txt("Währenddessen entstanden"), ohne_punkte(n))) for n in sorted(os.listdir("spaeter"))]
     frei = os.statvfs(os.path.expanduser("~"))
     if frei.f_bavail * frei.f_frsize < menge(von for von, _ in paare) * 1.1 + 1e9:
@@ -1031,25 +1054,39 @@ def uebernahme():
         stand, *namen = p.stdout.splitlines()
         lagen.add(stand)
         pfade += ["/" + n if art == "system" else n for n in namen]
-    b = buch()
+    b, eindeutig = buch(), lagen in ({"vor"}, {"zurueck"})
     if lagen - {""} and not any(e["id"] == nr for s in b["liste"] for e in [*eintraege(s), *s.get("offen", [])]):
-        an = "vor" in lagen
+        an = lagen == {"vor"}
         b["liste"].append({"nr": b["naechste"], "benutzer": w["benutzer"], "pfade": pfade, "namen": w["namen"], "stand": w["stand"], "gemischt": bool(w.get("gemischt")), "angelegt": w["zeit"], "groesse": 0,
-                           "lage": schritte.AN if an else schritte.VERFALLEN, "dazu": [], "wechsel": [{"id": nr, "zeit": w["zeit"], "arten": arten, "frueher": True, "ordner": "alt" if an else "neu"}]})
+                           "lage": schritte.AN if an else schritte.VERFALLEN, "dazu": [], "wechsel": [{"id": nr, "zeit": w["zeit"], "arten": arten, "frueher": True, "ordner": "alt" if an else "neu" if eindeutig else "beide"}]})
         b["naechste"] += 1
         buch_schreiben(b)
     if os.path.exists(marke):
         os.unlink(marke)
-        lage_schreiben("verfallen" if not lagen - {""} else "uebernommen", {**w, "nr": None})
+    if lagen - {""} and not eindeutig:
+        lage_schreiben("uebernommen", {**w, "nr": None})
+    elif w["lage"] in ("wartet", "unfertig"):
+        lage_schreiben("verfallen", {**w, "nr": None})
     os.replace(alt, alt + ".uebernommen")
 
 
 def frueher_lage():
-    """In einem Eintrag von Testversion 31: vor (es gilt der Stand von damals, auch halb), zurueck oder leer (nie ausgetauscht), danach die Pfade"""
+    """In einem Eintrag von Testversion 31: vor (es gilt der Stand von damals), zurueck (rückgängig gemacht), leer (nie ausgetauscht) oder unklar, danach die
+    Pfade. Eindeutig ist nur, was abgeschlossen ist und zu dem passt, was da liegt. Beim Rückgängigmachen blieb das frühere Ergebnis bis zum Schluss
+    stehen, begonnen war es aber schon mit der Datei richtung"""
     with open("plan.json", encoding="utf-8") as f:
-        pfade = [p["pfad"] for p in json.load(f)["punkte"]]
-    stand = (dateien.lesen("ergebnis.json") or {}).get("richtung", "vor" if os.path.exists("beginn.json") else "")
-    print(stand, *pfade, sep="\n")
+        punkte = json.load(f)["punkte"]
+    beginn, ergebnis, richtung = dateien.lesen("beginn.json"), (dateien.lesen("ergebnis.json") or {}).get("richtung", ""), ""
+    with contextlib.suppress(FileNotFoundError), open("richtung", encoding="utf-8") as f:
+        richtung = f.read().strip()
+    da = {art: {p["pfad"] for p in punkte if dateien.kennung(f"{art}/{p['pfad']}")} for art in ("alt", "neu")}
+    if beginn is None:
+        stand = "" if not da["alt"] else "unklar"
+    elif ergebnis == "zurueck":
+        stand = "zurueck" if not da["alt"] else "unklar"
+    else:
+        stand = "vor" if ergebnis == "vor" and richtung != "zurueck" and not da["neu"] and da["alt"] == {p for p, w in beginn.items() if w} else "unklar"
+    print(stand, *(p["pfad"] for p in punkte), sep="\n")
 
 
 # --- Anzeige und Auswahl (als der Benutzer selbst) ----------------------------------------------------
@@ -1065,6 +1102,8 @@ def lage_text(w):
     if not w or w["lage"] == "verworfen":
         return ""
     was = ", ".join(w["namen"])
+    if w["lage"] == "wartet" and os.path.exists(datei("unfertig")):
+        return txt("⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})").format(was, w["stand"])
     vor = w["richtung"] == "vor"
     text = {"wartet": txt("Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})") if vor else txt("Vorgemerkt, wird beim nächsten Neustart repariert: {0} (Stand vom {1})")
             if w["richtung"] == "reparatur" else txt("Vorgemerkt, wird beim nächsten Neustart rückgängig gemacht: {0} (Stand vom {1})"),
@@ -1075,7 +1114,8 @@ def lage_text(w):
             "reparatur": txt("⚠️ Reparatur nötig: Beim Austausch ging etwas schief, vielleicht ist nur ein Teil ausgetauscht. Deine Daten sind noch da. Klicke unter „Zurückholen“ auf „Reparieren“ "
                              "(im Terminal: sicherung.sh zurueckdrehen-reparieren). Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})"),
             "verfallen": txt("Das vorgemerkte Zurückdrehen stammte von einer älteren Fassung von Restwell und wurde verworfen. Es ist nichts geändert: {0} (Stand vom {1})"),
-            "uebernommen": txt("Ein früheres Zurückdrehen wurde nicht ganz fertig. Mit „Rückgängig“ gilt wieder der Zustand von vorher: {0} (Stand vom {1})")}[w["lage"]].format(was, w["stand"])
+            "uebernommen": txt("⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen nicht ganz fertig. Vielleicht gelten deshalb teils alte, teils neue. "
+                               "Beide liegen in Restwell unter „Zurückholen“ in der Ablage. Von dort kannst du sie herausholen: {0} (Stand vom {1})")}[w["lage"]].format(was, w["stand"])
     if w["grund"]:
         text += "\n" + w["grund"]
     if w["lage"] == "gescheitert":
@@ -1093,7 +1133,7 @@ def eintrag_text(s):
     if s["lage"] == schritte.REPARATUR:
         return txt("⚠️ Reparatur nötig"), txt("Zustand von vor dem gescheiterten Austausch am {0}").format(tag)
     if not s["wechsel"]:
-        return txt("Hat nicht geklappt, es gilt der Zustand von vorher"), txt("Was beim Versuch am {0} geändert wurde").format(tag)
+        return txt("Hat nicht geklappt, es gilt der Zustand von vorher"), txt("Zustand von vor dem Versuch am {0} und was dabei geändert wurde").format(tag)
     if s["lage"] == schritte.AN:
         return txt("Es gilt der Stand vom {0}").format(s["stand"]), txt("Zustand von vor dem Zurückdrehen am {0}").format(tag)
     return txt("Rückgängig gemacht") if s["lage"] == schritte.WEG else txt("Nur noch zum Herausholen"), txt("Stand vom {0} mit allem, was du daran bis zum Rückgängigmachen geändert hast").format(s["stand"])
@@ -1114,7 +1154,7 @@ def sperrgrund(s):
         return ""
     was = ", ".join(x["namen"]), x["stand"]
     if x["lage"] == schritte.REPARATUR:
-        return txt("An denselben Einstellungen ist noch eine Reparatur nötig: {0} (Stand vom {1})").format(*was)
+        return zuerst_reparieren(x)
     if x.get("geloescht"):
         return txt("Ein späterer Schritt an denselben Einstellungen wurde aus der Ablage gelöscht: {0} (Stand vom {1}). Deshalb geht das hier nicht mehr, herausholen schon.").format(*was)
     return txt("Zuerst ist ein anderer Schritt an der Reihe, weil er dieselben Einstellungen betrifft: {0} (Stand vom {1})").format(*was)
@@ -1139,7 +1179,7 @@ def geaendert(basis, damals):
             continue
         for x in sorted(vorher.keys() | jetzt.keys()):
             k, a, b = dateien.unter(p, x), vorher.get(x), jetzt.get(x)
-            if kennzeichen(a) == kennzeichen(b) or any((k + "/").startswith(o + "/") for o in weg_):
+            if dateien.kennzeichen(a) == dateien.kennzeichen(b) or any((k + "/").startswith(o + "/") for o in weg_):
                 continue
             if zwischenspeicher(basis, k) or any(zwischenspeicher(basis, "/".join(k.split("/")[:i])) for i in range(2, k.count("/") + 1)):
                 continue

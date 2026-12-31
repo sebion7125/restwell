@@ -469,6 +469,10 @@ msgid "Die Einstellungen ändern sich gerade laufend. Es wurde nichts ausgetausc
 msgstr "The settings keep changing right now. Nothing was swapped. Close the programs concerned and try again."
 
 #: austausch.py
+msgid "Die geschützte Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Restwell setzt sie deshalb nicht ein. Mit „Herausholen“ bekommst du, was noch da ist."
+msgstr "The protected copy in the storage area is damaged, incomplete or changed. Restwell therefore does not use it. With “Take out” you get what is still there."
+
+#: austausch.py
 msgid "Bei {0} ist nicht mehr feststellbar, was wohin gehört."
 msgstr "For {0} it can no longer be determined what belongs where."
 
@@ -487,6 +491,10 @@ msgstr "{0} changed during the swap."
 #: austausch.py
 msgid "{0} ist schreibgeschützt. Ändern kannst du das im Terminal mit: chmod u+w '{0}'"
 msgstr "{0} is write-protected. You can change that in the terminal with: chmod u+w '{0}'"
+
+#: austausch.py
+msgid "{0} ließ sich nicht vollständig kopieren. Es wurde nichts ausgetauscht."
+msgstr "{0} could not be copied completely. Nothing was swapped."
 
 #: austausch.py
 msgid "{0} liegt auf einem anderen Laufwerk als die Ablage. Das lässt sich so nicht zurückdrehen."
@@ -3789,8 +3797,16 @@ msgid "ungültige Kennung"
 msgstr "invalid ID"
 
 #: zurueckdrehen.py
+msgid "Zuerst ist noch eine Reparatur nötig: {0} (Stand vom {1}). Klicke dafür unter „Zurückholen“ auf „Reparieren“."
+msgstr "A repair is needed first: {0} (snapshot of {1}). To do so, click “Repair” under “Restore”."
+
+#: zurueckdrehen.py
 msgid "Es gibt keinen gescheiterten Austausch, der sich wiederholen lässt."
 msgstr "There is no failed swap that can be repeated."
+
+#: zurueckdrehen.py
+msgid "Inzwischen ist ein anderer Schritt an der Reihe. Bitte verwirf diesen Versuch."
+msgstr "Another step comes first by now. Please discard this attempt."
 
 #: zurueckdrehen.py
 msgid "Ein Austausch von Einstellungen ist noch nicht fertig. Bitte starte neu, damit Restwell ihn abschließt."
@@ -3889,10 +3905,6 @@ msgid "Dieser Zustand lässt sich nur noch zum Nachsehen herausholen."
 msgstr "You can only take out a copy of this state to look at."
 
 #: zurueckdrehen.py
-msgid "Inzwischen ist ein anderer Schritt an der Reihe. Bitte verwirf diesen Versuch."
-msgstr "Another step comes first by now. Please discard this attempt."
-
-#: zurueckdrehen.py
 msgid "Vorgemerkt ist eine Reparatur. Sie lässt sich nicht verwerfen, bitte starte neu."
 msgstr "A repair is scheduled. It cannot be discarded, please restart."
 
@@ -3917,6 +3929,10 @@ msgid "Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverän
 msgstr "What was turned back earlier could not be taken over. It stays where it is, unchanged."
 
 #: zurueckdrehen.py
+msgid "⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})"
+msgstr "⚠️ The swap was interrupted, perhaps only a part was swapped. Please restart so that Restwell can complete it. Until then, Restwell does not delete any old snapshots: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
 msgid "Du kannst es noch einmal versuchen oder verwerfen."
 msgstr "You can try once more or discard it."
 
@@ -3931,10 +3947,6 @@ msgstr "Deleting was interrupted. Try once more."
 #: zurueckdrehen.py
 msgid "Stand vom {0} mit allem, was du daran bis zum Rückgängigmachen geändert hast"
 msgstr "Snapshot of {0} with everything you changed in it until you undid it"
-
-#: zurueckdrehen.py
-msgid "An denselben Einstellungen ist noch eine Reparatur nötig: {0} (Stand vom {1})"
-msgstr "The same settings still need a repair: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
 msgid "Ein späterer Schritt an denselben Einstellungen wurde aus der Ablage gelöscht: {0} (Stand vom {1}). Deshalb geht das hier nicht mehr, herausholen schon."
@@ -3993,12 +4005,12 @@ msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
 msgstr "This snapshot does not contain {0}. Nothing was changed."
 
 #: zurueckdrehen.py
-msgid "An denselben Einstellungen ist noch eine Reparatur offen: {0} (Stand vom {1}). Bitte klicke zuerst unter „Zurückholen“ auf „Reparieren“."
-msgstr "The same settings still have an open repair: {0} (snapshot of {1}). Please click “Repair” under “Restore” first."
-
-#: zurueckdrehen.py
 msgid "Nicht alles ließ sich löschen, der Eintrag bleibt deshalb sichtbar: {0}"
 msgstr "Not everything could be deleted, so the entry stays visible: {0}"
+
+#: zurueckdrehen.py
+msgid "Währenddessen entstanden"
+msgstr "Created in the meantime"
 
 #: zurueckdrehen.py
 msgid "Zurückgedreht: {0} (Stand vom {1})"
@@ -4021,16 +4033,16 @@ msgid "Das vorgemerkte Zurückdrehen stammte von einer älteren Fassung von Rest
 msgstr "The scheduled swap came from an older version of Restwell and was discarded. Nothing has changed: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
-msgid "Ein früheres Zurückdrehen wurde nicht ganz fertig. Mit „Rückgängig“ gilt wieder der Zustand von vorher: {0} (Stand vom {1})"
-msgstr "An earlier swap was not completely finished. “Undo” returns to the state from before: {0} (snapshot of {1})"
+msgid "⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen nicht ganz fertig. Vielleicht gelten deshalb teils alte, teils neue. Beide liegen in Restwell unter „Zurückholen“ in der Ablage. Von dort kannst du sie herausholen: {0} (Stand vom {1})"
+msgstr "⚠️ With an older version of Restwell, a swap of settings was not quite completed. Some old and some new settings may therefore be in use. Both are in the storage area in Restwell under “Restore”. You can take them out from there: {0} (snapshot of {1})"
 
 #: zurueckdrehen.py
 msgid "Zustand von vor dem gescheiterten Austausch am {0}"
 msgstr "State before the failed swap on {0}"
 
 #: zurueckdrehen.py
-msgid "Was beim Versuch am {0} geändert wurde"
-msgstr "What was changed during the attempt on {0}"
+msgid "Zustand von vor dem Versuch am {0} und was dabei geändert wurde"
+msgstr "State before the attempt on {0} and what was changed during it"
 
 #: zurueckdrehen.py
 msgid "Es gilt der Stand vom {0}"
@@ -4061,8 +4073,12 @@ msgid "Es hat länger als {0} Sekunden gedauert."
 msgstr "It took longer than {0} seconds."
 
 #: zurueckdrehen.py
-msgid "Währenddessen entstanden"
-msgstr "Created in the meantime"
+msgid "Von vor dem Zurückdrehen"
+msgstr "From before turning back"
+
+#: zurueckdrehen.py
+msgid "Zurückgedreht"
+msgstr "Turned back"
 
 #: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
@@ -4261,8 +4277,8 @@ msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
 #: dienst.sh
-msgid "⚠️ Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Bis dahin werden keine alten Stände gelöscht. In Restwell unter „Zurückholen“ auf „Reparieren“ klicken"
-msgstr "⚠️ A repair is still needed after turning back settings. Until then, no old snapshots are deleted. Click “Repair” in Restwell under “Restore”"
+msgid "⚠️ Ein Austausch von Einstellungen wurde nicht richtig fertig. Bis das behoben ist, werden keine alten Stände gelöscht. Starte den Rechner neu. Hilft das nicht, klicke in Restwell unter „Zurückholen“ auf „Reparieren“"
+msgstr "⚠️ A swap of settings was not completed properly. Until that is fixed, no old snapshots are deleted. Restart the computer. If that does not help, click “Repair” in Restwell under “Restore”"
 
 #: dienst.sh
 msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
@@ -4325,8 +4341,8 @@ msgid "⚠️ %s: Im Archiv ist ein Eintrag beschädigt. Gesichert wird trotzdem
 msgstr "⚠️ %s: One entry in the archive is damaged. The backup is made anyway, but it takes longer. Please check the whole archive"
 
 #: dienst.sh
-msgid "%s: Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Der neue Stand gilt deshalb als unvollständig"
-msgstr "%s: a repair is still needed after turning back settings. The new snapshot therefore counts as incomplete"
+msgid "%s: Ein Austausch von Einstellungen wurde nicht richtig fertig. Der neue Stand gilt deshalb als unvollständig"
+msgstr "%s: A swap of settings was not completed properly. The new snapshot therefore counts as incomplete"
 
 #: dienst.sh
 msgid "%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen"

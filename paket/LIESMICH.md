@@ -399,8 +399,10 @@ Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurück
   Dort kannst du ihn wieder einsetzen, eine Kopie herausholen (`zurueckdrehen-herausholen`) oder löschen (`zurueckdrehen-loeschen`). Er braucht
   Platz und liegt in `~/.local/state/sicherung/ablage`, geschützt vor deinen Programmen. Eine Sicherung ist die Ablage nicht.
 - **Mehrmals zurückgedreht:** Rückgängig geht es Schritt für Schritt rückwärts. Schritte, die verschiedene Programme betreffen, sind unabhängig.
-- **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach drei
-  Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Nach drei Versuchen gibt Restwell auf. Nach der Anmeldung meldet es, ob es geklappt hat. Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
+- **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach fünf
+  Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Schreibt ein Programm dazwischen, versucht Restwell es genau einmal
+  sofort noch einmal, sonst bleibt alles wie vorher. Nach der Anmeldung meldet es, ob es geklappt hat. Steht dort „Reparatur nötig“, klicke unter
+  „Zurückholen“ auf „Reparieren“ (`zurueckdrehen-reparieren`). Bis dahin lässt sich nichts anderes zurückdrehen, und alte Sicherungsstände bleiben. Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
 
 ## Nur einzelne Daten zurückholen
 

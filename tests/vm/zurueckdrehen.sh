@@ -165,7 +165,7 @@ soll "hängt: nichts kaputt" "$(t stand)" "$DAMALS"; t echt; soll "noch einmal v
 # Austausch und Rückweg klemmen beide: Reparatur, auf beiden Wegen
 for womit in "" kopie; do
   soll "vor der Reparatur: vormerken" "$(t holen)" "Bereit. "; soll "klemmt" "$(t klemmt)" 2; neustart; soll "Anmeldung kommt trotzdem" "$(t anmeldung)" "active offen"; soll "Reparatur nötig" "$(t lage)" "Reparatur nötig"
-  t echt; soll "bis dahin ist anderes gesperrt" "$(t nochmal)" "noch eine Reparatur offen"; a="$(t sichernoffen)"; soll "Sicherung ist gekennzeichnet" "$a" " snapshots"; echo "        $a"
+  t echt; soll "bis dahin ist anderes gesperrt" "$(t nochmal)" "noch eine Reparatur nötig"; a="$(t sichernoffen)"; soll "Sicherung ist gekennzeichnet" "$a" " snapshots"; echo "        $a"
   soll "Reparatur vormerken ${womit:-nochmal}" "$(t reparieren $womit)" "Vorgemerkt. Repariert"; neustart; soll "repariert: alles wie vorher" "$(t stand)" "$HEUTE"; soll "repariert: Meldung" "$(t lage)" "Repariert"
   t vor > /dev/null
 done

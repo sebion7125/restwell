@@ -111,6 +111,7 @@ class Teil:
                 raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(p))
         # Das Verzeichnis des Ziels mit allem, was heutig bleibt: Daran erkennt aufheben_was(), ob damit jemand gearbeitet hat
         d.schreiben(self.in_("aussen.json"), self.aussen())
+        d.schreiben(self.in_("zeiten.json"), self._tausch_aendert_zeit())
         d.schreiben(self.in_("aktiv.json"), {p: d.verzeichnis(self.in_("tausch", p)) for p in self.pfade})
         os.sync()      # Erst wenn alles davon wirklich auf der Platte ist, darf der Austausch beginnen
         return {"vor": vor, "ziel": ziel}
@@ -171,8 +172,19 @@ class Teil:
         if os.path.lexists(self.in_("sicher.neu")):
             os.sync()
             d.umbenennen(self.in_("sicher.neu"), self.in_("sicher"))
-        d.schreiben(self.in_("kopie.json"), self._kopie())
+        kopie = self._kopie()
+        for p in self.pfade:      # Ist alles angekommen? Ob der Inhalt stimmt, hat jede Kopie beim Schreiben selbst gemeldet
+            if {x: [w[0], w[4], *w[7:]] for x, w in kopie[p].items()} != {x: [w[0], w[4], *w[7:]] for x, w in heute[p].items()}:
+                raise Problem(txt("{0} ließ sich nicht vollständig kopieren. Es wurde nichts ausgetauscht.").format(self.jetzt(p)))
+        d.schreiben(self.in_("kopie.json"), kopie)
         d.schreiben(self.in_("sicher.json"), heute)
+
+    def sicher_pruefen(self):
+        """Vor jeder Verwendung: Ist die geschützte Kopie noch genau so da, wie sie geschrieben wurde? Sonst sähe Verschwundenes so aus, als hätte es das
+        nie gegeben. Die ctime darin kann kein Programm zurückstellen"""
+        kopie = d.lesen(self.in_("kopie.json"))
+        if not kopie or kopie != self._kopie():
+            raise Problem(txt("Die geschützte Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Restwell setzt sie deshalb nicht ein. Mit „Herausholen“ bekommst du, was noch da ist."))
 
     def _kopie(self):
         return {p: d.verzeichnis(self.in_("sicher", p)) for p in self.pfade}
@@ -222,13 +234,19 @@ class Teil:
         raise Problem(txt("Bei {0} ist nicht mehr feststellbar, was wohin gehört.").format(self.jetzt(p)))
 
     def tauschen(self, b):
+        verz = d.lesen(self.in_("sicher.json"))
+
+        def unveraendert(p):
+            alt = verz[p].get("", [""])
+            if d.kennung(self.jetzt(p)) != b["vor"][p] or alt[0] == "o" and self._zeit(self.jetzt(p)) != alt[4]:
+                raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
+        offen = [p for p in self.pfade if b["vor"][p] != b["ziel"][p] and self.lage(b, p) != "nachher"]
+        for p in offen:      # Erst alles ansehen. Stimmt etwas nicht, ist noch gar nichts angefasst
+            unveraendert(p)
         if not os.path.lexists(self.in_("getauscht")):
             d.schreiben(self.in_("getauscht"), 1)
-        for p in self.pfade:
-            if b["vor"][p] == b["ziel"][p] or self.lage(b, p) == "nachher":
-                continue
-            if d.kennung(self.jetzt(p)) != b["vor"][p]:
-                raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
+        for p in offen:
+            unveraendert(p)
             try:
                 if b["vor"][p] and b["ziel"][p]:
                     d.umbenennen(self.jetzt(p), self.in_("tausch", p), d.TAUSCHEN)
@@ -244,9 +262,29 @@ class Teil:
                 raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
         self._zeiten(b)
 
+    def _zeit(self, pfad):
+        with contextlib.suppress(FileNotFoundError), d.darueber(pfad) as (fd, n):
+            return os.stat(n, dir_fd=fd, follow_symlinks=False).st_mtime_ns
+
+    def _tausch_aendert_zeit(self):
+        """XFS setzt beim Tauschen die Änderungszeit der beiden Ordner neu, andere nicht. Ein Versuch zeigt es"""
+        a, b = self.in_("probe1"), self.in_("probe2")
+        for x in a, b:
+            d.loeschen(x)
+            os.mkdir(x)
+            os.utime(x, (1, 1))
+        d.umbenennen(a, b, d.TAUSCHEN)
+        anders = self._zeit(a) != 10**9 or self._zeit(b) != 10**9
+        for x in a, b:
+            d.loeschen(x)
+        return anders
+
     def _zeiten(self, b):
-        """XFS setzt beim Tauschen die Änderungszeit der beiden Ordner neu. Sie bekommen hier ihre alte zurück, auf beiden Seiten und auch dann, wenn
-        der Rechner dazwischen ausging. Ob jemand darin etwas geändert hat, zeigt der Inhalt"""
+        """Wo das Tauschen selbst die Zeit ändert, bekommen die obersten Ordner ihre alte zurück, auf beiden Seiten und auch dann, wenn der Rechner dazwischen
+        ausging. Unmittelbar vorher stimmte sie noch, das prüft tauschen(). Dass zwei Zustände gleich sind, begründet das nie: vergleichen() sieht sich
+        danach alles darin samt Rechten und Attributen an. Auf anderen Dateisystemen bleibt jede Abweichung stehen und fällt dort auf"""
+        if not d.lesen(self.in_("zeiten.json")):
+            return
         soll = {}
         for seite, name in (("vor", "sicher.json"), ("ziel", "aktiv.json")):
             verz = d.lesen(self.in_(name))
@@ -308,7 +346,8 @@ class Teil:
             da = d.kennung(self.in_("tausch", p))
             if da and da != b["ziel"][p]:
                 fremd[p] = da
-        self._zeiten(b)
+        if os.path.lexists(self.in_("getauscht")):
+            self._zeiten(b)
         return fremd
 
     def aufheben_was(self, b):
@@ -336,11 +375,15 @@ class Teil:
 
     # --- danach
     def abschliessen(self, _=None):
-        """Nach einem gelungenen Austausch: Kennzeichen von SELinux setzen und festhalten, was jetzt aktiv ist. Was dabei schon anders ist als das
-        Ziel, behält den Eintrag des Ziels und fällt damit später als geändert auf"""
+        """Nach einem gelungenen Austausch: Kennzeichen von SELinux setzen und festhalten, was jetzt aktiv ist. Das ändert die ctime. Die neue gilt nur
+        für das, was unmittelbar vorher samt ctime noch genau das Ziel war. Alles andere fällt später als geändert auf"""
         soll, befehl = d.lesen(self.in_("aktiv.json")), shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin")
         if befehl:
             da = [self.jetzt(p) for p in self.pfade if os.path.lexists(self.jetzt(p))]
+            vorher = {}
+            for p in self.pfade:
+                with contextlib.suppress(Problem, OSError):
+                    vorher[p] = d.verzeichnis(self.jetzt(p))
             if da:
                 subprocess.run([befehl, "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             for p in self.pfade:
@@ -350,7 +393,7 @@ class Teil:
                     continue
                 for x, w in ist.items():
                     alt = soll[p].get(x)
-                    if alt and [*w[:6], *w[7:]] == [*alt[:6], *alt[7:]]:
+                    if alt and d.kennzeichen(vorher.get(p, {}).get(x)) == d.kennzeichen(alt) and [*w[:6], *w[7:]] == [*alt[:6], *alt[7:]]:
                         soll[p][x] = w
             d.schreiben(self.in_("aktiv.json"), soll)
         return {"inhalt": soll, "hardlinks": d.lesen(self.in_("aussen.json"), [])}
@@ -365,9 +408,21 @@ class Teil:
                         gut = d.gleich(ab, n, c, m)
                 except (OSError, Problem):
                     gut = False
-                if not gut and (not stat.S_ISDIR(s.st_mode) or not os.path.isdir(d.unter(self.in_("sicher", p), x))):
+                if not gut:      # auch ein Ordner: Seine Rechte und Attribute gibt es vielleicht nur hier
                     aus.append(d.unter(p, x))
         return aus
+
+    def ueberholt(self, _=None):
+        """Gilt überall noch genau das, was in sicher/ liegt? Nur dann ist die Kopie entbehrlich"""
+        for p in self.pfade:
+            for x, _, ab, n in d.alles(self.in_("sicher", p)):
+                try:
+                    with d.darueber(d.unter(self.jetzt(p), x)) as (c, m):
+                        if not d.gleich(ab, n, c, m):
+                            return False
+                except (OSError, Problem):
+                    return False
+        return True
 
     def einmalig(self, _=None):
         """[[Pfad, geändert | entstanden]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst"""

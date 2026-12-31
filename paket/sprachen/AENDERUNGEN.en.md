@@ -13,7 +13,7 @@ tells you exactly that before you use it.
 - New: If another program writes to your settings exactly during the swap, Restwell notices and returns everything to how it was before. It tries
   again right away. If that fails too, you can try once more or discard it under “Restore”
 - New: If something goes so wrong during the swap that Restwell cannot fix it by itself, the button “Repair” appears under “Restore”. Until then,
-  Restwell does not delete any old snapshots, and your data stays safe in the storage area
+  Restwell does not delete any old snapshots, your data stays safe in the storage area, and nothing else can be turned back
 - New: Before you delete something from the storage area, Restwell names files that may exist only there
 - New: If you remove Restwell including its settings, the storage area still stays, and Restwell tells you where it is
 - New: If files are missing in the backup, for example because you excluded them, Restwell asks first: exactly as backed up, keep them as they

@@ -88,11 +88,19 @@ Was dabei aus dem aktiven Bereich kommt und vom Verzeichnis des Ziels abweicht, 
 Protokoll. „Zurückgenommen“ gilt erst, wenn alles davon in `zusatz/` liegt und auf der Platte ist. Bis dahin bleibt es bei „läuft, zurück“.
 
 ### Reparatur erforderlich
-- Alle Daten bleiben. Schritte an denselben Pfaden sind gesperrt, ältere wie neuere. Herausholen geht weiter.
+**Grundsatz:** Solange Restwell nicht sicher weiß, dass ein Vorgang vollständig abgeschlossen wurde und alle erhaltenswerten Daten vorhanden sind, darf es weder
+die Reparatur für erledigt erklären noch Originale oder ältere Sicherungsstände automatisch löschen.
+- Alle Daten bleiben. Jeder andere Wechsel ist gesperrt, auch an ganz anderen Einstellungen. So gibt es nie zwei offene Reparaturen. Herausholen geht weiter.
+- „Kopie einsetzen“ nimmt immer `sicher/` des Vorgangs, der zuerst scheiterte, auch nach mehreren gescheiterten Reparaturversuchen. Deren eigene
+  Kopien enthalten vielleicht schon eine Mischung.
+- Vor jeder Verwendung wird `sicher/` gegen `kopie.json` geprüft. Fehlt etwas oder ist es verändert, wird abgelehnt. Sonst gälte Verschwundenes als nie vorhanden.
+- Hat der Benutzer bis zur Reparatur weitergearbeitet, bleibt die geschützte Kopie danach liegen. Gelöscht wird sie nur, wenn nachweislich noch genau dasselbe gilt.
 - Die Anmeldung kommt trotzdem. Restwell zeigt es dauerhaft an und bietet einen neuen Versuch und den Zustand aus `sicher/` an, mit Rückfrage.
 - Gesichert wird weiter. Diese Stände bekommen das vorhandene Kennzeichen `unvollstaendig` und dazu `zurueckdrehen-unfertig` als
   Grund im Archiv selbst. Sie werden nicht als neuester Stand vorgeschlagen, Bericht und Wiederherstellung nennen den Grund.
-- Solange die Reparatur aussteht, löscht Restwell in keinem Archiv alte Stände (`loeschen_erlaubt`). Der letzte reguläre Stand kann also auch durch sein
+- Dasselbe gilt schon vorher: Die Datei `unfertig` liegt da, bevor die erste Datei den Platz wechselt, und bis das Ergebnis verbucht ist. Bricht der
+  Austausch dazwischen ab, bittet Restwell um einen Neustart.
+- Solange die Reparatur oder der Neustart aussteht, löscht Restwell in keinem Archiv alte Stände (`loeschen_erlaubt`). Der letzte reguläre Stand kann also auch durch sein
   Alter nicht verschwinden.
 
 ## 4. Reihenfolge
@@ -105,7 +113,7 @@ Lagen eines Schritts: angewendet, rückgängig, verfallen (nur noch herausholen)
 - **Neu zurückdrehen** lässt alle rückgängig gemachten Schritte verfallen, auch die, die auf ihnen aufbauen.
 - **Maßgeblich** für den nächsten Wechsel eines Schritts ist `sicher/` seines letzten Wechsels, nie das eines älteren. Hat der Benutzer nach dem
   Rückgängigmachen etwas geändert und wendet wieder an, führt das nächste Rückgängig zu seinen Änderungen. Ältere Zustände bleiben zum Herausholen.
-- Ein zurückgenommener Austausch zählt, als hätte es ihn nicht gegeben. „Reparatur“ sperrt alle anderen.
+- Ein zurückgenommener Austausch zählt, als hätte es ihn nicht gegeben. „Reparatur“ sperrt alles andere, auch neues Zurückdrehen.
 - **Gelöscht** werden nur die Daten, die Lage bleibt als Vermerk. Ein gelöschter angewendeter Schritt sperrt frühere, sie lassen sich nur noch
   herausholen. Auf einem gelöschten, rückgängig gemachten Schritt aufbauende verfallen. Davor wird gewarnt.
 
@@ -168,19 +176,24 @@ Aus dem Archiv kommt das Home über `restic restore`, denn `restic dump` trennt 
 wird mit allen unterstützten Versionen von restic geprüft.
 
 **XFS** setzt beim Tauschen zweier Ordner deren Änderungszeit neu (in einer VM nachgemessen). Der Austausch stellt sie danach auf beiden Seiten wieder her,
-sonst sähe jeder Ordner aus, als hätte ein Programm dazwischengeschrieben.
+sonst sähe jeder Ordner aus, als hätte ein Programm dazwischengeschrieben. Das geschieht nur, wo ein Versuch in der Ablage diese Eigenheit zeigt, und nur, wenn die
+Zeit unmittelbar vor dem Tauschen noch stimmte. Die angeglichene Zeit begründet nie, dass zwei Zustände gleich sind: Inhalt, Rechte und Attribute werden immer
+verglichen. Grenze: Setzt ein Programm auf XFS in diesen Sekunden nur die Zeit eines ausgewählten Ordners, geht alles zurück, der Ordner behält aber die Zeit von vorher.
 
 ## 8. Ablage, Schutz und Entfernen
 - `tar` entpackt in einem eigenen Ordner neben den Einträgen, dessen Elternordner nur root öffnen kann. Der geschützte Prozess prüft und verzeichnet das
   Ergebnis und übernimmt es, beim Neustart wird es noch einmal verglichen. In den Einträgen selbst laufen keine fremden Programme.
-- `restorecon` bearbeitet nur die aktiven Pfade, nach dem Austausch.
+- `restorecon` bearbeitet nur die aktiven Pfade, nach dem Austausch. Es ändert die ctime. Als unverändert gilt danach nur, was unmittelbar davor samt ctime noch
+  genau das Ziel war. Grenze: Ändert ein Programm eine Datei, während `restorecon` läuft, und stellt Größe und Zeit wieder her, fällt das bei der Anzeige von
+  Änderungen nicht auf. Gelöscht wird deshalb nichts, der nächste Wechsel hebt wie immer alles auf.
 - Der Systemteil liegt in `/etc/sicherung-ablage`, samt Verzeichnis aller Einträge. Eine Neuinstallation findet sie so wieder. `sammeln.sh` muss den Ordner
   schon vorher auslassen, sonst kämen alte WLAN-Passwörter in jede Sicherung.
 - Beim Entfernen von Restwell bleibt die Ablage, außer der Benutzer bestätigt das Löschen gesondert. Das restic-Passwort genügt nicht.
 - Scheitert das Löschen eines Eintrags, bleibt er sichtbar als „nicht vollständig gelöscht“, mit Grund und neuem Versuch. Andere sind nicht blockiert.
 - Angaben zum Inhalt darf nur der Benutzer selbst lesen, nicht seine Gruppe.
 - **Einträge aus Testversion 31** gelten als ungeprüft. Herausholen geht. Rückgängig geht nur über den neuen Ablauf, mit dem Hinweis, dass Restwell nicht
-  bestätigen kann, ob der alte Zustand unverändert ist.
+  bestätigen kann, ob der alte Zustand unverändert ist. Blieb der alte Austausch oder sein Rückgängigmachen mittendrin stehen, ist nicht sicher, was gerade
+  aktiv ist. Dann gibt es nur Herausholen, mit beiden Fassungen in getrennten Ordnern, und eine deutliche Meldung.
 
 ## 9. Archiv
 - Der Dienst vermerkt zu jedem Stand die wirklich benutzten Ausschlusslisten. Ohne Vermerk gelten sie als unbekannt.
@@ -190,6 +203,15 @@ sonst sähe jeder Ordner aus, als hätte ein Programm dazwischengeschrieben.
 Zu jedem Fund aus den Reviews gibt es einen Test, der ohne die Korrektur scheitert. Dazu feste Gruppen: Abbruch an jeder schreibenden Stelle, Schreibfehler
 und volle Platte, gleichzeitige Änderungen, offene Dateien, Hardlinks, Symlinks und Bind-Mounts, alle Abfolgen aus Abschnitt 4, Rechte und Attribute,
 beschädigte Archive, verstellte Uhr, Entfernen und Neuinstallation, Dateisysteme ext4, Btrfs und XFS.
+
+**Garantien:** Einzelfälle finden nur bekannte Fehler. `tests/zurueckdrehen.py garantien` spielt deshalb zufällige, wiederholbare Abfolgen durch: arbeiten,
+zurückdrehen, rückgängig machen, reparieren, verwerfen, löschen, dazu Fehler, Stromausfälle und dazwischenschreibende Programme, auch viele hintereinander und mitten in
+einer Reparatur. Nach **jedem** Vorgang muss gelten:
+1. Jede offene Reparatur ist erreichbar und ausführbar. Ohne weitere Störung kommt am Ende alles in Ordnung.
+2. Keine Reparatur gilt fälschlich als abgeschlossen. Was Restwell meldet, gilt auch wirklich, ganz und nicht halb.
+3. Jeder Inhalt, den es vorher gab, ist noch auffindbar, außer der Benutzer hat ihn selbst gelöscht.
+4. Ohne nachgewiesene Gleichheit wird nichts automatisch gelöscht.
+5. Ein halber oder unklarer Zustand ist immer als solcher gekennzeichnet und gilt nie als vollständig gesichert.
 
 Geprüft wird immer auch die Ablage: Jeder erhaltenswerte Inhalt ist noch da und richtig zugeordnet. Danach VMs mit allen sechs Distributionen,
 Neustart und Stromausfall. Bei der Freigabe steht vor der Funktion eine deutliche Warnung, dass sie experimentell ist.

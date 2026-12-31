@@ -25,9 +25,9 @@ def im_weg(alle, nr):
     """Was dem nächsten Wechsel dieses Schritts entgegensteht: der Schritt, der zuerst an der Reihe ist, None = nichts"""
     s = finden(alle, nr)
     andere = _andere(alle, s)
-    kaputt = [x for x in andere if x["lage"] == REPARATUR]
+    kaputt = neu_moeglich(alle)
     if kaputt:
-        return kaputt[0]
+        return kaputt if kaputt is not s else None
     if s["lage"] == AN:
         spaeter = [x for x in andere if x["nr"] > nr and x["lage"] == AN]
         return max(spaeter, key=lambda x: x["nr"]) if spaeter else None
@@ -45,10 +45,10 @@ def richtung(alle, nr):
     return "zurueck" if s["lage"] == AN else "vor"
 
 
-def neu_moeglich(alle, benutzer, pfade):
-    """None oder der Schritt, der zuerst repariert werden muss"""
-    s = {"nr": 0, "benutzer": benutzer, "pfade": pfade}
-    return next((x for x in _andere(alle, s) if x["lage"] == REPARATUR), None)
+def neu_moeglich(alle):
+    """None oder der Schritt, der zuerst repariert werden muss. Eine offene Reparatur sperrt alles, auch an ganz anderen Einstellungen: So gibt es nie
+    zwei zugleich, und keine kann die andere verdrängen"""
+    return next((x for x in alle if x["lage"] == REPARATUR), None)
 
 
 def quelle(alle, nr):

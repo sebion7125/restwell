@@ -74,6 +74,9 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
   (ext4), Fedora 44 (Btrfs, SELinux) und openSUSE (XFS)
 - Dabei gefunden und behoben: XFS ändert beim Tauschen die Zeit der Ordner, deshalb nahm Restwell dort jeden Austausch zurück. Ubuntu 24.04, Debian und
   Arch liefen mit dem Stand direkt vor dieser Korrektur, ohne Fehler beim Zurückdrehen. Mit der Korrektur selbst wurden sie nicht wiederholt
+- Danach fanden ein weiteres Review acht und ein neuer Test einen neunten Fehler in Ausnahmefällen: mehrere Reparaturen, gescheiterte Reparaturversuche,
+  abgebrochene Austausche von Testversion 31, beschädigte Kopien. Die Korrekturen sind bisher nur nachgestellt geprüft, noch nicht in VMs. Der neue Test
+  (`tests/zurueckdrehen.py garantien`) prüft nach jedem von rund 7000 Vorgängen in 480 zufälligen Abfolgen mit mehreren Fehlern hintereinander fünf feste Garantien
 - Nur nachgestellt: `tests/austausch.py` (Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, volle Platte),
   `tests/schritte.py` (alle Abfolgen bis zu einer festen Länge), `tests/zurueckdrehen.py` (72 Stromausfälle im ganzen Ablauf, Übernahme aus
   Testversion 31), die Fenster mit einer Attrappe (`tests/oberflaeche.py`)

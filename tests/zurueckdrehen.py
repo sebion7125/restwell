@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Zurückdrehen von Einstellungen: der ganze Ablauf vom Archiv über Vormerken, Start, Rückgängig, Reparatur und Löschen, ohne root nachgestellt.
-Den Austausch selbst prüft austausch.py, die Reihenfolge schritte.py, echte Neustarts tests/vm/zurueckdrehen.sh.  Aufruf: zurueckdrehen.py [ablauf | auswahl]"""
+Den Austausch selbst prüft austausch.py, die Reihenfolge schritte.py, echte Neustarts tests/vm/zurueckdrehen.sh.  Aufruf: zurueckdrehen.py [ablauf | strom | auswahl | garantien NR/VON]"""
 import contextlib
 import io
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -337,6 +338,32 @@ def ablauf():
         neustart()
         gleich("Alles wie am Anfang", aktiv()[0], VORHER)
 
+    # Eine offene Reparatur sperrt auch alles an anderen Einstellungen
+    def klemmen(art, was):
+        if was in ("vergleichen", "zuruecktauschen"):
+            raise z.Problem("klemmt")
+    neu_anfangen()
+    holen(ein_plan(system=()))
+    vor_arbeit = klemmen
+    neustart()
+    gleich("Andere Einstellungen warten auf die Reparatur", "Reparatur" in str(holen(ein_plan([".config/vlc"], system=()))), True)
+    # Auch der Reparaturversuch scheitert. Der nächste setzt trotzdem den ursprünglichen Zustand ein, nicht die Mischung davor
+    still(z.reparieren, "kopie")
+    neustart()
+    gleich("Reparaturversuch gescheitert", lagen()[1:], ("reparatur", False))
+    vor_arbeit = lambda art, was: None      # noqa: E731
+    gleich("Noch einmal mit der Kopie", still(z.reparieren, "kopie")[1], 0)
+    neustart()
+    gleich("Wirklich repariert", (aktiv()[0], lagen()[1:], os.path.exists(z.datei("reparatur"))), (VORHER, ("repariert", False), False))
+
+    # Beschädigte geschützte Kopie: nicht verwenden, statt Fehlendes für nie vorhanden zu halten
+    neu_anfangen()
+    holen()
+    neustart()
+    os.unlink(f"{HOME}/.local/state/sicherung/ablage/{z.register()[0]['wechsel'][0]['id']}/sicher/.config/katerc")
+    vor_arbeit = lambda art, was: None      # noqa: E731
+    gleich("Beschädigte Kopie wird abgelehnt", (still(z.wechseln, "1", "")[1], "beschädigt" in fehler[-1], os.path.exists(z.datei("wartet")), aktiv()[0]), (1, True, False, ZURUECK))
+
     # Löschen klappt nicht ganz: bleibt sichtbar, hält nichts auf, geht später
     neu_anfangen()
     holen(ein_plan(system=()))
@@ -360,7 +387,7 @@ def ablauf():
     gleich("Stehende Uhr: beide Schritte da, der spätere zuerst", ([s["nr"] for s in z.register()], z.sperrgrund(z.register()[0]) != "", z.sperrgrund(z.register()[1])), ([1, 2], True, ""))
 
     # Von Testversion 31, ganz fertig, halb fertig, nur vorgemerkt
-    for art, soll in (("ganz", "angewendet"), ("halb", "angewendet"), ("vorgemerkt", None)):
+    for art, soll in (("ganz", "angewendet"), ("halb", "verfallen"), ("undo", "verfallen"), ("undo-anfang", "verfallen"), ("system", "verfallen"), ("vorgemerkt", None)):
         neu_anfangen()
         nr = "2026-12-01_100000"
         alt_ort = f"{HOME}/.local/state/sicherung/zurueck/{nr}"
@@ -372,17 +399,39 @@ def ablauf():
             os.rename(HOME + "/.config/kate", alt_ort + "/alt/.config/kate")
             leg(HOME + "/.config/kate/x", "damals")
             leg(alt_ort + "/beginn.json", json.dumps({p["pfad"]: True for p in punkte}))
-        if art == "ganz":
+        if art == "system":      # System schon getauscht, das Home noch gar nicht
+            for x in "beginn.json", "alt":
+                (os.unlink if x.endswith("json") else shutil.rmtree)(f"{alt_ort}/{x}")
+            s_ort = z.FRUEHER + "/zurueck/" + nr
+            leg(s_ort + "/plan.json", json.dumps({"basis": T + "/wurzel", "punkte": [{"pfad": "etc/cups", "neu": True}]}))
+            leg(s_ort + "/alt/etc/cups/drucker", "drucker heute")
+            leg(s_ort + "/beginn.json", json.dumps({"etc/cups": True}))
+            leg(s_ort + "/ergebnis.json", json.dumps({"richtung": "vor", "zeit": 1}))
+        if art in ("ganz", "undo", "undo-anfang"):
             os.rename(HOME + "/.config/katerc", alt_ort + "/alt/.config/katerc")
             os.rename(alt_ort + "/neu/.config/katerc", HOME + "/.config/katerc")
             leg(alt_ort + "/ergebnis.json", json.dumps({"richtung": "vor", "zeit": 1}))
-        else:
+        if art == "undo":      # Rückgängig begonnen, Kate liegt schon wieder da, katerc noch nicht
+            leg(alt_ort + "/richtung", "zurueck")
+            os.rename(HOME + "/.config/kate", alt_ort + "/neu/.config/kate")
+            os.rename(alt_ort + "/alt/.config/kate", HOME + "/.config/kate")
+        if art == "undo-anfang":      # Kate ist weggeräumt, das Frühere noch nicht wieder da
+            leg(alt_ort + "/richtung", "zurueck")
+            os.rename(HOME + "/.config/kate", alt_ort + "/neu/.config/kate")
+        if art != "ganz":
             leg(z.FRUEHER + "/zurueck/wartet", "{}")
-        leg(z.FRUEHER + "/zurueck-stand.json", json.dumps({"lage": "eingespielt", "grund": "", "namen": ["Kate"], "stand": "1.1.", "zeit": 1, "richtung": "vor", "benutzer": ICH, "orte": {"home": alt_ort}}))
+        leg(z.FRUEHER + "/zurueck-stand.json", json.dumps({"lage": "eingespielt", "grund": "", "namen": ["Kate"], "stand": "1.1.", "zeit": 1, "richtung": "vor", "benutzer": ICH, "orte": {**({"system": s_ort} if art == "system" else {}), "home": alt_ort}}))
+        davor = aktiv()
         z.uebernahme()
         z.uebernahme()
         gleich(f"Früheres übernommen ({art})", ([s["lage"] for s in z.register()], os.path.exists(z.FRUEHER + "/zurueck/wartet")), ([soll] if soll else [], False))
-        if soll:
+        gleich("Die Übernahme selbst ändert nichts", aktiv(), davor)
+        if soll == "verfallen":
+            da = bild(still(z.herausholen, "1")[0].strip())
+            gleich(f"Nicht eindeutig ({art}): nur herausholen, beide Fassungen", ("nicht" in str(still(z.wechseln, "1", "")[1]) or "Nachsehen" in str(still(z.wechseln, "1", "")[1]), aktiv()[1], any(k.startswith("Zurückgedreht") for k in da),
+                   any(k.startswith("Von vor") for k in da)), (True, davor[1], True, art != "system"))
+            gleich("und das steht da", "nicht ganz fertig" in z.lage_text(z.lage()), True)
+        elif soll:
             gleich("Herausholen", bild(still(z.herausholen, "1")[0].strip())["config/kate/x"], "heute")
             gleich("Warnung, dass es ungeprüft ist", "älteren Fassung" in z.warnung(z.register()[0], z.aenderungen(z.register()[0])), True)
             gleich("Rückgängig vormerken", still(z.wechseln, "1", "")[1], 0)
@@ -414,34 +463,35 @@ def ablauf():
                                                                   for a in (f"8>&{f.fileno()}", "")], [0, 1])
 
 
+def mit_stopp(tun, k):
+    """Beim k-ten Mal ist Schluss. Gibt zurück, wie oft es war"""
+    global vor_arbeit
+    n = [0]
+
+    def stopp(*_):
+        n[0] += 1
+        if n[0] == k:
+            raise Strom
+
+    def schreiben(pfad, daten):
+        stopp()
+        echt["schreiben"](pfad, daten)
+    vor_arbeit = stopp
+    z.dateien.schreiben = schreiben
+    weg, z.weg = z.weg, lambda name: (stopp(), weg(name))[1]
+    try:
+        tun()
+    except Strom:
+        pass
+    finally:
+        z.dateien.schreiben, z.weg = echt["schreiben"], weg
+        vor_arbeit = lambda art, was: None      # noqa: E731
+    return n[0]
+
+
 def strom():
     """Strom weg bei jedem Schreiben von Protokoll, Liste und Anzeige und vor jeder Arbeit in einem Eintrag. Alles passt danach zusammen"""
     global zahl
-
-    def mit_stopp(tun, k):
-        """Beim k-ten Mal ist Schluss. Gibt zurück, wie oft es war"""
-        global vor_arbeit
-        n = [0]
-
-        def stopp(*_):
-            n[0] += 1
-            if n[0] == k:
-                raise Strom
-
-        def schreiben(pfad, daten):
-            stopp()
-            echt["schreiben"](pfad, daten)
-        vor_arbeit = stopp
-        z.dateien.schreiben = schreiben
-        weg, z.weg = z.weg, lambda name: (stopp(), weg(name))[1]
-        try:
-            tun()
-        except Strom:
-            pass
-        finally:
-            z.dateien.schreiben, z.weg = echt["schreiben"], weg
-            vor_arbeit = lambda art, was: None      # noqa: E731
-        return n[0]
     neu_anfangen()
     holen()
     ganz = mit_stopp(z.start, 0)
@@ -480,16 +530,205 @@ def strom():
         gleich(f"Dreimal aus: {soll}", (lagen()[1:], aktiv()[0] == VORHER or soll == "reparatur"), ((soll, False), True))
 
 
+def attribute(*orte_):
+    aus = set()
+    for ort in orte_:
+        for o, ordner, d in os.walk(ort):
+            for n in [*ordner, *d]:
+                with contextlib.suppress(OSError):
+                    aus.add(os.getxattr(os.path.join(o, n), "user.marke", follow_symlinks=False).decode())
+    return aus
+
+
+def garantien(nr, von):
+    """Zufällige, wiederholbare Abfolgen: Der Benutzer arbeitet, dreht zurück, macht rückgängig, repariert und löscht, dazu Fehler, Stromausfälle und
+    dazwischenschreibende Programme, auch viele hintereinander. Nach jedem Vorgang gelten alle Garantien:
+      1. Jede offene Reparatur ist erreichbar und führt irgendwann zum Ziel      2. Keine gilt fälschlich als abgeschlossen
+      3. Was es gab, gibt es noch, außer der Benutzer selbst hat es gelöscht     4. Von selbst verschwindet nur, was es doppelt gibt
+      5. Ein halber Zustand ist immer als solcher gekennzeichnet"""
+    wege = {}
+    for folge in range(nr, 480, von):
+        w_ = random.Random(folge)
+        schwer = folge % 3 == 0      # Hier arbeitet der Benutzer kaum und repariert viel, dafür scheitert fast jeder Versuch
+        neu_anfangen()
+        zaehler, soll, geschichte = [0], None, []      # soll: was nach dem laufenden Vorgang gelten darf, wenn er nicht gelingt
+
+        def alles():
+            """Aktives und alles, was die Ablage dem Benutzer zusagt. Nur Vorbereitetes zählt nicht: Es ist bloß eine Kopie und darf jederzeit weg"""
+            fest = {e["id"] for s in z.buch()["liste"] for e in z.eintraege(s)}
+            for name in "wartet", "reparatur":
+                w = z.dateien.lesen(z.datei(name))
+                while w:
+                    if w["zustand"] != "vorbereitet":
+                        fest.add(w["id"])
+                    w = w.get("davor")
+            orte_ = [HOME + "/.config", HOME + "/Dokumente", T + "/wurzel", *(f"{o}/{n}" for n in fest for o in (HOME + "/.local/state/sicherung/ablage", z.ABLAGE + "/system"))]
+            return texte_(*orte_) | attribute(*orte_)
+
+        def neues():
+            zaehler[0] += 1
+            return f"neu {zaehler[0]}"
+
+        def steht(name):
+            return os.path.exists(z.datei(name))
+
+        def pruefe(was, vorher, erlaubt=()):
+            global zahl
+            zahl += 1
+            geschichte.append(was)
+            wo = f"Folge {folge}: {' > '.join(geschichte)}"
+            b, w = z.buch(), z.dateien.lesen(z.datei("wartet"))
+            # 3 und 4
+            fehlt = {x for x in vorher - alles() if not x.startswith(("archiv", "drucker damals", *erlaubt))}
+            gleich(f"{wo}: nichts verschwindet", fehlt, set())
+            # 1: Liste und Reparaturdatei passen zusammen, nie zwei zugleich, und es geht weiter
+            kaputt = [s["nr"] for s in b["liste"] if s["lage"] == "reparatur"]
+            if not w:
+                gleich(f"{wo}: Reparatur ist erreichbar", kaputt, [z.dateien.lesen(z.datei("reparatur"))["nr"]] if steht("reparatur") else [])
+                gleich(f"{wo}: Anzeige passt", z.lage() is not None and z.lage()["lage"] == "reparatur", steht("reparatur"))
+            gleich(f"{wo}: höchstens eine Reparatur", len(kaputt) <= 1, True)
+            # 5
+            if w and w["zustand"] in ("laeuft", "reparatur") or kaputt:
+                gleich(f"{wo}: halber Zustand ist gekennzeichnet", steht("unfertig") or steht("reparatur"), True)
+            z.lage_text(z.lage())
+
+        def fehler_waehlen():
+            if schwer:      # Immer wieder bleibt es halb fertig stehen
+                return w_.choice([("nichts", ""), ("klemmt", {"vergleichen", "zuruecktauschen"}), ("klemmt", {"vergleichen", "zuruecktauschen"}), ("strom", w_.randrange(1, 40))])
+            art = w_.choice(["nichts", "nichts", "strom", "klemmt", "klemmt", "schreibt"])
+            if art == "strom":
+                return art, w_.randrange(1, 26)
+            if art == "klemmt":
+                return art, set(w_.sample(["vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen"], w_.randrange(1, 4)))
+            return art, w_.choice(["tauschen", "vergleichen"])
+
+        def start(was_, wie):
+            """Ein Neustart, bei dem etwas dazwischenkommt"""
+            global vor_arbeit
+            uhr[0] += 1
+
+            def stoeren(art, was):
+                if was_ == "klemmt" and was in wie:
+                    raise z.Problem("klemmt")
+                if was_ == "schreibt" and (art, was) == ("home", wie):
+                    leg(f"{HOME}/.config/kate/dazwischen {zaehler[0]}", neues())
+            if was_ == "strom":
+                mit_stopp(z.start, wie)
+            else:
+                vor_arbeit = stoeren
+                try:
+                    z.start()
+                finally:
+                    vor_arbeit = lambda art, was: None      # noqa: E731
+                if steht("originale"):
+                    z.originale()
+
+        def neu_starten(stoerung):
+            """2: Danach gilt das Ziel ganz oder das Vorherige ganz, und genau das wird gemeldet"""
+            nonlocal soll
+            w, vorher, war = z.dateien.lesen(z.datei("wartet")), alles(), aktiv()
+            if w and w["zustand"] == "vorbereitet":
+                soll = {"davor": war, "ziel": ziel_von(w), "genau": True} if w["was"] in ("neu", "wechsel") else {**(soll or {}), "zwischen": war}
+            if stoerung[0] == "schreibt" and soll:
+                soll["genau"] = False
+            start(*stoerung)
+            pruefe(f"neustart {stoerung}", vorher)
+            wege[z.lage()["lage"] if z.lage() else ""] = wege.get(z.lage()["lage"] if z.lage() else "", 0) + 1
+            if w and soll and soll["genau"] and not steht("wartet") and not steht("reparatur"):
+                erwartet = {"eingespielt": "ziel", "zurueck": "ziel", "gescheitert": "davor", "repariert": "davor"}[z.lage()["lage"]]
+                gleich(f"Folge {folge}: {' > '.join(geschichte)}: gemeldet ist {z.lage()['lage']}, und genau das gilt", aktiv(), soll[erwartet])
+
+        def ziel_von(w):
+            """Was nach dem Gelingen gelten muss: das Heutige, an den betroffenen Pfaden ersetzt durch das Ziel in der Ablage"""
+            home, system = aktiv()
+            for art in w["teile"]:
+                ort = f"{HOME}/.local/state/sicherung/ablage/{w['id']}" if art == "home" else f"{z.ABLAGE}/system/{w['id']}"
+                t = bild(ort + "/tausch")
+                if art == "system":
+                    system = t["etc/cups/drucker"]
+                else:
+                    pfade = [p for p in w["pfade"] if not p.startswith("/")]
+                    home = {**{k: v for k, v in home.items() if not any((k + "/").startswith(p + "/") for p in pfade)}, **t}
+            return home, system
+        for _ in range(14):
+            vorher, tat = alles(), w_.choice(["holen", "wechseln", "kopie", "kopie", "reparieren", "start", "start", "start"] if schwer and w_.random() < 0.93 else ["arbeiten", "arbeiten", "holen", "holen", "wechseln", "wechseln", "nochmal", "verwerfen", "reparieren", "kopie", "loeschen", "original", "start", "start", "start"])
+            if tat == "arbeiten":
+                ort = w_.choice([HOME + "/.config/katerc", HOME + "/.config/kate/x", HOME + "/.config/kate/neu", HOME + "/.config/vlc/vlcrc", T + "/wurzel/etc/cups/drucker"])
+                if os.path.lexists(ort) and w_.random() < 0.2 and not ort.endswith("drucker"):
+                    weg_ = {lies(ort)}
+                    os.unlink(ort)
+                else:
+                    weg_ = {lies(ort)} if os.path.exists(ort) else set()
+                    leg(ort, neues())
+                if w_.random() < 0.3 and os.path.isdir(HOME + "/.config/kate"):
+                    with contextlib.suppress(OSError):
+                        weg_ |= attribute(HOME + "/.config")
+                        os.setxattr(HOME + "/.config/kate", "user.marke", neues().encode())
+                if soll:
+                    soll["genau"] = False      # mitten in einem offenen Vorgang bearbeitet: Dann zählt nur, dass nichts verloren geht
+                vorher -= weg_
+            elif tat == "holen":
+                pfade = w_.choice([(".config/katerc", ".config/kate"), (".config/kate",), (".config/vlc",), (".config/katerc", ".config/vlc")])
+                z.reste_weg(ICH)      # wie verwalten.sh
+                tat = f"holen {pfade} {holen(ein_plan(pfade, system=w_.choice([(), ('drucker',)])), {k: f'archiv {folge} {k} {len(geschichte)}' for k in DAMALS})}"[:60]
+            elif tat in ("wechseln", "loeschen") and z.register():
+                s = w_.choice(z.register())
+                vor = {x for e in z.eintraege(s) for x in texte_(f"{HOME}/.local/state/sicherung/ablage/{e['id']}", f"{z.ABLAGE}/system/{e['id']}") | attribute(f"{HOME}/.local/state/sicherung/ablage/{e['id']}")}
+                f = z.wechseln if tat == "wechseln" else z.entfernen
+                aus, rc = still(f, str(s["nr"]), "")
+                if rc == 4:
+                    aus, rc = still(f, str(s["nr"]), aus.split("\n")[0])
+                if tat == "loeschen" and rc == 0:
+                    vorher -= vor      # Das hat der Benutzer bestätigt
+                tat += f" {s['nr']} {str(rc)[:20]}"
+            elif tat == "original":      # Ein noch laufendes Programm ändert ein Original, über einen zweiten Namen oder eine offene Datei
+                da = [os.path.join(o, n) for s in z.register() for e in s["wechsel"] for o, _, d in os.walk(f"{HOME}/.local/state/sicherung/ablage/{e['id']}/tausch") for n in d]
+                if da and not steht("wartet"):
+                    ort = w_.choice(sorted(da))
+                    with open(ort, "a", encoding="utf-8") as g:
+                        g.write(" " + neues())
+                    with contextlib.suppress(OSError):
+                        os.setxattr(os.path.dirname(ort), "user.marke", neues().encode())
+                    vorher = alles()
+            elif tat in ("nochmal", "verwerfen"):
+                tat += f" {str(still(getattr(z, tat))[1])[:20]}"
+            elif tat in ("reparieren", "kopie"):
+                tat += f" {str(still(z.reparieren, 'kopie' if tat == 'kopie' else '')[1])[:20]}"
+            elif tat == "start":
+                neu_starten(fehler_waehlen())
+                continue
+            pruefe(tat, vorher)
+        # Ohne weitere Störung kommt am Ende alles in Ordnung, auch nach mehreren gescheiterten Reparaturversuchen ineinander
+        for _ in range(12):
+            if steht("wartet"):
+                neu_starten(("nichts", ""))
+            elif steht("reparatur"):
+                vorher = alles()
+                womit = w_.choice(["", "kopie"])
+                gleich(f"Folge {folge}: {' > '.join(geschichte)}: Reparatur lässt sich vormerken", still(z.reparieren, womit)[1], 0)
+                pruefe(f"reparieren {womit}", vorher)
+            else:
+                break
+        gleich(f"Folge {folge}: {' > '.join(geschichte)}: am Ende ist alles in Ordnung", (steht("wartet"), steht("reparatur"), steht("unfertig")), (False, False, False))
+    gleich("Alle Ausgänge kamen vor", {"eingespielt", "zurueck", "gescheitert", "reparatur", "repariert"} - wege.keys(), set())
+
+
+def texte_(*orte_):
+    return {t for o in orte_ for p, t in bild(o).items() if not p.endswith((".json", "CACHEDIR.TAG", "getauscht"))}
+
+
 if TEIL in ("ablauf", "alles"):
     ablauf()
+if TEIL in ("garantien", "alles"):
+    garantien(*map(int, (sys.argv[2:] + ["0/1"])[0].split("/")))
 if TEIL in ("strom", "alles"):
     strom()
-if TEIL in ("ablauf", "strom", "alles"):
+if TEIL in ("ablauf", "strom", "garantien", "alles"):
     os.chdir("/")
     shutil.rmtree(T)
     os.chown, shutil.which, z.pwd.getpwnam = echt["chown"], echt["which"], echt["getpwnam"]
-if TEIL in ("ablauf", "strom"):
-    print(f"alles in Ordnung, {zahl} Unterbrechungen")
+if TEIL in ("ablauf", "strom", "garantien"):
+    print(f"alles in Ordnung, {zahl} {'Vorgänge geprüft' if TEIL == 'garantien' else 'Unterbrechungen'}")
     sys.exit()
 
 # --- Was im Stand fehlt -------------------------------------------------------------------------------

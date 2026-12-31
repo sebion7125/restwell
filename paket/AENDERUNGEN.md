@@ -11,7 +11,7 @@ Genau das sagt Restwell auch, bevor du sie benutzt.
 - Neu: Schreibt ein anderes Programm genau während des Austauschs in deine Einstellungen, merkt Restwell das und stellt alles wieder so her, wie
   es vorher war. Es versucht es sofort noch einmal. Klappt auch das nicht, kannst du es unter „Zurückholen“ noch einmal versuchen oder verwerfen
 - Neu: Geht beim Austausch etwas so schief, dass Restwell es nicht selbst in Ordnung bringt, steht unter „Zurückholen“ der Knopf „Reparieren“.
-  Bis dahin löscht Restwell keine alten Sicherungsstände, und deine Daten bleiben in der Ablage erhalten
+  Bis dahin löscht Restwell keine alten Sicherungsstände, deine Daten bleiben in der Ablage erhalten, und anderes lässt sich nicht zurückdrehen
 - Neu: Vor dem Löschen aus der Ablage nennt Restwell Dateien, die es vielleicht nur noch dort gibt
 - Neu: Entfernst du Restwell samt Einstellungen, bleibt die Ablage trotzdem liegen, und Restwell sagt dir, wo sie ist
 - Neu: Fehlen Dateien in der Sicherung, etwa weil du sie ausgeschlossen hast, fragt Restwell vorher: genau wie gesichert, auf dem heutigen

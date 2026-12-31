@@ -28,7 +28,7 @@ INNEN="$LAUFZEIT/h"                       # das Archiv der internen Platte, wo a
 RCLONE_ORT=/var/lib/sicherung/rclone      # Arbeitskopie des rclone-Zugangs, nur für den Dienst
 EXTERN_ORT="$LAUFZEIT/extern"
 ALARM="$ANZEIGE/alarm"
-ZURUECK_OFFEN=/etc/sicherung-ablage/reparatur      # liegt da, solange ein Austausch von Einstellungen repariert werden muss (zurueckdrehen.py)
+ZURUECK_ABLAGE=/etc/sicherung-ablage
 KOEDER_SUMMEN="$STATUS_DIR/koeder.sha256"
 AUFFAELLIG="$LIB/auffaellig.py"
 export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
@@ -213,8 +213,8 @@ hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
 
 loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweifel bleibt alles stehen.
   if [ -e "$ALARM" ]; then log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 1; fi
-  if [ -e "$ZURUECK_OFFEN" ]; then
-    hinweis "$(txt '⚠️ Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Bis dahin werden keine alten Stände gelöscht. In Restwell unter „Zurückholen“ auf „Reparieren“ klicken')"
+  if zurueck_offen; then
+    hinweis "$(txt '⚠️ Ein Austausch von Einstellungen wurde nicht richtig fertig. Bis das behoben ist, werden keine alten Stände gelöscht. Starte den Rechner neu. Hilft das nicht, klicke in Restwell unter „Zurückholen“ auf „Reparieren“')"
     return 1
   fi
   if [ -e "$(schaden_marke)" ]; then
@@ -284,7 +284,7 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   # Vielleicht sind Einstellungen nur halb ausgetauscht. Der Grund steht gleich beim Anlegen im Stand, denn in der Cloud wird keiner nachträglich verändert
-  if [ -e "$ZURUECK_OFFEN" ] && [[ "$name" =~ ^(home|cloud|system)$ ]]; then halb=1; tag+=(--tag zurueckdrehen-unfertig); fi
+  if zurueck_offen && [[ "$name" =~ ^(home|cloud|system)$ ]]; then halb=1; tag+=(--tag zurueckdrehen-unfertig); fi
   log "$(txt 'Sichere %s ...' "$name")"
   phase "$(txt 'Sichere %s' "$name")"
   while :; do
@@ -311,7 +311,7 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   case $rc in
     0) if [ -n "${TAG:-}" ]; then :
       elif [ -n "$halb" ]; then
-        HINWEISE+=("$(txt '%s: Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Der neue Stand gilt deshalb als unvollständig' "$name")")
+        HINWEISE+=("$(txt '%s: Ein Austausch von Einstellungen wurde nicht richtig fertig. Der neue Stand gilt deshalb als unvollständig' "$name")")
         UNVOLL+=" $name "; unvollstaendig "$name"
       elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
       else bestaetigen "$name"; fi ;;
@@ -327,6 +327,10 @@ listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur
   { mkdir -p "$o" && python3 -I "$LIB/zurueckdrehen.py" listen-merken "$AUSSCHLUSS" "$TMP/container" > "$o/neu" && mv "$o/neu" "$o/$NEU_STAND" \
     && find "$o" -type f -mtime +1100 -delete; } 2>/dev/null \
     || log "$(txt '%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach.' "$1")"
+}
+
+zurueck_offen() {   # Ist ein Austausch von Einstellungen begonnen und nicht abgeschlossen, oder muss er repariert werden? Beide Dateien schreibt zurueckdrehen.py
+  [ -e "$ZURUECK_ABLAGE/unfertig" ] || [ -e "$ZURUECK_ABLAGE/reparatur" ]
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
