@@ -81,8 +81,12 @@ Test version 33, interim state. After two reviews, turning back settings was reb
 - Afterwards a review without prior knowledge found eight more errors, two of them in ordinary backups (missing containers, system part mixed after an
   interruption). A targeted run on Fedora 44 passed 136 checks with one error: the file group was lost when turning settings back from the archive
 - A second independent review found more errors: cleanup deleted snapshots of other computers, drives inside the home folder were missing without notice, the
-  backup made before undoing was replaced. Two more reviews of these fixes found eleven more gaps, a third one three more, among them “Backed up” without comparing with the archive. **All these
-  fixes and the one for the file group have so far only been checked in simulation, with real restic 0.18.1 and partly 0.16.4, but not in any VM**
+  backup made before undoing was replaced. Three more reviews of these fixes found 14 more
+  gaps, among them “Backed up” without comparing with the archive
+- The state with all these fixes (`56a8434` in the public repository) ran completely on all six systems, 207 to 209 checks each without errors. Included for the first time: the file
+  group as it was back then, a real drive inside the home folder, and “Back up first” through the real helper and service, including the comparison with the archive
+- Of these fixes, only simulated, with real restic 0.18.1 and partly 0.16.4: snapshots of several computers in one archive, changes through mapped memory (mmap), hard abort during
+  the comparison, several runs at once, too little space on the system drive, “Back up first” to the cloud or an external drive
 - Before that, four more reviews and three versions of a new test found 24 more errors in exceptional cases: several and failed repairs, power cut while
   finishing, programs keeping files open for a long time, aborted swaps from test version 31, damaged copies. All runs passed with the state after the
   first of these reviews on Fedora 44 and Ubuntu 26.04
