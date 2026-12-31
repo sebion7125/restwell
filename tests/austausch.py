@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -331,6 +332,78 @@ def dazwischen():
                     f.weg()
 
 
+def erste_kopie():
+    """Ein Programm ändert das Original über eine offene Datei. Was die erste geschützte Kopie enthielt, bleibt, auch wenn beim zweiten Versuch an jeder
+    Stelle der Strom ausfällt oder das Schreiben scheitert"""
+    def fall():
+        f, offen = Fall(), []
+
+        def programm(n, was):
+            if (n, was) == ("home", "tauschen") and not offen:
+                offen.append(open(os.path.join(f.basis["home"], ".config/a/x"), "r+", encoding="utf-8"))      # noqa: SIM115
+            if (n, was) == ("home", "vergleichen") and offen and not offen[0].closed:
+                with offen[0] as g:
+                    g.write("A HEUTE")
+                geschrieben.append(1)
+        f.vor_ruf, geschrieben = programm, []
+        return f, geschrieben
+    f, _ = fall()
+    n = bei(0, lambda k, name: None)
+    gleich("Beim zweiten Mal gelingt es", f.laufen()["ergebnis"], a.GELUNGEN)
+    zahl_ = n()
+    ruhe()
+    f.weg()
+    for wie in "strom", "voll":
+        for k in anteil(range(1, zahl_ + 1)):
+            f, geschrieben = fall()
+
+            def stoeren(rest, name, wie=wie):
+                if rest == 0:
+                    if wie == "strom":
+                        raise Strom
+                    raise OSError(errno.ENOSPC, "voll")
+            bei(k, stoeren)
+            try:
+                p = f.laufen()
+            except (Strom, OSError):
+                p = None
+            ruhe()
+            if p is None:
+                f.laufen()
+            jetzt = texte(*f.ort.values(), *f.basis.values())
+            gleich(f"{wie} an Stelle {k}: beide Fassungen sind noch da", ("a heute" in jetzt, not geschrieben or "A HEUTE" in jetzt), (True, True))
+            f.weg()
+
+
+def einhaengen():
+    """Mitten im Kopieren wird kurz etwas anderes eingehängt, gleich groß und gleich alt. Hängt wirklich ein, braucht deshalb root in einem eigenen Bereich:
+    unshare -rm python3 tests/austausch.py einhaengen"""
+    for was in ".config/a/x", ".config/a/tief", ".config/a":
+        f, kopieren = Fall(), d.Kopierer.kopieren
+        ziel, anderes = os.path.join(f.basis["home"], was), os.path.join(f.o, "anderes")
+        (shutil.copytree if os.path.isdir(ziel) else shutil.copy2)(ziel, anderes)
+        for o in [anderes] if os.path.isfile(anderes) else [os.path.join(x, n) for x, _, y in os.walk(anderes) for n in y]:
+            s = os.stat(o)
+            with open(o, "r+b") as g:
+                g.write(b"#" * s.st_size)
+            echt["utime"](o, ns=(s.st_atime_ns, s.st_mtime_ns))
+
+        def dabei(self, von, nach, ziel=ziel, anderes=anderes):
+            subprocess.run(["mount", "--bind", anderes, ziel], check=True)
+            try:
+                kopieren(self, von, nach)
+            finally:
+                subprocess.run(["umount", ziel], check=True)
+        d.Kopierer.kopieren = dabei
+        try:
+            p = f.laufen()
+        finally:
+            d.Kopierer.kopieren = kopieren
+        gleich(f"{was} kurz eingehängt: abgelehnt", (p["zustand"], p["ergebnis"], "eingehängt" in p["grund"]), (a.FERTIG, a.ABGELEHNT, True))
+        f.ist_vorher("Kurz eingehängt")
+        f.weg()
+
+
 def einzelnes():
     # Seit dem Vormerken geändert, gelöscht, dazugekommen: Es zählt der Zustand beim Neustart
     f = Fall()
@@ -501,13 +574,23 @@ def einzelnes():
             for n in da:
                 if not os.path.islink(os.path.join(o, n)):
                     os.chmod(os.path.join(o, n), os.stat(os.path.join(o, n)).st_mode & 0o7777)
+        return type("P", (), {"returncode": rc, "stderr": ""})
+    rc, selinux = 0, a.SELINUX
     a.shutil.which, a.subprocess.run = lambda *_, **__: "restorecon", kennzeichnen
     try:
-        inhalt = a.Teil(f.ort["home"]).abschliessen()["inhalt"][".config/a"]
+        aus = a.Teil(f.ort["home"]).abschliessen()
+        inhalt = aus["inhalt"][".config/a"]
     finally:
         a.shutil.which, a.subprocess.run = alt
     jetzt = d.verzeichnis(os.path.join(f.basis["home"], ".config/a"))
     gleich("Nur die Änderung des Programms fällt auf", [k for k in jetzt if d.kennzeichen(jetzt[k]) != d.kennzeichen(inhalt.get(k))], ["x"])
+    a.shutil.which, a.subprocess.run = lambda *_, **__: "restorecon", kennzeichnen
+    try:
+        for rc, a.SELINUX, soll in (0, "/", False), (1, "/", True), (1, "/gibt/es/nicht", False):
+            gleich(f"Kennzeichen von SELinux, Rückgabewert {rc}", a.Teil(f.ort["home"]).abschliessen()["kennzeichen"], soll)
+    finally:
+        a.shutil.which, a.subprocess.run = alt
+        a.SELINUX = selinux
     f.weg()
 
     # Ist die geschützte Kopie noch genau die geschriebene?
@@ -521,6 +604,66 @@ def einzelnes():
         sys.exit("Fehlende Datei in der geschützten Kopie nicht bemerkt")
     except a.Problem:
         pass
+    f.weg()
+
+    # Dasselbe Kennzeichen, aber anderer Inhalt, zum Beispiel von einer defekten Platte
+    f = Fall()
+    f.laufen()
+    t = a.Teil(f.ort["home"])
+    with open(os.path.join(f.ort["home"], "sicher/.config/a/x"), "r+", encoding="utf-8") as g:
+        g.write("X")
+    d.schreiben(t.in_("kopie.json"), t._kopie())
+    try:
+        t.sicher_pruefen()
+        sys.exit("Falscher Inhalt in der geschützten Kopie nicht bemerkt")
+    except a.Problem:
+        pass
+    f.weg()
+
+    # Eine Kopie, die gleich groß, aber falsch ist, wird nie zur geschützten
+    f, inhalt_ = Fall(), d.Kopierer._inhalt
+    nur = os.stat(os.path.join(f.basis["home"], ".config/a/x")).st_ino
+
+    def falsch(self, q, z, groesse):
+        inhalt_(self, q, z, groesse)
+        if os.fstat(q).st_ino == nur:
+            os.pwrite(z, b"#", groesse - 1)
+    d.Kopierer._inhalt = falsch
+    try:
+        p = f.laufen()
+    finally:
+        d.Kopierer._inhalt = inhalt_
+    gleich("Falsche Kopie: abgelehnt", (p["zustand"], p["ergebnis"]), (a.FERTIG, a.ABGELEHNT))
+    f.ist_vorher("Falsche Kopie")
+    f.weg()
+
+    # Dateien einer weiteren Gruppe behalten sie, in der Kopie und danach
+    weitere = [g for g in os.getgroups() if g != os.getgid() and g != 65534]
+    if weitere:
+        f = Fall()
+        os.chown(os.path.join(f.basis["home"], ".config/a/x"), -1, weitere[0])
+        os.chmod(os.path.join(f.basis["home"], ".config/a/x"), 0o640)
+        gleich("Mit weiterer Gruppe", f.laufen()["ergebnis"], a.GELUNGEN)
+        s = os.stat(os.path.join(f.ort["home"], "sicher/.config/a/x"))
+        gleich("Gruppe in der geschützten Kopie", (s.st_gid, s.st_mode & 0o777), (weitere[0], 0o640))
+        f.weg()
+    f, chown = Fall(), os.fchown      # und wenn das nicht geht, wird abgelehnt statt still geändert
+    fremd = os.stat(os.path.join(f.basis["home"], ".config/a/x")).st_ino
+    fstat = os.fstat
+
+    def anders(fd):
+        s = fstat(fd)
+        return os.stat_result([*s[:5], s.st_gid + 1, *s[6:]], {k: getattr(s, k) for k in ("st_atime_ns", "st_mtime_ns", "st_ctime_ns")}) if s.st_ino == fremd else s
+
+    def verboten(*_):
+        raise PermissionError(errno.EPERM, "")
+    os.fchown, os.fstat = verboten, anders
+    try:
+        p = f.laufen()
+    finally:
+        os.fchown, os.fstat = chown, fstat
+    gleich("Fremde Gruppe: abgelehnt", (p["ergebnis"], "Gruppe" in p["grund"]), (a.ABGELEHNT, True))
+    f.ist_vorher("Fremde Gruppe")
     f.weg()
 
     # Ablehnen, ohne etwas zu ändern
@@ -620,6 +763,8 @@ def einzelnes():
         gleich(f"Dienst schreibt {mal}-mal: Ergebnis und Versuche", (p["zustand"], p["ergebnis"], n_[0]), (a.FERTIG, soll, 2))
         if soll == a.GELUNGEN:
             gleich("Zweiter Versuch: geschützte Kopie", f.ablage("sicher")[".config/brc"][0], "b heute Dienst 1")
+            gleich("Die Kopie des ersten Versuchs ist auch noch da", f.ablage("vorige")["1/.config/brc"][0], "b heute")
+            gleich("und wird vor dem Löschen genannt", [w for w in a.Teil(f.ort["home"]).einmalig() if w[1] == "vorher"], [[".config/brc", "vorher"]])
         else:
             gleich("Zweiter Versuch gescheitert: der Stand des Dienstes gilt", f.aktiv()["home"][".config/brc"][0], "b heute Dienst 1 Dienst 2")
         gleich("Weiteres Starten ändert nichts", f.laufen()["ergebnis"], soll)
@@ -643,7 +788,7 @@ def einzelnes():
 
 
 try:
-    for teil in {"abbrueche": [abbrueche], "dazwischen": [dazwischen], "einzelnes": [einzelnes]}.get((sys.argv[1:] + [""])[0], [einzelnes, dazwischen, abbrueche]):
+    for teil in {"abbrueche": [abbrueche], "dazwischen": [dazwischen], "erste_kopie": [erste_kopie], "einzelnes": [einzelnes], "einhaengen": [einhaengen]}.get((sys.argv[1:] + [""])[0], [erste_kopie, einzelnes, dazwischen, abbrueche]):
         teil()
 finally:
     shutil.rmtree(WURZEL, ignore_errors=True)

@@ -34,6 +34,17 @@ ein Programm mit älteren Einstellungen zurechtkommt, lässt sich nie ganz siche
   konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück
 - Wichtig, behoben: Ist ein Einstellungsordner nur eine Verknüpfung auf einen anderen Ordner, zum Beispiel auf deine Dokumente, konnte das
   Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab
+- Wichtig, behoben: Stand ein VeraCrypt-Container oder eine zusätzliche Datei auf deiner Liste, war aber gerade nicht da, zum Beispiel weil das Laufwerk
+  fehlte, merktest du davon nichts. Beim Aufräumen konnte später die letzte Sicherung davon gelöscht werden. Jetzt sagt Restwell es dir, und die
+  früheren Sicherungen bleiben. Hast du die Datei absichtlich gelöscht, nimm sie aus der Liste
+- Wichtig, behoben: Ging der Rechner genau in dem Augenblick aus, in dem Restwell die Systemeinstellungen und Programmlisten für die Sicherung bereitlegte,
+  konnten alte und neue gemischt in die Sicherung kommen. Jetzt gilt immer ganz das Alte oder ganz das Neue
+- Neu: Restwell liest nach dem Kopieren deiner jetzigen Einstellungen in die Ablage jede Datei noch einmal nach. Stimmt eine nicht überein, wird nichts
+  zurückgedreht
+- Neu: Ändert ein Programm während des Austauschs etwas und klappt es erst beim zweiten Versuch, bleibt auch der Zustand von vor dem ersten in der
+  Ablage. Holst du den Eintrag heraus, liegt er im Ordner „Vor einem früheren Versuch“
+- Neu: Sind WLAN-, VPN- und Druckereinstellungen aus der gewählten Zeit nur unvollständig gesichert, nimmt Restwell die nächsten vollständigen. Gibt es
+  keine, fragt es dich vorher
 - Behoben: War der gewählte Sicherungsstand unvollständig, sagte Restwell das nicht. Jetzt warnt es davor
 - Behoben: Suchte das System bei der Installation von Restwell gerade selbst nach Updates, wie oft kurz nach dem Hochfahren, brach die
   Installation unter Ubuntu und Debian mit schwer verständlichen Meldungen ab. Jetzt wartet Restwell bis zu 10 Minuten und sagt, worauf

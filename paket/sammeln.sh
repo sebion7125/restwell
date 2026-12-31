@@ -5,8 +5,9 @@
 # Aufruf: sammeln.sh BENUTZER
 set -uo pipefail
 export LC_ALL=C.UTF-8
+HIER="$(dirname "$(readlink -f "$0")")"
 # shellcheck source=texte.sh
-source "$(dirname "$(readlink -f "$0")")/texte.sh"
+source "$HIER/texte.sh"
 W="${WURZEL:-}"            # nur für Tests
 WER="${1:?Benutzername fehlt}"
 HEIM="$(getent passwd "$WER" | cut -d: -f6)"
@@ -14,6 +15,8 @@ HEIM="$(getent passwd "$WER" | cut -d: -f6)"
 [ "$(id -u)" -eq 0 ] || { sag 'Bitte als root starten.' >&2; exit 1; }
 A="$W/var/lib/sicherung-system"
 ZIEL="$A/fertig"
+# Nur ohne RENAME_EXCHANGE (siehe unten): Der Rechner ging genau zwischen den beiden Umbenennungen aus
+if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || exit 1; fi
 mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
 T="$(mktemp -d "$A/lauf.XXXXXX")"
 PAUSIERT=()
@@ -32,6 +35,12 @@ schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1
 hat() { command -v "$1" >/dev/null 2>&1; }
 # Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.
 abfrage_kaputt() { sag 'Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorige Systemteil bleibt.' "$1" >&2; exit 1; }
+austausch_offen() {   # Sind Einstellungen gerade vielleicht nur halb ausgetauscht? Wie zurueck_offen in dienst.sh
+  local f
+  for f in sicherung-ablage/unfertig sicherung-ablage/reparatur sicherung-ablage/unklar sicherung/zurueck-stand.json; do if [ -e "${W:-}/etc/$f" ]; then return 0; fi; done
+  return 1
+}
+HALB=""; if austausch_offen; then HALB=1; fi      # vor dem Einsammeln und noch einmal danach
 vorige_liste() {   # vorige_liste DATEI PROGRAMM: Nebensache, dafür fällt nicht der ganze Systemteil aus
   sag 'Hinweis: %s antwortet nicht, die Liste vom vorigen Mal bleibt.' "$2"
   tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null || rm -f "${L:?}/$1"
@@ -46,7 +55,7 @@ id -u "$WER" > "$L/uid"
 id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
 uname -n > "$L/rechnername"
 # Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
-python3 -I "$(dirname "$(readlink -f "$0")")/benutzer.py" liste 2>/dev/null | awk -F'\t' '($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"
+python3 -I "$HIER/benutzer.py" liste 2>/dev/null | awk -F'\t' '($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
 if hat apt-mark; then
@@ -168,20 +177,32 @@ if hat docker && docker info >/dev/null 2>&1; then
 fi
 
 # --- Ablage (nur root und der Sicherungsdienst können sie lesen) -------------
-# Erst alles fertigstellen, dann in einem Zug austauschen. Eine Sicherung, die den Systemteil gerade liest, hält
-# so lange die Sperre, sonst fände sie neue und alte Dateien gemischt vor.
+# Erst alles fertigstellen, und zwar in einem eigenen Ordner, dann den ganzen Ordner in einem Schritt austauschen. Es gilt also immer das vollständige Alte oder das
+# vollständige Neue, auch wenn der Rechner mittendrin ausgeht. Zu jeder Sammlung gehören ihr Zeitpunkt (stand) und, ob sie vollständig ist (unvollstaendig).
+# Eine Sicherung, die den Systemteil gerade liest, hält so lange die Sperre.
 schritt 5 "$(txt 'zusammenstellen und ablegen')"
 tar --create --file "$T/listen.tar" -C "$L" --sort=name . || exit 1
 tar --create --file "$T/deb.tar" -C "$P" --sort=name . || exit 1
-date '+%F %T' > "$T/stand"
-neu=()
-for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do   # unveränderte Dateien nicht anfassen
-  if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then neu+=("$T/$f"); fi
+NEU="$A/neu"; rm -rf "${NEU:?}"; mkdir "$NEU" || exit 1
+for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverändertes nicht neu schreiben, es bekommt nur einen zweiten Namen
+  if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
+  elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
+if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi
+date '+%F %T' > "$NEU/stand" || exit 1
+sync -f "$NEU" || exit 1
 exec 7>> "$A/sperre"
 if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
   sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; exit 0
 fi
-mv "${neu[@]}" "$ZIEL/" || exit 1
+if ! python3 -I -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import dateien
+dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$HIER" "$NEU" "$ZIEL" 2>/dev/null; then
+  # Das Dateisystem kann nicht tauschen. Dann fehlt der Systemteil einen Augenblick lang, gemischt ist er nie
+  rm -rf "${A:?}/alt"; mv -T "$ZIEL" "$A/alt" || exit 1
+  mv -T "$NEU" "$ZIEL" || { mv -T "$A/alt" "$ZIEL"; exit 1; }
+fi
 exec 7>&-
+rm -rf "${NEU:?}" "${A:?}/alt"      # die vorige Sammlung
 sag 'System gesammelt: %s in %s' "$(du -sh "$ZIEL" | cut -f1)" "$ZIEL"

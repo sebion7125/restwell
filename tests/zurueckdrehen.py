@@ -93,10 +93,10 @@ def paket(ort, was):
                 if o not in ordner:
                     ordner.add(o)
                     x = tarfile.TarInfo(ort + o)
-                    x.type, x.mode = tarfile.DIRTYPE, 0o755
+                    x.type, x.mode, x.gid = tarfile.DIRTYPE, 0o755, os.getgid()
                     t.addfile(x)
             x = tarfile.TarInfo(ort + p)
-            x.size, x.mode = len(w), 0o644
+            x.size, x.mode, x.gid = len(w), 0o644, os.getgid()
             t.addfile(x, io.BytesIO(w.encode()))
     return b.getvalue()
 
@@ -110,7 +110,7 @@ def neu_anfangen(heute=None):
     T = tempfile.mkdtemp()
     HOME = T + "/heim"
     os.environ["HOME"] = HOME
-    z.ABLAGE, z.FRUEHER, z.SYSTEM_BASIS = T + "/ablage", T + "/frueher", T + "/wurzel/"
+    z.ABLAGE, z.FRUEHER, z.SYSTEM_BASIS, z.SYSTEM_HALB = T + "/ablage", T + "/frueher", T + "/wurzel/", T + "/system-halb"
     os.makedirs(z.ABLAGE)
     for p, w in (heute or HEUTE).items():
         leg(f"{HOME}/{p}", w)
@@ -1046,6 +1046,7 @@ class Welt:
             self.gut("Reparatur ist wirklich offen", self.steht("reparatur"))
             if op["was"] in ("neu", "wechsel"):
                 self.kaputt = op
+                self.ziele.pop(op["id"], None)      # Beim vorigen Versuch lag es in der Ablage, jetzt ist es vielleicht aktiv. Nach der Reparatur zählt es wieder
             if op["was"] in ("neu", "wechsel", "ersatz") and (z.dateien.lesen(z.datei("reparatur")) or {}).get("id") == op["id"]:
                 self.kopie[op["id"]] = davor
         # Schrieb jemand währenddessen, steht in der Kopie seine Fassung oder die davor. Von hier an zählt, was wirklich darin liegt
@@ -1417,4 +1418,10 @@ S = [{"id": i, "time": f"2026-12-{t}+01:00", "hostname": h, "tags": [g]} for i, 
     ("h1", "10T05:00:00.123456789", "a", "home"), ("s1", "10T05:01:00", "a", "system"), ("s2", "10T05:00:30", "b", "system"), ("s3", "12T05:01:00", "a", "system"), ("h2", "14T05:00:00", "a", "home"),
     ("h0", "01T05:00:00", "a", "home"))]
 gleich("Systemteil", [z.systemstand(S, i) for i in ("h1", "h2", "h0")], ["s1", "s3", ""])
+# Vollständige gehen vor, in der Cloud zählt der Vermerk. Gibt es nur einen unvollständigen, fragt Restwell eigens nach
+for marke, bestaetigt, halb_ in (["unvollstaendig", "zurueckdrehen-unfertig"], False, True), (["unbestaetigt"], False, True), (["unbestaetigt"], True, False):
+    alt_ = {"id": "s0", "time": "2026-12-10T04:59:00+01:00", "hostname": "a", "tags": ["system"]}
+    neu_ = {"id": "s1", "time": "2026-12-10T05:01:00+01:00", "hostname": "a", "tags": ["system", *marke]}
+    rest_ = [S[0]] + ([{"id": "v", "time": "2026-12-10T05:02:00+01:00", "hostname": "a", "tags": ["vollstaendig-s1"]}] if bestaetigt else [])
+    gleich(f"Systemteil {marke}, bestätigt {bestaetigt}", (z.systemstand([alt_, neu_, *rest_], "h1"), z.systemstand([neu_, *rest_], "h1"), z.system_halb([neu_, *rest_], "s1")), ("s0" if halb_ else "s1", "s1", halb_))
 print(f"alles in Ordnung, {zahl} Abbrüche und Fehler")

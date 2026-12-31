@@ -1511,10 +1511,10 @@ class Zurueckdrehen(Dialog):
     """Auswählen, welche Einstellungen auf den Stand von damals zurückgehen, holen und für den nächsten Neustart vormerken."""
     BREITE = 720
 
-    def __init__(self, eltern, gruppen, stand, sysstand, ziel, halb=False, damals=(), listen=None):
+    def __init__(self, eltern, gruppen, stand, sysstand, ziel, halb=False, damals=(), listen=None, system_halb=False):
         super().__init__(eltern)
         self.setWindowTitle(txt("Einstellungen zurückdrehen"))
-        self.damals, self.listen, self.halb = set(damals), listen, halb
+        self.damals, self.listen, self.halb, self.system_halb = set(damals), listen, halb, system_halb
         self.ziel, self.stand, self.sysstand = ziel, stand["id"], sysstand
         self.zeit = zurueckdrehen.zeitpunkt(stand).astimezone().strftime("%d.%m.%Y %H:%M")
         v = QVBoxLayout(self)
@@ -1602,6 +1602,14 @@ class Zurueckdrehen(Dialog):
         return (k.wahl, [a for a, _ in ab["fragen"] if not a.startswith("/")] if k.wahl == "behalten" else []) if k.wahl else None
 
     def holen(self):
+        if self.gewaehlt()[1] and self.system_halb:
+            k = Liste(self, txt("Bitte vorher ansehen"))
+            k.absatz(zurueckdrehen.HALB_SYSTEM)
+            k.knopf(txt("Abbrechen"), "", vorgabe=True)
+            k.knopf(txt("Trotzdem weiter"), "los")
+            k.exec()
+            if not k.wahl:
+                return
         wie = self.modus()
         if not wie:
             return
@@ -1830,7 +1838,7 @@ class Zurueckholen(QWidget):
             if not teile or not gruppen and not sysstand:
                 QMessageBox.information(self, txt("Einstellungen zurückdrehen"), fehler.strip()[-500:] or txt("In diesem Stand sind keine Einstellungen enthalten."))
                 return
-            Zurueckdrehen(self, gruppen, s, sysstand, self.offen, zurueckdrehen.unvollstaendig(s, self.staende), [k for k, _ in damals], listen).exec()
+            Zurueckdrehen(self, gruppen, s, sysstand, self.offen, zurueckdrehen.unvollstaendig(s, self.staende), [k for k, _ in damals], listen, zurueckdrehen.system_halb(self.staende, sysstand)).exec()
             self.lage_zeigen()
         self.halter.fragen(list(orte[0]), gelesen)
 

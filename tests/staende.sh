@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -154,6 +154,19 @@ soll "Liste nicht lesbar: unterbrechen statt bestätigen" "$([ -e "$T/unterbroch
 soll "einzelne Stände nicht lesbar: sichern, aber unvollständig" "$(cat "$T/einzeln")" "cloud 1"
 mkdir "$T/c2"; echo "$T/c1" > "$T/cloud"; HINWEISE=(); LUECKE=""; cloud_luecken
 soll "Ordner erst nach dem Lesen der Auswahl wieder da: zählt als fehlend" "$(grep -c "$T/c2" <<< "${HINWEISE[*]}")" 1
+
+# Container und Ausnahmen: Fehlt etwas, das früher dabei war, verdrängt der neue Stand den alten auch beim Aufräumen nicht
+neu cont; TMP="$T"; ZIELNAME=platte; I_NAME=platte; SYSTEMTEIL="$T/keiner"; : > "$T/trotzdem-sichern.txt"; : > "$T/ausnahmen"; head -c 3000 /dev/urandom > "$T/v1"; head -c 3000 /dev/urandom > "$T/v2"; cp "$T/v2" "$T/v2.original"
+alles_da() { grep -v '^#' "$T/container.txt" | while read -r z; do if [ -e "$z" ]; then echo "$z"; fi; done > "$T/container"; }
+sichere() { HINWEISE=(); LUECKE=""; UNVOLL=""; FEHLER=(); sleep 1.1; alles_da; sonderfaelle; }
+printf '# x\n%s\n%s\n%s\n' "$T/v1" "$T/v2" "$T/nie" > "$T/container.txt"
+sichere; soll "Container: nie dagewesen, nur ein Hinweis" "$(grep -c 'Nicht gesichert' <<< "${HINWEISE[*]}") $UNVOLL" "1 "
+ALTER_STAND="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+mv "$T/v2" "$T/v2.weg"; for i in 1 2 3; do sichere; soll "Container fehlt, Lauf $i" "$(grep -c 'war früher aber dabei' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "; done
+command restic forget --group-by host,tags --keep-last 1 --prune >/dev/null 2>&1
+command restic restore "$ALTER_STAND" --target "$T/geholt" >/dev/null 2>&1; soll "nach dem Aufräumen ist der fehlende Container noch da" "$(cmp "$T/geholt$T/v2" "$T/v2.original" && echo gleich)" gleich
+mv "$T/v1" "$T/v1.weg"; sichere; soll "alle fehlen: kein neuer Stand, aber gemeldet" "$(grep -c 'war früher aber dabei' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "
+mv "$T/v1.weg" "$T/v1"; sed -i '/v2$/d;/nie$/d' "$T/container.txt"; sichere; soll "absichtlich gelöscht und aus der Liste genommen: wieder vollständig" "${#HINWEISE[@]} $UNVOLL" "0 "
 
 elif [ "$1" = stumm ] || [ "$1" = merkdatei ]; then
 # restic endet auch dann mit 0, wenn es Stände nicht lesen oder Tags nicht ändern konnte, und sagt es nur als Text
@@ -426,12 +439,43 @@ soll "unbekannte Kennung wird abgelehnt" "$( (waehle zzzz) 2>/dev/null || echo n
 
 elif [ "$1" = systemteil ]; then
 # Systemteil: Solange eine Sicherung liest, wird nichts ausgetauscht
-A="$T/sys"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"
+source <(sed -n '/^austausch_offen()/,/^}/p' "$PAKET/sammeln.sh"); W="$T/wurzel"
+HIER="$PAKET"; A="$T/sys"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"
 tausch() { ( L="$T/sys/lauf/listen"; P="$T/sys/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"
   SPERRE_WARTEN=1; source <(sed -n '/^# Erst alles fertigstellen/,/^exec 7>&-/p' "$PAKET/sammeln.sh") ) >/dev/null; }
 tausch eins; soll "erster Systemteil liegt bereit" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6< "$A/sperre"; flock -s 6; tausch zwei; soll "während des Lesens bleibt alles beim alten" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6<&-; tausch zwei; soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
+# Der Rechner geht nach jedem einzelnen Befehl aus, mit und ohne Tausch in einem Schritt: Es gilt immer ganz das Alte oder ganz das Neue, mit eigenem Vermerk
+mkdir -p "$W/etc/sicherung-ablage"
+teil() { sed -n '/^# Erst alles fertigstellen/,/^rm -rf "${NEU:?}" "/p' "$PAKET/sammeln.sh"; }
+gemischt=0; laeufe=0
+for ohne in "" ja; do for k in {1..200}; do
+  A="$T/s$ohne$k"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"; rm -f "$W/etc/sicherung-ablage/reparatur"
+  if [ "$k" = 1 ]; then teil > "$T/teil.sh"; fi
+  lauf() { ( L="$A/lauf/listen"; P="$A/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"; echo "$1" > "$T/docker-volumes.tar"; HALB=""
+    if [ -n "$ohne" ]; then python3() { return 1; }; fi
+    # Auch ein einzelnes mv oder cp mit mehreren Dateien kann mittendrin enden
+    einzeln() { local was="$1" opt=() z; shift; while [[ "$1" == -* ]]; do opt+=("$1"); shift; done; for z in "${@:1:$#-1}"; do command "$was" "${opt[@]}" "$z" "${*: -1}" || return; done; }
+    mv() { einzeln mv "$@"; }; cp() { einzeln cp "$@"; }
+    n=0; stopp="$2"; if [ -n "$2" ]; then set -T; trap 'n=$((n + 1)); if [ "$n" -gt "$stopp" ]; then trap - DEBUG; exit 9; fi' DEBUG; fi
+    source "$OLDTEIL" ) >/dev/null 2>&1; }
+  OLDTEIL="$T/teil.sh"; lauf eins ""; echo 1 > "$W/etc/sicherung-ablage/reparatur"; lauf zwei "$k"; rc=$?
+  if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL"; fi      # wie am Anfang von sammeln.sh
+  ist="$(cat "$ZIEL/dateien.tar" "$ZIEL/docker-volumes.tar" 2>&1 | tr '\n' ' ')$(tar xOf "$ZIEL/listen.tar" ./x) $([ -e "$ZIEL/unvollstaendig" ] && echo halb) $([ -s "$ZIEL/stand" ] && echo stand)"
+  case "$ist" in "eins eins eins  stand"|"zwei zwei zwei halb stand") ;; *) gemischt=$((gemischt + 1)); echo "Stelle $k: $ist" ;; esac
+  laeufe=$((laeufe + 1)); if [ "$rc" = 0 ]; then break; fi
+done; [ "$rc" = 0 ] || { echo "FEHLER: kam nie bis zum Ende"; exit 1; }; soll "am Ende gilt das Neue, unvollständig, weil eine Reparatur offen ist" "$ist" "zwei zwei zwei halb stand"; done
+soll "nach jedem Befehl abgebrochen ($([ "$laeufe" -gt 40 ] && echo über 40) Stellen): nie gemischt" "$gemischt" 0
+# Beim Einsammeln war eine Reparatur offen, beim Sichern nicht mehr: trotzdem unvollständig. Danach neu eingesammelt: vollständig
+rm -f "$W/etc/sicherung-ablage/reparatur"; neu st; KONF_DIR="$T"; TMP="$T"; ZIELNAME=platte; SYSTEMTEIL="$ZIEL"; SYSTEMSPERRE="$A/sperre"; ZURUECK_ABLAGE="$W/etc/sicherung-ablage"; ZURUECK_FRUEHER="$W/nichts"
+: > "$T/container.txt"; : > "$T/trotzdem-sichern.txt"; : > "$T/container"; : > "$T/ausnahmen"; UNVOLL=""; HINWEISE=(); LUECKE=""
+marken() { command restic snapshots --json --latest 1 --tag system | python3 -c 'import json,sys; print(*sorted(json.load(sys.stdin)[-1]["tags"]))'; }
+sonderfaelle; soll "eingesammelt während der Reparatur, gesichert danach" "$(marken) $UNVOLL" "system unvollstaendig zurueckdrehen-unfertig  system "
+OLDTEIL="$T/teil.sh"; ohne=""; lauf drei ""; UNVOLL=""; sleep 1.1; sonderfaelle; soll "neu eingesammelt: vollständig" "$(command restic snapshots --json | python3 -c 'import json,sys; print(*sorted(max(json.load(sys.stdin), key=lambda s: s["time"])["tags"]))') $UNVOLL" "system "
+zahl() { command restic snapshots --json --tag system | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
+vor="$(zahl)"; exec 6>> "$A/sperre"; flock 6; SPERRE_WARTEN=1; HINWEISE=(); sonderfaelle; exec 6>&-
+soll "Sperre nicht bekommen: nichts sichern, sondern sagen" "$(($(zahl) - vor)) $UNVOLL ${#HINWEISE[@]}" "0  system  1"
 # Paketabfrage schlägt fehl oder liefert nichts: Skript hört auf, jede Paketverwaltung für sich
 abfragen() { ( L="$T/l"; rm -rf "$L"; mkdir -p "$L"; art="$1"; wie="$2"; set -o pipefail; sag() { :; }
   hat() { [ "$1" = "$art" ]; }

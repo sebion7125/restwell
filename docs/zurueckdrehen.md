@@ -29,7 +29,13 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 | `sicher/` | unabhängige Kopie des Zustands vor dem Wechsel | maßgeblich für Rückgängig und Herausholen. Bis zum Beginn des Austauschs vorläufig, danach unveränderlich. Wird nur kopiert, nie verschoben |
 | `tausch/` | vor dem Austausch das Ziel, danach das Original | die jeweils andere Seite. Maßgeblich für die Rückabwicklung |
 | `zusatz/` | was weder Ziel noch Original ist | zum Beispiel währenddessen Entstandenes. Löscht nur der Benutzer |
-| Verzeichnisse | Angaben zu jeder Datei in `sicher/` und im Ziel | Grundlage jedes Vergleichs |
+| `vorige/` | geschützte Kopien früherer Versuche, nach denen schon getauscht wurde | Seitdem kann das Original geändert sein, dann gibt es den Zustand davor nur hier. Löscht nur der Benutzer |
+| Verzeichnisse | Angaben zu jeder Datei in `sicher/` und im Ziel, dazu die Prüfsumme jeder Datei in `sicher/` | Grundlage jedes Vergleichs |
+
+**Was als geschützte Kopie gilt:** Nach dem Kopieren liest Restwell Original und Kopie jeder Datei noch einmal ganz und vergleicht sie. Jede Datei muss
+beim Öffnen aus derselben Einhängung kommen, und Inode, Rechte, Besitzer, Gruppe, Zeiten und Attribute müssen stimmen. Sonst wird abgelehnt. Vor jeder
+Verwendung wird die Kopie wieder gegen ihre Prüfsummen gelesen. Unverändertes aus einer früheren, so geprüften Kopie wird übernommen.
+Der Home-Teil läuft mit den Rechten und Gruppen des Benutzers. Gehört eine Datei zu einer Gruppe, in der er nicht ist, wird abgelehnt.
 
 Zwischen `sicher/`, `tausch/` und den aktiven Dateien gibt es keine Hardlinks. Einzige Ausnahme ist die spätere Wiederverbindung in Abschnitt 5. Verbindungen
 innerhalb der Auswahl bleiben in jeder Kopie erhalten, gruppiert nach Gerät und Inode. Lücken in Dateien (sparse) bleiben Lücken. Kopien ohne
@@ -56,7 +62,7 @@ A ist der heutige Zustand, B der gewünschte.
   sie mit `RENAME_NOREPLACE` die Seite. Überschrieben wird nie. Ob das Dateisystem beides kann, zeigt ein Versuch beim Vormerken in der Ablage.
 - **Schritt 5:** Weicht das Original schon jetzt von `sicher/` ab, hat ein Dienst dazwischen geschrieben. Dann geht alles zurück, und Restwell
   nennt die Datei. Danach versucht Restwell es **genau einmal sofort noch einmal**, im selben Start und innerhalb derselben Zeitgrenze, mit neuer
-  geschützter Kopie. Hat jemand das Ziel schon verändert, entfällt das. Klappt es wieder nicht, bleibt alles wie vorher, und nach der Anmeldung gibt es „Noch einmal
+  geschützter Kopie. Die des ersten Versuchs bleibt in `vorige/`. Hat jemand das Ziel schon verändert, entfällt das. Klappt es wieder nicht, bleibt alles wie vorher, und nach der Anmeldung gibt es „Noch einmal
   versuchen“ und „Verwerfen“. Von selbst geschieht beim nächsten Neustart nichts, denn bis dahin hat der Benutzer weitergearbeitet. Nur ein durch
   Stromausfall unterbrochener Austausch wird dann von selbst fortgesetzt.
 - **Zeitpunkt:** Der Austausch läuft vor der Anmeldung. Das schließt schreibende Dienste nicht aus, und Restwell hält keine fremden an. Es bemerkt aber,
@@ -105,6 +111,11 @@ die Reparatur für erledigt erklären noch Originale oder ältere Sicherungsstä
   Austausch dazwischen ab, bittet Restwell um einen Neustart.
 - Solange die Reparatur oder der Neustart aussteht, löscht Restwell in keinem Archiv alte Stände (`loeschen_erlaubt`). Der letzte reguläre Stand kann also auch durch sein
   Alter nicht verschwinden.
+- **Der Systemteil** wird zu einer anderen Zeit eingesammelt als gesichert. Deshalb trägt jede Sammlung ihren eigenen Zeitpunkt und den Vermerk
+  `unvollstaendig`, wenn beim Einsammeln etwas offen war. Er zählt beim Sichern, auch wenn die Reparatur inzwischen gelang. Danach wird neu
+  eingesammelt. Eine Sammlung wird immer als ganzer Ordner in einem Schritt ausgetauscht (`sammeln.sh`).
+- Beim Zurückdrehen gehen vollständige Systemteile vor. Gibt es nur einen unvollständigen, fragt Restwell eigens danach.
+- Lässt sich der Zugriffsschutz von SELinux nach dem Austausch nicht überall setzen, bleibt der Austausch gültig, aber die Anzeige sagt es.
 
 ## 4. Reihenfolge
 Zwei Ebenen: Jeder **Wechsel** bekommt eine fortlaufende, dauerhaft gespeicherte Nummer. Ein **Schritt** ist ein Zurückdrehen. Rückgängig und Wiederanwenden

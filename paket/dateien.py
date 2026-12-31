@@ -23,6 +23,10 @@ class Problem(Exception):
     pass
 
 
+class Kopierfehler(Problem):
+    """Die Kopie gleicht dem Original nicht. Vielleicht wurde es währenddessen geändert"""
+
+
 # --- Öffnen und prüfen --------------------------------------------------------------------------------
 def ordner_oeffnen(pfad, anlegen=False):
     """Pfade beginnen mit / oder im Arbeitsverzeichnis, mit fd:N/ in einem schon geöffneten Ordner, den root diesem Prozess mitgegeben hat"""
@@ -156,12 +160,22 @@ def _alles(ab, n, rel, oben, streng):
             os.close(fd)
 
 
+def summe(fd, zeit=lambda: None):
+    """Prüfsumme des ganzen Inhalts einer geöffneten Datei. zeit(): wird zwischendurch gerufen und darf abbrechen"""
+    h, ab = hashlib.sha256(), 0
+    while teil := os.pread(fd, 1 << 20, ab):
+        h.update(teil)
+        ab += len(teil)
+        zeit()
+    return h.hexdigest()
+
+
 def pruefsumme(ab, n):
-    h, fd = hashlib.sha256(), os.open(n, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=ab)
-    with open(fd, "rb") as f:
-        while teil := f.read(1 << 20):
-            h.update(teil)
-        return h.hexdigest(), {k: w.hex() for k, w in xattrs(fd).items()}
+    fd = os.open(n, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=ab)
+    try:
+        return summe(fd), {k: w.hex() for k, w in xattrs(fd).items()}
+    finally:
+        os.close(fd)
 
 
 def verzeichnis(pfad, streng=None):
@@ -228,13 +242,26 @@ def gleich(a, n, b, m):
 # --- Kopieren -----------------------------------------------------------------------------------------
 class Kopierer:
     """Unabhängige Kopien. Namen derselben Datei bleiben unter sich verbunden, nach außen ist nichts verbunden. frist: time.monotonic(), ab wann
-    abgebrochen wird. schon: {Quelle: fertige Kopie von früher}, wird ohne neues Lesen übernommen"""
-    def __init__(self, frist=None, schon=None):
-        self.frist, self.schon, self.namen = frist, schon or {}, {}
+    abgebrochen wird. schon: {Quelle: (fertige Kopie von früher, ihre Prüfsumme)}, wird ohne neues Lesen übernommen. streng: Einhängung wie von
+    einhaengung(), aus der alles kommen muss, sonst die des Ordners über der Quelle. Geprüft wird jede Datei nach dem Öffnen. Danach kann ihr niemand mehr
+    etwas anderes unterschieben. egal: Lässt sich eine Gruppe nicht übernehmen, geht es trotzdem weiter.
+    summen: {Kopie: Prüfsumme}, inodes: {Kopie: Inode der Quelle, die wirklich gelesen wurde}"""
+    def __init__(self, frist=None, schon=None, streng=None, egal=False):
+        self.frist, self.schon, self.namen, self.streng, self.egal = frist, schon or {}, {}, streng, egal
+        self.summen, self.inodes = {}, {}
 
     def kopieren(self, von, nach):
         with darueber(von) as (a, n), darueber(nach, anlegen=True) as (b, m):
+            self.hier = (self.streng or einhaengung(a))[:2]
             self._einer(a, n, b, m, von, nach)
+
+    def _gruppe(self, s, setzen, von):
+        """root setzt Besitzer und Gruppe, der Benutzer nur eine Gruppe, zu der er gehört"""
+        try:
+            setzen(s.st_uid if os.geteuid() == 0 else -1, s.st_gid)
+        except PermissionError as x:
+            if not self.egal:
+                raise Problem(txt("{0} gehört zu einer Gruppe, in der du nicht bist. Restwell könnte das nicht genau so wiederherstellen und dreht deshalb nichts zurück. Ändern kannst du das im Terminal mit: sudo chgrp -h $(id -g) '{0}'").format(von)) from x
 
     def _zeit(self):
         if self.frist and time.monotonic() > self.frist:
@@ -245,23 +272,26 @@ class Kopierer:
         s = os.stat(n, dir_fd=a, follow_symlinks=False)
         if stat.S_ISLNK(s.st_mode):
             os.symlink(os.readlink(n, dir_fd=a), m, dir_fd=b)
-            if os.geteuid() == 0:
-                os.chown(m, s.st_uid, s.st_gid, dir_fd=b, follow_symlinks=False)
+            if os.geteuid() == 0 or os.stat(m, dir_fd=b, follow_symlinks=False).st_gid != s.st_gid:
+                self._gruppe(s, lambda u, g: os.chown(m, u, g, dir_fd=b, follow_symlinks=False), von)
             os.utime(m, ns=(s.st_atime_ns, s.st_mtime_ns), dir_fd=b, follow_symlinks=False)
             return
         ordner = stat.S_ISDIR(s.st_mode)
         if not ordner and not stat.S_ISREG(s.st_mode):
             return
         if not ordner:
-            fertig = self.namen.get((s.st_dev, s.st_ino)) or self.schon.get(von)
+            fertig = self.namen.get((s.st_dev, s.st_ino))
+            fertig, wert = (fertig, self.summen[fertig]) if fertig else self.schon.get(von, ("", ""))
             if fertig:
                 with darueber(fertig) as (c, k):
                     os.link(k, m, src_dir_fd=c, dst_dir_fd=b, follow_symlinks=False)
-                self.namen[s.st_dev, s.st_ino] = nach
+                self.namen[s.st_dev, s.st_ino], self.summen[nach], self.inodes[nach] = nach, wert, s.st_ino
                 return
         q, z = os.open(n, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if ordner else 0), dir_fd=a), -1
         try:
             s = os.fstat(q)      # ab hier zählt, was wirklich geöffnet ist
+            if einhaengung(q)[:2] != self.hier:
+                raise Problem(txt("{0} ist ein eingehängtes Laufwerk oder ein Ordner von einer anderen Stelle. Restwell lässt so etwas unberührt und dreht deshalb nichts zurück. Hänge es aus und versuche es noch einmal.").format(von))
             if ordner:
                 os.mkdir(m, 0o700, dir_fd=b)
                 z = os.open(m, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=b)
@@ -269,13 +299,16 @@ class Kopierer:
                     with contextlib.suppress(FileNotFoundError):      # gerade verschwunden, das fällt beim Vergleich danach auf
                         self._einer(q, k, z, k, unter(von, k), unter(nach, k))
             elif stat.S_ISREG(s.st_mode):
-                z = os.open(m, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=b)
+                z = os.open(m, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=b)
                 self._inhalt(q, z, s.st_size)
-                self.namen[s.st_dev, s.st_ino] = nach
+                wert = summe(q, self._zeit)      # Beide Seiten noch einmal ganz lesen: Dass das Schreiben keinen Fehler meldete, genügt nicht
+                if wert != summe(z, self._zeit):
+                    raise Kopierfehler(txt("{0} ließ sich nicht richtig kopieren. Es wurde nichts ausgetauscht.").format(von))
+                self.namen[s.st_dev, s.st_ino], self.summen[nach], self.inodes[nach] = nach, wert, s.st_ino
             else:
                 return
-            if os.geteuid() == 0:      # Rechte und Zeiten erst, wenn der Inhalt drin ist
-                os.fchown(z, s.st_uid, s.st_gid)
+            if os.geteuid() == 0 or os.fstat(z).st_gid != s.st_gid:      # Rechte und Zeiten erst, wenn der Inhalt drin ist
+                self._gruppe(s, lambda u, g: os.fchown(z, u, g), von)
             alt = xattrs(z)      # ein Ordner kann Rechte an neue Dateien vererben
             wie = xattrs(q)
             for k in alt.keys() - wie.keys():

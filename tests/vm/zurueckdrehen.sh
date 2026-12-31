@@ -20,9 +20,10 @@ stand() { als 'cat .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox
 kennung() { python3 -c "import json; print(json.load(open('/etc/sicherung-ablage/schritte.json'))['liste'][${1:--1}]['nr'])"; }
 case "$1" in
   vor) als 'mkdir -p .config/kate .mozilla/firefox/p Dokumente; for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo damals > $f; done; rm -f .config/kwinrulesrc'
+    usermod -aG audio test; chgrp audio "$H/.config/kate/x"; chmod 640 "$H/.config/kate/x"
     mkdir -p $NM; chmod 700 $NM; echo damals-netz > $NM/heim.nmconnection; chmod 600 $NM/heim.nmconnection
     systemctl start sicherung-system; systemctl start sicherung-taeglich; systemctl show -p Result --value sicherung-taeglich
-    als 'for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo heute > $f; done; echo heute > .config/kwinrulesrc; echo heute > .config/kate/dazu'; echo heute-netz > $NM/heim.nmconnection ;;
+    als 'for f in .config/kwinrc .config/katerc .config/kate/x .mozilla/firefox/p/places.sqlite Dokumente/dreh; do echo heute > $f; done; echo heute > .config/kwinrulesrc; echo heute > .config/kate/dazu'; chgrp test "$H/.config/kate/x" 2>/dev/null || chgrp "$(id -g test)" "$H/.config/kate/x"; chmod 600 "$H/.config/kate/x"; echo heute-netz > $NM/heim.nmconnection ;;
   holen) # holen [exakt|behalten]
     $V zurueckdrehen-liste "$ziel" < /dev/null | cat > /root/staende.json || exit 1
     read -r id sys < <(python3 - "$LIB" <<'P'
@@ -53,6 +54,8 @@ P
     $V zurueckdrehen-holen "$ziel" < /root/plan.json ;;
   benutzen) als 'echo spaeter > .config/kate/x; echo spaeter > .config/kate/spaeter; rm .config/katerc; echo spaeter >> .mozilla/firefox/p/places.sqlite'; if [ "${2:-}" = netz ]; then echo spaeter-netz > $NM/heim.nmconnection; fi ;;
   geaendert) als "python3 -I -c 'import sys; sys.path.insert(0, \"$LIB\"); import zurueckdrehen as z; e = z.register()[-1]; print(z.aenderungen(e))'" ;;
+  gruppe) stat -c '%G %a' "$H/.config/kate/x" ;;
+  kurz) unshare -m python3 "$H/paket/restwell-main/tests/austausch.py" einhaengen ;;      # hängt mitten im Kopieren wirklich etwas ein
   hardlink) als 'echo vorhin > .config/katerc; ln -f .config/katerc Dokumente/zweiter-name' ;;
   hartlesen) als 'cat .config/katerc Dokumente/zweiter-name' | paste -sd ' ' ;;
   hartaendern) als 'echo "woanders geändert" > Dokumente/zweiter-name' ;;
@@ -137,6 +140,7 @@ Q
 esac
 I
 DAMALS="damals damals damals damals heute ls: "; HEUTE="heute heute heute heute heute .config/kwinrulesrc"
+soll "Laufwerk nur kurz während des Kopierens eingehängt: abgelehnt" "$(t kurz)" "alles in Ordnung"
 soll "Sicherung" "$(t vor)" success
 a="$(t holen)"; echo "$a" | head -n 4; soll "geholt und vorgemerkt" "$a" "Bereit. Ausgetauscht wird beim nächsten Neustart"; soll "Neueres erkannt, keine Rückfrage" "$a" "Listen da fragen [] weg ['.config/kate/dazu', '.config/kwinrulesrc']"
 soll "noch nichts geändert" "$(t stand)" "$HEUTE"; soll "zweimal vormerken geht nicht" "$(t nochmal)" "schon etwas vorgemerkt"
@@ -144,12 +148,13 @@ soll "verwerfen" "$(t verwerfen; t lage)" "Marke weg"; soll "Verworfenes ist weg
 neustart
 a="$(t stand)"; soll "ausgetauscht, Dokumente nicht" "$a" "$DAMALS"; soll "Systemteil" "$a" damals-netz; soll "Programmordner genau wie damals" "$(t drin | tail -n 1 | tr -d '\n')." ": x."
 soll "Meldung" "$(t lage)" "Zurückgedreht: KDE Plasma"; soll "Reihenfolge" "$(t reihe)" "vor der Anmeldung"; a="$(t rechte)"; soll "Rechte" "$a" "root 600 700 0"; soll "Kennzeichen" "$a" verified
+soll "Kennzeichen ohne Fehler gesetzt" "$([[ "$(t lage)" == *Zugriffsschutz* ]] && echo Warnung || echo gut)" gut; soll "weitere Gruppe und Rechte wie damals" "$(t gruppe)" "audio 640"
 a="$(t geschuetzt)"; soll "Ablage gehört dem System" "$a" "root 700"; soll "der Benutzer kommt nicht hinein" "$a" "/ablage'"; soll "und kann nichts löschen" "$(t reste | paste -sd ' ')" "1 1"
 soll "Ablage nicht im Archiv, auch nicht der Systemteil" "$(t sichern | paste -sd " ")" "0 1 0";  soll "noch nichts geändert seitdem" "$(t geaendert)" "[]"
 t benutzen netz; a="$(t geaendert)"; soll "Änderungen seitdem werden genannt" "$a" "('.config/kate/spaeter', 'neu'), ('.config/kate/x', 'geändert'), ('.config/katerc', 'gelöscht')"; soll "auch in Firefox" "$a" "('.mozilla/firefox/p/places.sqlite', 'geändert')"
 a="$(t weg)"; soll "Änderung am WLAN wird zuerst genannt" "$a" "heim.nmconnection"; soll "ohne Bestätigung nichts vorgemerkt" "$(t lage)" "Marke weg"
 soll "rückgängig vormerken" "$(t weg -1 bestaetigt)" "Vorgemerkt."; neustart
-a="$(t stand)"; soll "rückgängig, auch Gelöschtes" "$a" "$HEUTE"; soll "Systemteil rückgängig" "$a" heute-netz; soll "Meldung rückgängig" "$(t lage)" "Rückgängig gemacht"; soll "auch das Neuere ist wieder da" "$(t drin)" "dazu x"
+a="$(t stand)"; soll "rückgängig, auch Gelöschtes" "$a" "$HEUTE"; soll "Systemteil rückgängig" "$a" heute-netz; soll "Meldung rückgängig" "$(t lage)" "Rückgängig gemacht"; soll "auch das Neuere ist wieder da" "$(t drin)" "dazu x"; soll "Rechte wie vorher" "$(t gruppe)" " 600"
 soll "die Änderungen liegen in der Ablage" "$(t heraus)" "spaeter spaeter test"
 soll "Wieder anwenden vormerken" "$(t weg)" "Vorgemerkt."; neustart; a="$(t stand)"; soll "wieder angewendet, samt Änderungen" "$a" "spaeter-netz"; soll "auch im Programmordner" "$(t drin)" "spaeter x"
 soll "wieder rückgängig" "$(t weg)" "Vorgemerkt."; neustart; soll "wie vorher" "$(t stand)" "$HEUTE"

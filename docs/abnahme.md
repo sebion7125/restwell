@@ -74,9 +74,13 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
   (ext4), Fedora 44 (Btrfs, SELinux) und openSUSE (XFS)
 - Dabei gefunden und behoben: XFS ändert beim Tauschen die Zeit der Ordner, deshalb nahm Restwell dort jeden Austausch zurück. Ubuntu 24.04, Debian und
   Arch liefen mit dem Stand direkt vor dieser Korrektur, ohne Fehler beim Zurückdrehen. Mit der Korrektur selbst wurden sie nicht wiederholt
-- Danach fanden vier weitere Reviews und drei Fassungen eines neuen Tests noch 24 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
+- Der Stand danach (`a6be9cf` im öffentlichen Repo) lief vollständig auf allen sechs Systemen, je 201 bis 203 Prüfpunkte ohne Fehler, samt
+  Warten auf eine wirklich gesperrte Paketverwaltung unter Ubuntu und Debian. Der nächste (`42b5496`) ebenso auf Fedora 44 und Ubuntu 26.04
+- Danach fand ein Review ohne Vorwissen acht weitere Fehler, zwei davon beim gewöhnlichen Sichern (fehlende Container, Systemteil gemischt nach einem
+  Abbruch). **Diese Korrekturen sind bisher nur nachgestellt und gezielt in einer VM geprüft**
+- Vorher fanden vier weitere Reviews und drei Fassungen eines neuen Tests noch 24 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
   Abschließen, Programme mit lange offenen Dateien, abgebrochene Austausche von Testversion 31, beschädigte Kopien. Alle Abläufe liefen mit dem Stand nach
-  dem ersten dieser Reviews auf Fedora 44 und Ubuntu 26.04 ohne Fehler. **Die Korrekturen danach sind bisher nur nachgestellt geprüft**
+  dem ersten dieser Reviews auf Fedora 44 und Ubuntu 26.04 ohne Fehler
 - Ein Lauf in der VM zeigte außerdem: Aktualisiert sich Ubuntu gerade selbst, konnte `wiederherstellen.sh` keine Programme installieren. Jetzt wartet es. In den
   Test-VMs sind diese Updates seitdem abgeschaltet, dafür hält `distribution-zurueck.sh` dort selbst die Sperre
 - Nachgestellt: `tests/zurueckdrehen.py garantien` prüft nach jedem von rund 9500 Vorgängen in 480 zufälligen Abfolgen fünf feste Garantien

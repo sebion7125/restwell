@@ -289,7 +289,9 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   # Vielleicht sind Einstellungen nur halb ausgetauscht. Der Grund steht gleich beim Anlegen im Stand, denn in der Cloud wird keiner nachträglich verändert
-  if zurueck_offen && [[ "$name" =~ ^(home|cloud|system)$ ]]; then halb=1; tag+=(--tag zurueckdrehen-unfertig); fi
+  if { zurueck_offen && [[ "$name" =~ ^(home|cloud|system)$ ]]; } || { [ "$name" = system ] && [ -e "${SYSTEMTEIL:-}/unvollstaendig" ]; }; then      # Beim Systemteil zählt auch, was beim Einsammeln galt
+    halb=1; tag+=(--tag zurueckdrehen-unfertig)
+  fi
   log "$(txt 'Sichere %s ...' "$name")"
   phase "$(txt 'Sichere %s' "$name")"
   while :; do
@@ -603,18 +605,60 @@ quelle_sichern() {   # quelle_sichern NAME: eine eingetragene Quelle ins gewähl
 
 # shellcheck disable=SC2120
 systemteil() {   # /etc, Paketlisten, Docker-Daten usw., gesammelt von sammeln.sh
-  if [ -e "$SYSTEMTEIL/stand" ]; then system_festhalten; sichern system "$@" "$SYSTEMTEIL"; exec 7<&-; fi
+  [ -e "$SYSTEMTEIL/stand" ] || return 0
+  # Unveränderte Dateien bekommen bei jedem Einsammeln nur einen neuen Namen. Ohne --ignore-ctime läse restic sie jedes Mal ganz neu ein
+  if system_festhalten; then sichern system --ignore-ctime "$@" "$SYSTEMTEIL"
+  else
+    HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu')")
+    UNVOLL+=" system "
+  fi
+  exec 7<&-
 }
 
-system_festhalten() {   # Solange gelesen wird, tauscht sammeln.sh nichts aus. Sonst passten die Dateien nicht zusammen.
+system_festhalten() {   # Solange gelesen wird, tauscht sammeln.sh nichts aus. Sonst passten die Dateien nicht zusammen. Rückgabe 1: ging nicht
   { exec 7< "$SYSTEMSPERRE"; } 2>/dev/null || return 0     # noch nie mit einer Fassung gesammelt, die sperrt
-  flock -s -w 300 7 || HINWEISE+=("$(txt 'Der Systemteil wurde während der Sicherung erneuert')")
+  flock -s -w "${SPERRE_WARTEN:-300}" 7
 }
 
 sonderfaelle() {
   systemteil
+  liste_luecken container container.txt
   if [ -s "$TMP/container" ]; then sichern container --force --files-from-verbatim "$TMP/container"; fi
+  liste_luecken ausnahmen trotzdem-sichern.txt
   if [ -s "$TMP/ausnahmen" ]; then sichern ausnahmen --files-from-verbatim "$TMP/ausnahmen"; fi
+}
+
+liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem früheren vollständigen Stand noch dabei war, gilt der neue als unvollständig
+  # und verdrängt den früheren nicht. liste_lesen lässt Fehlendes weg. Wer es absichtlich gelöscht hat, nimmt es aus der Liste
+  local da rc=0 namen WEG
+  fehlende_suchen "$2" "$TMP/$1"
+  [ ${#WEG[@]} -gt 0 ] || return 0
+  namen="$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')"
+  da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
+  if [ "$rc" = 0 ] && ! zuletzt_dabei "$1" alle "${WEG[@]}" <<< "$da"; then
+    hinweis "$(txt 'Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
+  fi
+  LUECKE="$1"
+  if [ ! -s "$TMP/$1" ]; then UNVOLL+=" $1 "; fi      # dann gibt es gar keinen neuen Stand, der das sagen könnte
+  hinweis "$(txt '⚠️ Das fehlt diesmal in der Sicherung, war früher aber dabei: %s. Die früheren Sicherungsstände damit bleiben erhalten. Ist es auf einem Laufwerk, das gerade nicht angeschlossen ist, schließe es an. Gibt es das absichtlich nicht mehr, nimm es aus der Liste %s' "$namen" "$KONF_DIR/$2")"
+}
+
+fehlende_suchen() {   # fehlende_suchen LISTE GELESEN: setzt WEG auf alles aus der Liste, das nicht in GELESEN steht
+  local z
+  WEG=()
+  while IFS= read -r z || [ -n "$z" ]; do
+    if [[ -n "$z" && "$z" != \#* ]] && ! grep -qxF -- "$z" "$2"; then WEG+=("$z"); fi
+  done < "$KONF_DIR/$1"
+}
+
+zuletzt_dabei() {   # zuletzt_dabei TAG letzter|alle PFAD...: War einer davon im letzten oder in irgendeinem vollständigen Stand? Stände als JSON von stdin
+  python3 -Ic 'import json, sys
+tag, welche, *weg = sys.argv[1:]
+alle = json.load(sys.stdin) or []
+gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
+voll = sorted((s for s in alle if tag in (t := s.get("tags") or []) and "unvollstaendig" not in t and ("unbestaetigt" not in t or s["id"] in gut)), key=lambda s: s["time"])
+wege = {p.rstrip("/") for s in (voll if welche == "alle" else voll[-1:]) for p in s["paths"]}
+sys.exit(0 if any(w.rstrip("/") in wege for w in weg) else 1)' "$@"
 }
 
 aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
@@ -1037,28 +1081,21 @@ cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie be
 cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lesen lässt sie weg.
   # Waren sie im letzten vollständigen Stand noch dabei, ist der neue nicht vollständig. Sonst gab es sie dort nie, dann reicht ein Hinweis.
   # Verglichen wird mit der Liste, die restic gleich bekommt. Ein zweiter Blick auf die Platte könnte inzwischen anders ausfallen.
-  local z da rc=0 weg=()
-  while IFS= read -r z || [ -n "$z" ]; do
-    if [[ -n "$z" && "$z" != \#* ]] && ! grep -qxF -- "$z" "$TMP/cloud"; then weg+=("$z"); fi
-  done < "$KONF_DIR/cloud.txt"
-  [ ${#weg[@]} -gt 0 ] || return 0
+  local da rc=0 WEG
+  fehlende_suchen cloud.txt "$TMP/cloud"
+  [ ${#WEG[@]} -gt 0 ] || return 0
   # Ohne diese Liste bliebe offen, ob etwas fehlt. Dann lieber gleich noch einmal versuchen als eine Lücke bestätigen.
   # Fehlen nur einzelne Stände in der Liste, kann das ein Schaden sein, der bleibt: weiter sichern, aber im Zweifel als unvollständig.
   da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
   [ "$rc" != 1 ] || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/staende-fehler")")"
   if [ "$rc" = 2 ]; then
     LUECKE=cloud
-    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner: %s. Ob sie zuletzt noch dabei waren, ist nicht feststellbar, weil sich einzelne Stände nicht lesen lassen. Der neue Stand gilt deshalb als unvollständig' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
-  elif python3 -Ic 'import json, sys
-alle = json.load(sys.stdin) or []
-gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
-voll = [s for s in alle if "cloud" in (t := s.get("tags") or []) and "unvollstaendig" not in t and ("unbestaetigt" not in t or s["id"] in gut)]
-wege = max(voll, key=lambda s: s["time"])["paths"] if voll else []
-sys.exit(0 if any(w.rstrip("/") == p.rstrip("/") for w in sys.argv[1:] for p in wege) else 1)' "${weg[@]}" <<< "$da"; then
+    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner: %s. Ob sie zuletzt noch dabei waren, ist nicht feststellbar, weil sich einzelne Stände nicht lesen lassen. Der neue Stand gilt deshalb als unvollständig' "$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')")"
+  elif zuletzt_dabei cloud letzter "${WEG[@]}" <<< "$da"; then
     LUECKE=cloud
-    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
+    hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl' "$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')")"
   else
-    hinweis "$(txt 'Nicht in der Cloud, weil es diese Ordner nicht gibt: %s. Bitte die Cloud-Auswahl prüfen' "$(printf '%s, ' "${weg[@]}" | sed 's/, $//')")"
+    hinweis "$(txt 'Nicht in der Cloud, weil es diese Ordner nicht gibt: %s. Bitte die Cloud-Auswahl prüfen' "$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')")"
   fi
 }
 

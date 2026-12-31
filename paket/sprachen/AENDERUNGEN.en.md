@@ -36,6 +36,16 @@ certain that a program can handle older settings. Backing up and restoring files
   original file could be missing although Restwell reported success. Now it comes back in every case
 - Important, fixed: If a settings folder is only a link to another folder, for example to your documents, turning settings back could replace
   files there. Now Restwell refuses with an explanation
+- Important, fixed: If a VeraCrypt container or an additional file was on your list but not there at the moment, for example because the drive was missing,
+  you did not notice. Later, the last backup of it could be deleted during cleanup. Now Restwell tells you, and the earlier backups are kept. If you
+  deleted the file on purpose, take it off the list
+- Important, fixed: If the computer went off at the very moment when Restwell was putting the system settings and program lists in place for the backup, old
+  and new ones could end up mixed in the backup. Now it is always entirely the old or entirely the new
+- New: After copying your current settings to the storage area, Restwell reads every file again. If one does not match, nothing is turned back
+- New: If a program changes something during the swap and only the second attempt works, the state from before the first one stays in the storage area too.
+  If you take the entry out, it is in the folder “Before an earlier attempt”
+- New: If the Wi-Fi, VPN and printer settings from the chosen time were only backed up incompletely, Restwell uses the nearest complete ones. If there are
+  none, it asks you first
 - Fixed: If the chosen snapshot was incomplete, Restwell did not say so. Now it warns you
 - Fixed: If the system itself was looking for updates while Restwell was being installed, as it often does shortly after booting, the
   installation on Ubuntu and Debian stopped with messages that were hard to understand. Now Restwell waits up to 10 minutes and says why

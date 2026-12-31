@@ -712,6 +712,14 @@ msgstr "{0} is locked against changes. You can unlock it in the terminal with: s
 msgid "{0} gehört nicht dir, sondern einem anderen Benutzer, oft nach einem Befehl mit sudo. Ändern kannst du das im Terminal mit: sudo chown -h $USER '{0}'"
 msgstr "{0} does not belong to you but to another user, often after a command with sudo. You can change that in the terminal with: sudo chown -h $USER '{0}'"
 
+#: dateien.py
+msgid "{0} gehört zu einer Gruppe, in der du nicht bist. Restwell könnte das nicht genau so wiederherstellen und dreht deshalb nichts zurück. Ändern kannst du das im Terminal mit: sudo chgrp -h $(id -g) '{0}'"
+msgstr "{0} belongs to a group you are not in. Restwell could not restore that exactly and therefore does not turn anything back. You can change this in the terminal with: sudo chgrp -h $(id -g) '{0}'"
+
+#: dateien.py
+msgid "{0} ließ sich nicht richtig kopieren. Es wurde nichts ausgetauscht."
+msgstr "{0} could not be copied correctly. Nothing was swapped."
+
 #: eingabe.py
 msgid "Zum Sichern geweckt, achte auf Eingaben."
 msgstr "Woken up for the backup, watching for input."
@@ -2485,6 +2493,10 @@ msgid "Genau wie gesichert (empfohlen)"
 msgstr "Exactly as backed up (recommended)"
 
 #: oberflaeche.py
+msgid "Trotzdem weiter"
+msgstr "Continue anyway"
+
+#: oberflaeche.py
 msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
 msgstr "Ready. The settings are swapped at the next restart, before you log in."
 
@@ -3709,6 +3721,10 @@ msgid "⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung u
 msgstr "⚠️ This snapshot is incomplete, for example because the backup was interrupted. Some settings may be missing afterwards. Another snapshot is a better choice."
 
 #: zurueckdrehen.py
+msgid "⚠️ Die WLAN-, VPN- und Druckereinstellungen aus dieser Zeit sind nur unvollständig gesichert, zum Beispiel weil gerade ein Austausch von Einstellungen repariert werden musste. Danach können alte und neue gemischt sein. Besser ist es, nur die anderen Einstellungen zurückzudrehen oder einen anderen Stand zu wählen."
+msgstr "⚠️ The Wi-Fi, VPN and printer settings from that time were only backed up incompletely, for example because a swap of settings had to be repaired just then. Afterwards old and new settings may be mixed. It is better to turn back only the other settings or to choose another snapshot."
+
+#: zurueckdrehen.py
 msgid "Danach gelten neue Sicherungen wieder als vollständig, und alte Sicherungsstände werden wieder wie eingestellt gelöscht. Gelöscht wird jetzt nichts."
 msgstr "After that, new backups count as complete again, and old snapshots are deleted again as configured. Nothing is deleted now."
 
@@ -3735,6 +3751,10 @@ msgstr "created during a swap"
 #: zurueckdrehen.py
 msgid "zurückgeholt, aber nicht übernommen"
 msgstr "fetched, but not applied"
+
+#: zurueckdrehen.py
+msgid "von vor einem früheren Versuch"
+msgstr "from before an earlier attempt"
 
 #: zurueckdrehen.py
 msgid "⚠️ ACHTUNG, möglicher Datenverlust: Diese Fassungen gibt es vielleicht nur noch in der Ablage. Hole sie vorher heraus, wenn du sie noch brauchst:"
@@ -4029,16 +4049,16 @@ msgid "Rückgängig machen kannst du es in Restwell unter „Zurückholen“."
 msgstr "You can undo this in Restwell under “Restore”."
 
 #: zurueckdrehen.py
+msgid "Trotzdem weiter?"
+msgstr "Continue anyway?"
+
+#: zurueckdrehen.py
 msgid "Genau wie gesichert (empfohlen): Sie kommen in die Ablage und fehlen dem Programm danach"
 msgstr "Exactly as backed up (recommended): they go to the storage area and the program no longer has them"
 
 #: zurueckdrehen.py
 msgid "Auf dem heutigen Stand behalten: Das Programm bekommt eine Mischung aus Alt und Neu und kann damit Probleme haben"
 msgstr "Keep as they are today: the program gets a mix of old and new and may have problems with it"
-
-#: zurueckdrehen.py
-msgid "Trotzdem weiter?"
-msgstr "Continue anyway?"
 
 #: zurueckdrehen.py
 msgid "Einträge ohne Angabe stammen von einer älteren Fassung, ihre Größe ist nicht mitgezählt."
@@ -4065,6 +4085,10 @@ msgid "Dafür ist nicht genug Platz frei. Gebraucht werden etwa {0}, frei sind {
 msgstr "There is not enough free space for this. About {0} is needed, {1} is free."
 
 #: zurueckdrehen.py
+msgid "Hinweis: {0} Dateien oder Ordner gehörten damals zu einer Gruppe, in der du heute nicht bist. Sie gehören jetzt zu deiner eigenen Gruppe. Die erste ist: {1}"
+msgstr "Note: {0} files or folders belonged to a group back then that you are not in today. They now belong to your own group. The first one is: {1}"
+
+#: zurueckdrehen.py
 msgid "In diesem Stand gibt es {0} nicht. Es wurde nichts geändert."
 msgstr "This snapshot does not contain {0}. Nothing was changed."
 
@@ -4075,6 +4099,10 @@ msgstr "Not everything could be deleted, so the entry stays visible: {0}"
 #: zurueckdrehen.py
 msgid "WLAN-, VPN- und Druckereinstellungen kopiert Restwell nicht in dein Home, weil Passwörter darin stehen können. Ansehen kannst du sie im Terminal mit sudo, sie liegen in: {0}"
 msgstr "Restwell does not copy Wi-Fi, VPN and printer settings to your home folder because they may contain passwords. You can look at them in the terminal with sudo, they are in: {0}"
+
+#: zurueckdrehen.py
+msgid "Vor einem früheren Versuch"
+msgstr "Before an earlier attempt"
 
 #: zurueckdrehen.py
 msgid "Währenddessen entstanden"
@@ -4107,6 +4135,10 @@ msgstr "The scheduled swap came from an older version of Restwell and was discar
 #: zurueckdrehen.py
 msgid "⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen nicht ganz fertig. Vielleicht gelten deshalb teils alte, teils neue. Beide liegen in Restwell unter „Zurückholen“ in der Ablage. Von dort kannst du sie herausholen. Bitte sieh nach und klicke danach auf „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh zurueckdrehen-bestaetigen). Bis dahin gelten neue Sicherungen als unvollständig, und Restwell löscht keine alten Sicherungsstände: {0} (Stand vom {1})"
 msgstr "⚠️ With an older version of Restwell, a swap of settings was not quite completed. Some old and some new settings may therefore be in use. Both are in the storage area in Restwell under “Restore”. You can take them out from there. Please check and then click “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen). Until then, new backups count as incomplete, and Restwell does not delete any old snapshots: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "⚠️ Der Zugriffsschutz deines Systems (SELinux) ließ sich dabei nicht für alle Dateien einstellen. Manche Programme kommen deshalb vielleicht nicht an ihre Einstellungen. Beheben kannst du das im Terminal mit: {0}"
+msgstr "⚠️ The access protection of your system (SELinux) could not be set for all files. Some programs may therefore be unable to read their settings. You can fix this in the terminal with: {0}"
 
 #: zurueckdrehen.py
 msgid "Zustand von vor dem gescheiterten Austausch am {0}"
@@ -4521,8 +4553,16 @@ msgid "%s: %s gibt es nicht"
 msgstr "%s: %s does not exist"
 
 #: dienst.sh
-msgid "Der Systemteil wurde während der Sicherung erneuert"
-msgstr "The system part was renewed during the backup"
+msgid "⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu"
+msgstr "⚠️ The system settings were not backed up this time, because Restwell was just collecting them again and did not finish. The next backup will catch up. If this keeps happening, restart the computer"
+
+#: dienst.sh
+msgid "Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s"
+msgstr "Not backed up because it does not exist: %s. Please check the list %s"
+
+#: dienst.sh
+msgid "⚠️ Das fehlt diesmal in der Sicherung, war früher aber dabei: %s. Die früheren Sicherungsstände damit bleiben erhalten. Ist es auf einem Laufwerk, das gerade nicht angeschlossen ist, schließe es an. Gibt es das absichtlich nicht mehr, nimm es aus der Liste %s"
+msgstr "⚠️ This is missing from the backup this time but was included before: %s. The earlier snapshots containing it are kept. If it is on a drive that is not connected right now, connect it. If you removed it on purpose, take it out of the list %s"
 
 #: dienst.sh
 msgid "Räume alte Sicherungsstände auf"

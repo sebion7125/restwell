@@ -315,6 +315,9 @@ Nur von Hand gehen die Köderdateien (`KOEDER` in `sicherung.conf`).
   Sicherung aushängen, sonst kann der Stand unstimmig sein. Virtuelle Maschinen
   ebenfalls möglichst vorher herunterfahren.
 
+Fehlt etwas aus `trotzdem-sichern.txt` oder `container.txt`, das früher mitgesichert wurde, sagt Restwell das. Der neue Sicherungsstand gilt dann als
+unvollständig, und die früheren bleiben beim Aufräumen erhalten. Hast du die Datei absichtlich gelöscht, nimm sie aus der Liste.
+
 ## Nachsehen (ZIEL: cloud oder Name einer Platte)
 
     sicherung.sh liste   [ZIEL]

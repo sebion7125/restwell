@@ -44,6 +44,7 @@ pruefe "Einstellungen zurückdrehen, Auswahl und Vergleich" python3 tests/zuruec
 pruefe "Zurückdrehen: Reihenfolge der Schritte" python3 tests/schritte.py
 for n in 0 1 2 3; do pruefe "Zurückdrehen, Austausch: Abbruch an jeder Stelle, Teil $((n + 1)) von 4" python3 tests/austausch.py abbrueche "$n/4"; done
 for n in 0 1; do pruefe "Zurückdrehen, Austausch: Programme schreiben dazwischen, Teil $((n + 1)) von 2" python3 tests/austausch.py dazwischen "$n/2"; done
+for n in 0 1 2 3 4; do pruefe "Zurückdrehen, Austausch: Die erste geschützte Kopie bleibt, Teil $((n + 1)) von 5" python3 tests/austausch.py erste_kopie "$n/5"; done
 pruefe "Zurückdrehen, Austausch: Sonderfälle" python3 tests/austausch.py einzelnes
 pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh

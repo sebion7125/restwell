@@ -11,6 +11,7 @@ import contextlib
 import ctypes
 import fcntl
 import fnmatch
+import grp
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 from datetime import datetime
 
@@ -155,6 +157,7 @@ def plan_pruefen(text):
 
 # --- Ablage (root) ------------------------------------------------------------------------------------
 ABLAGE = "/etc/sicherung-ablage"      # Der Ordner selbst ist lesbar, damit die Anzeige ohne Passwort geht. Geheimes liegt in system/ (nur root)
+SYSTEM_HALB = "/var/lib/sicherung-system/fertig/unvollstaendig"      # legt sammeln.sh dazu
 FRUEHER = "/etc/sicherung"      # dort lag bis Testversion 32 der Systemteil
 SYSTEM_BASIS = "/"
 ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}(-\d+)?")
@@ -200,7 +203,7 @@ def rechte_ablegen(benutzer):
     """Ab hier mit den Rechten des Benutzers. Seine anderen Programme kommen trotzdem nicht über /proc an das Arbeitsverzeichnis dieses Prozesses
     in der Ablage: Er war nie mit ihren Rechten und zugleich einsehbar"""
     k = pwd.getpwnam(benutzer)
-    os.setgroups([])
+    os.initgroups(benutzer, k.pw_gid)      # auch seine weiteren Gruppen, sonst verlören Dateien, die einer davon gehören, diese Zugehörigkeit
     os.setresgid(k.pw_gid, k.pw_gid, k.pw_gid)
     os.setresuid(k.pw_uid, k.pw_uid, k.pw_uid)
     if ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0):      # PR_SET_DUMPABLE
@@ -357,7 +360,7 @@ def eintraege(s):
 
 
 def lage_schreiben(lage, w, grund=""):
-    offen_schreiben("lage.json", {"lage": lage, "grund": grund[-500:], "zeit": time.time(), **{k: w.get(k) for k in ("nr", "namen", "stand", "richtung", "gemischt")},
+    offen_schreiben("lage.json", {"lage": lage, "grund": grund[-500:], "zeit": time.time(), **{k: w.get(k) for k in ("nr", "namen", "stand", "richtung", "gemischt", "kennzeichen", "pfade")},
                                   "nochmal": lage == "gescheitert" and os.path.exists(datei("gescheitert"))})
 
 
@@ -394,9 +397,57 @@ def auspacken(text):
     p, heim = plan_pruefen(text), os.path.realpath(os.path.expanduser("~"))
     platz_pruefen(p["groesse"] + menge(os.path.join(heim, x) for x in p["pfade"] + p["weg"]))
     os.mkdir("neu", 0o700)
-    if subprocess.run(["tar", "-x", "-p", "--acls", "--xattrs", "--xattrs-include=user.*", "--no-same-owner", "--delay-directory-restore"], cwd="neu", check=False).returncode:
+    lesen, schreiben = os.pipe()
+    gruppen_ = {}
+    leser = threading.Thread(target=gruppen_lesen, args=(lesen, gruppen_))
+    leser.start()
+    with subprocess.Popen(["tar", "-x", "-p", "--acls", "--xattrs", "--xattrs-include=user.*", "--no-same-owner", "--delay-directory-restore"], cwd="neu", stdin=subprocess.PIPE) as p, \
+            open(schreiben, "wb") as daneben:
+        with contextlib.suppress(BrokenPipeError):      # tar hört auf, sein Rückgabewert sagt es
+            while stueck := sys.stdin.buffer.read(1 << 20):
+                daneben.write(stueck)
+                p.stdin.write(stueck)
+        with contextlib.suppress(BrokenPipeError):
+            p.stdin.close()
+    leser.join()
+    if p.returncode or "" in gruppen_:
         raise Problem(txt("Das Holen aus dem Archiv hat nicht geklappt."))
+    gruppen_setzen(gruppen_)
     print("[]")
+
+
+def gruppen_lesen(fd, aus):
+    """Liest dasselbe tar mit: {Pfad: (Name der Gruppe, Nummer, Rechte)}. Ein Fehler steht unter "". tar selbst könnte die Gruppe nur zusammen mit dem Besitzer
+    übernehmen, und der hat auf einem anderen Rechner vielleicht eine andere Nummer"""
+    with open(fd, "rb") as f:
+        try:
+            with tarfile.open(fileobj=f, mode="r|") as t:
+                for m in t:
+                    t.members = []
+                    if not m.islnk():
+                        aus[os.path.normpath(m.name.strip("/"))] = (m.gname, m.gid, None if m.issym() else m.mode)
+        except (tarfile.TarError, OSError, ValueError):
+            aus[""] = None
+        while f.read(1 << 20):      # sonst bliebe die andere Seite stehen
+            pass
+
+
+def gruppen_setzen(alle):
+    fremd = []
+    for rel, (name, nr, rechte) in alle.items():
+        with contextlib.suppress(KeyError):
+            nr = grp.getgrnam(name).gr_gid
+        if nr == os.getgid():
+            continue
+        if nr not in os.getgroups():
+            fremd.append(rel)
+            continue
+        with dateien.darueber(f"neu/{rel}") as (fd, n):
+            os.chown(n, -1, nr, dir_fd=fd, follow_symlinks=False)
+            if rechte is not None:      # Beim Wechsel der Gruppe nimmt der Kernel manche Rechte weg
+                os.chmod(n, stat.S_IMODE(rechte), dir_fd=fd)
+    if fremd:
+        print(txt("Hinweis: {0} Dateien oder Ordner gehörten damals zu einer Gruppe, in der du heute nicht bist. Sie gehören jetzt zu deiner eigenen Gruppe. Die erste ist: {1}").format(len(fremd), fremd[0]), file=sys.stderr)
 
 
 def system_auspacken(text):
@@ -574,6 +625,7 @@ def bestaetigen(gelesen):
             os.replace(alt, alt + ".uebernommen")
     lage_schreiben("verworfen", dateien.lesen(datei("unklar")))
     weg("unklar")
+    system_auffrischen()
 
 
 ZUERST_BESTAETIGEN = txt("Zuerst musst du bestätigen, dass deine Einstellungen in Ordnung sind: unter „Zurückholen“ mit „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh "
@@ -761,6 +813,14 @@ def start():
             return auftrag(w["benutzer"], art, w["id"], was, angabe, ZEIT + 10 if was == "vorbereiten" else GRENZE)
         austausch.Vorgang(w, ruf, merken, ZEIT).laufen()
     verbuchen(w)
+    system_auffrischen()
+
+
+def system_auffrischen():
+    """Der eingesammelte Systemteil stammt aus der Zeit, als etwas halb ausgetauscht war. Ist das vorbei, gleich neu einsammeln (sammeln.sh)"""
+    if os.path.exists(SYSTEM_HALB) and not any(os.path.exists(datei(n)) for n in ("unfertig", "reparatur", "unklar")):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["systemctl", "start", "--no-block", "sicherung-system.service"], check=False, timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def merken(w):
@@ -928,6 +988,8 @@ def inhalt_zeigen(w):
         ziel = datei(f"inhalt/{w['id']}.json")
         try:
             aus = auftrag(w["benutzer"], art, w["id"], "abschliessen", None, GRENZE)
+            if aus.pop("kennzeichen", False):
+                w["kennzeichen"] = True
             if art == "home":
                 inhalt_schreiben(w["benutzer"], ziel, aus)
             if w.get("quelle"):
@@ -1061,6 +1123,7 @@ def heraus_kopieren(ordner, ziel, tag):
                 paare.append((f"tausch/{p}", os.path.join(hin, wohin[was], ohne_punkte(p))))
         for nr in sorted(os.listdir("zusatz")) if os.path.isdir("zusatz") else []:
             paare += [(f"zusatz/{nr}/{p}", os.path.join(hin, txt("Währenddessen entstanden"), nr, ohne_punkte(p))) for p in pfade if dateien.kennung(f"zusatz/{nr}/{p}")]
+        paare += [(f"vorige/{nr}/{x}", os.path.join(hin, txt("Vor einem früheren Versuch"), nr, ohne_punkte(x))) for nr, x in t.vorige()]
     if ordner == "beide":      # Von Testversion 31, mittendrin stehen geblieben: Was wovon noch aktiv ist, lässt sich nicht sicher sagen
         paare = [(f"{o}/{p}", os.path.join(hin, name, ohne_punkte(p))) for o, name in (("alt", txt("Von vor dem Zurückdrehen")), ("neu", txt("Zurückgedreht")))
                  for p in pfade if dateien.kennung(f"{o}/{p}")]
@@ -1069,7 +1132,7 @@ def heraus_kopieren(ordner, ziel, tag):
     frei = os.statvfs(os.path.expanduser("~"))
     if frei.f_bavail * frei.f_frsize < menge(von for von, _ in paare) * 1.1 + 1e9:
         raise Problem(txt("Im Home ist dafür nicht genug Platz frei."))
-    k = dateien.Kopierer()
+    k = dateien.Kopierer(egal=True)
     for von, nach in paare:
         frei_name, i = nach, 2      # .app und app hießen ohne Punkt gleich
         while os.path.lexists(frei_name):
@@ -1202,6 +1265,10 @@ def lage_text(w):
         text += "\n" + (txt("Du kannst es noch einmal versuchen oder verwerfen.") if w.get("nochmal") else txt("Was währenddessen geändert wurde, liegt in der Ablage. Zurückdrehen kannst du jederzeit neu."))
     if w.get("gemischt") and vor and w["lage"] in ("wartet", "eingespielt"):
         text += "\n" + txt("Wie von dir gewählt, blieben Dateien, die in der Sicherung fehlen, auf dem heutigen Stand. Alt und Neu sind also gemischt.")
+    if w.get("kennzeichen") and w["lage"] in ("eingespielt", "zurueck", "repariert"):
+        orte = [p if p.startswith("/") else "~/" + p for p in w.get("pfade") or []]
+        text += "\n" + txt("⚠️ Der Zugriffsschutz deines Systems (SELinux) ließ sich dabei nicht für alle Dateien einstellen. Manche Programme kommen deshalb vielleicht nicht an ihre "
+                           "Einstellungen. Beheben kannst du das im Terminal mit: {0}").format("sudo restorecon -R " + " ".join(re.sub(r"[^\w/.~+,@%:-]", lambda m: "\\" + m[0], o) for o in orte))
     return text
 
 
@@ -1331,7 +1398,7 @@ def system_hardlinks(text):
 
 
 ART = {"neu": txt("neu"), "geändert": txt("geändert"), "gelöscht": txt("gelöscht"), "unklar": txt("lässt sich nicht feststellen"), "entstanden": txt("bei einem Austausch entstanden"),
-       "verworfen": txt("zurückgeholt, aber nicht übernommen")}
+       "verworfen": txt("zurückgeholt, aber nicht übernommen"), "vorher": txt("von vor einem früheren Versuch")}
 EXPERIMENTELL = txt("⚠️ Das Zurückdrehen ist noch experimentell. Es ist sorgfältig geprüft, trotzdem kann es Fehler geben, zum Beispiel wenn andere Programme gleichzeitig schreiben oder Dateien an "
                     "mehreren Stellen zugleich benutzt werden (Hardlinks).")
 # Gilt dauerhaft, auch wenn es einmal nicht mehr experimentell ist: Ob ein Programm mit älteren Einstellungen zurechtkommt, kann Restwell nicht wissen
@@ -1590,12 +1657,20 @@ def zeitpunkt(s):
 
 
 def systemstand(staende, stand):
-    """Der Systemteil aus demselben Lauf: der erste danach auf demselben Rechner, sonst der letzte davor"""
+    """Der Systemteil aus demselben Lauf: der erste danach auf demselben Rechner, sonst der letzte davor. Vollständige gehen immer vor"""
     s = next(x for x in staende if x["id"] == stand)
     alle = sorted((x for x in staende if "system" in (x.get("tags") or []) and x["hostname"] == s["hostname"]), key=zeitpunkt)
-    danach = [x for x in alle if zeitpunkt(x) >= zeitpunkt(s) and (zeitpunkt(x) - zeitpunkt(s)).total_seconds() < 86400]
-    davor = [x for x in alle if zeitpunkt(x) < zeitpunkt(s)]
-    return danach[0]["id"] if danach else davor[-1]["id"] if davor else ""
+    for auswahl in [x for x in alle if not unvollstaendig(x, staende)], alle:
+        danach = [x for x in auswahl if zeitpunkt(x) >= zeitpunkt(s) and (zeitpunkt(x) - zeitpunkt(s)).total_seconds() < 86400]
+        davor = [x for x in auswahl if zeitpunkt(x) < zeitpunkt(s)]
+        if danach or davor:
+            return danach[0]["id"] if danach else davor[-1]["id"]
+    return ""
+
+
+def system_halb(staende, sysstand):
+    """Ist der gewählte Systemteil unvollständig? Dann entscheidet der Benutzer eigens darüber"""
+    return any(unvollstaendig(x, staende) for x in staende if x["id"] == sysstand)
 
 
 def plan_machen(gewaehlt, system, stand, zeit, sysstand, modus="exakt", behalten=()):
@@ -1604,6 +1679,8 @@ def plan_machen(gewaehlt, system, stand, zeit, sysstand, modus="exakt", behalten
 
 
 HALB = txt("⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand.")
+HALB_SYSTEM = txt("⚠️ Die WLAN-, VPN- und Druckereinstellungen aus dieser Zeit sind nur unvollständig gesichert, zum Beispiel weil gerade ein Austausch von Einstellungen repariert werden musste. "
+                  "Danach können alte und neue gemischt sein. Besser ist es, nur die anderen Einstellungen zurückzudrehen oder einen anderen Stand zu wählen.")
 
 
 def groesse(n):
@@ -1653,6 +1730,10 @@ def fragen(ziel):
     w = zahlen(txt("Was zurückdrehen? Nummern mit Leerzeichen, leer = abbrechen:"), len(g) + len(system))
     if not w:
         sys.exit(txt("Nichts geändert."))
+    if any(i >= len(g) for i in w) and system_halb(alle, sysstand):
+        print("\n" + HALB_SYSTEM)
+        if not ja(txt("Trotzdem weiter?")):
+            sys.exit(txt("Nichts geändert."))
     zeit = zeitpunkt(s).astimezone().strftime("%d.%m.%Y %H:%M")
     wahl = [g[i] for i in w if i < len(g)], [system[i - len(g)] for i in w if i >= len(g)]
     print("\n" + txt("Sehe nach, was sich seitdem geändert hat ..."))

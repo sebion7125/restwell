@@ -2,7 +2,9 @@
 
 Ein Eintrag der Ablage hat je Teil (Home, System) einen Ordner:
   plan.json          {basis, punkte: [{pfad, neu}], behalten}. neu: Das Ziel enthält diesen Pfad
-  sicher/            unabhängige Kopie des Zustands vor dem Wechsel, unveränderlich ab Beginn des Austauschs. Dazu sicher.json, ihr Verzeichnis
+  sicher/            unabhängige Kopie des Zustands vor dem Wechsel, unveränderlich ab Beginn des Austauschs. Dazu sicher.json, das Verzeichnis
+                     des Originals, kopie.json, das der Kopie, und inhalt.json, die Prüfsumme jeder Datei
+  vorige/N/          geschützte Kopien früherer Versuche, bei denen schon getauscht wurde. Seitdem kann das Original geändert sein, dann gibt es das Alte nur hier
   tausch/            vor dem Austausch das Ziel, danach das Original. Dazu ziel.json, das Verzeichnis des Ziels
   aktiv.json         Verzeichnis dessen, was nach dem Austausch aktiv ist. Daran sieht man später, was sich geändert hat
   aussen.json        Dateien des Originals, die außerhalb der Auswahl noch einen Namen hatten (Hardlink)
@@ -19,6 +21,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import time
 
 import dateien as d
@@ -26,6 +29,7 @@ from dateien import Problem
 from sprache import txt
 
 VORBEREITET, LAEUFT, FERTIG, REPARATUR = "vorbereitet", "laeuft", "fertig", "reparatur"
+SELINUX = "/sys/fs/selinux/enforce"      # gibt es nur, wenn SELinux läuft
 GELUNGEN, ZURUECK, ABGELEHNT = "gelungen", "zurueckgenommen", "abgelehnt"
 
 
@@ -165,44 +169,71 @@ class Teil:
     def _sichern(self, frist):
         """sicher/ neu aufbauen. Was sich seit dem letzten Mal nicht geändert hat, wird von dort übernommen statt neu kopiert, aber nur, wenn auch
         die Kopie selbst noch unberührt ist"""
-        alt, kopie = d.lesen(self.in_("sicher.json")) or {}, d.lesen(self.in_("kopie.json"))
-        if alt and (kopie is None or kopie != self._kopie()):
+        alt, kopie, summen = d.lesen(self.in_("sicher.json")) or {}, d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"))
+        if alt and (kopie is None or summen is None or kopie != self._kopie()):
             alt = {}
         for _ in range(3):
             heute = self._pruefen()
             if heute == alt:
                 return
-            schon = {d.unter(self.jetzt(p), x): d.unter(self.in_("sicher", p), x) for p in self.pfade for x, w in heute[p].items() if x and w[0] == "d" and alt.get(p, {}).get(x) == w}
+            schon = {d.unter(self.jetzt(p), x): (d.unter(self.in_("sicher", p), x), summen[p][x])
+                     for p in self.pfade for x, w in heute[p].items() if x and w[0] == "d" and alt.get(p, {}).get(x) == w}
             d.loeschen(self.in_("sicher.neu"))
-            k = d.Kopierer(frist, schon)
-            with contextlib.suppress(FileNotFoundError):      # gerade verschwunden: Der Vergleich danach merkt es
+            k, fehler = d.Kopierer(frist, schon, self.hier()), None
+            try:
                 for p in self.pfade:
                     if heute[p]:
                         k.kopieren(self.jetzt(p), self.in_("sicher.neu", p))
+            except FileNotFoundError:      # gerade verschwunden: Der Vergleich danach merkt es
+                pass
+            except d.Kopierfehler as x:
+                fehler = x
             if self._pruefen() == heute:
+                if fehler:
+                    raise fehler
                 break
         else:
             raise Problem(txt("Die Einstellungen ändern sich gerade laufend. Es wurde nichts ausgetauscht. Beende die betroffenen Programme und versuche es noch einmal."))
+        # Ist alles angekommen, und stammt es von genau den Dateien, die in heute stehen? Den Inhalt selbst hat der Kopierer auf beiden Seiten nachgelesen
+        summen = {}
+        for p in self.pfade:
+            da, summen[p] = d.verzeichnis(self.in_("sicher.neu", p)), {}
+            gut = {x: [*w[:5], *w[7:]] for x, w in da.items()} == {x: [*w[:5], *w[7:]] for x, w in heute[p].items()}
+            for x, w in da.items() if gut else ():
+                if w[0] == "d":
+                    nach = d.unter(self.in_("sicher.neu", p), x)
+                    summen[p][x] = k.summen.get(nach)
+                    gut = gut and summen[p][x] and k.inodes[nach] == heute[p][x][5]
+            if not gut:
+                raise Problem(txt("{0} ließ sich nicht vollständig kopieren. Es wurde nichts ausgetauscht.").format(self.jetzt(p)))
         # Bricht es ab hier ab, fehlt das Verzeichnis, und es wird alles neu kopiert. Aktiv ist ja noch alles
         with contextlib.suppress(FileNotFoundError):
             os.unlink(self.in_("sicher.json"))
+        if os.path.lexists(self.in_("eingesetzt")) and os.path.lexists(self.in_("sicher")):
+            # Nach dieser Kopie wurde schon getauscht, und danach hat vielleicht jemand das Original geändert. Dann gibt es den Zustand davor nur noch hier
+            os.sync()
+            d.umbenennen(self.in_("sicher"), self.in_("vorige", str(self._frei("vorige"))))
         d.loeschen(self.in_("sicher"))
         if os.path.lexists(self.in_("sicher.neu")):
             os.sync()
             d.umbenennen(self.in_("sicher.neu"), self.in_("sicher"))
-        kopie = self._kopie()
-        for p in self.pfade:      # Ist alles angekommen? Ob der Inhalt stimmt, hat jede Kopie beim Schreiben selbst gemeldet
-            if {x: [w[0], w[4], *w[7:]] for x, w in kopie[p].items()} != {x: [w[0], w[4], *w[7:]] for x, w in heute[p].items()}:
-                raise Problem(txt("{0} ließ sich nicht vollständig kopieren. Es wurde nichts ausgetauscht.").format(self.jetzt(p)))
-        d.schreiben(self.in_("kopie.json"), kopie)
+        d.schreiben(self.in_("inhalt.json"), summen)
+        d.schreiben(self.in_("kopie.json"), self._kopie())
         d.schreiben(self.in_("sicher.json"), heute)
 
     def sicher_pruefen(self):
         """Vor jeder Verwendung: Ist die geschützte Kopie noch genau so da, wie sie geschrieben wurde? Sonst sähe Verschwundenes so aus, als hätte es das
-        nie gegeben. Die ctime darin kann kein Programm zurückstellen"""
-        kopie = d.lesen(self.in_("kopie.json"))
-        if not kopie or kopie != self._kopie():
+        nie gegeben. Die ctime darin kann kein Programm zurückstellen. Die Prüfsummen bemerken auch, was am Kernel vorbei geschieht, etwa eine defekte Platte"""
+        kopie, summen = d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"), {})
+        if not kopie or kopie != self._kopie() or any(self._summe(p, x) != w for p in summen for x, w in summen[p].items()):
             raise Problem(txt("Die geschützte Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Restwell setzt sie deshalb nicht ein. Mit „Herausholen“ bekommst du, was noch da ist."))
+
+    def _summe(self, p, x):
+        try:
+            with d.darueber(d.unter(self.in_("sicher", p), x)) as (fd, n):
+                return d.pruefsumme(fd, n)[0]
+        except OSError:
+            return ""
 
     def _kopie(self):
         return {p: d.verzeichnis(self.in_("sicher", p)) for p in self.pfade}
@@ -258,10 +289,10 @@ class Teil:
     def _veraendert():
         return Problem(txt("Was zurückgeholt wurde, hat sich in der Ablage verändert. Es wurde nichts ausgetauscht. Verwirf es und drehe noch einmal zurück."))
 
-    def _frei(self):
-        """Der nächste freie Platz in zusatz/"""
+    def _frei(self, art="zusatz"):
+        """Der nächste freie Platz in zusatz/ oder vorige/"""
         nr = 1
-        while os.path.lexists(self.in_("zusatz", str(nr))):
+        while os.path.lexists(self.in_(art, str(nr))):
             nr += 1
         return nr
 
@@ -425,7 +456,7 @@ class Teil:
     def abschliessen(self, _=None):
         """Nach einem gelungenen Austausch: Kennzeichen von SELinux setzen und festhalten, was jetzt aktiv ist. Das ändert die ctime. Die neue gilt nur
         für das, was unmittelbar vorher samt ctime noch genau das Ziel war. Alles andere fällt später als geändert auf"""
-        soll, befehl = d.lesen(self.in_("aktiv.json")), shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin")
+        soll, schlecht, befehl = d.lesen(self.in_("aktiv.json")), False, shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin")
         if befehl:
             da = [self.jetzt(p) for p in self.pfade if os.path.lexists(self.jetzt(p))]
             vorher = {}
@@ -433,7 +464,10 @@ class Teil:
                 with contextlib.suppress(Problem, OSError):
                     vorher[p] = d.verzeichnis(self.jetzt(p))
             if da:
-                subprocess.run([befehl, "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                p = subprocess.run([befehl, "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                if p.returncode and os.path.exists(SELINUX):
+                    schlecht = True
+                    print("restorecon:", p.stderr.strip()[-1000:], file=sys.stderr)      # fürs Protokoll
             for p in self.pfade:
                 try:
                     ist = d.verzeichnis(self.jetzt(p))
@@ -444,7 +478,7 @@ class Teil:
                     if alt and d.kennzeichen(vorher.get(p, {}).get(x)) == d.kennzeichen(alt) and [*w[:6], *w[7:]] == [*alt[:6], *alt[7:]]:
                         soll[p][x] = w
             d.schreiben(self.in_("aktiv.json"), soll)
-        return {"inhalt": soll, "hardlinks": d.lesen(self.in_("aussen.json"), [])}
+        return {"inhalt": soll, "hardlinks": d.lesen(self.in_("aussen.json"), []), "kennzeichen": schlecht}
 
     def _anders(self, p):
         """Dateien eines Originals, die nicht nachweislich in sicher/ liegen"""
@@ -469,19 +503,34 @@ class Teil:
             return [p]
 
     def einmalig(self, _=None):
-        """[[Pfad, geändert | verworfen | entstanden]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst.
-        verworfen: Teil eines Ziels, das nicht übernommen wurde. Im Archiv kann es längst gelöscht sein"""
+        """[[Pfad, geändert | verworfen | entstanden | vorher]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst.
+        verworfen: Teil eines Ziels, das nicht übernommen wurde. Im Archiv kann es längst gelöscht sein. vorher: aus vorige/"""
         aus, original, aktiv = [], os.path.lexists(self.in_("getauscht")), os.path.lexists(self.in_("eingesetzt"))
         for p in self.pfade:
             spaeter = self._ziel_anders(p) if aktiv and not original else []
             aus += [[x, "geändert" if original else "verworfen"] for x in self._anders(p) if x not in spaeter] + [[x, "geändert"] for x in spaeter]
         for nr in sorted(os.listdir(self.in_("zusatz"))) if os.path.isdir(self.in_("zusatz")) else []:
             aus += [[x, "entstanden"] for x, s, _, _ in d.alles(self.in_("zusatz", nr)) if not stat.S_ISDIR(s.st_mode)]
+        return aus + [[x, "vorher"] for _, x in self.vorige()]
+
+    def vorige(self):
+        """[(Nummer, Pfad)]: Dateien in vorige/, die nicht genau so auch in sicher/ liegen"""
+        aus = []
+        for nr in sorted(os.listdir(self.in_("vorige")), key=int) if os.path.isdir(self.in_("vorige")) else []:
+            for x, s, ab, n in d.alles(self.in_("vorige", nr)):
+                if stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode):
+                    try:
+                        with d.darueber(self.in_("sicher", x)) as (c, m):
+                            gut = os.stat(m, dir_fd=c, follow_symlinks=False).st_ino == s.st_ino or d.gleich(ab, n, c, m)
+                    except (OSError, Problem):
+                        gut = False
+                    if not gut:
+                        aus.append((nr, x))
         return aus
 
     def groesse(self, _=None):
         gesehen, summe = set(), 0
-        for art in "sicher", "tausch", "zusatz":
+        for art in "sicher", "tausch", "zusatz", "vorige":
             for _, s, _, _ in d.alles(self.in_(art)):
                 if stat.S_ISREG(s.st_mode) and s.st_ino not in gesehen:
                     gesehen.add(s.st_ino)
