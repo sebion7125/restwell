@@ -596,7 +596,7 @@ def neu_aus(s, q, wie, ordner):
             if p.returncode:
                 sys.exit(1)
             summe += int(p.stdout)
-        vorgang_schreiben({"id": nr, **wie, "nr": s["nr"], "benutzer": s["benutzer"], "namen": s["namen"], "stand": s["stand"], "gemischt": s.get("gemischt"), "pfade": s["pfade"], "groesse": summe}, q["arten"])
+        vorgang_schreiben({"id": nr, **wie, "nr": s["nr"], "quelle": "" if q.get("frueher") else q["id"], "benutzer": s["benutzer"], "namen": s["namen"], "stand": s["stand"], "gemischt": s.get("gemischt"), "pfade": s["pfade"], "groesse": summe}, q["arten"])
     except BaseException:
         if not os.path.exists(datei("wartet")):
             for art in q["arten"]:
@@ -806,6 +806,46 @@ def boot():
         return f.read().strip()
 
 
+def inhalt_schreiben(benutzer, ziel, aus):
+    os.makedirs(datei("inhalt"), 0o755, exist_ok=True)
+    dateien.schreiben(ziel, aus)
+    os.chown(ziel, pwd.getpwnam(benutzer).pw_uid, 0)
+    os.chmod(ziel, 0o400)
+
+
+def nachfuehren(w, art, jetzt):
+    """Was gerade eingesetzt wurde, ist eine Kopie, für den Kernel also eine andere Datei. Damit frühere Schritte an denselben Einstellungen sie nicht
+    für geändert halten, bekommen sie das neue Kennzeichen. Nur für das, was zwischen beiden Schritten nachweislich unverändert blieb"""
+    fd = ort_oeffnen(w["benutzer"], art, w["quelle"])
+    try:
+        with open(os.open("sicher.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), encoding="utf-8") as f:
+            davor = json.load(f)
+    finally:
+        os.close(fd)
+    for s in buch()["liste"]:
+        if s["nr"] == w["nr"] or s["benutzer"] != w["benutzer"] or s["lage"] != schritte.AN or not s["wechsel"] or art not in s["wechsel"][-1]["arten"]:
+            continue
+        nr = s["wechsel"][-1]["id"]
+        ort = datei(f"inhalt/{nr}.json" if art == "home" else f"system/{nr}/aktiv.json")
+        aus = dateien.lesen(ort)
+        if not aus:
+            continue
+        inhalt, neu = aus["inhalt"] if art == "home" else aus, False
+        for p in inhalt.keys() & davor.keys() & jetzt.keys():
+            for x in inhalt[p].keys() & davor[p].keys() & jetzt[p].keys():
+                if kennzeichen(inhalt[p][x]) == kennzeichen(davor[p][x]):
+                    inhalt[p][x], neu = jetzt[p][x], True
+        if neu and art == "home":
+            inhalt_schreiben(w["benutzer"], ort, aus)
+        elif neu:
+            dateien.schreiben(ort, aus)
+
+
+def kennzeichen(w):
+    """Zeiten und Inode eines Ordners ändern sich mit jedem Inhalt, und der steht selbst da"""
+    return [*w[:4], *w[7:]] if w and w[0] == "o" else w
+
+
 def inhalt_zeigen(w):
     """Damit der Benutzer später ohne Passwort sieht, was sich seit dem Austausch geändert hat. Lesen darf es nur er selbst"""
     for art in w["teile"]:
@@ -813,10 +853,9 @@ def inhalt_zeigen(w):
         try:
             aus = auftrag(w["benutzer"], art, w["id"], "abschliessen", None, GRENZE)
             if art == "home":
-                os.makedirs(datei("inhalt"), 0o755, exist_ok=True)
-                dateien.schreiben(ziel, aus)
-                os.chown(ziel, pwd.getpwnam(w["benutzer"]).pw_uid, 0)
-                os.chmod(ziel, 0o400)
+                inhalt_schreiben(w["benutzer"], ziel, aus)
+            if w.get("quelle"):
+                nachfuehren(w, art, aus["inhalt"])
         except (OSError, subprocess.SubprocessError, KeyError, Problem):
             with contextlib.suppress(OSError):      # lieber "lässt sich nicht feststellen" als ein falscher Vergleich
                 os.unlink(ziel)
@@ -1092,9 +1131,6 @@ def geaendert(basis, damals):
     """Was anders ist als beim Einsetzen: [(Pfad, neu | geändert | gelöscht | unklar)]. damals: {Pfad: dateien.verzeichnis(...)}. Zwischenspeicher zählen
     nicht, denn die baut jedes Programm von selbst neu. Was sich nicht lesen lässt, ist unklar und nie unverändert"""
     aus = []
-
-    def ordner(w):      # Zeiten und Inode eines Ordners ändern sich mit jedem Inhalt, und der steht selbst da
-        return [*w[:4], *w[7:]] if w and w[0] == "o" else w
     for p, vorher in damals.items():
         try:
             jetzt, weg_ = dateien.verzeichnis(os.path.join(basis, p)), []
@@ -1103,7 +1139,7 @@ def geaendert(basis, damals):
             continue
         for x in sorted(vorher.keys() | jetzt.keys()):
             k, a, b = dateien.unter(p, x), vorher.get(x), jetzt.get(x)
-            if ordner(a) == ordner(b) or any((k + "/").startswith(o + "/") for o in weg_):
+            if kennzeichen(a) == kennzeichen(b) or any((k + "/").startswith(o + "/") for o in weg_):
                 continue
             if zwischenspeicher(basis, k) or any(zwischenspeicher(basis, "/".join(k.split("/")[:i])) for i in range(2, k.count("/") + 1)):
                 continue

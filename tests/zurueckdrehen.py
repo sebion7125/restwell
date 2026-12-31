@@ -247,6 +247,23 @@ def ablauf():
     gleich("Beides kommt heraus", (da["config/katerc"], da["Später geändert/config/katerc"]), ("heute", "woanders geändert"))
     gleich("Bestätigt gelöscht", (still(z.entfernen, "1", aus.splitlines()[0])[1], z.register(), lies(HOME + "/Dokumente/zweiter")), (0, [], "woanders geändert"))
 
+    # Zweimal zurückgedreht, das Letzte rückgängig: Der erste Schritt nennt nur, was sich wirklich geändert hat
+    for zwischendurch in False, True:
+        neu_anfangen()
+        holen()
+        neustart()
+        if zwischendurch:
+            leg(HOME + "/.config/kate/x", "geändert")
+            leg(T + "/wurzel/etc/cups/drucker", "geändert")
+        holen(home={**DAMALS, ".config/katerc": "ganz früher"})
+        neustart()
+        for _ in range(3):      # rückgängig, wieder anwenden, rückgängig
+            still(z.wechseln, "2", still(z.wechseln, "2", "")[0].split("\n")[0])
+            neustart()
+        s = z.register()[0]
+        gleich(f"Danach geändert {zwischendurch}", (z.aenderungen(s), z.system_geaendert(s, s["wechsel"][-1])),
+               ([(".config/kate/x", "geändert")], [["etc/cups/drucker", "geändert"]]) if zwischendurch else ([], []))
+
     # Heutig behalten, mit Änderung vor dem Neustart
     neu_anfangen()
     holen(ein_plan(modus="behalten", behalten=[".config/kate/dazu"]))

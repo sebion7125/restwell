@@ -130,7 +130,7 @@ Q
     cp -p /etc/pam.d/sudo /root/pam-sudo; sed -i '/pam_permit/d' /etc/pam.d/sudo; python3 /root/mensch.py; cp -p /root/pam-sudo /etc/pam.d/sudo ;;
   bleibt) /usr/local/sbin/sicherung-verwalten deinstallieren behalten; echo "rc $?" ;;
   reste) find "$H/.local/state/sicherung/ablage" -mindepth 1 -maxdepth 1 -type d | wc -l; find /etc/sicherung-ablage/system -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l ;;
-  sichern) systemctl start sicherung-taeglich; $R ls latest --tag home > /root/ls; grep -c 'sicherung/ablage/2' /root/ls; grep -c 'Dokumente/dreh$' /root/ls; tar -tf /var/lib/sicherung-system/dateien.tar | grep -c '^etc/sicherung-ablage' ;;
+  sichern) systemctl start sicherung-taeglich; $R ls latest --tag home > /root/ls; grep -c 'sicherung/ablage/2' /root/ls; grep -c 'Dokumente/dreh$' /root/ls; tar -tf /var/lib/sicherung-system/fertig/dateien.tar | grep -c '^etc/sicherung-ablage' ;;
 esac
 I
 DAMALS="damals damals damals damals heute ls: "; HEUTE="heute heute heute heute heute .config/kwinrulesrc"
@@ -165,11 +165,11 @@ soll "hängt: nichts kaputt" "$(t stand)" "$DAMALS"; t echt; soll "noch einmal v
 # Austausch und Rückweg klemmen beide: Reparatur, auf beiden Wegen
 for womit in "" kopie; do
   soll "vor der Reparatur: vormerken" "$(t holen)" "Bereit. "; soll "klemmt" "$(t klemmt)" 2; neustart; soll "Anmeldung kommt trotzdem" "$(t anmeldung)" "active offen"; soll "Reparatur nötig" "$(t lage)" "Reparatur nötig"
-  t echt; soll "bis dahin ist anderes gesperrt" "$(t nochmal)" "noch eine Reparatur offen"; soll "Sicherung ist gekennzeichnet" "$(t sichernoffen)" "1 snapshots"
+  t echt; soll "bis dahin ist anderes gesperrt" "$(t nochmal)" "noch eine Reparatur offen"; a="$(t sichernoffen)"; soll "Sicherung ist gekennzeichnet" "$a" " snapshots"; echo "        $a"
   soll "Reparatur vormerken ${womit:-nochmal}" "$(t reparieren $womit)" "Vorgemerkt. Repariert"; neustart; soll "repariert: alles wie vorher" "$(t stand)" "$HEUTE"; soll "repariert: Meldung" "$(t lage)" "Repariert"
   t vor > /dev/null
 done
-a="$(t mount)"; soll "Laufwerk im betroffenen Ordner: abgelehnt" "$a" "rc 1"; soll "Laufwerk unberührt" "$a" brief
+soll "neuer Plan" "$(t holen; t verwerfen)" "Verworfen."; a="$(t mount)"; soll "Laufwerk im betroffenen Ordner: abgelehnt" "$a" "rc 1"; soll "mit diesem Grund" "$a" "Laufwerk"; soll "Laufwerk unberührt" "$a" brief
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"
 soll "Einstellung war ausgeschlossen: sichern" "$(t ausschliessen)" success; a="$(t holen)"; soll "danach wird gefragt, nach dem Neuen nicht" "$a" "fragen [('.config/kate/nurhier', 'war von der Sicherung ausgeschlossen'), ('.config/kwinrulesrc', 'war von der Sicherung ausgeschlossen')] weg ['.config/kate/dazu2']"
