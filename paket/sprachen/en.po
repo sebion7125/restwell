@@ -1857,8 +1857,8 @@ msgid "Bitte vorher ansehen"
 msgstr "Please look at this first"
 
 #: oberflaeche.py
-msgid "Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Den Fortschritt zeigt die Übersicht."
-msgstr "Backing up your current state first. Depending on the amount of data, this takes a few minutes to several hours. The overview shows the progress."
+msgid "Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Danach vergleicht Restwell deine Einstellungen mit dem Archiv. Den Fortschritt zeigt die Übersicht."
+msgstr "Backing up your current state first. Depending on the amount, this takes a few minutes to hours. After that, Restwell compares your settings with the archive. The overview shows the progress."
 
 #: oberflaeche.py
 msgid "Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."
@@ -2477,6 +2477,14 @@ msgid "Nicht möglich"
 msgstr "Not possible"
 
 #: oberflaeche.py
+msgid "Vorgemerkt"
+msgstr "Scheduled"
+
+#: oberflaeche.py
+msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
+msgstr "Ready. The settings are swapped at the next restart, before you log in."
+
+#: oberflaeche.py
 msgid "Name"
 msgstr "Name"
 
@@ -2531,10 +2539,6 @@ msgstr "The current state goes into the storage area. That is not a backup. So i
 #: oberflaeche.py
 msgid "Ohne Sicherung weiter"
 msgstr "Continue without backup"
-
-#: oberflaeche.py
-msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
-msgstr "Ready. The settings are swapped at the next restart, before you log in."
 
 #: oberflaeche.py
 msgid "Aus:"
@@ -3005,12 +3009,12 @@ msgid "Beim nächsten Neustart gilt wieder: {0}"
 msgstr "After the next restart this applies again: {0}"
 
 #: oberflaeche.py
-msgid "Die Sicherung hat nicht geklappt. Es wurde nichts geändert."
-msgstr "The backup did not work. Nothing was changed."
+msgid "Nichts geändert."
+msgstr "Nothing changed."
 
 #: oberflaeche.py
-msgid "Vorgemerkt"
-msgstr "Scheduled"
+msgid "Die Sicherung hat nicht geklappt. Es wurde nichts geändert."
+msgstr "The backup did not work. Nothing was changed."
 
 #: oberflaeche.py
 msgid "Auf den Stand vom {0}. Deine Dokumente und Bilder bleiben, wie sie sind. Ausgetauscht wird beim nächsten Neustart vor der Anmeldung. Der jetzige Zustand kommt in die Ablage und bleibt dort, bis du ihn löschst."
@@ -3701,10 +3705,6 @@ msgid "ja"
 msgstr "yes"
 
 #: update.py
-msgid "Nichts geändert."
-msgstr "Nothing changed."
-
-#: update.py
 msgid "\nDas Update ist nicht fertig geworden, der Grund steht oben. Danach noch einmal starten: sicherung.sh update\nEinstellungen und Archive sind davon nicht betroffen."
 msgstr "\nThe update did not finish, the reason is shown above. Then start it again: sicherung.sh update\nSettings and archives are not affected."
 
@@ -3861,12 +3861,16 @@ msgid "Diese Dateien haben an einem anderen Ort noch einen zweiten Namen (Hardli
 msgstr "These files have a second name in another place (hard links). Until now, every change applies in both places. When turning back, Restwell separates them: the other place keeps today's content, and changes no longer reach it. Programs that use both places may therefore behave differently:"
 
 #: zurueckdrehen.py
+msgid "Der Auftrag zum Sichern ist unlesbar."
+msgstr "The request to back up is unreadable."
+
+#: zurueckdrehen.py
 msgid "Gesichert"
 msgstr "Backed up"
 
 #: zurueckdrehen.py
-msgid "Gesichert. Restwell hat im Archiv nachgesehen: Deine jetzigen Einstellungen sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst."
-msgstr "Backed up. Restwell has checked the archive: Your current settings are completely in it. Restwell never deletes this backup by itself."
+msgid "Gesichert. Restwell hat deine Einstellungen gerade Datei für Datei mit dem Archiv verglichen: Sie sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst. Was sich ab jetzt noch ändert, ist nicht dabei. Schließe deshalb am besten die Programme, um die es geht."
+msgstr "Backed up. Restwell has just compared your settings with the archive file by file: They are completely in it. Restwell never deletes this backup by itself. Whatever changes from now on is not included. It is therefore best to close the programs concerned."
 
 #: zurueckdrehen.py
 msgid "Welcher Stand? Nummer:"
@@ -4145,6 +4149,10 @@ msgid "Einträge ohne Angabe stammen von einer älteren Fassung, ihre Größe is
 msgstr "Entries without a size come from an older version, their size is not included."
 
 #: zurueckdrehen.py
+msgid "Vergleiche deine jetzigen Einstellungen mit dem Archiv. Bei großen Programmordnern dauert das einige Minuten ..."
+msgstr "Comparing your current settings with the archive. With large program folders this takes a few minutes ..."
+
+#: zurueckdrehen.py
 msgid "Hier gibt es nichts rückgängig zu machen."
 msgstr "There is nothing to undo here."
 
@@ -4291,6 +4299,10 @@ msgstr "Turning back failed, everything is as it was before: {0} (snapshot of {1
 #: zurueckdrehen.py
 msgid "Das Rückgängigmachen hat nicht geklappt, es ist alles wie vorher: {0} (Stand vom {1})"
 msgstr "Undoing did not work, everything is as before: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "Heute wurde schon {0}-mal vor einem Zurückdrehen gesichert. Mehr geht an einem Tag nicht, denn diese Sicherungen löscht Restwell nie von selbst. Es wurde nichts geändert. Du kannst ohne neue Sicherung weitermachen oder es morgen noch einmal versuchen."
+msgstr "A backup before turning settings back has already been made {0} times today. No more are possible in one day because Restwell never deletes these backups by itself. Nothing was changed. You can continue without a new backup or try again tomorrow."
 
 #: zurueckdrehen.py
 msgid "Was du zuletzt daran geändert hattest, liegt in Restwell unter „Zurückholen“ in der Ablage."
@@ -4695,6 +4707,10 @@ msgstr "Cleaning up old snapshots"
 #: dienst.sh
 msgid "Sehe im Archiv nach, ob deine jetzigen Einstellungen darin sind"
 msgstr "Checking in the archive whether your current settings are in it"
+
+#: dienst.sh
+msgid "Zum Nachsehen im Archiv ist auf der Systemplatte zu wenig Platz frei."
+msgstr "There is not enough free space on the system drive to check the archive."
 
 #: dienst.sh
 msgid "%s FEHLGESCHLAGEN:"

@@ -52,7 +52,8 @@ certain that a program can handle older settings. Backing up and restoring files
 - Important, fixed: If you backed up your current settings before undoing, the very next backup on the same day could already replace that backup. Now
   Restwell never deletes a backup by itself that you made with “Back up first”
 - Fixed: Afterwards it always said “Backed up”, even if the destination does not receive your settings at all, for example because only documents go to the
-  cloud. Now Restwell checks the archive and names what is missing there or has changed since then
+  cloud. Now Restwell compares exactly the settings concerned with the archive and names what is missing there or has changed since then. Ordinary backups do not take
+  longer because of this
 - New: Restwell now also offers to back up the current state before you turn settings back
 - Fixed: If a new settings file of a program was added after the day of the backup, it silently stayed in effect when you turned that program back. Now it goes to
   the storage area too. If it also contains data, it stays, and Restwell tells you beforehand. If something new appears only between scheduling and the

@@ -9,7 +9,8 @@
 #   abmelden                 beim Abmelden alle VeraCrypt-Laufwerke aushängen
 #   einhaengen NAME          eingetragene externe Platte unzugänglich einhängen (Passwort von stdin)
 #   abgeben                  externe Platte aushängen und abschalten, wenn nichts mehr läuft
-#   vorsicherung taeglich|extern|cloud   die nächste solche Sicherung behalten und danach nachweisen, was darin ist (Zufallszahl von stdin, leer = doch nicht)
+#   vorsicherung ZIEL        die nächste Sicherung nach taeglich, cloud oder extern-NAME behalten und danach nachweisen, was darin ist (Auftrag von
+#                            stdin, siehe zurueckdrehen.py). Höchstens zehnmal am Tag
 #   suchen                   abgeschaltete, noch steckende Platte wieder anmelden
 # Nur für die Dienste: bereit AUFTRAG [NAME] | fertig NAME | schlafen AUFTRAG | meldung ART TEXT | cloud-takt | intern-loesen
 set -euo pipefail
@@ -398,13 +399,9 @@ case "${1:-}" in
     # von Hand abgebrochen: nicht gleich wieder fortsetzen, erst zur nächsten geplanten Zeit
     if [ "${2:-}" = cloud ]; then anzeige_datei "rm -f cloud-unfertig cloud-trotzdem"; fi
     u="$(unit "${2:-}" "${3:-}")"; systemctl stop "$u" 2>/dev/null ;;
-  vorsicherung)
-    [[ "${2:-}" =~ ^(taeglich|extern|cloud)$ ]] || fehler "$(txt 'unbekannter Befehl')"
-    zahl="$(head -c 65 | tr -d '\n')"
-    if [ -z "$zahl" ]; then als_dienst rm -f /var/lib/sicherung/status/vorsicherung; exit; fi
-    [[ "$zahl" =~ ^[0-9a-f]{64}$ ]] || fehler "$(txt 'unbekannter Befehl')"
-    # Über die Eingabe, denn Befehlszeilen sind für andere sichtbar
-    printf '%s %s\n' "$2" "$zahl" | als_dienst sh -c 'umask 077; cd /var/lib/sicherung/status && cat > vorsicherung.neu && mv vorsicherung.neu vorsicherung' ;;
+  vorsicherung)      # Geprüft und abgelegt wird mit den Rechten des Dienstes, nicht als root
+    [[ "${2:-}" =~ ^(taeglich|cloud|extern-[A-Za-z0-9]+)$ ]] || fehler "$(txt 'unbekannter Befehl')"
+    head -c 200000 | als_dienst python3 -I "$LIB/zurueckdrehen.py" vorsicherung-annehmen "$2" ;;
   cloud-pause)
     [[ "${2:-}" =~ ^[0-9]{1,5}$ ]] || fehler "$(txt 'cloud-pause MINUTEN (0 = bis auf Weiteres)')"
     bis=0; if [ "$2" -gt 0 ]; then bis=$(( $(date +%s) + $2 * 60 )); fi

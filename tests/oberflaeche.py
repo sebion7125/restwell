@@ -230,7 +230,7 @@ gerufen.clear()
 druecken("Zuerst sichern")
 oberflaeche.QTimer.singleShot(300, lambda: druecken(""))
 f.zurueck.zurueck_aendern()
-pruefe(f"Zuerst sichern, danach noch einmal gefragt: {gerufen}", gerufen == [("zurueckdrehen-sichern",)])
+pruefe(f"Zuerst sichern, danach noch einmal gefragt: {gerufen}", [a[0] for a in gerufen] == ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen"])
 gerufen.clear()
 oberflaeche.skript = Antwort(4, 'summe\n["/etc/cups/printers.conf", "geändert"]\n["/etc/cups/ppd", "hardlink"]\n')
 druecken("Ohne Sicherung")
@@ -241,7 +241,7 @@ pruefe(f"Geändertes am Systemteil wird genannt: {gesehen}", {"/etc/cups/printer
 gerufen.clear()
 gesagt = []
 oberflaeche.QMessageBox.information = lambda *a: gesagt.append(a[1])
-for wahl_, soll in (("Zuerst sichern", ["zurueckdrehen-sichern", "zurueckdrehen-holen"]), ("Ohne Sicherung", ["zurueckdrehen-holen"]), ("Abbrechen", [])):
+for wahl_, soll in (("Zuerst sichern", ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen", "zurueckdrehen-holen"]), ("Ohne Sicherung", ["zurueckdrehen-holen"]), ("Abbrechen", [])):
     d = oberflaeche.Zurueckdrehen(f.zurueck, [{"id": "prog:x", "name": "X", "art": "einstellungen", "pfade": [".config/gibtsnicht"], "weg": [], "bleibt": [], "groesse": 1}],
                                   {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "", "cloud", False, [".config/gibtsnicht"], {"ausschluss.txt": [], "container.txt": []})
     d.eintraege[0][0].setCheckState(0, oberflaeche.Qt.CheckState.Checked)

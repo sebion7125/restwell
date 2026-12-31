@@ -1433,6 +1433,18 @@ p_ = z.plan_machen([g["prog:kate"]], [], "a" * 64, "1.1.", "")
 z.plan_pruefen(json.dumps(p_))
 gleich("Im Plan", (p_["gruppen"], p_["weg"], p_["bleibt"]), (["prog:kate"], [".config/kate"], [".local/share/kate"]))
 
+# Bewusst nur die Einstellungen gewählt: Daten desselben Programms, die es schon gibt, sind beim Neustart nichts Neues. Wirklich Neues schon
+T = tempfile.mkdtemp()
+for p in (".config/katerc", ".local/share/kate/x"):
+    leg(f"{T}/{p}", "x")
+g = {x["id"]: x for x in z.gruppen([(".config/katerc", 1), (".local/share/kate", 1), (".local/share/kate/x", 1), (".config/kateschemarc", 1)], z.heute(T))}
+p_ = z.plan_pruefen(json.dumps(z.plan_machen([g["prog:kate"]], [], "a" * 64, "1.1.", "")))
+bekannt = p_["pfade"] + p_["weg"] + p_["bleibt"] + p_["daneben"]
+gleich("Nicht gewählte Daten sind bekannt", (p_["daneben"], p_["bleibt"], z.spaeter(T, p_["gruppen"], bekannt)), ([".config/katerc", ".local/share/kate"], [], []))
+leg(T + "/.config/katevirc", "x")
+gleich("Neues wird erkannt", z.spaeter(T, p_["gruppen"], bekannt), [".config/katevirc"])
+shutil.rmtree(T)
+
 arten = [z.gruppen([(".config/vlc/vlcrc", 1)], j)[0]["art"] for j in ([], [(".config/vlc/neu", 1)], [(".config/vlc/x.sqlite", 1)], [(".config/vlc/film", 30_000_000)])]
 gleich("Daten, die erst seitdem da sind, zählen auch", arten, ["einstellungen", "einstellungen", "daten", "daten"])
 T = tempfile.mkdtemp()

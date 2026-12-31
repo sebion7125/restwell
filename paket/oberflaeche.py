@@ -1492,8 +1492,6 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
     if not k.wahl:
         return False
 
-    zahl = zurueckdrehen.zufallszahl()
-
     def fertig(rc, aus, fehler):
         eltern.setEnabled(True)
         if rc == 4 and k.wahl == "los":      # am Systemteil hat sich etwas geändert, das nur root sehen kann
@@ -1502,20 +1500,44 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
                 danach()
             return
         if rc:
-            QMessageBox.warning(eltern, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
-        elif k.wahl == "sichern":
-            QMessageBox.information(eltern, *zurueckdrehen.gesichert_text(e["pfade"], zahl))
-            if wechsel_fragen(eltern, e, danach):
-                return
+            QMessageBox.warning(eltern, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Nichts geändert."))
         else:
             QMessageBox.information(eltern, txt("Vorgemerkt"), txt("Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."))
         danach()
+
+    def gesichert(fehler):
+        eltern.setEnabled(True)
+        if fehler:
+            QMessageBox.warning(eltern, txt("Nicht möglich"), fehler)
+        elif wechsel_fragen(eltern, e, danach):
+            return
+        danach()
     eltern.setEnabled(False)
     if k.wahl == "sichern":
-        skript(eltern, "zurueckdrehen-sichern", eingabe=zahl).fertig.connect(fertig)
+        sichern_und_nachsehen(eltern, e["pfade"], gesichert)
     else:
         skript(eltern, "zurueckdrehen-wechseln", str(e["nr"]), gesehen).fertig.connect(fertig)
     return True
+
+
+def sichern_und_nachsehen(eltern, pfade, danach):
+    """Vor dem Zurückdrehen sichern und danach im Archiv nachsehen. danach(Fehlertext oder leer)"""
+    auftrag = zurueckdrehen.vorsicherung_auftrag(pfade)
+
+    def gesichert(rc, _, fehler):
+        if rc:
+            danach(fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
+            return
+
+        def nachgesehen(rc, aus, _):      # in einem eigenen Programm, denn große Ordner zu lesen dauert
+            try:
+                titel, text = json.loads(aus)
+            except ValueError:
+                titel, text = zurueckdrehen.gesichert_text([], {"zahl": "", "pfade": []})
+            QMessageBox.information(eltern, titel, text)
+            danach("")
+        skript(eltern, "zurueckdrehen-nachsehen", eingabe=json.dumps({"pfade": pfade, "auftrag": json.loads(auftrag)})).fertig.connect(nachgesehen)
+    skript(eltern, "zurueckdrehen-sichern", eingabe=auftrag + "\n").fertig.connect(gesichert)
 
 
 class Zurueckdrehen(Dialog):
@@ -1660,17 +1682,14 @@ class Zurueckdrehen(Dialog):
             self.warnung.setText(warum)
 
     def sichern(self, pfade):
-        zahl = zurueckdrehen.zufallszahl()
-
-        def fertig(rc, _, fehler):
+        def fertig(fehler):
             self.sperren(False)
-            if rc:
-                QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:] or txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
+            if fehler:
+                QMessageBox.warning(self, txt("Nicht möglich"), fehler)
                 return
-            QMessageBox.information(self, *zurueckdrehen.gesichert_text(pfade, zahl))
             self.holen(True)      # noch einmal nachsehen, denn inzwischen kann sich etwas geändert haben
-        self.sperren(True, txt("Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Den Fortschritt zeigt die Übersicht."))
-        skript(self, "zurueckdrehen-sichern", eingabe=zahl).fertig.connect(fertig)
+        self.sperren(True, txt("Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Danach vergleicht Restwell deine Einstellungen mit dem Archiv. Den Fortschritt zeigt die Übersicht."))
+        sichern_und_nachsehen(self, pfade, fertig)
 
     def holen_lassen(self, plan):
         self.sperren(True, txt("Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-Passwort gefragt."))

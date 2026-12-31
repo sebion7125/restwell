@@ -140,7 +140,8 @@ def gruppen(damals, jetzt=()):
             bleibt.setdefault((name, False), []).append(k)
     for (name, daten), pfade in sorted(prog.items()):
         aus.append({"id": ("daten:" if daten else "prog:") + name, "name": anzeigename(programm(pfade[0])), "art": "daten" if daten else "einstellungen", "pfade": pfade,
-                    "weg": dazu.get((name, daten), []), "bleibt": bleibt.get((name, daten), []), "groesse": sum(e[k][0] for k in pfade)})
+                    "weg": dazu.get((name, daten), []), "bleibt": bleibt.get((name, daten), []),
+                    "daneben": sorted(k for k in heute if programm(k).casefold() == name and not any(passt(k, m) for _, _, m in FEST)), "groesse": sum(e[k][0] for k in pfade)})
     return aus
 
 
@@ -169,7 +170,8 @@ def erlaubt(p):
 
 def plan_pruefen(text):
     """Der Plan kommt aus der Oberfläche oder dem Terminal: {stand, zeit, systemstand, namen, pfade, weg, system, groesse, modus, behalten}, dazu
-    hardlinks und fremde_gruppen, wenn der Benutzer die Warnung von system_hardlinks() oder gruppen_setzen() gesehen hat, und {gruppen, bleibt} für spaeter()
+    hardlinks und fremde_gruppen, wenn der Benutzer die Warnung von system_hardlinks() oder gruppen_setzen() gesehen hat, und {gruppen, bleibt, daneben} für spaeter(). daneben: alles, was es
+    von diesen Programmen schon gab, auch bewusst nicht Ausgewähltes
     modus: exakt oder behalten (dann bleibt, was in behalten steht, auf dem heutigen Stand)"""
     try:
         p = json.loads(text)
@@ -178,7 +180,7 @@ def plan_pruefen(text):
                and all(erlaubt(x) for x in alle) and not set(p["pfade"]) & set(p["weg"]) and set(p["system"]) <= set(SYSTEM)
                and (not p["system"] or KENNUNG.fullmatch(p["systemstand"])) and isinstance(p["groesse"], int) and (p["pfade"] or p["system"])
                and p["modus"] in ("exakt", "behalten") and (p["modus"] == "behalten" or not p["behalten"]) and all(pfad_gut(k) and einheit(k) in alle for k in p["behalten"])
-               and isinstance(p.get("hardlinks", False), bool) and isinstance(p.get("fremde_gruppen", False), bool) and all(isinstance(x, str) for x in p.get("gruppen", [])) and all(erlaubt(x) for x in p.get("bleibt", [])))
+               and isinstance(p.get("hardlinks", False), bool) and isinstance(p.get("fremde_gruppen", False), bool) and all(isinstance(x, str) for x in p.get("gruppen", [])) and all(erlaubt(x) for x in p.get("bleibt", []) + p.get("daneben", [])))
     except (ValueError, KeyError, TypeError):
         gut = False
     if not gut:
@@ -488,8 +490,11 @@ def gruppen_setzen(alle, erlaubt_=False):
     """Stellt die Gruppen von damals her und sieht danach nach. Geht es bei einer nicht, entscheidet der Benutzer: Ende mit 5, bis er es erlaubt hat"""
     fremd, soll = [], {}
     for rel, (name, nr, rechte) in alle.items():
-        with contextlib.suppress(KeyError):
-            nr = grp.getgrnam(name).gr_gid
+        if name:      # Gibt es den Namen nicht mehr, gehört die Nummer vielleicht längst einer anderen Gruppe
+            try:
+                nr = grp.getgrnam(name).gr_gid
+            except KeyError:
+                nr = -1
         soll[rel] = nr if nr in os.getgroups() else os.getgid()
         if nr == os.getgid():
             continue
@@ -647,7 +652,7 @@ def vormerken(benutzer, nr, text, groesse_home, groesse_system):
     pfade = plan_pfade(p)
     neu_erlaubt()
     vorgang_schreiben({"id": nr, "was": "neu", "richtung_schritt": "vor", "benutzer": benutzer, "namen": p["namen"], "stand": p["zeit"], "gemischt": p["modus"] == "behalten" or bool(p.get("bleibt")), "pfade": pfade,
-                       "gruppen": p.get("gruppen", []), "bekannt": p["pfade"] + p["weg"] + p.get("bleibt", []),
+                       "gruppen": p.get("gruppen", []), "bekannt": p["pfade"] + p["weg"] + p.get("bleibt", []) + p.get("daneben", []),
                        "groesse": int(groesse_home or 0) + int(groesse_system or 0)}, [art for art, da in (("system", p["system"]), ("home", p["pfade"])) if da])
 
 
@@ -1533,12 +1538,51 @@ def hinweis_ablage():
                "Was du bis zum Neustart noch änderst, kommt ebenfalls dorthin.")
 
 
-GESICHERT = "/var/lib/sicherung/anzeige/gesichert.json"
+ANZEIGE = "/var/lib/sicherung/anzeige"
+STATUS = "/var/lib/sicherung/status"
+VORSICHERUNGEN_AM_TAG = 10      # Sie werden nie aufgeräumt, und der Auftrag dazu braucht kein Passwort
 
 
-def zufallszahl():
-    """Verbindet „Zuerst sichern“ mit genau dieser einen Sicherung"""
-    return os.urandom(32).hex()
+def vorsicherung_auftrag(pfade=()):
+    """Was mit „Zuerst sichern“ gesichert sein soll. Die Zufallszahl verbindet es mit genau dieser einen Sicherung. Nur der Benutzer und der Dienst kennen sie"""
+    return json.dumps({"zahl": os.urandom(32).hex(), "pfade": [p for p in pfade if not p.startswith("/")]})
+
+
+def vorsicherung_pruefen(text):
+    try:
+        w = json.loads(text)
+        if re.fullmatch("[0-9a-f]{64}", w["zahl"]) and len(w["pfade"]) < 1000 and all(erlaubt(p) for p in w["pfade"]):
+            return {"zahl": w["zahl"], "pfade": w["pfade"]}
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise Problem(txt("Der Auftrag zum Sichern ist unlesbar."))
+
+
+def vorsicherung_annehmen(ziel, text):
+    """Als der Dienst. „weg“ davor nimmt den Auftrag zurück, aber nur diesen und nur, wenn ihn noch kein Lauf übernommen hat"""
+    if not re.fullmatch(r"taeglich|cloud|extern-[A-Za-z0-9]+", ziel):
+        raise Problem(txt("Der Auftrag zum Sichern ist unlesbar."))
+    ort, weg = os.path.join(STATUS, "vorsicherung-" + ziel), text.startswith("weg ")
+    w = vorsicherung_pruefen(text[4:] if weg else text)
+    os.umask(0o077)
+    with open(os.path.join(STATUS, "vorsicherungen"), "a+", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        if weg:
+            if (dateien.lesen(ort) or {}).get("zahl") == w["zahl"]:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(ort)
+            return
+        f.seek(0)
+        zeiten = [z for z in f.read().split() if abs(time.time() - float(z)) < 86400]
+        if len(zeiten) >= VORSICHERUNGEN_AM_TAG:
+            raise Problem(txt("Heute wurde schon {0}-mal vor einem Zurückdrehen gesichert. Mehr geht an einem Tag nicht, denn diese Sicherungen löscht Restwell nie von selbst. "
+                              "Es wurde nichts geändert. Du kannst ohne neue Sicherung weitermachen oder es morgen noch einmal versuchen.").format(len(zeiten)))
+        f.seek(0)
+        f.truncate()
+        f.write("\n".join([*zeiten, str(time.time())]) + "\n")
+        with open(ort + ".neu", "w", encoding="utf-8") as g:
+            json.dump(w, g)
+        os.replace(ort + ".neu", ort)
 
 
 def pruefwert(schluessel, *was):
@@ -1550,51 +1594,78 @@ def nanosekunden(zeit):
     return int(datetime.fromisoformat(m[1] + m[3].replace("Z", "+00:00")).timestamp()) * 10**9 + int((m[2] or "0").ljust(9, "0"))
 
 
+def dateien_text(pfad):
+    with open(pfad, encoding="utf-8") as f:
+        return f.read()
+
+
 def bestaetigte(datei_, staende):
-    """Im Dienst: aus „NAME KENNUNG“ dieser Sicherung die Stände, die im Archiv als vollständig gelten, mit ihrer heutigen Kennung. Fehlt einer davon, gibt es keinen Vermerk"""
+    """Im Dienst: aus „NAME KENNUNG“ dieser Sicherung die Stände, die im Archiv als vollständig gelten und nie aufgeräumt werden, mit ihrer heutigen Kennung. Fehlt einer davon, gibt es keinen Vermerk"""
     aus = []
     with open(datei_, encoding="utf-8") as f:
         for z in f:
             name, nr = z.split()
-            s = [x for x in staende if nr in (x["id"], x.get("original")) and not unvollstaendig(x, staende)]
+            s = [x for x in staende if nr in (x["id"], x.get("original")) and "vor-zurueckdrehen" in (x.get("tags") or []) and not unvollstaendig(x, staende)]
             if not s:
                 raise Problem("unbestaetigt: " + name)
             aus.append(name + " " + s[0]["id"])
     return aus
 
 
-def einstellungsordner(text, heim):
-    """Im Dienst: Ordner im Home mit Einstellungen, aus restic ls. .cache gehört nicht dazu"""
-    vorn = heim.rstrip("/") + "/"
-    alle = [json.loads(z) for z in text.splitlines() if z.strip()]
-    return [x["path"] for x in alle if x.get("type") == "dir" and x["path"].startswith(vorn) and "/" not in (n := x["path"][len(vorn):]) and (n == "snap" or n.startswith(".") and n != ".cache")]
+def rechte_aus(modus):
+    """restic schreibt Rechte wie Go: setuid, setgid und Sticky stehen dort weiter oben"""
+    return modus & 0o777 | (0o4000 if modus >> 23 & 1 else 0) | (0o2000 if modus >> 22 & 1 else 0) | (0o1000 if modus >> 20 & 1 else 0)
 
 
-def inhalt_vermerken(zeilen, heim):
-    """Im Dienst: erste Zeile die Zufallszahl, zweite Archiv und Stände, dann alles aus restic ls. Ergebnis ohne Namen, siehe gesichert_vermerken in dienst.sh"""
-    schluessel = next(zeilen).strip()
-    archiv, *st = next(zeilen).split()
-    vorn, werte = heim.rstrip("/") + "/", set()
-    for z in zeilen:
-        x = json.loads(z)
-        if not x.get("path", "").startswith(vorn) or not einheit(k := x["path"][len(vorn):]):
-            continue
-        genau = [x["size"] if x["type"] == "file" else 0, nanosekunden(x["mtime"]), nanosekunden(x["ctime"])] if x["type"] != "dir" else []
-        werte.add(pruefwert(schluessel, k, x["type"], x["mode"] & 0o777, x["uid"], x["gid"], *genau))
-    return {"auftrag": pruefwert(schluessel, "auftrag"), "archiv": archiv, "staende": dict(zip(st[::2], st[1::2])), "inhalt": sorted(werte)}
+def summe(pfad, art):
+    """Der Inhalt selbst: Prüfsumme einer Datei, Ziel einer Verknüpfung"""
+    if art == "symlink":
+        return os.fsencode(os.readlink(pfad)).hex()
+    h = hashlib.sha256()
+    with open(os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        while stueck := f.read(1 << 20):
+            h.update(stueck)
+    return h.hexdigest()
+
+
+def passt_hin(zeilen, ort):
+    frei = os.statvfs(ort)
+    if sum(json.loads(z).get("size") or 0 for z in zeilen if z.strip()) * 1.1 + 1e9 > frei.f_bavail * frei.f_frsize:
+        sys.exit(1)
+
+
+def inhalt_vermerken(auftrag_, heim, listen, geholt, staende):
+    """Im Dienst. listen: je Stand KENNUNG.ls aus restic ls, geholt: je Stand ein Ordner mit dem, was wirklich aus dem Archiv kam. Ergebnis ohne Namen, siehe
+    gesichert_vermerken in dienst.sh. Was sich nicht genau zuordnen lässt, fehlt darin und gilt damit als nicht gesichert"""
+    schluessel, vorn, werte = auftrag_["zahl"], heim.rstrip("/") + "/", set()
+    for name in sorted(os.listdir(listen)):
+        with open(os.path.join(listen, name), encoding="utf-8") as f:
+            for z in f:
+                x = json.loads(z)
+                if not x.get("path", "").startswith(vorn) or x["type"] not in ARTEN.values():
+                    continue
+                genau = []
+                if x["type"] != "dir":
+                    try:
+                        genau = [nanosekunden(x["mtime"]), nanosekunden(x["ctime"]), summe(os.path.join(geholt, name[:-3]) + x["path"], x["type"])]
+                    except OSError:
+                        continue
+                werte.add(pruefwert(schluessel, x["path"][len(vorn):], x["type"], rechte_aus(x["mode"]), x["uid"], x["gid"], *genau))
+    return {"staende": dict(z.split() for z in staende.splitlines() if z.strip()), "inhalt": sorted(werte)}
 
 
 ARTEN = {stat.S_IFREG: "file", stat.S_IFDIR: "dir", stat.S_IFLNK: "symlink"}
 
 
-def nicht_gesichert(pfade, schluessel):
-    """Was davon steht so, wie es jetzt ist, nicht in der Sicherung, zu der diese Zufallszahl gehört? None = nicht feststellbar. Verglichen wird mit dem, was der Dienst im Archiv
-    gelesen hat: Größe, Rechte, Gruppe und Zeiten. Schon eine Änderung seit dem Sichern fällt damit auf"""
+def nicht_gesichert(pfade, auftrag_):
+    """Was davon steht so, wie es jetzt ist, nicht in der Sicherung zu diesem Auftrag? None = nicht feststellbar. Verglichen wird der Inhalt selbst, dazu Rechte, Besitzer,
+    Gruppe und Zeiten, mit dem, was der Dienst aus dem Archiv geholt hat"""
+    schluessel = auftrag_["zahl"]
+    if not {p for p in pfade if not p.startswith("/")} <= set(auftrag_["pfade"]):
+        return None
     try:
-        with open(GESICHERT, encoding="utf-8") as f:
+        with open(os.path.join(ANZEIGE, f"gesichert-{pruefwert(schluessel, 'auftrag')}.json"), encoding="utf-8") as f:
             g = json.load(f)
-        if g["auftrag"] != pruefwert(schluessel, "auftrag"):
-            return None
         da, staende = set(g["inhalt"]), g["staende"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -1608,8 +1679,12 @@ def nicht_gesichert(pfade, schluessel):
         art = ARTEN.get(stat.S_IFMT(s.st_mode))
         if not art or zwischenspeicher(heim, k):      # Sockel und Ähnliches haben keinen Inhalt
             return
-        genau = [s.st_size if art == "file" else 0, s.st_mtime_ns, s.st_ctime_ns] if art != "dir" else []
-        if pruefwert(schluessel, wie_json(k), art, s.st_mode & 0o777, s.st_uid, s.st_gid, *genau) not in da:
+        try:
+            genau = [s.st_mtime_ns, s.st_ctime_ns, summe(os.path.join(heim, k), art)] if art != "dir" else []
+        except OSError:
+            aus.append(k)
+            return
+        if pruefwert(schluessel, wie_json(k), art, stat.S_IMODE(s.st_mode), s.st_uid, s.st_gid, *genau) not in da:
             aus.append(k)
         if art == "dir" and (not aus or aus[-1] != k):      # Fehlt schon der Ordner, genügt er
             try:
@@ -1627,9 +1702,9 @@ def nicht_gesichert(pfade, schluessel):
     return aus
 
 
-def gesichert_text(pfade, schluessel):
+def gesichert_text(pfade, auftrag_):
     """(Überschrift, Text) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn alles nachweislich im Archiv ist"""
-    fehlt = nicht_gesichert(pfade, schluessel)
+    fehlt = nicht_gesichert(pfade, auftrag_)
     if fehlt is None:
         return txt("Nicht bestätigt"), txt("⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Vielleicht lief gerade schon eine andere Sicherung. Versuche es noch einmal, oder sieh in der "
                                            "Übersicht nach, ob die Sicherung geklappt hat. Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage.")
@@ -1640,7 +1715,8 @@ def gesichert_text(pfade, schluessel):
     if any(p.startswith("/") for p in pfade):      # Lesen darf sie nur root, deshalb lässt sich hier nichts vergleichen
         return txt("Nicht alles bestätigt"), txt("⚠️ Die Sicherung enthält WLAN-, VPN- und Druckereinstellungen, aber so, wie Restwell sie zuletzt eingesammelt hat. Das geschieht einmal am Tag. Was du seitdem daran geändert hast, "
                                                  "liegt danach nur in der Ablage. Alles andere, was du ausgewählt hast, ist geprüft und vollständig in der Sicherung.")
-    return txt("Gesichert"), txt("Gesichert. Restwell hat im Archiv nachgesehen: Deine jetzigen Einstellungen sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst.")
+    return txt("Gesichert"), txt("Gesichert. Restwell hat deine Einstellungen gerade Datei für Datei mit dem Archiv verglichen: Sie sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst. "
+                                 "Was sich ab jetzt noch ändert, ist nicht dabei. Schließe deshalb am besten die Programme, um die es geht.")
 
 
 def neues(gemeldet):
@@ -1888,7 +1964,7 @@ BLEIBT = txt("⚠️ Das gab es damals noch nicht. Es bleibt trotzdem, wie es he
 def plan_machen(gewaehlt, system, stand, zeit, sysstand, modus="exakt", behalten=()):
     return {"modus": modus, "behalten": list(behalten), "stand": stand, "zeit": zeit, "systemstand": sysstand, "namen": [g["name"].split(":")[0] for g in gewaehlt] + [SYSTEM[k][0] for k in system],
             "pfade": [p for g in gewaehlt for p in g["pfade"]], "weg": [p for g in gewaehlt for p in g["weg"]], "gruppen": [g["id"] for g in gewaehlt if "id" in g],
-            "bleibt": bleibendes(gewaehlt), "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
+            "bleibt": bleibendes(gewaehlt), "daneben": sorted({p for g in gewaehlt for p in g.get("daneben", [])}), "system": system, "groesse": sum(g["groesse"] for g in gewaehlt)}
 
 
 HALB = txt("⚠️ Dieser Stand ist unvollständig, zum Beispiel weil die Sicherung unterbrochen wurde. Einzelne Einstellungen können danach fehlen. Besser ist ein anderer Stand.")
@@ -2028,11 +2104,12 @@ def ablage_zeigen():
 
 def zuerst_sichern(pfade):
     if ja(txt("Jetzt zuerst sichern?")):
-        zahl = zufallszahl()
+        auftrag_ = vorsicherung_auftrag(pfade)
         sys.stdout.flush()
-        if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], input=zahl + "\n", text=True, check=False).returncode:
+        if subprocess.run(["/usr/local/bin/sicherung.sh", "zurueckdrehen-sichern"], input=auftrag_ + "\n", text=True, check=False).returncode:
             sys.exit(txt("Die Sicherung hat nicht geklappt. Es wurde nichts geändert."))
-        print("\n" + gesichert_text(pfade, zahl)[1])
+        print("\n" + txt("Vergleiche deine jetzigen Einstellungen mit dem Archiv. Bei großen Programmordnern dauert das einige Minuten ..."))
+        print("\n" + gesichert_text(pfade, json.loads(auftrag_))[1])
 
 
 def fragen_wechsel(nr):
@@ -2187,10 +2264,16 @@ def main():
             print(json.dumps(gruppen_angabe(sys.stdin.read(), rest[0])))
         elif was == "bestaetigte" and len(rest) == 1:
             print("\n".join(bestaetigte(rest[0], json.load(sys.stdin) or [])))
-        elif was == "einstellungsordner" and len(rest) == 1:
-            sys.stdout.write("".join(o + "\0" for o in einstellungsordner(sys.stdin.read(), rest[0])))
-        elif was == "inhalt" and len(rest) == 1:
-            json.dump(inhalt_vermerken(iter(sys.stdin), rest[0]), sys.stdout)
+        elif was == "vorsicherung-annehmen" and len(rest) == 1:
+            vorsicherung_annehmen(rest[0], sys.stdin.read())
+        elif was == "vorsicherung-pfade" and len(rest) == 2:
+            sys.stdout.write("".join(f"{rest[1].rstrip('/')}/{p}\0" for p in vorsicherung_pruefen(dateien_text(rest[0]))["pfade"]))
+        elif was == "vorsicherung-name" and len(rest) == 1:
+            print(pruefwert(vorsicherung_pruefen(dateien_text(rest[0]))["zahl"], "auftrag"))
+        elif was == "passt-hin" and len(rest) == 1:
+            passt_hin(sys.stdin, rest[0])
+        elif was == "inhalt" and len(rest) == 4:
+            json.dump(inhalt_vermerken(vorsicherung_pruefen(dateien_text(rest[0])), *rest[1:], sys.stdin.read()), sys.stdout)
         elif was == "listen-merken" and len(rest) == len(LISTEN):
             print(listen_merken(*rest))
         elif was == "ordner" and len(rest) == 1:      # Ausgabe von restic ls auf stdin, gibt mit NUL getrennt die ganz zu lesenden Ordner
@@ -2200,6 +2283,11 @@ def main():
             fragen(rest[0])
         elif was == "rueckgaengig":
             fragen_wechsel((rest or [""])[0])
+        elif was == "vorsicherung-auftrag":
+            print(vorsicherung_auftrag())
+        elif was == "nachsehen":      # {pfade, auftrag} von stdin
+            w = json.load(sys.stdin)
+            print(json.dumps(gesichert_text(w["pfade"], w["auftrag"])))
         elif was == "ablage":
             ablage_zeigen()
         elif was == "loeschen" and len(rest) == 1:

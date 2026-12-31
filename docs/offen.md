@@ -45,3 +45,5 @@
   `dm-log-writes` oder hartes Ausschalten der VM bei jedem Schreibschritt
 - **Vorsicherungen wieder loswerden.** Was mit „Zuerst sichern“ entstand, löscht Restwell nie. Wer den Platz braucht, muss heute restic selbst benutzen
   (`LIESMICH.md`). Denkbar ist ein Knopf mit Passwort und Warnung
+- **Änderungen über eingeblendeten Speicher (mmap) in gewöhnlichen Sicherungen.** Ändert ein Programm so eine Datei, kurz nachdem restic sie gelesen hat, bleiben Größe und Zeiten
+  manchmal gleich. restic liest sie dann erst wieder, wenn sie sich das nächste Mal ändert. Abhilfe wäre, ab und zu alles neu zu lesen (`--force`), das dauert bei großen Homes lange

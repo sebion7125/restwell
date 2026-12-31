@@ -794,24 +794,27 @@ case "${1:-}" in
   zurueckdrehen-holen) [ "${3:-}" != offen ] || { mit_passwort "$1" "$2"; exit; }      # die Oberfläche hat das Archiv gerade offen
     mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-holen "${2:-$(standard_ziel)}" ;;      # Plan auf stdin
   zurueckdrehen-rueckgaengig) python3 -I "$LIB/zurueckdrehen.py" rueckgaengig "${2:-}" ;;
-  zurueckdrehen-sichern)      # vor jedem Zurückdrehen: dorthin, wo es am schnellsten geht. Die Zufallszahl zum Nachweis kommt über die Eingabe
-    zahl=""; if [ ! -t 0 ]; then read -r -t 5 zahl || true; fi
-    [[ "$zahl" =~ ^[0-9a-f]{64}$ ]] || zahl="$(od -An -N 32 -tx1 /dev/urandom | tr -d ' \n')"
+  zurueckdrehen-sichern)      # vor jedem Zurückdrehen: dorthin, wo es am schnellsten geht. Was danach nachgewiesen werden soll, kommt über die Eingabe
+    was=""; if [ ! -t 0 ]; then read -r -t 5 was || true; fi
+    if [ -z "$was" ]; then was="$(python3 -I "$LIB/zurueckdrehen.py" vorsicherung-auftrag)" || exit 1; fi
     if [ -t 1 ] && { : < /dev/tty; } 2>/dev/null; then exec < /dev/tty; fi      # für die Fragen danach, etwa nach dem Passwort der Platte
     art=""; name=""
     if [ -n "$I_ART" ]; then art=taeglich
     else for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then art=extern; name="${e%%|*}"; break; fi; done
       if [ -z "$art" ] && [ -n "${CLOUD_ARCHIV:-}" ]; then art=cloud; fi; fi
     [ -n "$art" ] || { sag 'Es ist kein Ziel für die Sicherung erreichbar. Schließe zuerst deine externe Platte an.' >&2; exit 1; }
-    helfer vorsicherung "$art" <<< "$zahl" || exit 1
+    ziel="$art${name:+-$name}"
+    helfer vorsicherung "$ziel" <<< "$was" || exit 1
+    # Hat kein Lauf den Auftrag übernommen, gilt er danach nicht mehr. Zurückgenommen wird nur der eigene
+    trap 'helfer vorsicherung "$ziel" <<< "weg $was" 2>/dev/null' EXIT
     rc=0
     case "$art" in
       taeglich) auftrag taeglich || rc=$? ;;
       extern) ( extern "$name" ) || rc=$? ;;
       cloud) { helfer cloud-weiter && auftrag cloud; } || rc=$? ;;
     esac
-    helfer vorsicherung "$art" < /dev/null      # gilt nur für diese eine
     exit "$rc" ;;
+  zurueckdrehen-nachsehen) python3 -I "$LIB/zurueckdrehen.py" nachsehen ;;      # für die Oberfläche
   zurueckdrehen-ablage) python3 -I "$LIB/zurueckdrehen.py" ablage ;;
   zurueckdrehen-loeschen) [ $# -eq 2 ] || hilfe; python3 -I "$LIB/zurueckdrehen.py" loeschen "$2" ;;
   zurueckdrehen-verwerfen|zurueckdrehen-nochmal) mit_passwort "$1" ;;

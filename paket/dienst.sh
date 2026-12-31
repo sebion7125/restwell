@@ -35,14 +35,14 @@ AUFFAELLIG="$LIB/auffaellig.py"
 export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
 
 TMP="$(mktemp -d)"
-PROBE=""
+PROBE=""; PROBE_ORT=/var/lib/sicherung/probe
 SCHON_GEPRUEFT=""
 VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
 UNVOLL=""      # Quellen, deren Stand in diesem Lauf unvollständig blieb
 LUECKE=""      # Quelle, der diesmal etwas fehlt, obwohl restic alles Übrige sichern konnte. Ihr Stand gilt als unvollständig
 ZWISCHEN_FERTIG=()  # Quellen, deren Zwischenstände der neue Stand ersetzt. Weg dürfen sie erst nach Vergleich und Prüfung
 UNVERGLICHEN=""  # gesetzt, wenn ein Vergleich für den Trojaner-Alarm nicht möglich war
-VORSICHERUNG=""   # Zufallszahl von „Zuerst sichern“ beim Zurückdrehen, siehe vorsicherung_lesen
+VORSICHERUNG=""   # Auftrag „Zuerst sichern“ beim Zurückdrehen, den dieser Lauf übernommen hat, siehe vorsicherung_uebernehmen
 NEU_STAND=""   # Kennung des Standes, den sichern gerade angelegt hat, von restic selbst genannt. Leer: unbekannt
 MERKEN_KAPUTT=""  # gesetzt, wenn sich eine Merkdatei nicht schreiben ließ, zum Beispiel weil die Systemplatte voll ist
 UNMARKIERT=""  # gesetzt, wenn sich ein unvollständiger Stand nicht kennzeichnen ließ
@@ -746,32 +746,48 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
   else FEHLER+=("$(txt 'Aufräumen alter Stände')"); fi
 }
 
-vorsicherung_lesen() {   # vorsicherung_lesen AUFTRAG: Hat der Benutzer genau diese Sicherung vor einem Zurückdrehen verlangt? Der Helfer legt dafür eine Zufallszahl ab
-  local art zahl f="$STATUS_DIR/vorsicherung"
-  [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ] || return 0
-  read -r art zahl < "$f"
-  if [ "$art" = "$1" ] && [[ "$zahl" =~ ^[0-9a-f]{64}$ ]]; then VORSICHERUNG="$zahl"; fi
+vorsicherung_uebernehmen() {   # vorsicherung_uebernehmen ZIEL: Hat der Benutzer genau hierher vor einem Zurückdrehen sichern wollen? Den Auftrag legt der Helfer ab.
+  # Umbenennen kann ihn nur ein einziger Lauf, danach gibt es ihn nicht mehr. Auch ein verwaister gilt damit höchstens einmal
+  local f="$STATUS_DIR/vorsicherung-$1"
+  [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ] || { rm -f "$f"; return 0; }
+  if mv "$f" "$f.$$" 2>/dev/null; then
+    if mv "$f.$$" "$TMP/vorsicherung" 2>/dev/null; then VORSICHERUNG="$TMP/vorsicherung"; else rm -f "$f.$$"; fi
+  fi
+  return 0
 }
 
-gesichert_vermerken() {   # Was steht wirklich in den Ständen dieser Vorsicherung? Gelesen wird das Archiv, und nur Stände, die dort als vollständig gelten.
-  # Der Benutzer bekommt keine Namen, sondern Prüfwerte, die nur er mit seiner Zufallszahl nachrechnen kann. Klappt etwas nicht, fehlt der Vermerk,
-  # und Restwell sagt nicht „Gesichert“
-  local name id da staende oben ordner z="$LIB/zurueckdrehen.py" neu="$ANZEIGE/gesichert.json.$$"
+gesichert_vermerken() {   # Steht im Archiv wirklich, was der Benutzer vor dem Zurückdrehen sichern wollte? Geholt werden genau diese Einstellungen, und nur aus Ständen,
+  # die dort als vollständig gelten und nie aufgeräumt werden. Größe und Zeiten allein beweisen nichts: Wer eine Datei wie Arbeitsspeicher beschreibt
+  # (mmap), ändert sie nicht unbedingt. Der Benutzer bekommt keine Namen, sondern Prüfwerte, die nur er mit seiner Zufallszahl nachrechnen kann.
+  # Klappt etwas nicht, fehlt der Vermerk, und Restwell sagt nicht „Gesichert“
+  local name id da staende p pfade=() einschluss=() z="$LIB/zurueckdrehen.py" neu=""
   [ -n "$VORSICHERUNG" ] && [ -s "$TMP/gesichert" ] || return 0
   phase "$(txt 'Sehe im Archiv nach, ob deine jetzigen Einstellungen darin sind')"
   quelle_lesen home
   da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" <<< "$da")" || return 0
-  { echo "$VORSICHERUNG"; echo "$(archiv_kurz) $(paste -sd ' ' <<< "$staende")"; } > "$TMP/inhalt"
+  mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
+  [ "${pfade[-1]:-}" = ganz ] || return 0
+  unset "pfade[-1]"
+  for p in "${pfade[@]}"; do einschluss+=(--include "$(printf '%s' "$p" | sed 's/[][*?\\]/\\&/g')"); done
+  mkdir -p "$TMP/inhalt"; : > "$TMP/inhalt/leer.ls"
   while read -r name id; do
-    if [ -z "$id" ] || [ "$name" = system ]; then continue; fi
-    oben="$(restic ls --no-lock --json "$id" "$Q_PFAD" 2>/dev/null)" || return 0
-    printf '%s\n' "$oben" >> "$TMP/inhalt"
-    mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$z" einstellungsordner "$Q_PFAD" && printf 'ganz\0')
-    [ "${ordner[-1]:-}" = ganz ] || return 0
-    unset "ordner[-1]"
-    if [ ${#ordner[@]} -gt 0 ]; then restic ls --no-lock --json --recursive "$id" "${ordner[@]}" >> "$TMP/inhalt" 2>/dev/null || return 0; fi
+    if [ -z "$id" ] || [ "$name" = system ] || [ ${#pfade[@]} -eq 0 ]; then continue; fi
+    restic ls --no-lock --json --recursive "$id" "${pfade[@]}" > "$TMP/inhalt/$id.ls" 2>/dev/null || return 0
   done <<< "$staende"
-  { python3 -I "$z" inhalt "$Q_PFAD" < "$TMP/inhalt" > "$neu" && mv "$neu" "$ANZEIGE/gesichert.json"; } 2>/dev/null || rm -f "$neu"
+  # Geholt wird auf die Systemplatte, die dabei nicht volllaufen darf
+  if ! cat "$TMP/inhalt"/*.ls | python3 -I "$z" passt-hin "$PROBE_ORT"; then log "$(txt 'Zum Nachsehen im Archiv ist auf der Systemplatte zu wenig Platz frei.')"; return 0; fi
+  if ! PROBE="$(mktemp -d "$PROBE_ORT/XXXXXX")"; then PROBE=""; return 0; fi
+  for p in "$TMP/inhalt"/*.ls; do
+    id="$(basename "$p" .ls)"
+    if [ "$id" != leer ]; then restic restore --quiet --no-lock "$id" "${einschluss[@]}" --target "$PROBE/$id" >/dev/null 2>&1 || { rm -rf "${PROBE:?}"; PROBE=""; return 0; }; fi
+  done
+  neu="$ANZEIGE/gesichert.$$"
+  if python3 -I "$z" inhalt "$VORSICHERUNG" "$Q_PFAD" "$TMP/inhalt" "$PROBE" <<< "$staende" > "$neu" 2>/dev/null && name="$(python3 -I "$z" vorsicherung-name "$VORSICHERUNG")"; then
+    chmod 640 "$neu"; mv "$neu" "$ANZEIGE/gesichert-$name.json"
+  else rm -f "$neu"; fi
+  rm -rf "${PROBE:?}"; PROBE=""
+  find "$ANZEIGE" -maxdepth 1 -name 'gesichert*' -mmin +1440 -delete 2>/dev/null
+  return 0
 }
 
 abschluss() {   # abschluss NAME
@@ -874,7 +890,7 @@ lauf_taeglich() {
   if [ -n "$I_NAME" ]; then warte_auf taeglich "$(txt 'Die tägliche Sicherung')"; innen_pruefen; fi
   nur_einmal; ZIELNAME="${I_NAME:-taeglich}"; FORT="$ANZEIGE/fortschritt-lokal.json"; phase "$(txt 'Bereite vor')"; vorbereiten
   koeder_pruefen
-  vorsicherung_lesen taeglich
+  vorsicherung_uebernehmen taeglich
   if [ -n "$I_NAME" ]; then
     melden info "$(txt 'Tägliche Sicherung auf die interne Platte läuft.')"
     nach_innen
@@ -1088,7 +1104,7 @@ lauf_extern() {
   if [ -n "$(find "$STATUS_DIR/vorab" -mmin -720 2>/dev/null)" ]; then SCHON_GEPRUEFT="$(cat "$STATUS_DIR/vorab")"; fi
   export RESTIC_REPOSITORY="$EXTERN_ORT/$ARCHIV_NAME"
   archiv_bereit
-  vorsicherung_lesen extern
+  vorsicherung_uebernehmen "extern-$EXTERN_NAME"
   melden info "$(txt 'Sicherung auf "%s" läuft, Platte bitte nicht abziehen.' "$EXTERN_NAME")"
   for q in $EXTERN_QUELLEN; do quelle_sichern "$q"; done
   sonderfaelle
@@ -1243,7 +1259,7 @@ lauf_cloud() {
   ZIELNAME=cloud; FORT="$ANZEIGE/fortschritt-cloud.json"; phase "$(txt 'Bereite vor')"; vorbereiten
   koeder_pruefen
   if [ -e "$ALARM" ]; then abbruch "$(txt 'Offener Alarm, es wird nichts in die Cloud geladen.')"; fi
-  vorsicherung_lesen cloud
+  vorsicherung_uebernehmen cloud
   liste_lesen cloud.txt > "$TMP/cloud"
   [ -s "$TMP/cloud" ] || abbruch "$(txt 'cloud.txt enthält keine vorhandenen Pfade.')"
   # Solange diese Datei da ist, setzt der Takt (sicherung-cloud-takt) einen unterbrochenen Lauf fort

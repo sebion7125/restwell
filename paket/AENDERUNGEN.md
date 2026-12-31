@@ -51,7 +51,8 @@ ein Programm mit älteren Einstellungen zurechtkommt, lässt sich nie ganz siche
 - Wichtig, behoben: Sicherst du vor dem Rückgängigmachen deine jetzigen Einstellungen, konnte schon die nächste Sicherung am selben Tag diese wieder
   verdrängen. Jetzt löscht Restwell eine Sicherung, die du mit „Zuerst sichern“ angelegt hast, nie mehr von selbst
 - Behoben: Danach stand immer „Gesichert“, auch wenn das Ziel deine Einstellungen gar nicht bekommt, zum Beispiel weil nur Dokumente in die Cloud gehen.
-  Jetzt sieht Restwell im Archiv nach und nennt, was dort fehlt oder sich seitdem geändert hat
+  Jetzt vergleicht Restwell genau die Einstellungen, um die es geht, mit dem Archiv und nennt, was dort fehlt oder sich seitdem geändert hat. Gewöhnliche Sicherungen
+  dauern dadurch nicht länger
 - Neu: Auch vor dem Zurückdrehen selbst bietet Restwell an, den jetzigen Zustand zuerst zu sichern
 - Behoben: Kam nach dem gesicherten Tag eine neue Einstellungsdatei eines Programms dazu, blieb sie beim Zurückdrehen still wirksam. Jetzt kommt sie mit in die
   Ablage. Enthält sie auch Daten, bleibt sie, und Restwell sagt es vorher. Entsteht erst zwischen dem Vormerken und dem Neustart etwas Neues, tauscht

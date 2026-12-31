@@ -20,9 +20,15 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
 6. **Was einmal aktiv war, gehört dem Benutzer und ist kein Zwischenstand mehr.** Restwell löscht davon nie etwas von selbst, nur der Benutzer nach einer
    Warnung (Abschnitt 5). Der Preis ist mehr Platzbedarf.
 7. Vor jedem Wechsel, auch dem ersten: Warnung, geänderte Dateien mit Namen und das Angebot einer Sicherung, auch wenn keine Änderung gefunden wurde.
-   Restwell gibt dieser Sicherung eine Zufallszahl mit. Der Dienst kennzeichnet damit genau ihre Stände (`vor-zurueckdrehen`), liest danach aus dem Archiv, was
-   in den bestätigten Ständen steht, und legt es als Prüfwerte ohne Namen ab (`gesichert.json`), denn andere Benutzer derselben Gruppe könnten die Datei lesen.
-   „Gesichert“ steht nur da, wenn jede jetzige Datei mit Größe, Rechten, Gruppe und Zeiten darin vorkommt. Sonst nennt Restwell, was fehlt oder sich geändert hat.
+   Restwell gibt dieser einen Sicherung einen Auftrag mit: eine Zufallszahl und die ausgewählten Einstellungen. Er gilt für genau ein Ziel (auch: genau eine
+   externe Platte). Der erste Lauf dorthin übernimmt ihn durch Umbenennen, danach gibt es ihn nicht mehr. Wird der Lauf unterbrochen, ist er verbraucht, und
+   Restwell sagt „Nicht bestätigt“. Höchstens zehn Aufträge am Tag, denn sie brauchen kein Passwort, und ihre Stände bleiben für immer.
+   Der Dienst kennzeichnet diese Stände (`vor-zurueckdrehen`) und holt danach genau die ausgewählten Einstellungen aus dem Archiv, nur aus Ständen, die dort
+   bestätigt sind und das Kennzeichen tragen. Verglichen wird der Inhalt, dazu Rechte samt Sonderrechten, Besitzer, Gruppe und Zeiten. Größe und Zeiten allein genügen nicht:
+   Schreibt ein Programm über eingeblendeten Speicher (mmap), ändern sie sich nicht immer. Auch restic hält so eine Datei dann für unverändert und liest sie nicht neu.
+   Gewöhnliche Sicherungen vergleichen nichts, dort bleibt diese Lücke, bis sich die Datei das nächste Mal gewöhnlich ändert.
+   Abgelegt werden nur Prüfwerte ohne Namen (`gesichert-….json`, lesbar für den Dienst und die Gruppe des Benutzers, nach einem Tag weg). Auf manchen Systemen teilen sich alle
+   Benutzer diese Gruppe. Nachrechnen kann sie nur, wer die Zufallszahl hat, und die kennen nur der Benutzer und der Dienst.
    WLAN-, VPN- und Druckereinstellungen darf nur root lesen und werden nur täglich gesammelt, sie gelten deshalb nie als bestätigt. Diese Stände löscht
    Restwell nie von selbst, auch nicht nach dem Löschen des Eintrags in der Ablage.
 8. **Restwell verspricht nur, was es geprüft hat.** Eine Abweichung wird genannt, nicht verschwiegen.
@@ -42,7 +48,7 @@ beim Öffnen aus derselben Einhängung kommen, und Inode, Rechte, Besitzer, Grup
 Verwendung wird die Kopie wieder gegen ihre Prüfsummen gelesen. Unverändertes aus einer früheren, so geprüften Kopie wird übernommen.
 Der Home-Teil läuft mit den Rechten und Gruppen des Benutzers. Gehört eine Datei zu einer Gruppe, in der er nicht ist, wird abgelehnt. Die Gruppen des
 gesicherten Standes liest der Dienst aus dem Archiv und schickt sie als erste Zeile vor dem tar, denn beim Auspacken gehört dort alles ihm selbst. Fehlt darin
-eine Datei, wird abgelehnt. Gibt es eine Gruppe hier nicht oder ist der Benutzer nicht darin, nennt Restwell die Dateien und fragt, bevor etwas vorgemerkt
+eine Datei, wird abgelehnt. Gibt es den Namen einer Gruppe hier nicht oder ist der Benutzer nicht darin, nennt Restwell die Dateien und fragt, bevor etwas vorgemerkt
 wird. Nach dem Auspacken werden Rechte und Gruppen verglichen.
 Dateien und Ordner mit setuid oder setgid lehnt Restwell schon beim Vormerken ab: Der Dienst beim Start darf diese Rechte nicht setzen (`RestrictSUIDSGID`).
 
@@ -68,7 +74,7 @@ A ist der heutige Zustand, B der gewünschte.
 | 6. Protokoll: „fertig, gelungen“ | B | A | A | Fertig |
 
 - **Neues seit dem Vormerken:** Schritt 2 sieht nach, ob inzwischen ein Eintrag entstand, der zur selben Auswahl gehört. Dann wird abgelehnt und er genannt,
-  sonst wären Alt und Neu still gemischt. „Noch einmal versuchen“ gibt es dann nicht, nur neu zurückdrehen.
+  sonst wären Alt und Neu still gemischt. Was es schon gab und der Benutzer bewusst nicht gewählt hat, etwa die Daten desselben Programms, zählt nicht (`daneben`). „Noch einmal versuchen“ gibt es dann nicht, nur neu zurückdrehen.
 - **Schritt 2** hat eine Zeitgrenze von zwei Minuten. Reicht sie nicht, wird abgelehnt, ohne etwas zu ändern. „Heutig behalten“ heißt:
   der Zustand beim Neustart. Wurde so eine Datei inzwischen gelöscht, verschwindet sie auch aus dem Ziel. Ändert sich etwas während des Kopierens,
   wird es wiederholt, danach abgelehnt.

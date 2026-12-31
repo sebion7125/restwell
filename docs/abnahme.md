@@ -79,7 +79,7 @@ Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einm
 - Danach fand ein Review ohne Vorwissen acht weitere Fehler, zwei davon beim gewöhnlichen Sichern (fehlende Container, Systemteil gemischt nach einem
   Abbruch). Ein gezielter Lauf auf Fedora 44 bestand mit 136 Punkten und einem Fehler: Beim Zurückdrehen aus dem Archiv ging die Dateigruppe verloren
 - Ein zweites unabhängiges Review fand weitere Fehler: Aufräumen löschte Stände anderer Rechner, Laufwerke im Home fehlten ohne Hinweis, die Sicherung vor dem
-  Rückgängigmachen wurde verdrängt. Das Review dieser Korrekturen fand noch sechs Lücken, darunter „Gesichert“ ohne Blick ins Archiv. **Alle diese Korrekturen und die
+  Rückgängigmachen wurde verdrängt. Zwei weitere Reviews dieser Korrekturen fanden noch elf Lücken, darunter „Gesichert“ ohne Vergleich mit dem Archiv. **Alle diese Korrekturen und die
   der Dateigruppe sind bisher nur nachgestellt, mit echtem restic 0.18.1 und zum Teil 0.16.4, aber in keiner VM**
 - Vorher fanden vier weitere Reviews und drei Fassungen eines neuen Tests noch 24 Fehler in Ausnahmefällen: mehrere und gescheiterte Reparaturen, Stromausfall beim
   Abschließen, Programme mit lange offenen Dateien, abgebrochene Austausche von Testversion 31, beschädigte Kopien. Alle Abläufe liefen mit dem Stand nach

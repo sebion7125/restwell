@@ -413,8 +413,9 @@ Diese Empfehlung gilt dauerhaft. Außerdem ist die Funktion derzeit noch experim
 - **Genau wie damals:** Was erst später dazukam, ist danach nicht mehr aktiv, es liegt in der Ablage. Fehlt etwas in der Sicherung, weil es
   ausgeschlossen war oder der Stand unvollständig ist, fragt Restwell: genau wie gesichert, auf dem heutigen Stand behalten oder abbrechen.
   Kommt bis zum Neustart noch etwas Neues dazu, das zu diesen Einstellungen gehört, tauscht Restwell nichts aus und sagt es dir.
-- **Vorher sichern:** Restwell bietet vor jedem Zurückdrehen eine Sicherung an und sieht danach im Archiv nach, ob deine jetzigen Einstellungen wirklich
-  darin sind. Was fehlt oder sich inzwischen geändert hat, nennt es.
+- **Vorher sichern:** Restwell bietet vor jedem Zurückdrehen eine Sicherung an und vergleicht danach genau diese Einstellungen Datei für Datei mit
+  dem Archiv. Was fehlt oder sich inzwischen geändert hat, nennt es. Gewöhnliche Sicherungen dauern dadurch nicht länger. Liegt die Sicherung nur in der Cloud, lädt es diese
+  Dateien dafür herunter. Schließe die betroffenen Programme am besten vorher. Das geht höchstens zehnmal am Tag, denn diese Sicherungen bleiben für immer.
 - **Zugehörigkeit:** Welche Dateien zu einem Programm gehören, erkennt Restwell an ihren Namen. Das klappt nicht bei jedem Programm, sieh dir die Liste deshalb ganz an.
 - **Verknüpfungen:** Führt ein Einstellungsordner wie `.config` als Verknüpfung woandershin, lehnt Restwell das Zurückdrehen ab.
 - **Rückgängig:** Knopf „Rückgängig“ oder `zurueckdrehen-rueckgaengig`, dann neu starten. Es gilt wieder genau der Zustand von vorher. Hast du
