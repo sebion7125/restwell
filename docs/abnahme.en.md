@@ -69,13 +69,18 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
 Test version 33, interim state. After two reviews, turning back settings was rebuilt from scratch once more (`docs/zurueckdrehen.md`):
-- **Only simulated so far, without root and without a restart.** The new swap has not run in a VM yet, nor on Btrfs or XFS
-- `tests/austausch.py`: interruption and errors at every writing step, programs writing in between, hard links, permissions, full drive
-- `tests/schritte.py`: all sequences of turning back, undoing, applying again and deleting up to a fixed length
-- `tests/zurueckdrehen.py`: the whole process including storage area, repair, deleting, taking over entries from test version 31, 72 interruptions
-  by power failure
-- The windows with a dummy (`tests/oberflaeche.py`)
-- Not tested: mounted drives in the affected area, SELinux, cleaning up after startup as a service
+- In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch: installation, other users, opening snapshots,
+  restore, hard abort and power cut without errors
+- Turning back settings with `tests/vm/zurueckdrehen.sh` and real restarts, 113 checks: power cut in the middle of the swap, hanging swap, both ways of
+  repairing, several times in a row, hard links, symlinks, mounted folder, cleaning up after a later start. No errors on Ubuntu 26.04 (ext4), Fedora
+  44 (Btrfs, SELinux) and openSUSE (XFS)
+- Found and fixed: XFS changes the time of folders when swapping them, so Restwell reversed every swap there. Ubuntu 24.04, Debian and Arch ran with
+  the state right before this fix, without errors when turning back settings. They were not repeated with the fix itself
+- Only simulated: `tests/austausch.py` (interruption and errors at every writing step, programs writing in between, full drive), `tests/schritte.py` (all
+  sequences up to a fixed length), `tests/zurueckdrehen.py` (72 power cuts during the whole process, taking over entries from test version 31), the
+  windows with a dummy (`tests/oberflaeche.py`)
+- Not tested: real hardware, real programs with large profiles, turning back from the cloud or from an external drive, the windows with a real
+  password prompt
 
 Test version 32, interim state. Turning back settings was rebuilt afterwards:
 - All other runs (installation, other users, opening snapshots, restore, hard abort, power cut) in fresh VMs with Ubuntu 24.04 and 26.04, Debian

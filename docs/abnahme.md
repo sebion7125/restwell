@@ -67,12 +67,18 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
 Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einmal von Grund auf neu gebaut (`docs/zurueckdrehen.md`):
-- **Bisher nur nachgestellt, ohne root und ohne Neustart.** In einer VM lief der neue Austausch noch nicht, auch nicht auf Btrfs oder XFS
-- `tests/austausch.py`: Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, Hardlinks, Rechte, volle Platte
-- `tests/schritte.py`: alle Abfolgen von Zurückdrehen, Rückgängig, Wiederanwenden und Löschen bis zu einer festen Länge
-- `tests/zurueckdrehen.py`: ganzer Ablauf samt Ablage, Reparatur, Löschen, Übernahme aus Testversion 31, 72 Unterbrechungen durch Stromausfall
-- Die Fenster mit einer Attrappe (`tests/oberflaeche.py`)
-- Nicht getestet: eingehängte Laufwerke im betroffenen Bereich, SELinux, das Aufräumen nach dem Start als Dienst
+- In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: Installation, weitere Benutzer, Stände öffnen,
+  Wiederherstellung, harter Abbruch und Stromausfall ohne Fehler
+- Zurückdrehen mit `tests/vm/zurueckdrehen.sh` und echten Neustarts, 113 Punkte: Strom weg mitten im Austausch, hängender Austausch, Reparatur auf beiden
+  Wegen, mehrmals hintereinander, Hardlinks, Verknüpfungen, eingehängter Ordner, Aufräumen nach einem späteren Start. Ohne Fehler auf Ubuntu 26.04
+  (ext4), Fedora 44 (Btrfs, SELinux) und openSUSE (XFS)
+- Dabei gefunden und behoben: XFS ändert beim Tauschen die Zeit der Ordner, deshalb nahm Restwell dort jeden Austausch zurück. Ubuntu 24.04, Debian und
+  Arch liefen mit dem Stand direkt vor dieser Korrektur, ohne Fehler beim Zurückdrehen. Mit der Korrektur selbst wurden sie nicht wiederholt
+- Nur nachgestellt: `tests/austausch.py` (Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, volle Platte),
+  `tests/schritte.py` (alle Abfolgen bis zu einer festen Länge), `tests/zurueckdrehen.py` (72 Stromausfälle im ganzen Ablauf, Übernahme aus
+  Testversion 31), die Fenster mit einer Attrappe (`tests/oberflaeche.py`)
+- Nicht getestet: echte Hardware, echte Programme mit großen Profilen, Zurückdrehen aus der Cloud oder von einer externen Platte, die Fenster mit echter
+  Passwortabfrage
 
 Testversion 32, Zwischenstand. Das Zurückdrehen ist danach neu gebaut worden:
 - Alle übrigen Abläufe (Installation, weitere Benutzer, Stände öffnen, Wiederherstellung, harter Abbruch, Stromausfall) in frischen VMs mit
