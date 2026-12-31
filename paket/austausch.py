@@ -242,6 +242,29 @@ class Teil:
                 raise
             if d.kennung(self.in_("tausch", p)) != b["vor"][p]:
                 raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
+        self._zeiten(b)
+
+    def _zeiten(self, b):
+        """XFS setzt beim Tauschen die Änderungszeit der beiden Ordner neu. Sie bekommen hier ihre alte zurück, auf beiden Seiten und auch dann, wenn
+        der Rechner dazwischen ausging. Ob jemand darin etwas geändert hat, zeigt der Inhalt"""
+        soll = {}
+        for seite, name in (("vor", "sicher.json"), ("ziel", "aktiv.json")):
+            verz = d.lesen(self.in_(name))
+            for p in self.pfade:
+                if b[seite][p] and verz[p][""][0] == "o":
+                    soll[b[seite][p]] = verz[p][""][4]
+        for p in self.pfade:
+            for ort in self.jetzt(p), self.in_("tausch", p):
+                if d.kennung(ort) in soll:
+                    with contextlib.suppress(FileNotFoundError, NotADirectoryError):      # gerade verschwunden
+                        fd = d.ordner_oeffnen(ort)
+                        try:
+                            s = os.fstat(fd)
+                            if s.st_ino in soll and s.st_mtime_ns != soll[s.st_ino]:
+                                os.utime(fd, ns=(s.st_atime_ns, soll[s.st_ino]))
+                                os.fsync(fd)
+                        finally:
+                            os.close(fd)
 
     def vergleichen(self, b):
         """Stimmt das Original noch mit sicher/ überein? Gibt den ersten Pfad zurück, bei dem nicht, sonst leer"""
@@ -285,6 +308,7 @@ class Teil:
             da = d.kennung(self.in_("tausch", p))
             if da and da != b["ziel"][p]:
                 fremd[p] = da
+        self._zeiten(b)
         return fremd
 
     def aufheben_was(self, b):

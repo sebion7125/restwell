@@ -14,7 +14,19 @@ import dateien as d      # noqa: E402
 
 WURZEL = tempfile.mkdtemp(prefix="austausch-")
 echt = {n: getattr(os, n) for n in ("mkdir", "link", "symlink", "unlink", "rmdir", "replace", "write", "utime", "sync", "ftruncate")}
-umbenennen = d.umbenennen
+umbenannt = d.umbenennen
+
+
+def umbenennen(von, nach, wie=d.NICHT_ERSETZEN):
+    """Wie auf XFS: Beim Tauschen bekommen Ordner eine neue Änderungszeit"""
+    umbenannt(von, nach, wie)
+    if wie == d.TAUSCHEN:
+        for p in von, nach:
+            with d.contextlib.suppress(FileNotFoundError):
+                if os.path.isdir(p) and not os.path.islink(p):
+                    echt["utime"](p)
+
+
 zahl = {"Stelle": 0, "Fall": 0}
 stelle = lambda name: None      # noqa: E731
 
@@ -94,6 +106,7 @@ class Fall:
                 json.dump({"basis": self.basis[n], "punkte": [{"pfad": p, "neu": w} for p, w in punkte.items()], "behalten": list(bleibt)}, f)
             a.Teil(self.ort[n]).ziel_merken()
         self.vorher = {n: bild(b) for n, b in self.basis.items()}
+        self.zeiten = [self.zeit("home", ".config/a"), self.zeit("system", "cups")], [os.stat(os.path.join(self.ort[n], "tausch", p)).st_mtime_ns for n, p in (("home", ".config/a"), ("system", "cups"))]
         self.datei = os.path.join(self.o, "protokoll.json")
         d.schreiben(self.datei, {"zustand": a.VORBEREITET, "teile": {"home": {}, "system": {}}})
         self.vor_ruf = lambda n, was: None
@@ -117,7 +130,11 @@ class Fall:
     def ablage(self, art, n="home"):
         return bild(os.path.join(self.ort[n], art))
 
+    def zeit(self, n, p):
+        return os.stat(os.path.join(self.basis[n], p)).st_mtime_ns
+
     def ist_vorher(self, was):
+        gleich(f"{was}: Zeiten der Ordner wie vorher", [self.zeit("home", ".config/a"), self.zeit("system", "cups")], self.zeiten[0])
         aktiv = self.aktiv()
         for n in self.vorher:
             gleich(f"{was}: alles wie vorher ({n})", {k: v for k, v in aktiv[n].items()}, self.vorher[n])
@@ -128,6 +145,7 @@ class Fall:
                 ".config/unbeteiligt": "u", "Dokumente/brief": "Brief", **({".config/a/bleibt": bleibt} if bleibt else {})}
         gleich(f"{was}: genau wie damals", {k: v[0] for k, v in h.items() if isinstance(v, list)}, soll)
         gleich(f"{was}: System", s["cups/drucker"][0], "drucker damals")
+        gleich(f"{was}: Zeit des Ordners wie damals", self.zeit("system", "cups"), self.zeiten[1][1])
         for n, p in (("home", list(PFADE)), ("system", ["cups"])):      # die geschützte Kopie ist genau der Zustand davor
             soll = {k: v for k, v in self.vorher[n].items() if any((k + "/").startswith(x + "/") for x in p)}
             for art in "sicher", "tausch":
