@@ -138,7 +138,7 @@ while read -r was id zeit rechner zusatz; do
     system) SYSTEM_ID="$id"; sag 'Systemteil: %s' "${zeit/_/ }" ;;
     ausnahmen) AUSNAHMEN_ID="$id"; sag 'Ausnahmen:  %s' "${zeit/_/ }" ;;
   esac
-  [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen.'
+  [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
   [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
 done <<< "$passend"
 
@@ -449,7 +449,7 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
     while read -r was id zeit _ zusatz; do
       if [ "$was" != "$quelle" ]; then continue; fi
       stand="$id"; sag '%s: Stand vom %s' "$name" "${zeit/_/ }"
-      [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, oder einzelne Dateien ließen sich nicht lesen.'
+      [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
       [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
     done < <(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" "$quelle" <<< "$LISTE")
   fi

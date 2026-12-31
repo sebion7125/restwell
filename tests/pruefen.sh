@@ -10,7 +10,7 @@ schlecht() { echo "FEHLER  $1"; rc=1; }
 
 aus="$(for f in bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh; do bash -n "$f" 2>&1; done)"
 if [ -z "$aus" ]; then ok "Syntax der Shell-Skripte"; else schlecht "Syntax"; echo "$aus"; fi
-if aus="$(shellcheck -S warning bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh 2>&1)"; then ok "shellcheck"; else schlecht "shellcheck"; echo "$aus"; fi
+if aus="$(printf '%s\0' bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh | xargs -0 -n 3 -P 6 shellcheck -S warning 2>&1)"; then ok "shellcheck"; else schlecht "shellcheck"; echo "$aus"; fi
 if aus="$(python3 -m pyflakes paket/*.py tests/*.py 2>&1)"; then ok "pyflakes"; else schlecht "pyflakes"; echo "$aus"; fi
 
 # Keine Geheimnisse und nichts Persönliches. Geprüft wird alles, was git kennt oder aufnehmen würde.
@@ -26,7 +26,7 @@ fi
 # Unabhängig voneinander, deshalb nebeneinander. Ausgegeben wird in fester Reihenfolge.
 A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; namen=(); pids=()
 pruefe() {   # pruefe NAME BEFEHL...: hinter dem Namen steht die letzte Zeile der Ausgabe
-  "${@:2}" > "$A/${#namen[@]}" 2>&1 & pids+=("$!"); namen+=("$1")
+  ( SECONDS=0; "${@:2}" > "$A/${#namen[@]}" 2>&1; r=$?; echo "$SECONDS" > "$A/${#namen[@]}.s"; exit "$r" ) & pids+=("$!"); namen+=("$1")
 }
 pruefe "Übersetzungen" python3 tests/texte.py
 pruefe "Ältere Fassungen von Programmen" bash tests/versionen.sh
@@ -37,7 +37,13 @@ pruefe "Trojaner-Alarm" bash tests/alarm.sh
 pruefe "Freier Platz der internen Platte" bash tests/platz.sh
 pruefe "Nachholen der täglichen Sicherung" bash tests/nachholen.sh
 pruefe "Weitere Benutzer mitsichern und zurückholen" bash tests/benutzer.sh
-pruefe "Einstellungen zurückdrehen, Abbruch an jeder Stelle" python3 tests/zurueckdrehen.py
+pruefe "Einstellungen zurückdrehen, ganzer Ablauf" python3 tests/zurueckdrehen.py ablauf
+pruefe "Einstellungen zurückdrehen, Strom weg an jeder Stelle" python3 tests/zurueckdrehen.py strom
+pruefe "Einstellungen zurückdrehen, Auswahl und Vergleich" python3 tests/zurueckdrehen.py auswahl
+pruefe "Zurückdrehen: Reihenfolge der Schritte" python3 tests/schritte.py
+for n in 0 1 2 3; do pruefe "Zurückdrehen, Austausch: Abbruch an jeder Stelle, Teil $((n + 1)) von 4" python3 tests/austausch.py abbrueche "$n/4"; done
+for n in 0 1; do pruefe "Zurückdrehen, Austausch: Programme schreiben dazwischen, Teil $((n + 1)) von 2" python3 tests/austausch.py dazwischen "$n/2"; done
+pruefe "Zurückdrehen, Austausch: Sonderfälle" python3 tests/austausch.py einzelnes
 pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh
@@ -45,6 +51,6 @@ pruefe "Update suchen und installieren" bash tests/update.sh
 pruefe "Cloud-Anzeige" python3 -I tests/anzeige.py
 pruefe "Oberfläche" python3 tests/oberflaeche.py
 for n in "${!namen[@]}"; do
-  if wait "${pids[$n]}"; then ok "${namen[$n]} ($(tail -n 1 "$A/$n"))"; else schlecht "${namen[$n]}"; cat "$A/$n"; fi
+  if wait "${pids[$n]}"; then ok "${namen[$n]} ($(tail -n 1 "$A/$n"), $(cat "$A/$n.s") s)"; else schlecht "${namen[$n]}"; cat "$A/$n"; fi
 done
 exit "$rc"

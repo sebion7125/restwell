@@ -133,20 +133,6 @@ pruefe(f"Mitsichern ruft {gerufen}", gerufen == [("benutzer-neu", "anna")])
 QTest.qWait(200)
 oberflaeche.skript = echt
 
-# Gesperrt: Der Knopf erklärt es nur, und vor dem Rückgängigmachen wird gewarnt, Vorgabe ist Nein
-gezeigt, rufe, echt, MB = [], [], oberflaeche.skript, oberflaeche.QMessageBox
-alt_box = MB.information, MB.warning
-MB.information = staticmethod(lambda *a: gezeigt.append(a[2]))
-MB.warning = staticmethod(lambda *a: gezeigt.append(a[2]) or a[4])
-oberflaeche.skript = lambda e, *a, **k: rufe.append(a) or oberflaeche.Befehl(e, "/bin/true")
-f.zurueck.drehen.click()
-f.zurueck.zurueck_befehl = "zurueckdrehen-rueckgaengig"
-f.zurueck.zurueck_aendern()
-pruefe(f"Zurückdrehen gesperrt, Rückgängig mit Warnung: {gezeigt}", "vorübergehend gesperrt" in gezeigt[0] and "experimentell" in gezeigt[1] and rufe == [] and f.zurueck.drehen.isEnabled())
-MB.information, MB.warning = alt_box
-oberflaeche.skript = echt
-f.zurueck.lage_zeigen()
-
 # Einstellungen zurückdrehen: Nichts ist vorher angekreuzt, Daten werden angekündigt, der Plan ist gültig
 import zurueckdrehen  # noqa: E402
 stand = {"id": "a" * 64, "time": JETZT + "+01:00", "hostname": "x", "tags": ["home"]}
@@ -163,7 +149,126 @@ bild(d, "zurueckdrehen")
 pruefe("Zurückdrehen: Warnung bei Daten", "Firefox" in d.warnung.text() and d.los.isEnabled())
 p = zurueckdrehen.plan_pruefen(json.dumps(zurueckdrehen.plan_machen(*d.gewaehlt(), d.stand, d.zeit, d.sysstand)))
 pruefe(f"Zurückdrehen: Plan {p}", (p["pfade"], p["weg"], p["system"]) == ([".config/kwinrc", ".mozilla"], [".config/kwinrulesrc"], ["netz"]))
+
+
+# Fehlt etwas in der Sicherung, entscheidet der Benutzer. Vorgabe ist Abbrechen, gemischt wird nur auf ausdrücklichen Wunsch
+def druecken(wahl, name=""):
+    """Im nächsten Fenster vom Typ Liste den Knopf mit dieser Beschriftung drücken, leer = schließen. Hinterlässt dessen Texte in gesehen"""
+    def tun():
+        k = next((w for w in oberflaeche.QApplication.topLevelWidgets() if isinstance(w, oberflaeche.Liste) and w.isVisible()), None)
+        if not k:
+            return oberflaeche.QTimer.singleShot(20, tun)
+        gesehen[:] = [w.text() for w in k.findChildren(oberflaeche.QLabel)] + [i.text(0) for b in k.findChildren(oberflaeche.QTreeWidget) for i in (b.topLevelItem(n) for n in range(b.topLevelItemCount()))]
+        vorgabe[:] = [b.text() for b in k.findChildren(oberflaeche.QPushButton) if b.isDefault()]
+        if name:
+            bild(k, name)
+        next(b for b in k.findChildren(oberflaeche.QPushButton) if b.text().startswith(wahl)).click() if wahl else k.reject()
+    oberflaeche.QTimer.singleShot(20, tun)
+
+
+gesehen, vorgabe = [], []
+for n in ("kwinrc", "kwinrulesrc", "plasmarc"):
+    os.makedirs(T + "/.config", exist_ok=True)
+    with open(f"{T}/.config/{n}", "w", encoding="utf-8") as g:
+        g.write("x")
+os.makedirs(T + "/.mozilla", exist_ok=True)
+with open(T + "/.mozilla/geheim", "w", encoding="utf-8") as g:
+    g.write("x")
+d.damals, d.listen = {".config", ".config/kwinrc", ".mozilla", ".mozilla/firefox"}, {"ausschluss.txt": ["*/geheim"], "container.txt": [], "system-ausnahmen.txt": []}
+for knopf, soll in (("", None), ("Auf dem heutigen Stand", ("behalten", [".mozilla/geheim"])), ("Genau wie gesichert", ("exakt", []))):
+    druecken(knopf, "zurueckdrehen-fehlt" if not knopf else "")
+    ist = d.modus()
+    pruefe(f"Was fehlt, {knopf or 'geschlossen'}: {ist}", ist == soll and vorgabe == ["Abbrechen"] and {".mozilla/geheim", ".config/kwinrulesrc"} <= set(gesehen))
+d.listen["ausschluss.txt"] = []
+druecken("Weiter")
+pruefe("Nur Neueres: wird gezeigt, ohne Frage nach einer Mischung", d.modus() == ("exakt", []) and not any("Mischung" in x for x in gesehen))
+d.listen["ausschluss.txt"] = ["*/geheim"]
+os.link(T + "/.config/kwinrc", T + "/zweiter-name")
+druecken("", "hardlinks")
+pruefe("Hardlinks: Warnung mit Namen", d.modus() is None and any("Hardlinks" in x for x in gesehen) and ".config/kwinrc" in gesehen)
+os.unlink(T + "/zweiter-name")
 d.close()
+
+# Vor dem Rückgängigmachen: warnen, Dateien nennen, Sicherung anbieten
+zurueckdrehen.ABLAGE = T + "/ablage"
+os.makedirs(T + "/ablage/inhalt")
+EINTRAEGE = [{"nr": n, "benutzer": "test", "namen": [name], "stand": "10.12.2026 05:00", "pfade": [pfad], "groesse": 5_000_000, "lage": "angewendet", "angelegt": n, "wechsel": [{"id": f"2026-12-{n}_100000", "zeit": n, "arten": ["home"]}]}
+             for n, name, pfad in ((20, "KDE Plasma", ".config/kwinrc"), (21, "Firefox", ".mozilla"), (22, "KDE Plasma", ".config/kwinrc"))]
+with open(T + "/ablage/schritte.json", "w", encoding="utf-8") as g:
+    json.dump({"naechste": 23, "liste": EINTRAEGE}, g)
+with open(T + "/ablage/lage.json", "w", encoding="utf-8") as g:
+    json.dump({"lage": "eingespielt", "grund": "", "namen": ["KDE Plasma"], "stand": "10.12.2026 05:00", "richtung": "vor", "zeit": 1}, g)
+with open(T + "/ablage/inhalt/2026-12-22_100000.json", "w", encoding="utf-8") as g:
+    json.dump({"inhalt": {".config/kwinrc": {"": ["d", 420, 0, 0, 1, 1, 0, 99, "", {}]}}, "hardlinks": [".config/kwinrulesrc"]}, g)
+echt, gerufen = oberflaeche.skript, []
+
+
+class Antwort:
+    """Statt skript(): merkt sich den Aufruf und antwortet sofort"""
+    def __init__(self, rc=0, aus=""):
+        self.rc, self.aus = rc, aus
+
+    def __call__(self, eltern, *a, **k):
+        gerufen.append(a)
+        return type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda f: f(self.rc, self.aus, ""))})})
+
+
+ja = oberflaeche.QMessageBox.information
+oberflaeche.QMessageBox.information = lambda *a: None
+oberflaeche.skript = Antwort()
+f.zurueck.lage_zeigen()
+pruefe("Knöpfe für Rückgängig und Ablage", not f.zurueck.zurueck_weg.isHidden() and not f.zurueck.ablage.isHidden() and f.zurueck.letztes["nr"] == 22 and f.zurueck.nochmal.isHidden())
+druecken("", "rueckgaengig")
+f.zurueck.zurueck_aendern()
+pruefe(f"Rückgängig: Warnung, Datei, Vorgabe Abbrechen, sonst nichts: {gerufen}", any("Datenverlust" in x for x in gesehen) and any("Hardlinks" in x for x in gesehen) and {".config/kwinrc", ".config/kwinrulesrc"} <= set(gesehen) and vorgabe == ["Abbrechen"] and not gerufen)
+druecken("Ohne Sicherung")
+f.zurueck.zurueck_aendern()
+pruefe(f"Rückgängig ohne Sicherung: {gerufen}", gerufen == [("zurueckdrehen-wechseln", "22", "")])
+gerufen.clear()
+druecken("Zuerst sichern")
+oberflaeche.QTimer.singleShot(300, lambda: druecken(""))
+f.zurueck.zurueck_aendern()
+pruefe(f"Zuerst sichern, danach noch einmal gefragt: {gerufen}", gerufen == [("zurueckdrehen-sichern",)])
+gerufen.clear()
+oberflaeche.skript = Antwort(4, 'summe\n["/etc/cups/printers.conf", "geändert"]\n["/etc/cups/ppd", "hardlink"]\n')
+druecken("Ohne Sicherung")
+oberflaeche.QTimer.singleShot(300, lambda: druecken(""))
+f.zurueck.zurueck_aendern()
+pruefe(f"Geändertes am Systemteil wird genannt: {gesehen}", {"/etc/cups/printers.conf", "/etc/cups/ppd"} <= set(gesehen) and any("Hardlinks" in x for x in gesehen) and len(gerufen) == 1)
+gerufen.clear()
+d = oberflaeche.Zurueckdrehen(f.zurueck, grup, {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "d" * 64, "cloud")
+oberflaeche.skript = Antwort(4, "Achtung: Hardlinks\n    /etc/cups/ppd\n")
+druecken("")
+d.holen_lassen({"x": 1})
+pruefe(f"Hardlink am Systemteil vor dem Holen: genannt, abgebrochen: {gesehen}", any("/etc/cups/ppd" in x for x in gesehen) and vorgabe == ["Abbrechen"] and len(gerufen) == 1)
+d.close()
+d = oberflaeche.Ablage(f.zurueck)
+d.show()
+ist = {}
+for n in range(3):
+    d.liste.setCurrentItem(d.liste.topLevelItem(n))
+    ist[str(d.gewaehlt()["nr"])] = d.tausch.isEnabled()
+pruefe(f"Ablage: Nur der ältere Schritt an denselben Einstellungen ist gesperrt: {ist}", ist == {"22": True, "21": True, "20": False} and "an der Reihe" in d.warum.text())
+bild(d, "ablage")
+gerufen.clear()
+oberflaeche.skript = Antwort(4, 'summe\n[".config/kwinrc", "geändert"]\n')
+druecken("")
+d.loeschen_lassen(EINTRAEGE[0], "")
+pruefe(f"Löschen: Einmaliges wird genannt, abgebrochen: {gesehen}", ".config/kwinrc" in gesehen and any("Datenverlust" in x for x in gesehen) and len(gerufen) == 1)
+d.close()
+# Gescheitert: noch einmal oder verwerfen. Reparatur: beide Wege, kein Rückgängig
+for lage, mehr, knoepfe in (("gescheitert", {"nochmal": True}, ("Noch einmal versuchen", "Verwerfen")), ("reparatur", {}, ("Reparieren ...", ""))):
+    with open(T + "/ablage/lage.json", "w", encoding="utf-8") as g:
+        json.dump({"lage": lage, "grund": "", "namen": ["KDE Plasma"], "stand": "10.12.2026 05:00", "richtung": "vor", "zeit": 1, **mehr}, g)
+    f.zurueck.lage_zeigen()
+    ist = tuple("" if k.isHidden() else k.text() for k in (f.zurueck.nochmal, f.zurueck.zurueck_weg))
+    pruefe(f"Knöpfe bei {lage}: {ist}", ist == knoepfe)
+    gerufen.clear()
+    oberflaeche.skript = Antwort()
+    druecken("Geschützte Kopie")
+    f.zurueck.nochmal_versuchen()
+    pruefe(f"{lage}: {gerufen}", gerufen == [("zurueckdrehen-nochmal",) if lage == "gescheitert" else ("zurueckdrehen-reparatur", "kopie")])
+oberflaeche.skript, oberflaeche.QMessageBox.information = echt, ja
 
 # Der Empfänger meldet "bereit", erst dann wird geladen. Ohne das (Passwort abgebrochen) wird gar nichts angefordert
 import io  # noqa: E402

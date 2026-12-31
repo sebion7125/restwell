@@ -14,7 +14,7 @@ source /usr/local/lib/sicherung/texte.sh
 # Namentlich, nicht mit Platzhalter: Andere Dienste, die auch mit "sicherung-" anfangen, gehen uns nichts an
 ZEITGEBER=(sicherung-{taeglich,cloud,bericht,system,cloud-takt}.timer)
 DIENSTE=(sicherung-{taeglich,cloud,vorab,extern@,bericht,status,status-cloud,system,aufgewacht,cloud-takt}.service
-  datensicherung-zurueckdrehen.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
+  datensicherung-zurueckdrehen.service datensicherung-ablage.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
 EMPFANG=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 
 laeuft_etwas() {
@@ -32,7 +32,7 @@ abbruch() {   # noch ist nichts entfernt: Zeitgeber wieder einschalten
 rest() { sag 'Nicht ganz entfernt: %s' "$1" >&2; REST=1; }
 
 main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unterwegs selbst
-  local art="${1:-}" geheim="" soll="" z was archiv="" aufgehoben=""
+  local art="${1:-}" geheim="" soll="" z was archiv="" ablage=/etc/sicherung-ablage
   AN=(); REST=""
   [[ "$art" =~ ^(behalten|alles)$ ]] || { echo "deinstallieren.sh behalten|alles" >&2; exit 2; }
 
@@ -43,9 +43,16 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     [ "$geheim" = "$soll" ] || abbruch "$(txt 'Das restic-Passwort stimmt nicht')"
     unset geheim soll
   fi
-  if [ -e /etc/sicherung/zurueck/wartet ]; then
-    if grep -q '"versuche": 0' /etc/sicherung/zurueck/wartet; then abbruch "$(txt 'Für den nächsten Neustart ist noch ein Austausch von Einstellungen vorgemerkt. Du kannst ihn unter „Zurückholen“ mit „Verwerfen“ abbestellen (im Terminal: sicherung.sh zurueckdrehen-verwerfen) oder neu starten und ihn ausführen lassen')"; fi
-    abbruch "$(txt 'Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt oder nach drei Versuchen aufgibt')"
+  if [ -d "$ablage" ]; then      # Die Sperre gilt bis zum Ende: Holen, Austauschen und Löschen dürfen sich damit nicht überschneiden
+    exec 8>> "$ablage/sperre"
+    flock -n 8 || abbruch "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+  fi
+  if [ -e "$ablage/reparatur" ]; then
+    abbruch "$(txt 'Beim Austausch von Einstellungen ging etwas schief, und die Reparatur steht noch aus. Klicke zuerst unter „Zurückholen“ auf „Reparieren“ (im Terminal: sicherung.sh zurueckdrehen-reparieren) und starte neu')"
+  fi
+  if [ -e "$ablage/wartet" ]; then
+    if grep -q '"versuche": 0' "$ablage/wartet"; then abbruch "$(txt 'Für den nächsten Neustart ist noch ein Austausch von Einstellungen vorgemerkt. Du kannst ihn unter „Zurückholen“ mit „Verwerfen“ abbestellen (im Terminal: sicherung.sh zurueckdrehen-verwerfen) oder neu starten und ihn ausführen lassen')"; fi
+    abbruch "$(txt 'Ein Austausch von Einstellungen ist noch nicht fertig. Bitte neu starten, damit Restwell ihn abschließt')"
   fi
   for z in "${ZEITGEBER[@]}"; do if systemctl is-active --quiet "$z"; then AN+=("$z"); fi; done
   systemctl stop "${ZEITGEBER[@]}" 2>/dev/null
@@ -59,7 +66,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
 
   # --- Ab hier wird entfernt. Klappt ein Schritt nicht, geht es trotzdem weiter ---
   sag 'Entferne Dienste und Zeitplan ...'
-  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service 2>/dev/null
+  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service datensicherung-ablage.service 2>/dev/null
   for z in "${ZEITGEBER[@]}" "${DIENSTE[@]}"; do rm -f "/etc/systemd/system/${z:?}" || rest "$z"; done
   for z in "${ZEITGEBER[@]}"; do rm -f "/var/lib/systemd/timers/stamp-${z:?}"; done
   systemctl daemon-reload; systemctl reset-failed "${DIENSTE[@]}" 2>/dev/null
@@ -77,9 +84,8 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     if [ -n "$archiv" ]; then chown -hR root:root "$archiv" || rest "$archiv"; fi
     rm -rf --one-file-system /var/lib/sicherung/{status,cache,probe,rclone,anzeige} || rest /var/lib/sicherung
     if [ -z "$archiv" ]; then rmdir /var/lib/sicherung || rest /var/lib/sicherung; fi
-    if [ -e /etc/sicherung/zurueck-stand.json ]; then      # Was beim Zurückdrehen beiseitegelegt wurde, gibt es vielleicht nur noch dort
-      find /etc/sicherung -xdev -mindepth 1 -maxdepth 1 ! -name zurueck ! -name zurueck-stand.json -exec rm -rf --one-file-system {} + || rest /etc/sicherung
-      aufgehoben=1
+    if [ -n "$(find /etc/sicherung/zurueck -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]; then      # Beiseitegelegtes aus der Zeit vor Testversion 33
+      find /etc/sicherung -xdev -mindepth 1 -maxdepth 1 ! -name zurueck -exec rm -rf --one-file-system {} + || rest /etc/sicherung
     else rm -rf --one-file-system /etc/sicherung || rest /etc/sicherung; fi
     userdel sicherung || rest "sicherung"
   fi
@@ -90,10 +96,11 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
     /usr/local/sbin/sicherung-verwalten /usr/local/sbin/sicherung-helfer || rest /usr/local
   rm -rf --one-file-system /usr/local/lib/sicherung || rest /usr/local/lib/sicherung
   if [ -n "$archiv" ]; then sag 'Das Archiv auf der Systemplatte bleibt: %s (nur mit sudo lesbar)' "$archiv"; fi
-  if [ -n "$aufgehoben" ]; then
-    sag 'Du hast mit Restwell Einstellungen zurückgedreht. Die vorigen bleiben deshalb aufgehoben, auch mögliche WLAN- und VPN-Passwörter: in %s (nur mit sudo lesbar) und in deinem Home unter %s. Brauchst du sie nicht mehr, kannst du beide Ordner löschen.' \
-      /etc/sicherung .local/state/sicherung/zurueck
-  fi
+  if [ -d /etc/sicherung/zurueck ]; then sag 'Früher beiseitegelegte WLAN-, VPN- und Druckereinstellungen bleiben in %s.' /etc/sicherung/zurueck; fi
+  if grep -qs '"id"' "$ablage/schritte.json"; then
+    sag 'Du hast mit Restwell Einstellungen zurückgedreht. Was vorher galt, bleibt aufgehoben, auch mögliche WLAN- und VPN-Passwörter: in %s und in deinem Home unter %s. Beides ist nur mit sudo lesbar. Brauchst du es nicht mehr, kannst du diese Ordner löschen.' \
+      "$ablage" .local/state/sicherung/ablage
+  else rm -rf --one-file-system "$ablage" || rest "$ablage"; fi
   [ -z "$REST" ]
 }
 main "$@"; exit

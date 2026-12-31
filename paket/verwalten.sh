@@ -11,8 +11,9 @@
 #   benutzer-neu NAME | benutzer-ohne NAME   anderen Benutzer dieses Rechners mitsichern bzw. nicht mehr daran erinnern
 #   benutzer-geben NAME          tar von stdin in einen neuen Ordner in dessen Home legen
 #   benutzer-holen NAME ZIEL STAND PFAD...   dasselbe direkt aus dem Archiv. STAND leer = der neueste
-#   zurueckdrehen-liste ZIEL [STAND] | zurueckdrehen-holen ZIEL   Einstellungen aus einem früheren Stand, Plan von stdin
-#   zurueckdrehen-rueckgaengig | zurueckdrehen-verwerfen   (zurueckdrehen.py)
+#   zurueckdrehen-liste ZIEL [STAND [SYSTEMSTAND]] | zurueckdrehen-holen ZIEL   Einstellungen aus einem früheren Stand, Plan von stdin
+#   zurueckdrehen-wechseln NR [GESEHEN] | zurueckdrehen-verwerfen | zurueckdrehen-nochmal | zurueckdrehen-reparatur [kopie] |
+#   zurueckdrehen-entfernen NR [GESEHEN] | zurueckdrehen-herausholen NR   (zurueckdrehen.py)
 #   intern-setzen NAME WO QUELLE...     interne Platte: PARTUUID, Einhängepunkt oder "system"
 #   intern-neu NAME SERIENNUMMER QUELLE... | intern-weg
 #   passwort-setzen              restic-Passwort von stdin, nur solange es noch keins gibt
@@ -97,6 +98,8 @@ formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, 
   teil="${dev}1"; [[ "$dev" != *nvme* ]] || teil="${dev}p1"
   [ -b "$teil" ] || fehler "$(txt 'Partition %s fehlt' "$teil")"
   mkfs.ext4 -q -m 0 -T largefile -L "$name" "$teil" >&2
+  # Bis udev das neue Dateisystem kennt, sähe die Platte für die erste Sicherung verschlüsselt aus, und sie fragte nach einem Passwort
+  udevadm trigger --settle "$teil" 2>/dev/null || udevadm settle
   UUID="$(blkid -p -o value -s PART_ENTRY_UUID "$teil")"
   [[ "$UUID" =~ ^[0-9a-fA-F-]+$ ]] || fehler "$(txt 'PARTUUID nicht lesbar')"
 }
@@ -257,27 +260,33 @@ empfangen() {   # empfangen NAME: tar von stdin in einen neuen Ordner im Home di
     printf "%s\n" "$o"' bash "$heim" "$(txt 'Wiederhergestellt')" "$(date '+%F %H.%M')" "$muster"
 }
 
-zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in Zwischenordner und merkt den Austausch für den nächsten Start vor
-  local plan teile heim ort="" ort_system=""
-  [ ! -e /etc/sicherung/zurueck/wartet ] || fehler "$(txt 'Es ist schon etwas vorgemerkt. Bitte zuerst neu starten oder die Vormerkung verwerfen.')"
-  plan="$(head -c 100000)"
-  mapfile -d '' -t teile < <(python3 -I "$LIB/zurueckdrehen.py" pruefen <<< "$plan")
+zurueck_allein() {   # Oberfläche und Terminal dürfen sich beim Zurückdrehen nicht überholen. Gilt, bis dieser Aufruf endet
+  install -d -m 755 /etc/sicherung-ablage
+  ( umask 077; : >> /etc/sicherung-ablage/sperre )
+  exec 8>> /etc/sicherung-ablage/sperre
+  flock -n 8 || fehler "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+}
+
+zurueck_holen() {   # zurueck_holen ZIEL: Plan von stdin. Holt alles in die Ablage und merkt den Austausch für den nächsten Start vor
+  local plan teile nr z="$LIB/zurueckdrehen.py" platz="" platz_system="" doppelt
+  plan="$(head -c 100000)"; nr="$(python3 -I "$z" kennung)" || exit 1      # sagt selbst, wenn schon etwas vorgemerkt ist
+  mapfile -d '' -t teile < <(python3 -I "$z" pruefen <<< "$plan")
   [ ${#teile[@]} -ge 2 ] || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
-  install -d -m 700 /etc/sicherung/zurueck
+  doppelt="$(python3 -I "$z" system-hardlinks <<< "$plan")" || fehler "$(txt 'Der Plan zum Zurückdrehen ist unlesbar.')"
+  if [ -n "$doppelt" ]; then printf '%s\n' "$doppelt"; exit 4; fi      # Oberfläche und Terminal fragen nach und rufen noch einmal auf
+  python3 -I "$z" reste "$BENUTZER"
   if [ ${#teile[@]} -gt 2 ]; then
-    heim="$(getent passwd "$BENUTZER" | cut -d: -f6)"
     sag 'Hole die Einstellungen aus dem Archiv ...'
     # Geschrieben wird als der Benutzer selbst, nie als root
-    ort="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null \
-      | runuser -u "$BENUTZER" -- env -i PATH=/usr/bin:/bin LC_ALL=C.UTF-8 HOME="$heim" python3 -I "$LIB/zurueckdrehen.py" empfangen "$plan")" \
-      || fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"
+    platz="$(cd /; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-holen "$1" "${teile[0]}" "${teile[@]:2}" < /dev/null | python3 -I "$z" holen "$BENUTZER" "$nr" home "$plan")" \
+      || { python3 -I "$z" reste "$BENUTZER"; fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"; }
   fi
   if [ -n "${teile[1]}" ]; then
     sag 'Hole die Systemeinstellungen aus dem Archiv ...'
-    ort_system="$(sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-system "$1" "${teile[1]}" < /dev/null \
-      | python3 -I "$LIB/zurueckdrehen.py" system-empfangen "$plan")" || fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"
+    platz_system="$(sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-system "$1" "${teile[1]}" < /dev/null | python3 -I "$z" holen "$BENUTZER" "$nr" system "$plan")" \
+      || { python3 -I "$z" reste "$BENUTZER"; fehler "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')"; }
   fi
-  python3 -I "$LIB/zurueckdrehen.py" vormerken "$BENUTZER" "$plan" "$ort" "$ort_system"
+  python3 -I "$z" vormerken "$BENUTZER" "$nr" "$plan" "$platz" "$platz_system" || { python3 -I "$z" reste "$BENUTZER"; exit 1; }
   sag 'Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung.'
 }
 
@@ -335,13 +344,17 @@ case "$was" in
   platte-quellen) eintragen quellen "$@" ;;
   platte-entfernen) eintragen entfernen "$1" ;;
   ordner-neu) eintragen ordner "$@" ;;
-  ordner-weg) eintragen ordner-weg "$1"; python3 -I "$LIB/benutzer.py" abgleich ;;
+  ordner-weg) pfad="$(python3 -I "$LIB/benutzer.py" pfad "$1")"; eintragen ordner-weg "$1"; python3 -I "$LIB/benutzer.py" abgleich "$pfad" ;;
   zurueckdrehen-liste)
-    [[ "${2:-}" =~ ^([0-9a-f]{8,64})?$ ]] || fehler "$(txt 'ungültige Kennung')"
-    ziel_da "${1:-}"; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-liste "$1" ${2:+"$2"} < /dev/null ;;
-  zurueckdrehen-holen) fehler "$(python3 -I "$LIB/zurueckdrehen.py" gesperrt)" ;;      # sonst ziel_da "${1:-}"; zurueck_holen "$1"
-  zurueckdrehen-rueckgaengig) python3 -I "$LIB/zurueckdrehen.py" rueckgaengig; sag 'Vorgemerkt. Der nächste Neustart macht es rückgängig.' ;;
-  zurueckdrehen-verwerfen) python3 -I "$LIB/zurueckdrehen.py" verwerfen; sag 'Die Vormerkung ist verworfen.' ;;
+    [[ "${2:-} ${3:-}" =~ ^([0-9a-f]{8,64})?\ ([0-9a-f]{8,64})?$ ]] || fehler "$(txt 'ungültige Kennung')"
+    ziel_da "${1:-}"; sandbox sicherung-abfrage "$LIB/dienst.sh" zurueck-liste "$1" ${2:+"$2"} ${3:+"$3"} < /dev/null ;;
+  zurueckdrehen-holen) zurueck_allein; ziel_da "${1:-}"; zurueck_holen "$1" ;;
+  zurueckdrehen-wechseln) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" wechseln "${1:-}" "${2:-}" || exit; sag 'Vorgemerkt. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung.' ;;
+  zurueckdrehen-entfernen) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" entfernen "${1:-}" "${2:-}" || exit; sag 'Gelöscht.' ;;
+  zurueckdrehen-herausholen) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" herausholen "${1:-}" ;;
+  zurueckdrehen-verwerfen) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" verwerfen || exit; sag 'Verworfen. Es ist nichts mehr vorgemerkt.' ;;
+  zurueckdrehen-nochmal) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" nochmal || exit; sag 'Vorgemerkt. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung.' ;;
+  zurueckdrehen-reparatur) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" reparieren "${1:-}" || exit; sag 'Vorgemerkt. Repariert wird beim nächsten Neustart, vor der Anmeldung.' ;;
   benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;
   benutzer-ohne) python3 -I "$LIB/benutzer.py" ohne "${1:-}" ;;
   benutzer-geben) empfangen "${1:-}" melden ;;      # "bereit", sobald das Passwort stimmt

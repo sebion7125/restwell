@@ -65,9 +65,14 @@ Mit deinem Linux-Passwort:
   sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben
   sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen
                                PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus "liste"
-  sicherung.sh zurueckdrehen [ZIEL]           vorübergehend gesperrt: Einstellungen auf einen früheren Stand bringen
-  sicherung.sh zurueckdrehen-rueckgaengig     das letzte Zurückdrehen rückgängig machen
+  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen (experimentell)
+  sicherung.sh zurueckdrehen-rueckgaengig [NUMMER]     rückgängig machen oder wieder anwenden, ohne NUMMER das letzte Zurückdrehen
+  sicherung.sh zurueckdrehen-ablage           was beim Zurückdrehen beiseitegelegt wurde, mit NUMMER (ohne Passwort)
+  sicherung.sh zurueckdrehen-herausholen NUMMER        Beiseitegelegtes zum Nachsehen in einen neuen Ordner kopieren
+  sicherung.sh zurueckdrehen-loeschen NUMMER           Beiseitegelegtes endgültig löschen
   sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde
+  sicherung.sh zurueckdrehen-nochmal          nach einem gescheiterten Austausch beim nächsten Neustart noch einmal versuchen
+  sicherung.sh zurueckdrehen-reparieren       wenn Restwell „Reparatur nötig“ meldet
   sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)
   sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
                                WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
@@ -374,7 +379,7 @@ entwarnung() {
   mit_passwort entwarnung
 }
 
-vorherige_da() { [ -n "$(find "$HOME/.local/state/sicherung/zurueck" -mindepth 1 -maxdepth 1 2>/dev/null)" ]; }
+vorherige_da() { grep -qs '"id"' /etc/sicherung-ablage/schritte.json; }
 
 deinstallieren_hinweise() {   # was nach dem Entfernen anders ist, auch für die Oberfläche
   if grep -qs 'sicherung-helfer' "$HOME/.local/bin/mount-platten.sh"; then
@@ -383,7 +388,7 @@ deinstallieren_hinweise() {   # was nach dem Entfernen anders ist, auch für die
   if [ "$I_ART" = ort ]; then sag 'Das Archiv auf %s ist danach nicht mehr vor deinen eigenen Programmen geschützt.' "$I_ORT"; fi
   if [[ "${CLOUD_ARCHIV:-}" == sftp:* ]]; then sag 'Der Schlüssel von Restwell bleibt beim Cloudanbieter hinterlegt, bis du ihn dort entfernst.'; fi
   if vorherige_da; then
-    sag 'Zurückgedrehte Einstellungen lassen sich danach nicht mehr mit Restwell rückgängig machen. Was vorher galt, bleibt in %s liegen, bis du es selbst löschst. Frühere WLAN-, VPN- und Druckereinstellungen gehen verloren, wenn du auch die Einstellungen von Restwell löschst.' "$HOME/.local/state/sicherung/zurueck"
+    sag 'Zurückgedrehte Einstellungen lassen sich danach nicht mehr mit Restwell rückgängig machen. Was vorher galt, bleibt in %s liegen. Der Ordner gehört dem System, löschen kannst du ihn dann nur mit sudo. Was du nicht mehr brauchst, lösche besser vorher in Restwell unter „Zurückholen“. Frühere WLAN-, VPN- und Druckereinstellungen bleiben ebenso in %s. Installierst du Restwell später wieder, findet es beides.' "$HOME/.local/state/sicherung/ablage" /etc/sicherung-ablage
   fi
 }
 
@@ -433,7 +438,7 @@ deinstallieren() {   # deinstallieren [behalten|alles]: ohne Angabe fragt es, wa
   else
     rm -f "${auto:?}"
     # Die Einstellungen von vor dem letzten Zurückdrehen bleiben: Darin können Lesezeichen oder Mails stecken, die es sonst nirgends gibt
-    if vorherige_da; then find "${EIGENES:?}" -mindepth 1 -maxdepth 1 ! -name zurueck -exec rm -rf {} +; else rm -rf "${EIGENES:?}"; fi
+    if vorherige_da; then find "${EIGENES:?}" -mindepth 1 -maxdepth 1 ! -name zurueck ! -name ablage -exec rm -rf {} +; else rm -rf "${EIGENES:?}"; fi
   fi
   echo
   if [ "$rc" -eq 0 ]; then sag 'Restwell ist entfernt.'; else sag 'Restwell ist entfernt, bis auf die oben genannten Reste.'; fi
@@ -494,7 +499,7 @@ U
 [Unit]
 Description=Restwell: Meldet nach der Anmeldung, ob Einstellungen ausgetauscht wurden
 After=graphical-session.target
-ConditionPathExists=/etc/sicherung/zurueck-stand.json
+ConditionPathExists=/etc/sicherung-ablage/lage.json
 
 [Service]
 Type=oneshot
@@ -784,17 +789,21 @@ case "${1:-}" in
   ordner-weg) [ $# -eq 2 ] || hilfe; mit_passwort "$@" && helfer starten status && sag 'Ausgetragen: %s. Vorhandene Stände bleiben erhalten.' "$2" ;;
   zurueckdrehen) python3 -I "$LIB/zurueckdrehen.py" fragen "${2:-$(standard_ziel)}" ;;
   zurueckdrehen-lage) python3 -I "$LIB/zurueckdrehen.py" lage ;;
-  zurueckdrehen-liste) mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-liste "${2:-$(standard_ziel)}" "${3:-}" ;;      # für die Auswahl
+  zurueckdrehen-liste) mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-liste "${2:-$(standard_ziel)}" "${3:-}" "${4:-}" ;;      # für die Auswahl
   zurueckdrehen-holen) [ "${3:-}" != offen ] || { mit_passwort "$1" "$2"; exit; }      # die Oberfläche hat das Archiv gerade offen
     mit_ziel "${2:-$(standard_ziel)}" mit_passwort zurueckdrehen-holen "${2:-$(standard_ziel)}" ;;      # Plan auf stdin
-  zurueckdrehen-rueckgaengig)
-    if [ -t 0 ]; then      # die Oberfläche fragt selbst
-      python3 -I "$LIB/zurueckdrehen.py" warnung
-      read -rp "$(txt 'Beim nächsten Neustart gelten wieder die Einstellungen von vor dem Zurückdrehen. Vormerken?') [j/N] " a
-      [[ "$a" =~ ^[JjYy] ]] || { sag 'Nichts geändert.'; exit 1; }
-    fi
-    mit_passwort "$1" ;;
-  zurueckdrehen-verwerfen) mit_passwort "$1" ;;
+  zurueckdrehen-rueckgaengig) python3 -I "$LIB/zurueckdrehen.py" rueckgaengig "${2:-}" ;;
+  zurueckdrehen-sichern)      # vor dem Rückgängigmachen: dorthin, wo es am schnellsten geht
+    if [ -n "$I_ART" ]; then auftrag taeglich
+    else for e in "${EXTERNE[@]}"; do if angesteckt "${e%%|*}"; then extern "${e%%|*}"; exit; fi; done
+      if [ -n "${CLOUD_ARCHIV:-}" ]; then helfer cloud-weiter && auftrag cloud
+      else sag 'Es ist kein Ziel für die Sicherung erreichbar. Schließe zuerst deine externe Platte an.' >&2; exit 1; fi; fi ;;
+  zurueckdrehen-ablage) python3 -I "$LIB/zurueckdrehen.py" ablage ;;
+  zurueckdrehen-loeschen) [ $# -eq 2 ] || hilfe; python3 -I "$LIB/zurueckdrehen.py" loeschen "$2" ;;
+  zurueckdrehen-verwerfen|zurueckdrehen-nochmal) mit_passwort "$1" ;;
+  zurueckdrehen-reparieren) python3 -I "$LIB/zurueckdrehen.py" reparatur ;;
+  zurueckdrehen-herausholen) [ $# -eq 2 ] || hilfe; mit_passwort "$@" ;;
+  zurueckdrehen-wechseln|zurueckdrehen-entfernen|zurueckdrehen-reparatur) mit_passwort "$@" ;;      # ohne Rückfrage, für die Oberfläche und die Fragen in zurueckdrehen.py
   benutzer)   benutzer_zeigen ;;
   benutzer-neu) [ $# -eq 2 ] || hilfe
     if [ -t 0 ]; then

@@ -19,8 +19,9 @@ minuten=$(( (10#${ZEIT%:*} * 60 + 10#${ZEIT#*:} + 1425) % 1440 ))
 WECKZEIT="$(printf '%02d:%02d' $((minuten / 60)) $((minuten % 60)))"
 
 HELFER=/usr/local/sbin/sicherung-helfer
+# Jede Sicherung wartet, bis ein Austausch von Einstellungen beim Start fertig ist. Sonst sicherte eine nachgeholte einen halben Zustand
 dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
-  { printf '[Unit]\nDescription=Restwell: %s\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
+  { printf '[Unit]\nDescription=Restwell: %s\nAfter=datensicherung-zurueckdrehen.service\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
     cat "$LIB/haertung.conf"
     # Das Pluszeichen heißt: nur dieser Handgriff läuft als root
     printf 'ExecStartPre=+-%s bereit %s\nExecStart=%s/dienst.sh %s\nTimeoutStopSec=5min\n%s\n' \
@@ -51,7 +52,7 @@ install -d -o root -g root -m 700 /var/lib/sicherung-system
 cat > "$UNITS/sicherung-system.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Systemeinstellungen für die Sicherung einsammeln')
-After=docker.service
+After=docker.service datensicherung-zurueckdrehen.service
 
 [Service]
 Type=oneshot
@@ -89,6 +90,7 @@ U
 cat > "$UNITS/sicherung-cloud-takt.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
+After=datensicherung-zurueckdrehen.service
 ConditionPathExists=|/var/lib/sicherung/anzeige/taeglich-offen
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-unfertig
 ConditionPathExists=|/var/lib/sicherung/anzeige/cloud-pause
@@ -104,11 +106,11 @@ printf '[Unit]\nDescription=Restwell: %s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracyS
   "$(txt 'Takt für unterbrochene Sicherungen')" > "$UNITS/sicherung-cloud-takt.timer"
 # Tauscht vorgemerkte Einstellungen aus, bevor sich jemand anmelden kann (zurueckdrehen.py). Nichts hängt von seinem Erfolg ab, und er hat
 # eine Zeitgrenze: Die Anmeldung kommt also in jedem Fall. Ohne Vormerkung läuft er gar nicht.
-STARTBILD="$(txt 'Restwell tauscht Einstellungen aus. Die Anmeldung kommt gleich, spätestens in 3 Minuten')"
+STARTBILD="$(txt 'Restwell tauscht Einstellungen aus. Die Anmeldung kommt gleich, spätestens in 5 Minuten')"
 cat > "$UNITS/datensicherung-zurueckdrehen.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Tauscht vorgemerkte Einstellungen vor der Anmeldung aus')
-ConditionPathExists=/etc/sicherung/zurueck/wartet
+ConditionPathExists=/etc/sicherung-ablage/wartet
 RequiresMountsFor=$(getent passwd "$WER" | cut -d: -f6)
 Before=systemd-user-sessions.service display-manager.service NetworkManager.service cups.service
 
@@ -120,8 +122,33 @@ ExecStart=/usr/bin/python3 -I $LIB/zurueckdrehen.py start
 ExecStopPost=-/usr/bin/timeout 5 /usr/bin/plymouth hide-message "--text=$STARTBILD"
 SyslogIdentifier=restwell
 Environment=RESTWELL_SPRACHE=$(cat "$KONF/sprache" 2>/dev/null || echo de)
-TimeoutStartSec=150
+TimeoutStartSec=290
 # Kein Netz, nur Verbindungen im Rechner selbst: So spricht man mit dem Startbild
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+
+[Install]
+WantedBy=multi-user.target
+U
+# Einen Neustart später, nebenbei und nach der Anmeldung: überzählige Originale löschen, die vollständig in der geschützten Kopie liegen
+cat > "$UNITS/datensicherung-ablage.service" <<U
+[Unit]
+Description=Restwell: $(txt 'Räumt nach einem Austausch von Einstellungen auf')
+ConditionPathExists=/etc/sicherung-ablage/originale
+After=datensicherung-zurueckdrehen.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I $LIB/zurueckdrehen.py originale
+SyslogIdentifier=restwell
+Environment=RESTWELL_SPRACHE=$(cat "$KONF/sprache" 2>/dev/null || echo de)
+Nice=19
+IOSchedulingClass=idle
 RestrictAddressFamilies=AF_UNIX
 PrivateTmp=yes
 ProtectKernelTunables=yes
@@ -195,6 +222,7 @@ U
 cat > "$UNITS/datensicherung-auftrag@.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
+After=datensicherung-zurueckdrehen.service
 
 [Service]
 Type=oneshot
@@ -210,7 +238,7 @@ schalten() {   # schalten NAME ja|nein; neu starten, damit eine geänderte Uhrze
 schalten system "$TAEGLICH"; schalten taeglich "$TAEGLICH"; schalten bericht "$BERICHT"
 if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then schalten cloud "$CLOUD"; else schalten cloud nein; fi
 schalten cloud-takt ja
-systemctl enable --quiet datensicherung-zurueckdrehen.service
+systemctl enable --quiet datensicherung-zurueckdrehen.service datensicherung-ablage.service
 if [ "$WECKEN" = ja ] && [ "$TAEGLICH" = ja ]; then
   systemctl enable --quiet sicherung-aufgewacht.service
   # läuft der Wächter schon, mit der neuen Weckzeit neu starten

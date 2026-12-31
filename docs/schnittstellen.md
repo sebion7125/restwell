@@ -41,6 +41,8 @@ In der Cloud seit Testversion 17, auf Platten seit Testversion 25: Jeder neue St
 In der Cloud ohne Aufbewahrung geschieht das durch einen winzigen zusätzlichen Stand mit dem Tag `vollstaendig-KENNUNG`, denn dort wird kein
 Stand nachträglich verändert. Auf Platten und mit Aufbewahrung wird das Tag entfernt, dabei ändert sich die Kennung des Standes. Ältere Stände ohne `unbestaetigt` gelten wie bisher.
 Auch diese beiden sind keine Quellen.
+Neu seit Testversion 33: Ist beim Zurückdrehen von Einstellungen eine Reparatur nötig, tragen neue Stände von `home`, `cloud` und `system` zusätzlich
+`unvollstaendig` und `zurueckdrehen-unfertig`. Auch das ist keine Quelle.
 Zwischenstände großer Läufe heißen `NAME-teil` (früher nur `cloud-teil`). Sie tragen den Quellnamen absichtlich nicht als
 eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 

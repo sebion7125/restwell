@@ -1,0 +1,445 @@
+"""Zurückdrehen von Einstellungen: der Austausch selbst. Regeln und Tabellen: docs/zurueckdrehen.md, Abschnitte 2 und 3
+
+Ein Eintrag der Ablage hat je Teil (Home, System) einen Ordner:
+  plan.json          {basis, punkte: [{pfad, neu}], behalten}. neu: Das Ziel enthält diesen Pfad
+  sicher/            unabhängige Kopie des Zustands vor dem Wechsel, unveränderlich ab Beginn des Austauschs. Dazu sicher.json, ihr Verzeichnis
+  tausch/            vor dem Austausch das Ziel, danach das Original. Dazu ziel.json, das Verzeichnis des Ziels
+  aktiv.json         Verzeichnis dessen, was nach dem Austausch aktiv ist. Daran sieht man später, was sich geändert hat
+  aussen.json        Dateien des Originals, die außerhalb der Auswahl noch einen Namen hatten (Hardlink)
+  getauscht          liegt da, solange tausch/ ein Original enthalten kann. Dann räumt nichts den Eintrag von selbst weg
+  zusatz/N/          was weder Ziel noch Original ist und trotzdem aktiv war
+Teil arbeitet in einem solchen Ordner, mit den Rechten dessen, dem der Teil gehört. Vorgang führt root aus. Er allein schreibt das Protokoll, und
+zwar immer, bevor geschieht, was darin steht. Jeder Aufruf eines Teils darf an jeder Stelle abbrechen und wiederholt werden.
+"""
+import contextlib
+import errno
+import os
+import shutil
+import stat
+import subprocess
+import time
+
+import dateien as d
+from dateien import Problem
+from sprache import txt
+
+VORBEREITET, LAEUFT, FERTIG, REPARATUR = "vorbereitet", "laeuft", "fertig", "reparatur"
+GELUNGEN, ZURUECK, ABGELEHNT = "gelungen", "zurueckgenommen", "abgelehnt"
+
+
+class Abweichung(Problem):
+    """Ein Programm hat genau während des Austauschs etwas geändert. Ein zweiter Versuch kann gelingen"""
+
+
+def pfad_gut(p):
+    return isinstance(p, str) and p and not p.startswith("/") and "\0" not in p and not {"", ".", ".."} & set(p.split("/"))
+
+
+class Teil:
+    def __init__(self, ort):
+        self.ort, plan = ort, d.lesen(os.path.join(ort, "plan.json"))
+        if not isinstance(plan, dict) or not os.path.isabs(plan.get("basis", "")) or not plan.get("punkte") or not all(pfad_gut(p.get("pfad")) for p in plan["punkte"]) \
+                or not all(pfad_gut(k) for k in plan.get("behalten", [])):
+            raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
+        self.basis, self.behalten = plan["basis"], plan.get("behalten", [])
+        self.neu = {p["pfad"]: bool(p["neu"]) for p in plan["punkte"]}
+        self.pfade = list(self.neu)
+        if any(a != b and (b + "/").startswith(a + "/") for a in self.pfade for b in self.pfade):
+            raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
+
+    def jetzt(self, p):
+        return os.path.join(self.basis, p)
+
+    def in_(self, art, p=""):
+        return d.unter(os.path.join(self.ort, art), p)
+
+    def hier(self):
+        fd = os.open(self.ort, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            return d.einhaengung(fd)
+        finally:
+            os.close(fd)
+
+    # --- solange noch nichts ausgetauscht ist
+    def probe(self):
+        """Kann das Dateisystem beide Arten des Umbenennens? Lieber jetzt scheitern als beim Start"""
+        a, b, c = (self.in_("probe" + x) for x in "123")
+        for x in a, b, c:
+            d.loeschen(x)
+        d.schreiben(a, 1)
+        d.schreiben(b, 2)
+        d.umbenennen(a, b, d.TAUSCHEN)
+        d.umbenennen(a, c)
+        for x in b, c:
+            d.loeschen(x)
+
+    def ziel_merken(self):
+        """Wenn das Ziel vollständig in tausch/ liegt"""
+        d.schreiben(self.in_("ziel.json"), {"verzeichnis": self._ziel(), "behalten": {}})
+
+    def _ziel(self):
+        """Ohne, was heutig bleibt. Das wird eigens erneuert, und dabei ändert sich auch die Zeit der Ordner darüber"""
+        oben = {o for k in self.behalten for o in _oberhalb(k)}
+        aus = {}
+        for p in self.pfade:
+            for x, w in d.verzeichnis(self.in_("tausch", p)).items():
+                voll = d.unter(p, x)
+                if not any((voll + "/").startswith(k + "/") for k in self.behalten):
+                    aus[voll] = [*w[:4], 0, w[5], 0, *w[7:]] if voll in oben else w
+        return aus
+
+    def vorbereiten(self, sekunden=None):
+        """Prüft alles, bringt sicher/ und das heutig Bleibende auf den jetzigen Stand und nennt, was wo liegt. Aktives fasst es nicht an"""
+        frist = time.monotonic() + sekunden if sekunden else None
+        if os.path.realpath(self.basis) != self.basis:
+            raise Problem(txt("{0} ist eine Verknüpfung auf einen anderen Ordner. Das lässt sich so nicht zurückdrehen.").format(self.basis))
+        merk = d.lesen(self.in_("ziel.json"))
+        if not merk or merk["verzeichnis"] != self._ziel():
+            raise Problem(txt("Was zurückgeholt wurde, hat sich in der Ablage verändert. Es wurde nichts ausgetauscht. Verwirf es und drehe noch einmal zurück."))
+        self._sichern(frist)
+        self._behalten(merk, frist)
+        for p in self.pfade:      # Die Ordner darüber braucht der Austausch auf beiden Seiten
+            with d.darueber(self.in_("tausch", p), anlegen=True):
+                pass
+        vor, ziel = {p: d.kennung(self.jetzt(p)) for p in self.pfade}, {p: d.kennung(self.in_("tausch", p)) for p in self.pfade}
+        fehlt = [p for p in self.pfade if bool(ziel[p]) != self.neu[p] and not any((k + "/").startswith(p + "/") for k in self.behalten)]
+        if fehlt:
+            raise Problem(txt("Im Zwischenordner fehlt {0}. Es wurde nichts ausgetauscht.").format(fehlt[0]))
+        verz = d.lesen(self.in_("sicher.json"))
+        for p in self.pfade:      # seit dem Kopieren unverändert dieselbe Datei?
+            if (vor[p] or 0) != (verz[p][""][5] if verz[p] else 0):
+                raise Problem(txt("{0} hat sich während des Austauschs geändert.").format(p))
+        # Das Verzeichnis des Ziels mit allem, was heutig bleibt: Daran erkennt aufheben_was(), ob damit jemand gearbeitet hat
+        d.schreiben(self.in_("aussen.json"), self.aussen())
+        d.schreiben(self.in_("aktiv.json"), {p: d.verzeichnis(self.in_("tausch", p)) for p in self.pfade})
+        os.sync()      # Erst wenn alles davon wirklich auf der Platte ist, darf der Austausch beginnen
+        return {"vor": vor, "ziel": ziel}
+
+    def aussen(self, art=""):
+        """[Pfad]: Dateien, die außerhalb der Auswahl noch einen zweiten Namen haben. Liegen alle Namen darin, kommt von außen niemand heran"""
+        zahl, doppelt = {}, []
+        for p in self.pfade:
+            for x, s, _, _ in d.alles(self.in_(art, p) if art else self.jetzt(p)):
+                if stat.S_ISREG(s.st_mode) and s.st_nlink > 1:
+                    zahl[s.st_dev, s.st_ino] = zahl.get((s.st_dev, s.st_ino), 0) + 1
+                    doppelt.append((d.unter(p, x), s))
+        return sorted(p for p, s in doppelt if s.st_nlink > zahl[s.st_dev, s.st_ino])
+
+    def _pruefen(self):
+        """Verzeichnis des Aktiven. Lehnt ab, was sich nicht sicher austauschen lässt"""
+        hier, aus = self.hier(), {}
+        for p in self.pfade:
+            aus[p] = d.verzeichnis(self.jetzt(p), hier)
+            if os.geteuid() and aus[p] and aus[p][""][0] == "o" and not aus[p][""][1] & stat.S_IWUSR:      # Der Kernel verschiebt so einen Ordner nicht
+                raise Problem(txt("{0} ist schreibgeschützt. Ändern kannst du das im Terminal mit: chmod u+w '{0}'").format(self.jetzt(p)))
+            o = os.path.dirname(self.jetzt(p))      # Auch wo noch nichts liegt, muss derselbe Ort sein
+            while not os.path.lexists(o):
+                o = os.path.dirname(o)
+            fd = d.ordner_oeffnen(o)
+            try:
+                if d.einhaengung(fd)[:2] != hier[:2]:
+                    raise Problem(txt("{0} liegt auf einem anderen Laufwerk als die Ablage. Das lässt sich so nicht zurückdrehen.").format(self.jetzt(p)))
+            finally:
+                os.close(fd)
+        return aus
+
+    def _sichern(self, frist):
+        """sicher/ neu aufbauen. Was sich seit dem letzten Mal nicht geändert hat, wird von dort übernommen statt neu kopiert, aber nur, wenn auch
+        die Kopie selbst noch unberührt ist"""
+        alt, kopie = d.lesen(self.in_("sicher.json")) or {}, d.lesen(self.in_("kopie.json"))
+        if alt and (kopie is None or kopie != self._kopie()):
+            alt = {}
+        for _ in range(3):
+            heute = self._pruefen()
+            if heute == alt:
+                return
+            schon = {d.unter(self.jetzt(p), x): d.unter(self.in_("sicher", p), x) for p in self.pfade for x, w in heute[p].items() if x and w[0] == "d" and alt.get(p, {}).get(x) == w}
+            d.loeschen(self.in_("sicher.neu"))
+            k = d.Kopierer(frist, schon)
+            with contextlib.suppress(FileNotFoundError):      # gerade verschwunden: Der Vergleich danach merkt es
+                for p in self.pfade:
+                    if heute[p]:
+                        k.kopieren(self.jetzt(p), self.in_("sicher.neu", p))
+            if self._pruefen() == heute:
+                break
+        else:
+            raise Problem(txt("Die Einstellungen ändern sich gerade laufend. Es wurde nichts ausgetauscht. Beende die betroffenen Programme und versuche es noch einmal."))
+        # Bricht es ab hier ab, fehlt das Verzeichnis, und es wird alles neu kopiert. Aktiv ist ja noch alles
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.in_("sicher.json"))
+        d.loeschen(self.in_("sicher"))
+        if os.path.lexists(self.in_("sicher.neu")):
+            os.sync()
+            d.umbenennen(self.in_("sicher.neu"), self.in_("sicher"))
+        d.schreiben(self.in_("kopie.json"), self._kopie())
+        d.schreiben(self.in_("sicher.json"), heute)
+
+    def _kopie(self):
+        return {p: d.verzeichnis(self.in_("sicher", p)) for p in self.pfade}
+
+    def _behalten(self, merk, frist):
+        """Was auf Wunsch heutig bleibt: der Zustand von jetzt, nicht der beim Vormerken. Was es nicht mehr gibt, verschwindet auch hier"""
+        verz = d.lesen(self.in_("sicher.json"))
+        k_neu, anders = d.Kopierer(frist), False
+        for k in self.behalten:
+            p = next((p for p in self.pfade if (k + "/").startswith(p + "/")), None)
+            if p is None:
+                raise Problem(txt("Der Plan zum Zurückdrehen ist unlesbar."))
+            rel = k[len(p) + 1:]
+            soll = {x: w for x, w in verz[p].items() if not rel or (x + "/").startswith(rel + "/")}
+            if merk["behalten"].get(k) == soll:
+                continue
+            anders = True
+            zeiten = {}
+            for o in _oberhalb(k):
+                with contextlib.suppress(FileNotFoundError), d.darueber(self.in_("tausch", o)) as (fd, n):
+                    s = os.stat(n, dir_fd=fd, follow_symlinks=False)
+                    zeiten[o] = s.st_atime_ns, s.st_mtime_ns
+            d.loeschen(self.in_("tausch", k))
+            if soll:
+                k_neu.kopieren(self.in_("sicher", k), self.in_("tausch", k))
+            for o, z in zeiten.items():
+                with d.darueber(self.in_("tausch", o)) as (fd, n):
+                    os.utime(n, ns=z, dir_fd=fd, follow_symlinks=False)
+            merk["behalten"][k] = soll
+        if anders:
+            os.sync()
+            d.schreiben(self.in_("ziel.json"), merk)
+
+    # --- Austausch. b: {vor, ziel, fremd, zusatz}, je Pfad, was laut Protokoll wo liegt
+    def lage(self, b, p):
+        """Ist dieser Pfad schon getauscht? Die Seite in der Ablage entscheidet, denn an sie kommt kein anderes Programm"""
+        vor, ziel, da = b["vor"][p], b["ziel"][p], d.kennung(self.in_("tausch", p))
+        if p in b.get("zusatz", {}) or da and da == b.get("fremd", {}).get(p):
+            return "vorher"
+        if da == ziel:
+            return "vorher"
+        if da == vor:
+            return "nachher"
+        # Genau zwischen Nachsehen und Tauschen hat ein Programm das Original ersetzt. Dann liegt hier dessen neue Fassung
+        if da and vor and (ziel is None or d.kennung(self.jetzt(p)) == ziel):
+            return "nachher"
+        raise Problem(txt("Bei {0} ist nicht mehr feststellbar, was wohin gehört.").format(self.jetzt(p)))
+
+    def tauschen(self, b):
+        if not os.path.lexists(self.in_("getauscht")):
+            d.schreiben(self.in_("getauscht"), 1)
+        for p in self.pfade:
+            if b["vor"][p] == b["ziel"][p] or self.lage(b, p) == "nachher":
+                continue
+            if d.kennung(self.jetzt(p)) != b["vor"][p]:
+                raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
+            try:
+                if b["vor"][p] and b["ziel"][p]:
+                    d.umbenennen(self.jetzt(p), self.in_("tausch", p), d.TAUSCHEN)
+                elif b["ziel"][p]:
+                    d.umbenennen(self.in_("tausch", p), self.jetzt(p))
+                else:
+                    d.umbenennen(self.jetzt(p), self.in_("tausch", p))
+            except OSError as x:      # In diesem Augenblick kam oder ging dort etwas
+                if x.errno in (errno.EEXIST, errno.ENOENT):
+                    raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p))) from x
+                raise
+            if d.kennung(self.in_("tausch", p)) != b["vor"][p]:
+                raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(self.jetzt(p)))
+
+    def vergleichen(self, b):
+        """Stimmt das Original noch mit sicher/ überein? Gibt den ersten Pfad zurück, bei dem nicht, sonst leer"""
+        verz, hier = d.lesen(self.in_("sicher.json")), self.hier()
+        for p in self.pfade:
+            heute = d.verzeichnis(self.in_("tausch", p), hier) if b["vor"][p] else {}
+            if heute.keys() != verz[p].keys():
+                return d.unter(p, min(heute.keys() ^ verz[p].keys()))
+            for x in heute:
+                if heute[x] != verz[p][x]:
+                    with d.darueber(d.unter(self.in_("tausch", p), x)) as (a, n), d.darueber(d.unter(self.in_("sicher", p), x)) as (c, m):
+                        if not d.gleich(a, n, c, m):
+                            return d.unter(p, x)
+        return ""
+
+    # --- Rückabwicklung
+    def ansehen(self, b):
+        """Was bei schon getauschten Pfaden aktiv ist und nicht das Ziel: Das Protokoll muss es kennen, bevor es bewegt wird"""
+        return {**b.get("fremd", {}), **{p: k for p in self.pfade if b["vor"][p] != b["ziel"][p] and self.lage(b, p) == "nachher" and (k := d.kennung(self.jetzt(p))) and k != b["ziel"][p]}}
+
+    def zuruecktauschen(self, b):
+        """Das Original kommt zurück, ohne jeden Vergleich. Gibt fremd wie ansehen() zurück, falls sich im letzten Augenblick noch etwas geändert hat"""
+        fremd = dict(b.get("fremd", {}))
+        for p in reversed(self.pfade):
+            if b["vor"][p] == b["ziel"][p] or self.lage(b, p) == "vorher":
+                continue
+            for versuch in range(5):
+                da = d.kennung(self.jetzt(p))
+                try:
+                    if b["vor"][p] is None:
+                        if da:
+                            d.umbenennen(self.jetzt(p), self.in_("tausch", p))
+                    elif da:
+                        d.umbenennen(self.jetzt(p), self.in_("tausch", p), d.TAUSCHEN)
+                    else:
+                        d.umbenennen(self.in_("tausch", p), self.jetzt(p))
+                    break
+                except OSError as x:      # In diesem Augenblick kam oder ging dort etwas
+                    if x.errno not in (errno.EEXIST, errno.ENOENT) or versuch == 4:
+                        raise
+            da = d.kennung(self.in_("tausch", p))
+            if da and da != b["ziel"][p]:
+                fremd[p] = da
+        return fremd
+
+    def aufheben_was(self, b):
+        """{Pfad: Platz in zusatz/} für alles in tausch/, das nicht mehr genau das Ziel ist. Im Zweifel wird es aufgehoben"""
+        if "zusatz" in b:
+            return b["zusatz"]
+        soll, aus, nr = d.lesen(self.in_("aktiv.json")), {}, 1
+        while os.path.lexists(self.in_("zusatz", str(nr))):
+            nr += 1
+        for p in self.pfade:
+            try:
+                gleich = d.verzeichnis(self.in_("tausch", p)) == soll[p]
+            except (Problem, OSError):
+                gleich = False
+            if not gleich and d.kennung(self.in_("tausch", p)):
+                aus[p] = f"zusatz/{nr}/{p}"
+        return aus
+
+    def aufheben(self, b):
+        for p, wohin in b["zusatz"].items():
+            if not os.path.lexists(os.path.join(self.ort, wohin)):
+                d.umbenennen(self.in_("tausch", p), os.path.join(self.ort, wohin))
+        with contextlib.suppress(FileNotFoundError):      # In tausch/ liegt jetzt sicher kein Original mehr
+            os.unlink(self.in_("getauscht"))
+
+    # --- danach
+    def abschliessen(self, _=None):
+        """Nach einem gelungenen Austausch: Kennzeichen von SELinux setzen und festhalten, was jetzt aktiv ist. Was dabei schon anders ist als das
+        Ziel, behält den Eintrag des Ziels und fällt damit später als geändert auf"""
+        soll, befehl = d.lesen(self.in_("aktiv.json")), shutil.which("restorecon", path="/usr/sbin:/sbin:/usr/bin")
+        if befehl:
+            da = [self.jetzt(p) for p in self.pfade if os.path.lexists(self.jetzt(p))]
+            if da:
+                subprocess.run([befehl, "-R", *da], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for p in self.pfade:
+                try:
+                    ist = d.verzeichnis(self.jetzt(p))
+                except (Problem, OSError):
+                    continue
+                for x, w in ist.items():
+                    alt = soll[p].get(x)
+                    if alt and [*w[:6], *w[7:]] == [*alt[:6], *alt[7:]]:
+                        soll[p][x] = w
+            d.schreiben(self.in_("aktiv.json"), soll)
+        return {"inhalt": soll, "hardlinks": d.lesen(self.in_("aussen.json"), [])}
+
+    def _anders(self, p):
+        """Dateien eines Originals, die nicht nachweislich in sicher/ liegen"""
+        aus = []
+        for x, s, ab, n in d.alles(self.in_("tausch", p)):
+            if stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode):
+                try:
+                    with d.darueber(d.unter(self.in_("sicher", p), x)) as (c, m):
+                        gut = d.gleich(ab, n, c, m)
+                except (OSError, Problem):
+                    gut = False
+                if not gut and (not stat.S_ISDIR(s.st_mode) or not os.path.isdir(d.unter(self.in_("sicher", p), x))):
+                    aus.append(d.unter(p, x))
+        return aus
+
+    def einmalig(self, _=None):
+        """[[Pfad, geändert | entstanden]]: was es vielleicht nur noch in diesem Eintrag gibt, außer dem Zustand in sicher/ selbst"""
+        aus = [[x, "geändert"] for p in self.pfade for x in self._anders(p)] if os.path.lexists(self.in_("getauscht")) else []
+        for nr in sorted(os.listdir(self.in_("zusatz"))) if os.path.isdir(self.in_("zusatz")) else []:
+            aus += [[x, "entstanden"] for x, s, _, _ in d.alles(self.in_("zusatz", nr)) if not stat.S_ISDIR(s.st_mode)]
+        return aus
+
+    def originale_weg(self, _=None):
+        """Nach einem Neustart: Originale löschen, die vollständig in sicher/ liegen und nie nach außen verbunden waren. Offen haben kann sie dann
+        niemand mehr, und in die Ablage kommt kein Programm. Im Zweifel bleibt alles. Gibt zurück, ob noch etwas liegt"""
+        if not os.path.lexists(self.in_("getauscht")):
+            return False
+        verbunden = set(d.lesen(self.in_("aussen.json"), self.pfade)) | set(self.aussen("tausch"))
+        for p in self.pfade:
+            if not any((x + "/").startswith(p + "/") for x in verbunden) and not self._anders(p):
+                d.loeschen(self.in_("tausch", p))
+        if any(os.path.lexists(self.in_("tausch", p)) for p in self.pfade):
+            return True
+        os.sync()
+        os.unlink(self.in_("getauscht"))
+        return False
+
+    def groesse(self, _=None):
+        gesehen, summe = set(), 0
+        for art in "sicher", "tausch", "zusatz":
+            for _, s, _, _ in d.alles(self.in_(art)):
+                if stat.S_ISREG(s.st_mode) and s.st_ino not in gesehen:
+                    gesehen.add(s.st_ino)
+                    summe += s.st_blocks * 512
+        return summe
+
+
+def _oberhalb(k):
+    t = k.split("/")
+    return ["/".join(t[:i]) for i in range(1, len(t))]
+
+
+class Vorgang:
+    """protokoll: {zustand, richtung, ergebnis, grund, teile: {Name: {vor, ziel, fremd, zusatz}}}. ruf(Teil, Aufgabe, Angabe) führt eine Methode von Teil
+    aus, bei Bedarf in einem anderen Prozess. merken(protokoll) schreibt es dauerhaft"""
+    def __init__(self, protokoll, ruf, merken, sekunden=None):
+        self.p, self.ruf, self.merken, self.frist = protokoll, ruf, merken, time.monotonic() + sekunden if sekunden else None
+
+    def setzen(self, **neu):
+        self.p.update(neu)
+        self.merken(self.p)
+
+    def laufen(self):
+        """Bis zu einem Ergebnis, vom Anfang oder von da, wo es unterbrochen wurde. Schreibt ein Programm dazwischen, gibt es genau einen zweiten
+        Versuch ganz von vorn, solange das Ziel dabei unberührt blieb"""
+        p = self._einmal()
+        if p["zustand"] == FERTIG and p["ergebnis"] == ZURUECK and p.get("abweichung") and not p.get("zweiter") and not any(b["zusatz"] for b in p["teile"].values()):
+            self.setzen(zustand=VORBEREITET, zweiter=True, abweichung=False, ergebnis="", teile={n: {} for n in p["teile"]})
+            self._einmal()
+        return p
+
+    def _einmal(self):
+        p = self.p
+        if p["zustand"] == VORBEREITET:
+            try:
+                teile = {n: self.ruf(n, "vorbereiten", max(0.001, self.frist - time.monotonic()) if self.frist else None) for n in p["teile"]}
+            except (Problem, OSError) as x:
+                self.setzen(zustand=FERTIG, ergebnis=ABGELEHNT, grund=d.fehlertext(x))
+                return p
+            self.setzen(zustand=LAEUFT, richtung="vor", grund="", teile=teile)
+        if p["zustand"] == LAEUFT and p["richtung"] == "vor":
+            try:
+                for n, b in p["teile"].items():
+                    self.ruf(n, "tauschen", b)
+                for n, b in p["teile"].items():
+                    anders = self.ruf(n, "vergleichen", b)
+                    if anders:
+                        raise Abweichung(txt("{0} hat sich während des Austauschs geändert.").format(anders))
+                self.setzen(zustand=FERTIG, ergebnis=GELUNGEN)
+                return p
+            except (Problem, OSError) as x:
+                self.setzen(zustand=LAEUFT, richtung="zurueck", grund=d.fehlertext(x), abweichung=isinstance(x, Abweichung))
+        if p["zustand"] == LAEUFT:
+            self._zurueck()
+        return p
+
+    def _zurueck(self):
+        p = self.p
+        try:
+            for schritt, wo in (("ansehen", "fremd"), ("zuruecktauschen", "fremd"), ("aufheben_was", "zusatz")):
+                for n in reversed(list(p["teile"])):
+                    p["teile"][n][wo] = self.ruf(n, schritt, p["teile"][n])
+                    self.merken(p)
+            for n, b in p["teile"].items():
+                self.ruf(n, "aufheben", b)
+            self.setzen(zustand=FERTIG, ergebnis=ZURUECK)
+        except (Problem, OSError) as x:
+            self.setzen(zustand=REPARATUR, reparatur=d.fehlertext(x))
+
+    def reparieren(self):
+        """Noch ein Versuch, alles wie vorher zu machen"""
+        self.setzen(zustand=LAEUFT, richtung="zurueck")
+        return self.laufen()

@@ -7,7 +7,8 @@
   benutzer.py ausschluss DATEI    ausschluss.txt, ergänzt um dieselben Ordner in den Homes der anderen
   benutzer.py dazu NAME           (root) als Quelle eintragen, auf jedes Ziel, auf dem auch das eigene Home liegt
   benutzer.py ohne NAME           (root) nicht oder nicht mehr mitsichern, auch nicht in die Cloud, und nicht mehr daran erinnern
-  benutzer.py abgleich            (root) nach dem Austragen einer Quelle: solche Benutzer auch aus der Auswahl für die Cloud nehmen
+  benutzer.py pfad QUELLE         welcher Ordner zu dieser Quelle gehört
+  benutzer.py abgleich ORDNER     (root) nach dem Austragen dieser Quelle: War es das Home eines anderen, auch aus der Auswahl für die Cloud nehmen
   benutzer.py hinweise            für den Wochenbericht: was bei den Benutzern nicht so ist, wie man es erwartet"""
 import os
 import pwd
@@ -71,6 +72,11 @@ def aus_cloud(heime):
     neu = [z for z in wolke if not any(unter(z, h) for h in heime)]
     if neu != wolke:
         einstellen.schreiben("cloud.txt", "\n".join(neu) + "\n")
+
+
+def darueber(zeilen, heim):
+    """Ein Ordner über diesem Home, der ganz in die Cloud geht, sonst leer"""
+    return next((z for z in wolke_lesen() if z.startswith("/") and unter(heim, os.path.realpath(z)) and os.path.realpath(z) != heim), "") if wert(zeilen, "CLOUD_ARCHIV") else ""
 
 
 def ziele(zeilen, heim, quelle):
@@ -228,8 +234,20 @@ def austragen(zeilen, b, selbst_dazu):
     # Eine von Hand angelegte Quelle kann mehr enthalten als dieses Home, zum Beispiel ganz /home
     if not selbst_dazu or q and quellen[q][1].split("|")[0].rstrip("/") != b["heim"]:
         konfig.raus(txt("{0} wird über einen Ordner gesichert, den du selbst ausgewählt hast (Quelle „{1}“). Wähle ihn bei den Platten und unter „Cloud“ ab.").format(b["name"], q or txt("Cloud")))
+    # Ein Ordner darüber, zum Beispiel ganz /home, nähme ihn weiter mit
+    _, _, platten = konfig.eintraege(zeilen, "EXTERNE")
+    _, innen = konfig.intern(zeilen)
+    benutzt = " ".join([w.split("|")[-1] for _, w in platten.values()] + ([innen[2]] if innen else [])).split()
+    for n, (_, w) in quellen.items():
+        p = w.split("|")[0]
+        if n != q and n in benutzt and unter(b["heim"], p):
+            konfig.raus(txt("{0} würde weiter gesichert, weil der ganze Ordner „{1}“ auf eine Platte geht (Quelle „{2}“). Wähle zuerst diese Quelle bei den Platten ab. Es wurde nichts geändert.")
+                        .format(b["name"], p, n))
+    drueber = darueber(zeilen, b["heim"])
+    if drueber:
+        konfig.raus(txt("{0} würde weiter gesichert, weil der ganze Ordner „{1}“ in die Cloud geht. Nimm ihn zuerst in den Einstellungen unter „Cloud“ heraus und wähle dort die Ordner einzeln. "
+                        "Es wurde nichts geändert.").format(b["name"], drueber))
     if q:
-        _, _, platten = konfig.eintraege(zeilen, "EXTERNE")
         innen_nr, innen = konfig.intern(zeilen)
         for p, w in [(p, w.split("|")[-1]) for p, (_, w) in platten.items()] + ([(innen[0], innen[2])] if innen else []):
             if w.split() == [q]:
@@ -244,9 +262,20 @@ def austragen(zeilen, b, selbst_dazu):
     aus_cloud([b["heim"]])      # zuerst: Bricht danach etwas ab, geht wenigstens nichts mehr hoch
 
 
-def abgleich():
-    dazu = set(wert(lesen(), "WEITERE_BENUTZER").split())
-    aus_cloud([b["heim"] for b in liste() if b["name"] in dazu and not b["quelle"]])
+def pfad(quelle):
+    _, _, quellen = konfig.eintraege(lesen(), "QUELLEN")
+    print(quellen[quelle][1].split("|")[0] if quelle in quellen else "")
+
+
+def abgleich(ordner):
+    zeilen = lesen()
+    dazu = set(wert(zeilen, "WEITERE_BENUTZER").split())
+    for b in liste():
+        if b["name"] in dazu and b["heim"] == ordner.rstrip("/"):
+            aus_cloud([b["heim"]])
+            if darueber(zeilen, b["heim"]):
+                print(txt("Achtung: Dateien von {0} gehen weiter in die Cloud, weil dort der ganze Ordner „{1}“ ausgewählt ist. Ändern kannst du das in den Einstellungen unter „Cloud“.")
+                      .format(b["name"], darueber(zeilen, b["heim"])))
 
 
 def hinweise():
@@ -257,6 +286,8 @@ def hinweise():
     for b in liste(zeilen):
         if b["lage"] == "ziellos":
             print(b["name"], ohne_ziel(b), sep="\t")
+        elif b["name"] in dazu and not b["quelle"] and "cloud" in b["ziele"]:
+            print(b["name"], txt("Dateien von {0} gehen in die Cloud, auf die Platten aber nicht mehr. Ist das nicht gewollt, nimm sie in den Einstellungen unter „Cloud“ heraus.").format(b["name"]), sep="\t")
         # Bis Testversion 30 kamen ihre Dokumente, Bilder und der Schreibtisch auch dann in die Cloud, wenn das eigene Home dort gar nicht war
         elif eigenes and b["name"] in dazu and "cloud" in b["ziele"] and not any(z.startswith("/") and (unter(z, eigenes) or unter(eigenes, z)) for z in wolke):
             print(b["name"], txt("Dateien von {0} gehen in die Cloud, deine eigenen nicht. Ist das nicht gewollt, nimm sie in den Einstellungen unter „Cloud“ heraus.").format(b["name"]), sep="\t")
@@ -275,9 +306,11 @@ def main():
         ausschluss(rest[0])
     elif was == "hinweise" and not rest:
         hinweise()
-    elif was == "abgleich" and not rest:
+    elif was == "pfad" and len(rest) == 1:
+        pfad(rest[0])
+    elif was == "abgleich" and len(rest) == 1:
         einstellen.KONF = KONF
-        abgleich()
+        abgleich(rest[0])
     elif was in ("dazu", "ohne") and len(rest) == 1:
         einstellen.KONF = KONF
         aendern(was, rest[0])

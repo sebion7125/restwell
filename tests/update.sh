@@ -42,6 +42,12 @@ head -c 300 "$T/neu.tar.gz" > "$T/halb"; mv "$T/halb" "$T/neu.tar.gz"
 soll "halber Download" "$(u suchen)" "beschädigt"
 rm "$P/install.sh"; packen "Fassung 20"; soll "unvollständig" "$(u suchen)" "kein vollständiges Paket"
 soll "nicht erreichbar" "$(UPDATE_QUELLE="file://$T/fehlt" u suchen)" "Keine Verbindung"
+# Geladen wird der Commit, den GitHub als neuesten nennt. main kann dort noch das vorige Paket sein
+N="$(printf 'a%.0s' {1..40})"; mkdir -p "$T/gh/refs/heads"; echo alt > "$T/gh/refs/heads/main"; echo neu > "$T/gh/$N"
+geladen() { env -u UPDATE_QUELLE python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import update as u
+u.ARCHIV, u.STAENDE = "file://" + sys.argv[2] + "/", "file://" + sys.argv[2] + "/" + sys.argv[3]; print(u.laden().decode())' "$T/lib" "$T/gh" "$1" 2>/dev/null; }
+printf '003d%s HEAD\0x\n003d%s refs/heads/main-alt\n003d%s refs/heads/main\n0000' "${N//a/b}" "${N//a/c}" "$N" > "$T/gh/staende"; soll "neuester Commit" "$(geladen staende)" neu
+soll "keine Auskunft: wie früher" "$(geladen fehlt)" alt; echo Unsinn > "$T/gh/staende"; soll "unbrauchbare Auskunft: wie früher" "$(geladen staende)" alt
 # Im Repo müssen Fassung und Änderungen zusammenpassen
 f="$(cat paket/fassung)"; soll "oberster Eintrag in AENDERUNGEN.md" "$(grep -m1 '^## ' paket/AENDERUNGEN.md)" "## ${f%%,*}"
 exit "$rc"

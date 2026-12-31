@@ -47,7 +47,7 @@ sed -i "s,^$T/heim/ich.*,$T/heim/ich," "$T/konf/cloud.txt"; einst; sed -i '/^[^#
 soll "Cloud mit ganzem Home" "$(tail -n 1 "$T/konf/cloud.txt")" "$T/heim/anna"
 python3 konfig.py "$T/konf/sicherung.conf" quellen usb home > /dev/null; python3 konfig.py "$T/konf/sicherung.conf" intern innen abc-1 home > /dev/null
 soll "Auf keiner Platte mehr, aber in der Cloud: das steht da" "$(b liste | head -n 1 | cut -f2,8)" "$(printf 'dabei\tcloud')"
-python3 konfig.py "$T/konf/sicherung.conf" ordner-weg annam > /dev/null; b abgleich; soll "Quelle ausgetragen: auch aus der Cloud" "$(grep -c "$T/heim/anna" "$T/konf/cloud.txt")" 0
+python3 konfig.py "$T/konf/sicherung.conf" ordner-weg annam > /dev/null; b abgleich "$T/heim/anna"; soll "Quelle ausgetragen: auch aus der Cloud" "$(grep -c "$T/heim/anna" "$T/konf/cloud.txt")" 0
 soll "Ausgetragen: nicht mehr daran erinnern" "$(b liste | head -n 1 | cut -f2)" ohne
 
 wolke() { sed -i '/^[^#]/d' "$T/konf/cloud.txt"; for z in "$@"; do echo "$z" >> "$T/konf/cloud.txt"; done; }
@@ -66,6 +66,17 @@ soll "Der Bericht sagt es" "$(b hinweise | cut -f1)" anna.m
 wolke /srv/daten "$T/heim/anna/Bilder"; soll "Der Bericht nennt, was Testversion 30 in die Cloud gelegt hat" "$(b hinweise | grep -c 'gehen in die Cloud, deine eigenen nicht')" 1
 sed -i 's/^CLOUD_ARCHIV=.*/CLOUD_ARCHIV=""/' "$T/konf/sicherung.conf"; soll "Ohne eingerichtete Cloud zählt die Liste nicht" "$(b liste | head -n 1 | cut -f2)" ziellos
 python3 konfig.py "$T/konf/sicherung.conf" quellen usb annam > /dev/null; soll "Letzte Quelle einer Platte: ablehnen, nichts ändern" "$(b ohne anna.m 2>&1 | grep -c 'liegt sonst nichts') $(b liste | head -n 1 | cut -f2)" "1 dabei"
+# Ein Ordner darüber nähme sie weiter mit
+quelle_weg() { python3 konfig.py "$T/konf/sicherung.conf" quellen usb home > /dev/null; python3 konfig.py "$T/konf/sicherung.conf" intern innen abc-1 home > /dev/null; python3 konfig.py "$T/konf/sicherung.conf" ordner-weg "$1" > /dev/null; }
+einst; b dazu anna.m > /dev/null; echo "$T/heim" >> "$T/konf/cloud.txt"; cp -r "$T/konf" "$T/konf-vorher"
+soll "Ganz /home in der Cloud: Austragen ablehnen, nichts ändern" "$(b ohne anna.m 2>&1 | grep -c "würde weiter gesichert.*$T/heim.*Cloud") $(diff -r "$T/konf" "$T/konf-vorher" && echo gleich)" "1 gleich"
+soll "Quelle ausgetragen, Ordner darüber noch in der Cloud: das steht da" "$(quelle_weg annam; b abgleich "$T/heim/anna" | grep -c 'gehen weiter in die Cloud')" 1
+einst; b dazu anna.m > /dev/null; sed -i -e "s,^QUELLEN=(,&\n  \"alle|$T/heim||5000|auto\"," -e 's/"fotos|abc-3|karl"/"fotos|abc-3|alle"/' "$T/konf/sicherung.conf"; cp "$T/konf/sicherung.conf" "$T/conf-vorher"
+soll "Ganz /home auf einer Platte: ebenso" "$(b ohne anna.m 2>&1 | grep -c 'würde weiter gesichert.*Quelle „alle“') $(cmp "$T/konf/sicherung.conf" "$T/conf-vorher" && echo gleich)" "1 gleich"
+# Eine fremde Quelle austragen ändert an früher Ausgetragenen nichts, der Bericht nennt sie aber
+einst; b dazu anna.m > /dev/null; quelle_weg annam; b dazu cloud > /dev/null
+p="$(b pfad cloud2)"; soll "Ordner einer Quelle" "$p" "$T/heim/cloud"; quelle_weg cloud2; b abgleich "$p"
+soll "Nur das Ausgetragene geht aus der Cloud" "$(grep -c "$T/heim/anna" "$T/konf/cloud.txt") $(grep -c "$T/heim/cloud" "$T/konf/cloud.txt") $(b hinweise | grep -c 'anna.m.*auf die Platten aber nicht')" "2 0 1"
 # shellcheck disable=SC2016
 printf 'XDG_DOCUMENTS_DIR="$HOME/Papiere"\nXDG_PICTURES_DIR="$HOME/../ich"\n' > "$T/heim/anna/.config/user-dirs.dirs"
 

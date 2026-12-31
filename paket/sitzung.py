@@ -6,12 +6,14 @@ B = bereit, A = Ausgabe, F = Fehlertext, E = Rückgabewert. Das restic-Passwort 
 herausgegeben. Endet stdin, endet auch die Sitzung.
 ["summe", STAND, ORDNER] zählt hier zusammen, was in einem Ordner liegt (für die Fortschrittsanzeige).
 ["tar", STAND, PFAD...] gibt Ordner und Dateien mit ganzem Pfad als aneinandergehängte tar-Archive aus (zu lesen mit tar -i).
-Dasselbe geht ohne Sitzung direkt auf die Standardausgabe: sitzung.py --tar STAND PFAD... -- [ZUSATZ...]
+["listen", STAND, SYSTEMSTAND] gibt die Ausschlusslisten von damals, STAND ist die Kennung beim Sichern, SYSTEMSTAND darf leer sein, siehe listen_lesen() in zurueckdrehen.py.
+Dasselbe wie tar geht ohne Sitzung direkt auf die Standardausgabe: sitzung.py --tar STAND PFAD... -- [ZUSATZ...]
 
 Mit --schluessel als erstem Argument geht stattdessen nur die Verwaltung der Passwörter:
 {"was": "liste"} | {"was": "erkennen", "passwort": P} | {"was": "neu", "passwort": P, "name": N}
 | {"was": "weg", "id": KENNUNG}. Passwörter gehen über eine Pipe an restic."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -21,6 +23,8 @@ from datetime import datetime
 
 ERLAUBT = {"snapshots", "ls", "find", "stats", "diff", "dump"}
 OPTIONEN = re.compile(r"--(json|long|recursive|tag=[\w-]+|archive=tar|latest=\d+)")
+LISTEN = "/var/lib/sicherung/status/listen"      # schreibt dienst.sh, listen_vermerken()
+SYSTEMTEIL = "/var/lib/sicherung-system/fertig/dateien.tar"
 schloss = threading.Lock()
 
 
@@ -135,6 +139,13 @@ def main():
             roh = json.loads(zeile)
             if uebersetzen is lesend and tar_erlaubt(roh):
                 block("E", str(als_tar(zusatz, roh[1], roh[2:], lambda d: block("A", d), lambda d: d and block("F", d))).encode())
+                continue
+            if uebersetzen is lesend and isinstance(roh, list) and len(roh) == 3 and roh[0] == "listen" and all(isinstance(x, str) for x in roh) and re.fullmatch(r"[0-9a-f]{8,64}", roh[1]) and re.fullmatch(r"([0-9a-f]{8,64})?", roh[2]):
+                with subprocess.Popen(["restic", *zusatz, "--no-lock", "dump", roh[2] or "0" * 64, SYSTEMTEIL], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as q:
+                    n = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.realpath(__file__)), "zurueckdrehen.py"), "listen", f"{LISTEN}/{roh[1]}"], stdin=q.stdout, capture_output=True, check=False)
+                    q.kill()      # Der Rest wird nicht gebraucht
+                block("A", n.stdout)
+                block("E", str(n.returncode).encode())
                 continue
             auftrag, summe = uebersetzen(roh), isinstance(roh, list) and roh[:1] == ["summe"]
         except (ValueError, TypeError):

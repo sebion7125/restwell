@@ -2,6 +2,54 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 33)
+In this test version you can turn back settings again, which means returning the desktop and programs to the state of an earlier day. The feature was
+locked in test version 32 and has been rebuilt from scratch. **It is still experimental: make a backup first and do not rely on it alone.** Restwell
+tells you exactly that before you use it.
+- New: When you turn back a program or the desktop, exactly the backed-up state applies afterwards. What was added later is no longer active
+- New: The state from before goes completely into a protected storage area that no program can reach. It stays there until you delete it. Until
+  now it disappeared the next time you turned something back. Under “Restore” the button “Storage area” shows what is in it. You can put it back
+  in place, take out a copy or delete it
+- New: If another program writes to your settings exactly during the swap, Restwell notices and returns everything to how it was before. It tries
+  again right away. If that fails too, you can try once more or discard it under “Restore”
+- New: If something goes so wrong during the swap that Restwell cannot fix it by itself, the button “Repair” appears under “Restore”. Until then,
+  Restwell does not delete any old snapshots, and your data stays safe in the storage area
+- New: Before you delete something from the storage area, Restwell names files that may exist only there
+- New: If you remove Restwell including its settings, the storage area still stays, and Restwell tells you where it is
+- New: If files are missing in the backup, for example because you excluded them, Restwell asks first: exactly as backed up, keep them as they
+  are today, or cancel. It never mixes old and new without your consent
+- New: Before undoing, Restwell warns about data loss, names all files that have changed since you turned the settings back and offers to back
+  them up first. That state also goes to the storage area and can be applied again
+- New: Before turning back and before undoing, Restwell warns you if files have a second name in another place (hard links) and names them. Their
+  previous content stays safe in the storage area even if you change them in the other place. The change is not lost either: If you take the entry
+  out of the storage area, it is kept separately in the folder "Changed later"
+- New: For every backup, Restwell remembers which files were excluded from it. When you turn back settings, it therefore knows whether a file did
+  not exist at that time or was just not backed up. For backups made before this update this is unknown, so it asks you
+- New: You can turn settings back several times in a row and undo it step by step
+- Important, fixed: If a program had deleted a settings file after you turned settings back, and the power then failed during the undo, the
+  original file could be missing although Restwell reported success. Now it comes back in every case
+- Important, fixed: If a settings folder is only a link to another folder, for example to your documents, turning settings back could replace
+  files there. Now Restwell refuses with an explanation
+- Fixed: If the chosen snapshot was incomplete, Restwell did not say so. Now it warns you
+- Fixed: If the system itself was looking for updates while Restwell was being installed, as it often does shortly after booting, the
+  installation on Ubuntu and Debian stopped with messages that were hard to understand. Now Restwell waits up to 10 minutes and says why
+- Fixed: If the power failed shortly after the swap, the display still said “scheduled” and undoing was no longer possible. If this has already
+  happened to you, this update puts the display right
+- Fixed: If the whole folder `/home` goes to the cloud or to a drive, Restwell said after removing another user that they were no longer backed
+  up. That was not true. Now Restwell explains what you have to change first
+- Fixed: When you removed any source, folders of users removed earlier could disappear from the cloud selection. Now they stay and the weekly
+  report points them out
+- Fixed: The warning “with data” when turning settings back only looked at what the program folder contained back then. Now it also counts what
+  has been added since
+- Fixed: If backed-up Wi-Fi, VPN or printer settings were damaged, this went unnoticed when turning them back. Now Restwell stops before
+  anything changes, even if only the end of the backed-up data is missing
+- Fixed: A backup that the computer catches up on at startup now waits until the settings have been swapped
+- Fixed: If you set up a new external drive and backed up to it right away, Restwell could briefly take it for encrypted and ask for a password
+  that did not exist. Now it waits until the system knows the new drive
+- Fixed: During installation, a step such as “Step 2 of 5” was sometimes missing from the list if it finished very quickly
+- Fixed: Shortly after a release, the search for updates sometimes said “There is nothing newer” because GitHub still delivered the previous
+  package. Restwell now asks for the newest state first and downloads exactly that one
+
 ## Fassung 19 (Testversion 32)
 - Important: “Turn back settings” is temporarily locked. It allowed you to return the desktop and programs to the state of an earlier day. Reviews
   found errors that can cause files to be lost in rare cases. The feature is being reworked and will return in a later version. Backing up and

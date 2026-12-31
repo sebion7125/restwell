@@ -48,6 +48,8 @@ Kryptisch ist nur die Verschlüsselung.
 7. **Nichts Persönliches ins Repo**, auch nicht in Tests, Commits oder Beispiele. Es ist öffentlich. Eigenes gehört in `privat/` (von git ignoriert).
 8. **Fällt die Anzeige aus, läuft die Sicherung weiter.**
 9. In der Cloud wird ohne ausdrückliche Einstellung nichts gelöscht.
+10. **Zurückdrehen von Einstellungen** folgt `docs/zurueckdrehen.md`: genau wie gesichert, immer umkehrbar, nie still mischen, vorher warnen und
+    Betroffenes nennen, nichts ungefragt löschen. Kein Vorgang vernichtet die einzige Kopie von Daten des Benutzers.
 
 ## Aufbau (`paket/`)
 | Datei | Läuft als | Aufgabe |
@@ -64,7 +66,7 @@ Kryptisch ist nur die Verschlüsselung.
 | `helfer.sh` | root ohne Passwort | Platten ein-/aushängen, Aufträge starten, Standby |
 | `verwalten.sh`, `konfig.py`, `einstellen.py` | root mit Passwort | Einstellungen, Platten, Abfragen |
 | `benutzer.py` | alle / root mit Passwort | weitere Benutzer des Rechners erkennen und als Quelle eintragen |
-| `zurueckdrehen.py` | du / root | Einstellungen auf einen früheren Stand bringen, Austausch vor der Anmeldung |
+| `zurueckdrehen.py`, `austausch.py`, `schritte.py`, `dateien.py` | du / root | Einstellungen auf einen früheren Stand bringen, Austausch vor der Anmeldung. Aufteilung: `docs/zurueckdrehen.md` |
 | `dienste.sh` | root | schreibt systemd-Dienste und Zeitgeber |
 | `sammeln.sh`, `wiederherstellen.sh` | root / du | System einsammeln und zurückholen |
 | `deinstallieren.sh` | root mit Passwort | Restwell entfernen. Archive löscht es nie |

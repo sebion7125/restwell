@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
@@ -38,7 +38,7 @@ TMP="$T"; NEU_STAND=""
 neu() { export RESTIC_REPOSITORY="$T/$1"; command restic init -q; FEHLER=(); HINWEISE=(); VERGLICHEN=(); UNMARKIERT=""; UNVERGLICHEN=""; ZWISCHEN_FERTIG=(); LUECKE=""; UNVOLL=""; FALL=gut; }
 zahl() { command restic snapshots --json "$@" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
-RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
+RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; ZURUECK_OFFEN="$T/reparatur"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
 AUFFAELLIG="$PAKET/auffaellig.py"; Q="$T/q"; mkdir "$Q"; echo a > "$Q/a"; echo b > "$Q/b"
 
 set +e   # wie der Dienst selbst, soll() bricht bei Abweichungen ab
@@ -53,6 +53,15 @@ sichern home --time "$heute 00:03:00" "$Q"; aufraeumen tage --keep-daily 60
 soll "der nächste vollständige löst ihn ab, sonst nichts" "$(zahl --tag home) $(zahl --tag home,unvollstaendig)" "3 1"
 CLOUD_ARCHIV="$T/tage"; FALL=teilweise; sichern home --time "$heute 00:04:00" "$Q"
 soll "Cloud ohne Aufbewahrung bleibt unberührt" "$(zahl --tag home,unvollstaendig)" 1; CLOUD_ARCHIV=""
+# Ein halb ausgetauschter Stand ist gekennzeichnet, und solange die Reparatur aussteht, wird nichts gelöscht
+neu repa; sichern home --time "$gestern 00:01:00" "$Q"; sichern home --time "$gestern 00:02:00" "$Q"; touch "$ZURUECK_OFFEN"
+for q in home cloud system D; do sichern "$q" --time "$heute 00:03:00" "$Q"; done; aufraeumen repa --keep-daily 1
+soll "Reparatur offen: gekennzeichnet, andere Quellen nicht" "$(zahl --tag unvollstaendig,zurueckdrehen-unfertig) $(zahl --tag D,unvollstaendig)" "3 0"
+soll "nichts gelöscht, steht im Bericht" "$(zahl --tag home) $(grep -c 'Bis dahin werden keine alten Stände gelöscht' <<< "${HINWEISE[*]}")" "3 1"
+soll "das Kennzeichen ist keine Quelle" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; d=json.load(sys.stdin); print(sorted(d["quellen"]), sorted(d["unvollstaendig"]))')" "['D', 'home'] ['cloud', 'home', 'system']"
+CLOUD_ARCHIV="$T/repa"; sichern cloud --time "$heute 00:04:00" "$Q"; CLOUD_ARCHIV=""
+soll "Cloud ohne Aufbewahrung: Grund steht trotzdem im Stand" "$(zahl --tag cloud,unbestaetigt,zurueckdrehen-unfertig)" 1
+rm "$ZURUECK_OFFEN"; aufraeumen repa --keep-daily 1; soll "danach wird wieder aufgeräumt" "$(zahl --tag home)" 2
 
 elif [ "$1" = schaden ]; then
 # Drei Ergebnisse der Archivprüfung: in Ordnung, beschädigt, nicht möglich. Nach einem Schaden wird nichts gelöscht.
@@ -417,4 +426,21 @@ abfragen() { ( L="$T/l"; rm -rf "$L"; mkdir -p "$L"; art="$1"; wie="$2"; set -o 
 for p in apt-mark pacman dnf zypper; do
   soll "$p: gut, Fehler, leer" "$(abfragen $p gut) / $(abfragen $p kaputt) / $(abfragen $p leer)" "weiter /  / "
 done
+fi
+
+if [ "$1" = zurueckliste ]; then      # Zurückdrehen: lieber keine Antwort als eine lückenhafte, sonst sähe alles Fehlende neu aus
+neu zl; H="$T/heim"; mkdir -p "$H/.config/kate" "$H/Dokumente"; echo a > "$H/.config/kate/x"; echo b > "$H/Dokumente/brief"
+command restic backup -q "$H"; ID="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
+ziel() { :; }; quelle_lesen() { Q_PFAD="$H"; }; LIB="$PAKET"
+zweig="$(sed -n '/^  zurueck-liste)/,/;;$/p' dienst.sh)"
+liste() { ( eval "case zurueck-liste in $zweig"$'\n'"esac" ) 2>/dev/null; }      # genau der Zweig aus dem Dienst
+aus="$(liste zurueck-liste ort "$ID")"; soll "Zurückdrehen: Liste gelesen" "$? $(grep -c 'kate/x"' <<< "$aus")" "0 1"
+soll "Listen von damals ohne Vermerk: unbekannt" "$(tail -n 1 <<< "$aus")" '{"listen": {}}'
+printf '# Text\n/daten/x\n' > "$TMP/a"; echo /daten/c > "$TMP/container"; NEU_STAND="$ID"; TAG=""; AUSSCHLUSS="$TMP/a"; listen_vermerken system; soll "nicht für den Systemteil" "$(ls "$STATUS_DIR/listen" 2>/dev/null)" ""
+listen_vermerken home; command restic tag -q --add unvollstaendig "$ID"; NEUE="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
+soll "Listen von damals, auch wenn der Stand inzwischen eine andere Kennung hat" "$([ "$NEUE" != "$ID" ] && liste zurueck-liste ort "$NEUE" | tail -n 1)" '{"listen": {"ausschluss.txt": ["/daten/x"], "container.txt": ["/daten/c"]}}'
+soll "ein misslungener Vermerk stört die Sicherung nicht" "$(LIB=/gibt/es/nicht; log() { echo "$*" | cut -c1-24; }; listen_vermerken home; echo "$?")" "$(printf 'home: Die benutzten Auss\n0')"
+ID="$NEUE"
+( python3() { return 1; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Ordner nicht ermittelt, keine Antwort" "$?" 1
+( restic() { [ "$2 $3" != "--no-lock --json" ] || [ "$4" = --recursive ] || { command restic "$@"; return 1; }; command restic "$@"; }; liste zurueck-liste ort "$ID" > /dev/null ); soll "Zurückdrehen: Archiv bricht ab, keine Antwort" "$?" 1
 fi

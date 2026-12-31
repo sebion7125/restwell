@@ -28,6 +28,7 @@ INNEN="$LAUFZEIT/h"                       # das Archiv der internen Platte, wo a
 RCLONE_ORT=/var/lib/sicherung/rclone      # Arbeitskopie des rclone-Zugangs, nur für den Dienst
 EXTERN_ORT="$LAUFZEIT/extern"
 ALARM="$ANZEIGE/alarm"
+ZURUECK_OFFEN=/etc/sicherung-ablage/reparatur      # liegt da, solange ein Austausch von Einstellungen repariert werden muss (zurueckdrehen.py)
 KOEDER_SUMMEN="$STATUS_DIR/koeder.sha256"
 AUFFAELLIG="$LIB/auffaellig.py"
 export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
@@ -212,6 +213,10 @@ hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
 
 loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweifel bleibt alles stehen.
   if [ -e "$ALARM" ]; then log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 1; fi
+  if [ -e "$ZURUECK_OFFEN" ]; then
+    hinweis "$(txt '⚠️ Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Bis dahin werden keine alten Stände gelöscht. In Restwell unter „Zurückholen“ auf „Reparieren“ klicken')"
+    return 1
+  fi
   if [ -e "$(schaden_marke)" ]; then
     hinweis "$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")"
     return 1
@@ -276,8 +281,10 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0; shift
+  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
+  # Vielleicht sind Einstellungen nur halb ausgetauscht. Der Grund steht gleich beim Anlegen im Stand, denn in der Cloud wird keiner nachträglich verändert
+  if [ -e "$ZURUECK_OFFEN" ] && [[ "$name" =~ ^(home|cloud|system)$ ]]; then halb=1; tag+=(--tag zurueckdrehen-unfertig); fi
   log "$(txt 'Sichere %s ...' "$name")"
   phase "$(txt 'Sichere %s' "$name")"
   while :; do
@@ -300,14 +307,26 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
     offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name"
     if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
   fi
+  listen_vermerken "$name"
   case $rc in
     0) if [ -n "${TAG:-}" ]; then :
+      elif [ -n "$halb" ]; then
+        HINWEISE+=("$(txt '%s: Beim Zurückdrehen von Einstellungen ist noch eine Reparatur nötig. Der neue Stand gilt deshalb als unvollständig' "$name")")
+        UNVOLL+=" $name "; unvollstaendig "$name"
       elif [ "$LUECKE" = "$name" ]; then UNVOLL+=" $name "; unvollstaendig "$name"
       else bestaetigen "$name"; fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
     *) FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")") ;;
   esac
+}
+
+listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur so weiß das Zurückdrehen später, ob eine Datei fehlte oder ausgelassen war
+  local o="$STATUS_DIR/listen"
+  if [ -n "${TAG:-}" ] || [ -z "$NEU_STAND" ] || [ -z "${AUSSCHLUSS:-}" ] || [[ "$1" =~ ^(system|container|ausnahmen)$ ]]; then return 0; fi
+  { mkdir -p "$o" && python3 -I "$LIB/zurueckdrehen.py" listen-merken "$AUSSCHLUSS" "$TMP/container" > "$o/neu" && mv "$o/neu" "$o/$NEU_STAND" \
+    && find "$o" -type f -mtime +1100 -delete; } 2>/dev/null \
+    || log "$(txt '%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach.' "$1")"
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.
@@ -679,8 +698,10 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
 vorbereiten() {
   liste_lesen container.txt > "$TMP/container"
   liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"
+  # Eine eigene Kopie: Wer die Liste während einer langen Sicherung ändert, ändert sonst auch, was für den Vermerk zu diesem Stand gilt
+  if cat "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss-eigen"; then AUSSCHLUSS="$TMP/ausschluss-eigen"; fi
   # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer. Klappt das nicht, bleibt es bei der Liste selbst
-  if python3 -I "$LIB/benutzer.py" ausschluss "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
+  if python3 -I "$LIB/benutzer.py" ausschluss "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
   fremde_mounts
 }
 
@@ -748,7 +769,7 @@ for s in alle:
     tags = s.get("tags") or []
     ziel = halb if "unvollstaendig" in tags or s["id"] in merk or "unbestaetigt" in tags and s["id"] not in hier | dort else voll
     for k in tags:
-        if k not in ("unvollstaendig", "unbestaetigt") and not k.startswith("vollstaendig-") and not k.endswith("-teil"):
+        if k not in ("unvollstaendig", "unbestaetigt", "zurueckdrehen-unfertig") and not k.startswith("vollstaendig-") and not k.endswith("-teil"):
             if ziel is voll and s["time"] > voll.get(k, ""):
                 nurhier[k] = "unbestaetigt" in tags and s["id"] not in dort
             ziel[k] = max(ziel.get(k, ""), s["time"])
@@ -1308,13 +1329,20 @@ case "${1:-}" in
     if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     python3 -I "$LIB/sitzung.py" --tar "$stand" "${@:5}" -- "${zusatz[@]}" ;;
-  zurueck-liste)      # zurueck-liste ZIEL [STAND]: Stände, oder was ein Stand an Einstellungen enthält
+  zurueck-liste)      # zurueck-liste ZIEL [STAND [SYSTEMSTAND]]: Stände, oder was ein Stand an Einstellungen enthält, und die Ausschlusslisten von damals
     ziel "${2:-}" >&2
     if [ -z "${3:-}" ]; then restic snapshots --no-lock --json; exit; fi
     quelle_lesen home
-    restic ls --no-lock --json "$3" "$Q_PFAD" || exit 1
-    # Nicht jeden dieser Ordner gibt es überall
-    for o in .config .local/share .var/app snap; do restic ls --no-lock --json --recursive "$3" "$Q_PFAD/$o" 2>/dev/null || true; done ;;
+    # Klappt etwas nicht, dann lieber gar keine Antwort: Mit einer lückenhaften Liste sähe alles Fehlende neu aus
+    oben="$(restic ls --no-lock --json "$3" "$Q_PFAD")" || exit 1
+    printf '%s\n' "$oben"
+    mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$LIB/zurueckdrehen.py" ordner "$Q_PFAD" && printf 'ganz\0')
+    [ "${ordner[-1]:-}" = ganz ] || exit 1
+    unset "ordner[-1]"
+    for o in "${ordner[@]}"; do restic ls --no-lock --json --recursive "$3" "$o" 2>/dev/null || exit 1; done      # Fehlt ein Ordner, ist das kein Fehler
+    # Vermerkt sind die Listen unter der Kennung beim Sichern. Durch das Bestätigen hat der Stand inzwischen vielleicht eine andere
+    stand="$(restic cat snapshot --no-lock "$3" 2>/dev/null | python3 -Ic 'import json,sys; print(json.load(sys.stdin).get("original") or sys.argv[1])' "$3" 2>/dev/null)"
+    { if [ -n "${4:-}" ]; then restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null; fi; } | python3 -I "$LIB/zurueckdrehen.py" listen "$STATUS_DIR/listen/${stand:-$3}"; exit 0 ;;
   zurueck-holen)      # zurueck-holen ZIEL STAND PFAD_IM_HOME...: als tar auf die Standardausgabe
     ziel "${2:-}" >&2; quelle_lesen home
     PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"; einschluss=()
@@ -1322,7 +1350,7 @@ case "${1:-}" in
     # In einem Durchgang, denn einzeln müsste restic jedes Mal das Verzeichnis des ganzen Archivs lesen
     restic restore --quiet --no-lock "$3" "${einschluss[@]}" --target "$PROBE" > "$PROBE/meldungen" 2>&1 \
       || { cat "$PROBE/meldungen" >&2; abbruch "$(txt 'Das Holen aus dem Archiv hat nicht geklappt.')" >&2; }
-    tar -c -C "$PROBE$Q_PFAD" . ;;
+    tar -c --acls --xattrs -C "$PROBE$Q_PFAD" . ;;
   zurueck-system)     # zurueck-system ZIEL STAND: die eingesammelten Systemdateien als tar
     ziel "${2:-}" >&2; restic dump --no-lock "$3" "$SYSTEMTEIL/dateien.tar" ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

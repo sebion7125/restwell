@@ -23,7 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from sprache import SPRACHE, fassung as name, txt  # noqa: E402
 
 REPO = "sebion7125/restwell"
-QUELLE = os.environ.get("UPDATE_QUELLE") or f"https://codeload.github.com/{REPO}/tar.gz/refs/heads/main"
+QUELLE = os.environ.get("UPDATE_QUELLE")
+ARCHIV = f"https://codeload.github.com/{REPO}/tar.gz/"
+STAENDE = f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack"      # dieselbe Auskunft, die git benutzt
 HIER = os.path.dirname(os.path.realpath(__file__))
 MAX_MB = 20
 MARKE = "» "       # so beginnen Meldungen zum Ablauf, die die Oberfläche von Fehlern unterscheiden muss
@@ -77,10 +79,23 @@ def aenderungen(p, seit):
     return "\n\n".join(uebersetzt.get(n, t) for n, t in alle if n > nummer(seit))
 
 
+def adresse():
+    """Die Adresse des neuesten Commits. Unter dem Namen main liefert GitHub nach einer Veröffentlichung eine Zeit lang noch das vorige Paket,
+    unter der Kennung eines Commits immer genau diesen. Klappt die Auskunft nicht, geht es wie früher über den Namen"""
+    if QUELLE:
+        return QUELLE
+    try:
+        with urllib.request.urlopen(urllib.request.Request(STAENDE, headers={"Cache-Control": "no-cache"}), timeout=15) as a:
+            m = re.search(rb"([0-9a-f]{40}) refs/heads/main\n", a.read(1 << 20))
+    except (OSError, ValueError):
+        m = None
+    return ARCHIV + (m[1].decode() if m else "refs/heads/main")
+
+
 def laden():
     try:
         schritt(txt("Schritt 1 von 3: Verbinde mit GitHub ..."), True)
-        with urllib.request.urlopen(QUELLE, timeout=30) as a:
+        with urllib.request.urlopen(adresse(), timeout=30) as a:
             gesamt = int(a.headers.get("Content-Length") or 0)      # GitHub nennt die Größe nicht immer
             daten = b""
             while len(daten) <= MAX_MB * 1024 * 1024 and (stueck := a.read(32768)):

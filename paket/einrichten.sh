@@ -67,7 +67,7 @@ hinlegen() {   # hinlegen RECHTE DATEI ... ZIEL (ZIEL mit / am Ende = Ordner)
 install -d -o root -g root -m 755 "$LIB" "$LIB/gesperrt" "$LIB/sprachen" "$LIB/paket" "$LIB/paket/gesperrt" "$LIB/paket/sprachen"
 hinlegen 644 sprachen/*.po "$LIB/sprachen/"; hinlegen 644 sprache.py texte.sh "$LIB/"      # zuerst, die anderen brauchen sie
 hinlegen 755 antwort.sh dienst.sh dienste.sh sammeln.sh wiederherstellen.sh deinstallieren.sh eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$LIB/"
-hinlegen 644 gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py etappen.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$LIB/"
+hinlegen 644 gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py austausch.py dateien.py schritte.py etappen.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$LIB/"
 hinlegen 644 gesperrt/LIESMICH.txt "$LIB/gesperrt/"
 # Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist
 for f in *; do if [ -f "$f" ]; then hinlegen 644 "$f" "$LIB/paket/"; fi; done
@@ -235,18 +235,20 @@ if [ -n "$WECKEN" ]; then
 fi
 chown root:root "$KONF/zeitplan"; chmod 644 "$KONF/zeitplan"
 "$LIB/dienste.sh" "$WER" || sag 'Der Zeitplan ließ sich nicht ganz einrichten, siehe oben.'
+python3 -I "$LIB/zurueckdrehen.py" uebernahme || true
 # Reste früherer Fassungen
 trap - EXIT
 rm -f /usr/local/sbin/sicherung-platte.sh /usr/local/sbin/sicherung-neue-platte.sh \
   /usr/local/sbin/sicherung-system.sh /usr/local/sbin/sicherung-eingabe.py /etc/sicherung-platten
 sag 'Sammle den Systemteil, das kann ein paar Minuten dauern ...'
-rm -f /var/lib/sicherung-system/schritt; alt=""
+SCHRITTE=/var/lib/sicherung-system/schritt; rm -f "$SCHRITTE"; gezeigt=0
+schritte_zeigen() {   # alle neuen Zeilen, denn manche Schritte dauern kürzer als eine Pause unten
+  local z=(); if [ -e "$SCHRITTE" ]; then mapfile -t z < "$SCHRITTE"; fi
+  while [ "$gezeigt" -lt "${#z[@]}" ]; do echo "  ${z[$gezeigt]}"; gezeigt=$((gezeigt + 1)); done
+}
 systemctl start sicherung-system.service & auftrag=$!
-while kill -0 "$auftrag" 2>/dev/null; do   # zeigt, welcher Schritt gerade läuft
-  neu="$(cat /var/lib/sicherung-system/schritt 2>/dev/null || true)"
-  if [ "$neu" != "$alt" ]; then echo "  $neu"; alt="$neu"; fi
-  sleep 0.3
-done
+while kill -0 "$auftrag" 2>/dev/null; do schritte_zeigen; sleep 0.3; done
+schritte_zeigen
 wait "$auftrag" || sag 'Fehlgeschlagen: journalctl -u sicherung-system'
 sag 'Lese den Zustand der Sicherungen ...'
 systemctl start sicherung-status.service || sag 'Fehlgeschlagen: journalctl -u sicherung-status'

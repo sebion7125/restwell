@@ -1,5 +1,53 @@
 # Änderungen
 
+## Fassung 19 (Testversion 33)
+In dieser Testversion kannst du wieder Einstellungen zurückdrehen, also Desktop und Programme auf den Stand eines früheren Tages bringen. Die
+Funktion war in Testversion 32 gesperrt und ist von Grund auf neu gebaut. **Sie ist noch experimentell: Sichere vorher und verlass dich nicht allein darauf.**
+Genau das sagt Restwell auch, bevor du sie benutzt.
+- Neu: Drehst du ein Programm oder den Desktop zurück, gilt danach genau der gesicherte Zustand. Was erst später dazukam, ist nicht mehr aktiv
+- Neu: Der Zustand von vorher kommt vollständig in eine geschützte Ablage, an die kein Programm herankommt. Dort bleibt er, bis du ihn löschst.
+  Bisher verschwand er beim nächsten Zurückdrehen. Unter „Zurückholen“ zeigt der Knopf „Ablage“, was darin liegt. Du kannst es wieder
+  einsetzen, eine Kopie herausholen oder löschen
+- Neu: Schreibt ein anderes Programm genau während des Austauschs in deine Einstellungen, merkt Restwell das und stellt alles wieder so her, wie
+  es vorher war. Es versucht es sofort noch einmal. Klappt auch das nicht, kannst du es unter „Zurückholen“ noch einmal versuchen oder verwerfen
+- Neu: Geht beim Austausch etwas so schief, dass Restwell es nicht selbst in Ordnung bringt, steht unter „Zurückholen“ der Knopf „Reparieren“.
+  Bis dahin löscht Restwell keine alten Sicherungsstände, und deine Daten bleiben in der Ablage erhalten
+- Neu: Vor dem Löschen aus der Ablage nennt Restwell Dateien, die es vielleicht nur noch dort gibt
+- Neu: Entfernst du Restwell samt Einstellungen, bleibt die Ablage trotzdem liegen, und Restwell sagt dir, wo sie ist
+- Neu: Fehlen Dateien in der Sicherung, etwa weil du sie ausgeschlossen hast, fragt Restwell vorher: genau wie gesichert, auf dem heutigen
+  Stand behalten oder abbrechen. Alt und Neu mischt es nie ohne deine Zustimmung
+- Neu: Vor dem Rückgängigmachen warnt Restwell vor Datenverlust, nennt alle Dateien, die sich seit dem Zurückdrehen geändert haben, und bietet
+  an, sie zuerst zu sichern. Auch dieser Zustand kommt in die Ablage und lässt sich wieder anwenden
+- Neu: Restwell warnt vor dem Zurückdrehen und Rückgängigmachen, wenn Dateien an einem anderen Ort noch einen zweiten Namen haben (Hardlinks),
+  und nennt sie. Ihr bisheriger Inhalt bleibt in der Ablage auch dann erhalten, wenn du sie an dem anderen Ort änderst. Die Änderung geht ebenfalls
+  nicht verloren: Holst du den Eintrag aus der Ablage heraus, liegt sie getrennt im Ordner „Später geändert“
+- Neu: Restwell merkt sich zu jeder Sicherung, welche Dateien von ihr ausgeschlossen waren. Beim Zurückdrehen von Einstellungen weiß es dadurch,
+  ob eine Datei damals fehlte oder nur nicht gesichert wurde. Bei Sicherungen von vor diesem Update ist das unbekannt, dann fragt es dich
+- Neu: Du kannst mehrmals hintereinander zurückdrehen und es Schritt für Schritt rückgängig machen
+- Wichtig, behoben: Hatte ein Programm nach dem Zurückdrehen eine Einstellungsdatei gelöscht und fiel dann beim Rückgängigmachen der Strom aus,
+  konnte die ursprüngliche Datei fehlen, obwohl Restwell Erfolg meldete. Jetzt kommt sie in jedem Fall zurück
+- Wichtig, behoben: Ist ein Einstellungsordner nur eine Verknüpfung auf einen anderen Ordner, zum Beispiel auf deine Dokumente, konnte das
+  Zurückdrehen dort Dateien ersetzen. Jetzt lehnt Restwell das mit einer Erklärung ab
+- Behoben: War der gewählte Sicherungsstand unvollständig, sagte Restwell das nicht. Jetzt warnt es davor
+- Behoben: Suchte das System bei der Installation von Restwell gerade selbst nach Updates, wie oft kurz nach dem Hochfahren, brach die
+  Installation unter Ubuntu und Debian mit schwer verständlichen Meldungen ab. Jetzt wartet Restwell bis zu 10 Minuten und sagt, worauf
+- Behoben: Fiel der Strom kurz nach dem Austausch aus, stand dort weiter „vorgemerkt“, und Rückgängigmachen ging nicht mehr. Ist das bei dir
+  schon passiert, bringt dieses Update die Anzeige in Ordnung
+- Behoben: Geht der ganze Ordner `/home` in die Cloud oder auf eine Platte, meldete Restwell nach dem Austragen eines anderen Benutzers, er
+  werde nicht mehr gesichert. Das stimmte nicht. Jetzt erklärt Restwell, was du zuerst ändern musst
+- Behoben: Hast du eine beliebige Quelle ausgetragen, konnten dabei Ordner früher ausgetragener Benutzer aus der Cloud-Auswahl verschwinden.
+  Jetzt bleiben sie, und der Wochenbericht weist dich darauf hin
+- Behoben: Die Warnung „mit Daten“ beim Zurückdrehen richtete sich nur danach, was damals im Programmordner lag. Jetzt zählt auch, was seitdem
+  dazukam
+- Behoben: Waren gesicherte WLAN-, VPN- oder Druckereinstellungen beschädigt, fiel das beim Zurückdrehen nicht auf. Jetzt bricht Restwell ab,
+  bevor sich etwas ändert, auch wenn nur das Ende der gesicherten Daten fehlt
+- Behoben: Eine Sicherung, die der Rechner beim Start nachholt, wartet jetzt, bis der Austausch der Einstellungen fertig ist
+- Behoben: Hast du eine externe Platte neu eingerichtet und sofort darauf gesichert, konnte Restwell sie kurz für verschlüsselt halten und
+  nach einem Passwort fragen, das es gar nicht gab. Jetzt wartet es, bis das System die neue Platte kennt
+- Behoben: Beim Installieren fehlte in der Liste manchmal ein Schritt, zum Beispiel „Schritt 2 von 5“, wenn er sehr schnell fertig war
+- Behoben: Kurz nach einer Veröffentlichung meldete die Suche nach Updates manchmal „Es gibt nichts Neueres“, weil GitHub noch das vorige Paket
+  auslieferte. Restwell fragt jetzt zuerst nach dem neuesten Stand und lädt genau diesen
+
 ## Fassung 19 (Testversion 32)
 - Wichtig: „Einstellungen zurückdrehen“ ist vorübergehend gesperrt. Damit ließen sich Desktop und Programme auf den Stand eines früheren Tages
   bringen. Bei der Prüfung fanden sich Fehler, durch die dabei in seltenen Fällen Dateien verloren gehen können. Die Funktion wird überarbeitet und

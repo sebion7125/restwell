@@ -1,7 +1,14 @@
-# Einstellungen zurückdrehen: Konzept für den Umbau
+# Einstellungen zurückdrehen: verbindliche Regeln
 
-Zweite Fassung nach zwei Reviews, noch kein Code. In der veröffentlichten Testversion 32 ist die Funktion gesperrt. Dieses Dokument ersetzt nach
-der Freigabe `zurueckdrehen.md` samt dem bisherigen Aufbau der Ablage (`alt/`, `neu/`, `fest/`, `geteilt/`, `spaeter/`).
+Gilt für jede Änderung an `paket/zurueckdrehen.py`, `austausch.py`, `schritte.py`, `dateien.py` und ihren Aufrufern. Geprüft durch die gleichnamigen
+Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich gelaufen ist, steht in `abnahme.md`.
+
+| Datei | Aufgabe |
+|---|---|
+| `zurueckdrehen.py` | Auswahl, Ablage, Vormerken, Ablauf beim Start, Anzeige |
+| `austausch.py` | der Austausch selbst: geschützte Kopie, Tauschen, Vergleichen, Rückabwicklung |
+| `schritte.py` | welcher Schritt wann rückgängig geht, ohne Dateizugriffe |
+| `dateien.py` | alle Dateizugriffe, ohne je einer Verknüpfung zu folgen |
 
 ## 1. Grundsätze
 1. **Genau wie gesichert.** Nach dem Zurückdrehen gilt der Stand von damals, nie eine stille Mischung. Fehlt etwas, das vielleicht nur nicht
@@ -23,7 +30,7 @@ der Freigabe `zurueckdrehen.md` samt dem bisherigen Aufbau der Ablage (`alt/`, `
 | `zusatz/` | was weder Ziel noch Original ist | zum Beispiel währenddessen Entstandenes. Löscht nur der Benutzer |
 | Verzeichnisse | Angaben zu jeder Datei in `sicher/` und im Ziel | Grundlage jedes Vergleichs |
 
-Zwischen `sicher/`, `tausch/` und den aktiven Dateien gibt es keine Hardlinks. Einzige Ausnahme ist die Wiederverbindung in Abschnitt 5. Verbindungen
+Zwischen `sicher/`, `tausch/` und den aktiven Dateien gibt es keine Hardlinks. Einzige Ausnahme ist die spätere Wiederverbindung in Abschnitt 5. Verbindungen
 innerhalb der Auswahl bleiben in jeder Kopie erhalten, gruppiert nach Gerät und Inode. Lücken in Dateien (sparse) bleiben Lücken. Kopien ohne
 zusätzlichen Platz (Reflinks) werden genutzt, wo es geht. Gerechnet wird trotzdem mit dem vollen Platz.
 
@@ -41,21 +48,26 @@ A ist der heutige Zustand, B der gewünschte.
 | 5. `tausch/` mit `sicher/` vergleichen | B | A | A | Der Vergleich wird wiederholt |
 | 6. Protokoll: „fertig, gelungen“ | B | A | A | Fertig |
 
-- **Schritt 2** hat eine Zeitgrenze (Vorschlag: zwei Minuten, mit Anzeige). Reicht sie nicht, wird abgelehnt, ohne etwas zu ändern. „Heutig behalten“ heißt:
+- **Schritt 2** hat eine Zeitgrenze von zwei Minuten. Reicht sie nicht, wird abgelehnt, ohne etwas zu ändern. „Heutig behalten“ heißt:
   der Zustand beim Neustart. Wurde so eine Datei inzwischen gelöscht, verschwindet sie auch aus dem Ziel. Ändert sich etwas während des Kopierens,
   wird es wiederholt, danach abgelehnt.
 - **Schritt 4** kennt je Pfad nur vorher und nachher. Gibt es beide Seiten, tauscht `renameat2` sie mit `RENAME_EXCHANGE`. Gibt es nur eine, wechselt
   sie mit `RENAME_NOREPLACE` die Seite. Überschrieben wird nie. Ob das Dateisystem beides kann, zeigt ein Versuch beim Vormerken in der Ablage.
-- **Schritt 5:** Weicht das Original schon jetzt von `sicher/` ab, hat ein Dienst dazwischen geschrieben. Dann geht alles zurück, und der nächste
-  Start versucht es noch einmal, höchstens dreimal. Danach lehnt Restwell ab und nennt die Datei. So bleibt die Zusage „genau wie vorher“ ehrlich.
-- **Zeitpunkt:** Der Austausch läuft vor der Anmeldung und damit auch vor den Diensten des Benutzers. Fremde Systemdienste hält Restwell nicht an.
-  Bei Programmen, die zu diesem Zeitpunkt nicht laufen, passen auch zusammengehörige Dateien von Datenbanken zusammen.
+- **Schritt 5:** Weicht das Original schon jetzt von `sicher/` ab, hat ein Dienst dazwischen geschrieben. Dann geht alles zurück, und Restwell
+  nennt die Datei. Danach versucht Restwell es **genau einmal sofort noch einmal**, im selben Start und innerhalb derselben Zeitgrenze, mit neuer
+  geschützter Kopie. Hat jemand das Ziel schon verändert, entfällt das. Klappt es wieder nicht, bleibt alles wie vorher, und nach der Anmeldung gibt es „Noch einmal
+  versuchen“ und „Verwerfen“. Von selbst geschieht beim nächsten Neustart nichts, denn bis dahin hat der Benutzer weitergearbeitet. Nur ein durch
+  Stromausfall unterbrochener Austausch wird dann von selbst fortgesetzt.
+- **Zeitpunkt:** Der Austausch läuft vor der Anmeldung. Das schließt schreibende Dienste nicht aus, und Restwell hält keine fremden an. Es bemerkt aber,
+  wenn etwas dazwischenschreibt. Ob zusammengehörige Dateien einer Datenbank zueinander passen, hängt auch davon ab, ob das Programm lief, als
+  gesichert wurde. Das kann Restwell nicht zusagen.
 
 ### Protokoll und Zustände
 Ein gemeinsames Protokoll für Home und Systemteil gehört root und trifft eine gemeinsame Entscheidung. Es gibt vier Zustände: **vorbereitet**, **läuft** (vorwärts oder
 zurück), **fertig** (gelungen oder zurückgenommen) und **Reparatur erforderlich**. „Fertig“ gilt erst, wenn beide Teile fertig sind.
 
-- Vor dem ersten Austausch steht dauerhaft im Protokoll: je Pfad, ob es ihn vorher gab, ob das Ziel ihn enthält, und die Identität beider Seiten (Gerät und Inode).
+- Vor dem ersten Austausch steht dauerhaft im Protokoll: je Pfad, ob es ihn vorher gab, ob das Ziel ihn enthält, und die Identität beider Seiten (Inode).
+  Ohne die Nummer des Geräts, die sich nach einem Neustart ändern kann. Beide Seiten liegen ohnehin nachweislich auf demselben Dateisystem.
 - Die Richtung wird dauerhaft gespeichert, bevor der erste Schritt zurück geschieht.
 - Beim Fortsetzen zählt die Identität, nie das bloße Vorhandensein. Einzelne Schritte müssen nicht vermerkt werden, denn je Pfad gibt es nur zwei Lagen.
   Passt keine: siehe Rückabwicklung.
@@ -72,13 +84,16 @@ Scheitert ein Austausch, kommt **das Original aus `tausch/`** zurück, ohne Verg
 | am Pfad liegt nichts mehr | Original einsetzen |
 | das Original fehlt oder beide Seiten sind unbekannt | Reparatur erforderlich. Nie still auf `sicher/` ausweichen |
 
-Was dabei aus dem aktiven Bereich kommt und vom Verzeichnis des Ziels abweicht, wandert nach `zusatz/`.
+Was dabei aus dem aktiven Bereich kommt und vom Verzeichnis des Ziels abweicht, wandert nach `zusatz/`. Welche Pfade das sind, steht vorher dauerhaft im
+Protokoll. „Zurückgenommen“ gilt erst, wenn alles davon in `zusatz/` liegt und auf der Platte ist. Bis dahin bleibt es bei „läuft, zurück“.
 
 ### Reparatur erforderlich
 - Alle Daten bleiben. Schritte an denselben Pfaden sind gesperrt, ältere wie neuere. Herausholen geht weiter.
 - Die Anmeldung kommt trotzdem. Restwell zeigt es dauerhaft an und bietet einen neuen Versuch und den Zustand aus `sicher/` an, mit Rückfrage.
-- Gesichert wird weiter. Diese Stände bekommen das vorhandene Kennzeichen `unvollstaendig`. Sie werden damit nicht als neuester Stand vorgeschlagen und
-  verdrängen beim Aufräumen keinen regulären. Bericht und Wiederherstellung nennen den Grund. Zu prüfen: ob der Trojaner-Alarm richtig reagiert.
+- Gesichert wird weiter. Diese Stände bekommen das vorhandene Kennzeichen `unvollstaendig` und dazu `zurueckdrehen-unfertig` als
+  Grund im Archiv selbst. Sie werden nicht als neuester Stand vorgeschlagen, Bericht und Wiederherstellung nennen den Grund.
+- Solange die Reparatur aussteht, löscht Restwell in keinem Archiv alte Stände (`loeschen_erlaubt`). Der letzte reguläre Stand kann also auch durch sein
+  Alter nicht verschwinden.
 
 ## 4. Reihenfolge
 Zwei Ebenen: Jeder **Wechsel** bekommt eine fortlaufende, dauerhaft gespeicherte Nummer. Ein **Schritt** ist ein Zurückdrehen. Rückgängig und Wiederanwenden
@@ -88,6 +103,8 @@ Lagen eines Schritts: angewendet, rückgängig, verfallen (nur noch herausholen)
 - **Rückgängig** geht, wenn kein späterer Schritt angewendet ist.
 - **Wiederanwenden** geht, wenn kein früherer Schritt rückgängig ist.
 - **Neu zurückdrehen** lässt alle rückgängig gemachten Schritte verfallen, auch die, die auf ihnen aufbauen.
+- **Maßgeblich** für den nächsten Wechsel eines Schritts ist `sicher/` seines letzten Wechsels, nie das eines älteren. Hat der Benutzer nach dem
+  Rückgängigmachen etwas geändert und wendet wieder an, führt das nächste Rückgängig zu seinen Änderungen. Ältere Zustände bleiben zum Herausholen.
 - Ein zurückgenommener Austausch zählt, als hätte es ihn nicht gegeben. „Reparatur“ sperrt alle anderen.
 - **Gelöscht** werden nur die Daten, die Lage bleibt als Vermerk. Ein gelöschter angewendeter Schritt sperrt frühere, sie lassen sich nur noch
   herausholen. Auf einem gelöschten, rückgängig gemachten Schritt aufbauende verfallen. Davor wird gewarnt.
@@ -105,7 +122,7 @@ Beispiel: Schritt 1 betrifft Firefox und Thunderbird, Schritt 2 nur Firefox, Sch
 | 7 | 1 wieder anwenden | angewendet | rückgängig | rückgängig | wie nach Wechsel 5 |
 | 8 | Schritt 4, nur Firefox | angewendet | verfallen | rückgängig | 4 rückgängig, 3 wieder anwenden |
 
-Diese Regeln werden ein eigener, kleiner Programmteil ohne Dateizugriffe, geprüft mit allen Abfolgen bis zu einer festen Länge.
+Diese Regeln stehen in `schritte.py`, geprüft mit allen Abfolgen bis zu einer festen Länge.
 
 ## 5. Hardlinks und Verbleib der Originale
 Maßgeblich ist immer `sicher/`. Die Verbindung nach außen ist eine Verbesserung und nie Voraussetzung. Rückgängig muss auch ohne sie vollständig gelingen.
@@ -113,8 +130,12 @@ Maßgeblich ist immer `sicher/`. Die Verbindung nach außen ist eine Verbesserun
 | Lage beim Rückgängigmachen | Verhalten |
 |---|---|
 | alle Namen in der Auswahl | Inhalt und Verbindung wiederherstellen |
-| ein Name außerhalb, Original gleicht `sicher/` vollständig | vor dem Austausch im Ziel die Kopie durch das Original ersetzen. Die Verbindung ist damit zurück, ohne Suche nach dem anderen Namen |
+| ein Name außerhalb, Original gleicht `sicher/` vollständig | zweite Ausbaustufe: im Ziel statt der Kopie einen weiteren Hardlink auf das Original anlegen. Die Verbindung ist damit zurück, ohne Suche nach dem anderen Namen |
 | ein Name außerhalb, Original geändert oder unklar | Kopie einsetzen, getrennt lassen, betroffene Dateien nennen |
+
+**Erste Ausbaustufe:** Es wird immer die unabhängige Kopie eingesetzt, und Restwell nennt die getrennten Dateien. Die Wiederverbindung kommt erst, wenn der
+Austausch selbst fertig und geprüft ist. Sie entnimmt dem früheren Eintrag nichts, steht vorher im Protokoll und ist jederzeit abbrechbar. Im Zweifel
+bleibt es bei der Kopie.
 
 Mehrere Namen derselben Datei werden nur gemeinsam behandelt. `sicher/` bleibt in jedem Fall liegen. Die Datei außerhalb wird nie angefasst. Vor dem Zurückdrehen
 wird gewarnt, auch bei WLAN, VPN und Druckern: trennen oder abbrechen.
@@ -159,8 +180,8 @@ wird mit allen unterstützten Versionen von restic geprüft.
   bestätigen kann, ob der alte Zustand unverändert ist.
 
 ## 9. Archiv
-- Der Dienst vermerkt zu jedem Stand die wirklich benutzten Ausschlusslisten. Ohne Vermerk gelten sie als unbekannt. Im Entwicklungsstand schon gebaut.
-- Das gesammelte Systemarchiv bekommt Größe und Prüfsumme. Bei älteren Ständen ohne Prüfsumme muss der vollständige Archivabschluss da sein.
+- Der Dienst vermerkt zu jedem Stand die wirklich benutzten Ausschlusslisten. Ohne Vermerk gelten sie als unbekannt.
+- Beim Systemarchiv muss der vollständige Archivabschluss da sein, sonst wird abgelehnt.
 
 ## 10. Tests
 Zu jedem Fund aus den Reviews gibt es einen Test, der ohne die Korrektur scheitert. Dazu feste Gruppen: Abbruch an jeder schreibenden Stelle, Schreibfehler
@@ -174,3 +195,21 @@ Neustart und Stromausfall. Bei der Freigabe steht vor der Funktion eine deutlich
 - „Weitere Hardlinks suchen“ und das Mitauswählen anderer Programme, vorgemerkt in `offen.md`
 - Zusammenführen späterer Änderungen, Bereinigen zweifelhafter Originale, genaue Vorhersage des Platzes
 - Anhalten fremder Systemdienste
+
+## 12. Wann nachgefragt wird
+Bei einem konkreten Anlass: Die Datei steht auf der Ausschluss- oder Containerliste von damals, der Stand ist unvollständig, die Listen von damals
+sind unbekannt, oder der Ordner war im Stand leer (vielleicht ein eingehängtes Laufwerk). Sonst gilt die
+Datei als später dazugekommen. Ein Irrtum bleibt möglich, verloren geht dabei nichts.
+
+Bekannt sind die Listen nur, wenn der Dienst sie beim Sichern zu genau diesem Stand vermerkt hat (`/var/lib/sicherung/status/listen/KENNUNG`,
+KENNUNG ist die beim Anlegen, später `original`). Die Kopie im Systemteil beweist nichts, sie kann älter oder neuer sein. Unbekannt sind sie
+deshalb bei Ständen von vor Testversion 32, von anderen Rechnern und nach einer Neuinstallation. Die Vermerke bleiben drei Jahre.
+
+Zwischenspeicher lösen keine Frage und keine Warnung aus, wenn sie sicher welche sind: mit `CACHEDIR.TAG` gekennzeichnet, von Flatpak oder Snap
+festgelegt oder die von Chromium und seinen Verwandten. Der Name „Cache“ allein genügt nicht. In die Ablage kommen auch sie.
+
+## 13. Verknüpfungen (Symlinks)
+- Sie sind eigene Dateien und erweitern nie, was geändert wird. Alles, was im Home oder in der Ablage liest, kopiert, löscht oder umbenennt, geht
+  über `dateien.py`. Sie öffnen jeden Ordner einzeln, ohne einer Verknüpfung zu folgen.
+- Führt ein übergeordneter Ordner woandershin, wird abgelehnt. Wechselt etwas seine Art, wird es als Ganzes behandelt, nie sein früherer Inhalt.
+- Ist in einem der Ordner ein anderes Laufwerk eingehängt, wird abgelehnt. Es käme sonst mit in die Ablage.

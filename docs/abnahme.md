@@ -25,13 +25,6 @@ auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
   mit welcher Testversion ist nicht festgehalten)
 
 ## Nachgestellt
-Sperre des Zurückdrehens mit Testversion 32, frische VMs mit Ubuntu 26.04 und Fedora 44, `tests/vm/zurueckdrehen-gesperrt.sh`, ohne Fehler:
-- Update von Testversion 31, nachdem etwas zurückgedreht war: bleibt so, Neues wird abgelehnt, Rückgängig mit Neustart geht
-- Update, während etwas vorgemerkt war: Der Neustart führt es nicht aus und sagt es. Danach eine tägliche Sicherung ohne Fehler
-- „Alles entfernen“ lässt die beiseitegelegten WLAN-Einstellungen stehen, Passwort und Einstellungen sind weg, Neuinstallation geht
-- Nur mit einer Attrappe: Knopf und Warnung in der Oberfläche. Nur im Einzeltest: Ein angefangener Austausch wird zu Ende gebracht
-- Nicht geprüft: die übrigen vier Distributionen. `tests/vm/zurueckdrehen.sh` gilt nur bis Testversion 31
-
 Desktop: Laufwerke D und H mit VeraCrypt, F mit ext4, Cloud über SFTP.
 
 Alle Distributionen mit Zwischenständen von Testversion 21 und 22, je eine frische virtuelle Maschine, `tests/vm/distribution.sh` und
@@ -72,6 +65,28 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einmal von Grund auf neu gebaut (`docs/zurueckdrehen.md`):
+- **Bisher nur nachgestellt, ohne root und ohne Neustart.** In einer VM lief der neue Austausch noch nicht, auch nicht auf Btrfs oder XFS
+- `tests/austausch.py`: Abbruch und Fehler an jeder schreibenden Stelle, Programme, die dazwischenschreiben, Hardlinks, Rechte, volle Platte
+- `tests/schritte.py`: alle Abfolgen von Zurückdrehen, Rückgängig, Wiederanwenden und Löschen bis zu einer festen Länge
+- `tests/zurueckdrehen.py`: ganzer Ablauf samt Ablage, Reparatur, Löschen, Übernahme aus Testversion 31, 72 Unterbrechungen durch Stromausfall
+- Die Fenster mit einer Attrappe (`tests/oberflaeche.py`)
+- Nicht getestet: eingehängte Laufwerke im betroffenen Bereich, SELinux, das Aufräumen nach dem Start als Dienst
+
+Testversion 32, Zwischenstand. Das Zurückdrehen ist danach neu gebaut worden:
+- Alle übrigen Abläufe (Installation, weitere Benutzer, Stände öffnen, Wiederherstellung, harter Abbruch, Stromausfall) in frischen VMs mit
+  Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: ohne Fehler
+- Zurückdrehen nach dem ersten Umbau, `tests/vm/zurueckdrehen.sh`, vollständig auf Ubuntu 24.04 und 26.04, Fedora 44 und openSUSE. Danach fand ein
+  Review zwei Wege zum Datenverlust und weitere Lücken (Symlinks, gleichzeitiges Aufräumen, Hardlinks, Erkennen von Änderungen). **Die
+  Korrekturen sind in VMs noch nicht geprüft**
+- Nur nachgestellt: `tests/zurueckdrehen.py` bricht an 3692 Stellen ab. Früher waren es mehr, weil auch jedes bloße Lesen zählte. Dazu Eingriffe
+  mitten im Vorgang, wechselnde Symlinks, Hardlinks, gleichzeitige Aufträge, mehrmals hintereinander, Warnungen. Die Fenster mit einer
+  Attrappe (`tests/oberflaeche.py`)
+- Die Installation wartet auf eine gesperrte Paketverwaltung: in einer VM mit Ubuntu 24.04 mit künstlicher Sperre geprüft
+- Gefunden und behoben: Auf Ubuntu 24.04 scheiterte die Sicherung direkt nach dem Formatieren einer externen Platte, weil sie als verschlüsselt
+  galt. Nachgemessen dort: vorher bei 25 von 25 Versuchen, danach bei keinem von 25
+- Nicht getestet: dasselbe wie bei Testversion 31
 
 Testversion 31 in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch:
 - Alle Abläufe wie bei Testversion 30, je System 118 oder 119 Punkte. `tests/vm/benutzer.sh` prüft zusätzlich, dass man einen anderen Benutzer in

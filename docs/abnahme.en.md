@@ -25,13 +25,6 @@ on a desktop with several drives, details below.
   recorded)
 
 ## Simulated
-Locking “turn back settings” in test version 32, fresh VMs with Ubuntu 26.04 and Fedora 44, `tests/vm/zurueckdrehen-gesperrt.sh`, no errors:
-- Update from test version 31 after something was turned back: it stays, new attempts are refused, undo with a restart works
-- Update while something was scheduled: the restart does not carry it out and says so. Afterwards a daily backup without errors
-- “Remove everything” keeps the Wi-Fi settings that were set aside, password and settings are gone, reinstalling works
-- Only with a dummy: button and warning in the interface. Only in a unit test: an exchange that has already begun is completed
-- Not checked: the other four distributions. `tests/vm/zurueckdrehen.sh` only applies up to test version 31
-
 Desktop: drives D and H with VeraCrypt, F with ext4, cloud over SFTP.
 
 All distributions with interim builds of test versions 21 and 22, each in a fresh virtual machine, `tests/vm/distribution.sh` and
@@ -74,6 +67,29 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 33, interim state. After two reviews, turning back settings was rebuilt from scratch once more (`docs/zurueckdrehen.md`):
+- **Only simulated so far, without root and without a restart.** The new swap has not run in a VM yet, nor on Btrfs or XFS
+- `tests/austausch.py`: interruption and errors at every writing step, programs writing in between, hard links, permissions, full drive
+- `tests/schritte.py`: all sequences of turning back, undoing, applying again and deleting up to a fixed length
+- `tests/zurueckdrehen.py`: the whole process including storage area, repair, deleting, taking over entries from test version 31, 72 interruptions
+  by power failure
+- The windows with a dummy (`tests/oberflaeche.py`)
+- Not tested: mounted drives in the affected area, SELinux, cleaning up after startup as a service
+
+Test version 32, interim state. Turning back settings was rebuilt afterwards:
+- All other runs (installation, other users, opening snapshots, restore, hard abort, power cut) in fresh VMs with Ubuntu 24.04 and 26.04, Debian
+  13, Fedora 44, openSUSE Tumbleweed and Arch: no errors
+- Turning back settings after the first rebuild, `tests/vm/zurueckdrehen.sh`, complete on Ubuntu 24.04 and 26.04, Fedora 44 and openSUSE. A review
+  then found two ways to lose data and further gaps (symlinks, cleaning up at the same time, hard links, detecting changes). **The corrections
+  have not been checked in VMs yet**
+- Only simulated: `tests/zurueckdrehen.py` interrupts at 3692 points. It used to be more because every mere read counted as well. Plus
+  interference in the middle of a run, changing symlinks, hard links, simultaneous tasks, several times in a row, warnings. The windows with a
+  dummy (`tests/oberflaeche.py`)
+- The installation waits for a locked package manager: checked in a VM with Ubuntu 24.04 with an artificial lock
+- Found and fixed: On Ubuntu 24.04 the backup right after formatting an external drive failed because the drive was taken for encrypted.
+  Measured there: before in 25 of 25 attempts, afterwards in none of 25
+- Not tested: the same as with test version 31
 
 Test version 31 in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch:
 - All runs as with test version 30, 118 or 119 checks per system. `tests/vm/benutzer.sh` now also checks that another user can be removed in one
