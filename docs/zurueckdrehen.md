@@ -181,7 +181,7 @@ Ordnern. Nicht dabei: Sockets und Pipes. SELinux-Kennzeichen setzt das System ne
 Aus dem Archiv kommt das Home über `restic restore`, denn `restic dump` trennt Hardlinks. Die anschließende Übergabe mit `tar` braucht `--acls --xattrs`. Beides
 wird mit allen unterstützten Versionen von restic geprüft.
 
-**XFS** setzt beim Tauschen zweier Ordner deren Änderungszeit neu (in einer VM nachgemessen). Der Austausch stellt sie danach auf beiden Seiten wieder her,
+**XFS** setzt beim Tauschen zweier Ordner deren Änderungszeit neu, aber nur, wenn sie in verschiedenen Ordnern liegen (in einer VM nachgemessen). Der Austausch stellt sie danach auf beiden Seiten wieder her,
 sonst sähe jeder Ordner aus, als hätte ein Programm dazwischengeschrieben. Das geschieht nur, wo ein Versuch in der Ablage diese Eigenheit zeigt, und nur, wenn die
 Zeit unmittelbar vor dem Tauschen noch stimmte. Die angeglichene Zeit begründet nie, dass zwei Zustände gleich sind: Inhalt, Rechte und Attribute werden immer
 verglichen. Grenze: Setzt ein Programm auf XFS in diesen Sekunden nur die Zeit eines ausgewählten Ordners, geht alles zurück, der Ordner behält aber die Zeit von vorher.

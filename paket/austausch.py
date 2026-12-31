@@ -294,15 +294,17 @@ class Teil:
             return os.stat(n, dir_fd=fd, follow_symlinks=False).st_mtime_ns
 
     def _tausch_aendert_zeit(self):
-        """XFS setzt beim Tauschen die Änderungszeit der beiden Ordner neu, andere nicht. Ein Versuch zeigt es"""
-        a, b = self.in_("probe1"), self.in_("probe2")
-        for x in a, b:
+        """XFS setzt beim Tauschen die Änderungszeit der beiden Ordner neu, andere nicht. Ein Versuch zeigt es. Er muss wie der echte Austausch zwischen zwei
+        verschiedenen Ordnern stattfinden, denn innerhalb desselben ändert auch XFS nichts"""
+        oben = self.in_("probe1"), self.in_("probe2")
+        a, b = (os.path.join(x, "x") for x in oben)
+        for x in oben:
             d.loeschen(x)
-            os.mkdir(x)
-            os.utime(x, (1, 1))
+            os.makedirs(os.path.join(x, "x"))
+            os.utime(os.path.join(x, "x"), (1, 1))
         d.umbenennen(a, b, d.TAUSCHEN)
         anders = self._zeit(a) != 10**9 or self._zeit(b) != 10**9
-        for x in a, b:
+        for x in oben:
             d.loeschen(x)
         return anders
 

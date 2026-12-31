@@ -18,9 +18,9 @@ umbenannt = d.umbenennen
 
 
 def umbenennen(von, nach, wie=d.NICHT_ERSETZEN):
-    """Wie auf XFS: Beim Tauschen bekommen Ordner eine neue Änderungszeit"""
+    """Wie auf XFS: Beim Tauschen zwischen verschiedenen Ordnern bekommen Ordner eine neue Änderungszeit, innerhalb desselben nicht (in einer VM nachgemessen)"""
     umbenannt(von, nach, wie)
-    if wie == d.TAUSCHEN:
+    if wie == d.TAUSCHEN and os.path.dirname(von) != os.path.dirname(nach):
         for p in von, nach:
             with d.contextlib.suppress(FileNotFoundError):
                 if os.path.isdir(p) and not os.path.islink(p):
