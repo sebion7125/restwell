@@ -402,7 +402,8 @@ Sicherung öffnen, das Home und den Stand wählen, dann „Einstellungen zurück
 - **Wenn etwas schiefgeht:** Nach einem Stromausfall macht der nächste Start weiter. Die Anmeldung kommt in jedem Fall, spätestens nach fünf
   Minuten. So lange steht unter dem Startbild, worauf der Rechner wartet. Schreibt ein Programm dazwischen, versucht Restwell es genau einmal
   sofort noch einmal, sonst bleibt alles wie vorher. Nach der Anmeldung meldet es, ob es geklappt hat. Steht dort „Reparatur nötig“, klicke unter
-  „Zurückholen“ auf „Reparieren“ (`zurueckdrehen-reparieren`). Bis dahin lässt sich nichts anderes zurückdrehen, und alte Sicherungsstände bleiben. Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
+  „Zurückholen“ auf „Reparieren“ (`zurueckdrehen-reparieren`). Bis dahin lässt sich nichts anderes zurückdrehen, und alte Sicherungsstände bleiben.
+  Fragt Restwell, ob deine Einstellungen in Ordnung sind, sieh nach und bestätige es (`zurueckdrehen-bestaetigen`). Was los ist, zeigt `sicherung.sh zurueckdrehen-lage`.
 
 ## Nur einzelne Daten zurückholen
 

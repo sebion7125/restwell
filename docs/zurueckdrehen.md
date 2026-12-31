@@ -94,7 +94,9 @@ die Reparatur für erledigt erklären noch Originale oder ältere Sicherungsstä
 - „Kopie einsetzen“ nimmt immer `sicher/` des Vorgangs, der zuerst scheiterte, auch nach mehreren gescheiterten Reparaturversuchen. Deren eigene
   Kopien enthalten vielleicht schon eine Mischung.
 - Vor jeder Verwendung wird `sicher/` gegen `kopie.json` geprüft. Fehlt etwas oder ist es verändert, wird abgelehnt. Sonst gälte Verschwundenes als nie vorhanden.
-- Hat der Benutzer bis zur Reparatur weitergearbeitet, bleibt die geschützte Kopie danach liegen. Gelöscht wird sie nur, wenn nachweislich noch genau dasselbe gilt.
+- Nach einer Reparatur bleibt die geschützte Kopie immer liegen, bis der Benutzer den Eintrag löscht. Ein Vergleich mit dem Aktiven genügt nicht: Schon einen
+  Augenblick später kann ein Programm etwas geändert haben.
+- Eine Reparatur geht nie von selbst wieder vorwärts. Der sofortige zweite Versuch gehört nur zum ersten Austausch.
 - Die Anmeldung kommt trotzdem. Restwell zeigt es dauerhaft an und bietet einen neuen Versuch und den Zustand aus `sicher/` an, mit Rückfrage.
 - Gesichert wird weiter. Diese Stände bekommen das vorhandene Kennzeichen `unvollstaendig` und dazu `zurueckdrehen-unfertig` als
   Grund im Archiv selbst. Sie werden nicht als neuester Stand vorgeschlagen, Bericht und Wiederherstellung nennen den Grund.
@@ -154,6 +156,10 @@ wird gewarnt, auch bei WLAN, VPN und Druckern: trennen oder abbrechen.
 | nach außen verbunden, jetzt oder früher | bleibt, solange der Eintrag in der Ablage liegt |
 | geändert oder unklar | bleibt, bis der Benutzer den Eintrag löscht. Beim Herausholen liegt es getrennt unter „Später geändert“ |
 
+**Dasselbe gilt für ein zurückgenommenes Ziel.** War es auch nur kurz aktiv (Datei `eingesetzt`), hat es vielleicht noch ein Programm offen und schreibt weiter hinein,
+auch wenn es längst wieder in `tausch/` liegt. Deshalb löscht Restwell im selben Start nie etwas, das einmal aktiv war, auch nicht beim Verwerfen oder bei einem neuen
+Auftrag. Nach einem späteren Neustart wird es mit `aktiv.json` verglichen. Ist es unverändert, verschwindet es. Sonst kommt der Versuch sichtbar in die Ablage.
+
 Nach dem Neustart kann niemand mehr eine alte Datei offen haben, und in die Ablage kommt kein Programm. Nur deshalb ist das Löschen im ersten Fall
 sicher. Löscht der Benutzer einen Eintrag, nennt die Warnung alle Dateien, deren Inhalt es vielleicht nur noch dort gibt.
 
@@ -191,9 +197,11 @@ verglichen. Grenze: Setzt ein Programm auf XFS in diesen Sekunden nur die Zeit e
 - Beim Entfernen von Restwell bleibt die Ablage, außer der Benutzer bestätigt das Löschen gesondert. Das restic-Passwort genügt nicht.
 - Scheitert das Löschen eines Eintrags, bleibt er sichtbar als „nicht vollständig gelöscht“, mit Grund und neuem Versuch. Andere sind nicht blockiert.
 - Angaben zum Inhalt darf nur der Benutzer selbst lesen, nicht seine Gruppe.
+- Vom Systemteil kopiert Herausholen nichts ins Home, darin können WLAN-Passwörter stehen. Lässt sich so ein Eintrag nicht mehr anwenden, nennt Restwell den Ort.
 - **Einträge aus Testversion 31** gelten als ungeprüft. Herausholen geht. Rückgängig geht nur über den neuen Ablauf, mit dem Hinweis, dass Restwell nicht
   bestätigen kann, ob der alte Zustand unverändert ist. Blieb der alte Austausch oder sein Rückgängigmachen mittendrin stehen, ist nicht sicher, was gerade
   aktiv ist. Dann gibt es nur Herausholen, mit beiden Fassungen in getrennten Ordnern, und eine deutliche Meldung.
+  Die Datei `unklar` sperrt Löschen und kennzeichnet neue Sicherungen wie bei einer Reparatur, bis der Benutzer ausdrücklich bestätigt, dass alles in Ordnung ist.
 
 ## 9. Archiv
 - Der Dienst vermerkt zu jedem Stand die wirklich benutzten Ausschlusslisten. Ohne Vermerk gelten sie als unbekannt.
@@ -204,14 +212,21 @@ Zu jedem Fund aus den Reviews gibt es einen Test, der ohne die Korrektur scheite
 und volle Platte, gleichzeitige Änderungen, offene Dateien, Hardlinks, Symlinks und Bind-Mounts, alle Abfolgen aus Abschnitt 4, Rechte und Attribute,
 beschädigte Archive, verstellte Uhr, Entfernen und Neuinstallation, Dateisysteme ext4, Btrfs und XFS.
 
-**Garantien:** Einzelfälle finden nur bekannte Fehler. `tests/zurueckdrehen.py garantien` spielt deshalb zufällige, wiederholbare Abfolgen durch: arbeiten,
-zurückdrehen, rückgängig machen, reparieren, verwerfen, löschen, dazu Fehler, Stromausfälle und dazwischenschreibende Programme, auch viele hintereinander und mitten in
-einer Reparatur. Nach **jedem** Vorgang muss gelten:
+**Garantien:** Einzelfälle finden nur bekannte Fehler. `tests/zurueckdrehen.py garantien` spielt deshalb zufällige Abfolgen durch: arbeiten, zurückdrehen, rückgängig
+machen, reparieren, verwerfen, löschen. Dazu kommen Aufgaben, die scheitern, Stromausfälle bei jedem Schreiben, Umbenennen und Löschen, gezielt auch beim Verbuchen, beim
+Aufräumen und bei Befehlen des Benutzers, und Programme, die Dateien anlegen oder über lange geöffnete Dateien weiterschreiben. Nach **jedem** Vorgang muss gelten:
 1. Jede offene Reparatur ist erreichbar und ausführbar. Ohne weitere Störung kommt am Ende alles in Ordnung.
-2. Keine Reparatur gilt fälschlich als abgeschlossen. Was Restwell meldet, gilt auch wirklich, ganz und nicht halb.
-3. Jeder Inhalt, den es vorher gab, ist noch auffindbar, außer der Benutzer hat ihn selbst gelöscht.
-4. Ohne nachgewiesene Gleichheit wird nichts automatisch gelöscht.
-5. Ein halber oder unklarer Zustand ist immer als solcher gekennzeichnet und gilt nie als vollständig gesichert.
+2. Was Restwell meldet, gilt wirklich: jede Datei an ihrem Pfad, mit Inhalt, Rechten und Zeit.
+3. Jede zugesagte Kopie ist vollständig, liegt beim richtigen Eintrag und kommt beim Herausholen heraus. Jede Fassung, die ein Programm schrieb, bleibt auffindbar.
+4. Nichts wird gelöscht, solange es noch jemand offen hat, und nichts Zugesagtes ohne den Benutzer.
+5. Ist etwas offen oder unklar, löscht der Dienst keine alten Stände und nennt neue unvollständig. Gefragt werden die echten Funktionen aus `dienst.sh`.
+
+Was gelten muss, weiß der Test nur aus dem, was er selbst hingelegt, geschrieben und vor jedem Start gesehen hat, nie aus der Ablage. Wo jemand gleichzeitig schrieb, zählt an
+genau diesem Pfad auch dessen Fassung, überall sonst nur das Erwartete. `tests/staende.sh austausch` prüft mit echtem restic an echten Zuständen der Ablage, dass kein
+alter Stand gelöscht, der neue gekennzeichnet und nicht vorgeschlagen wird.
+
+Grenzen: Der Test hat keine echten Prozesse nebeneinander, Programme kommen nur an festen Stellen dazwischen. Ein Stromausfall ist ein Abbruch, verlorene Schreibpuffer
+bildet er nicht nach. Zeiten und SELinux prüft `tests/austausch.py`, echte Abstürze die VMs.
 
 Geprüft wird immer auch die Ablage: Jeder erhaltenswerte Inhalt ist noch da und richtig zugeordnet. Danach VMs mit allen sechs Distributionen,
 Neustart und Stromausfall. Bei der Freigabe steht vor der Funktion eine deutliche Warnung, dass sie experimentell ist.

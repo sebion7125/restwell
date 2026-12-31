@@ -39,7 +39,7 @@ pruefe "Nachholen der täglichen Sicherung" bash tests/nachholen.sh
 pruefe "Weitere Benutzer mitsichern und zurückholen" bash tests/benutzer.sh
 pruefe "Einstellungen zurückdrehen, ganzer Ablauf" python3 tests/zurueckdrehen.py ablauf
 pruefe "Einstellungen zurückdrehen, Strom weg an jeder Stelle" python3 tests/zurueckdrehen.py strom
-for n in 0 1 2 3; do pruefe "Zurückdrehen, Garantien nach jedem Vorgang bei zufälligen Fehlern hintereinander, Teil $((n + 1)) von 4" python3 tests/zurueckdrehen.py garantien "$n/4"; done
+for n in 0 1 2 3 4; do pruefe "Zurückdrehen, Garantien nach jedem Vorgang bei zufälligen Fehlern hintereinander, Teil $((n + 1)) von 5" python3 tests/zurueckdrehen.py garantien "$n/5"; done
 pruefe "Einstellungen zurückdrehen, Auswahl und Vergleich" python3 tests/zurueckdrehen.py auswahl
 pruefe "Zurückdrehen: Reihenfolge der Schritte" python3 tests/schritte.py
 for n in 0 1 2 3; do pruefe "Zurückdrehen, Austausch: Abbruch an jeder Stelle, Teil $((n + 1)) von 4" python3 tests/austausch.py abbrueche "$n/4"; done

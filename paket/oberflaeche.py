@@ -1751,16 +1751,26 @@ class Zurueckholen(QWidget):
         self.letztes = max(geht, key=lambda e: e["nr"]) if geht else None
         self.reparatur = bool(w and w["lage"] == "reparatur")
         self.wartet = bool(w and (w["lage"] == "wartet" and w["richtung"] != "reparatur" or w.get("nochmal")))      # noch zu verwerfen
-        self.nochmal.setText(txt("Reparieren ...") if self.reparatur else txt("Noch einmal versuchen"))
-        self.nochmal.setVisible(self.reparatur or bool(w and w.get("nochmal")))
+        self.unklar = zurueckdrehen.unklar()
+        self.nochmal.setText(txt("Reparieren ...") if self.reparatur else txt("Einstellungen sind in Ordnung ...") if self.unklar else txt("Noch einmal versuchen"))
+        self.nochmal.setVisible(self.reparatur or self.unklar or bool(w and w.get("nochmal")))
         self.zurueck_weg.setText(txt("Verwerfen") if self.wartet else txt("Rückgängig ..."))
-        self.zurueck_weg.setVisible(self.wartet or bool(self.letztes) and not (w and w["lage"] == "wartet") and not self.reparatur)
+        self.zurueck_weg.setVisible(self.wartet or bool(self.letztes) and not (w and w["lage"] == "wartet") and not self.reparatur and not self.unklar)
 
     def nochmal_versuchen(self):
         def fertig(rc, _, fehler):
             if rc:
                 QMessageBox.warning(self, txt("Nicht möglich"), fehler.strip()[-1000:])
             self.lage_zeigen()
+        if self.unklar and not self.reparatur:
+            k = Liste(self, txt("Einstellungen sind in Ordnung"))
+            k.absatz(zurueckdrehen.BESTAETIGEN)
+            k.knopf(txt("Abbrechen"), "", vorgabe=True)
+            k.knopf(txt("Ja, alles in Ordnung"), "ja")
+            k.exec()
+            if k.wahl:
+                skript(self, "zurueckdrehen-inordnung").fertig.connect(fertig)
+            return
         if not self.reparatur:
             skript(self, "zurueckdrehen-nochmal").fertig.connect(fertig)
             return

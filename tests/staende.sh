@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung austausch zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -63,6 +63,20 @@ CLOUD_ARCHIV="$T/repa"; sichern cloud --time "$heute 00:04:00" "$Q"; CLOUD_ARCHI
 soll "Cloud ohne Aufbewahrung: Grund steht trotzdem im Stand" "$(zahl --tag cloud,unbestaetigt,zurueckdrehen-unfertig)" 1
 mv "$ZURUECK_ABLAGE/unfertig" "$ZURUECK_ABLAGE/reparatur"; sichern system --time "$heute 00:05:00" "$Q"; soll "ebenso, wenn eine Reparatur nötig ist" "$(zahl --tag system,unvollstaendig,zurueckdrehen-unfertig)" 2
 rm "$ZURUECK_ABLAGE/reparatur"; aufraeumen repa --keep-daily 1; soll "danach wird wieder aufgeräumt" "$(zahl --tag home)" 2
+
+elif [ "$1" = austausch ]; then
+# Dieselben Regeln an echten Zuständen der Ablage, die das Zurückdrehen selbst hinterließ
+python3 ../tests/zurueckdrehen.py zustand "$T/ablagen" > /dev/null || { echo "FEHLER: Zustände nachstellen"; exit 1; }
+heute="$(date +%F)"; gestern="$(date -d '1 day ago' +%F)"
+for zustand in vorgemerkt unterbrochen reparatur reparatur-gescheitert unklar repariert; do
+  neu "$zustand"; ZURUECK_ABLAGE="$T/fehlt"; for i in 1 2; do sichern home --time "$gestern 00:0$i:00" "$Q"; done; voll="$(letzter_stand home)"
+  ZURUECK_ABLAGE="$T/ablagen/$zustand"; sichern home --time "$heute 00:03:00" "$Q"; aufraeumen "$zustand" --keep-daily 1
+  liste="$(command restic snapshots --json)"; waehlbar="$(STAND="" LISTE="$liste" QUELLE=home bash -c 'txt() { :; }; sag() { :; }; source <(sed -n "/^AUSWAHL=/,/^done <<< /p" wiederherstellen.sh) > /dev/null; echo "$STAND"')"
+  case "$zustand" in
+    vorgemerkt|repariert) soll "$zustand: gewöhnliche Sicherung, Überzähliges wird gelöscht" "$(zahl) $(zahl --tag unvollstaendig) $([ "$waehlbar" != "$voll" ] && echo der neue)" "1 0 der neue" ;;
+    *) soll "$zustand: nichts gelöscht, der neue Stand ist unvollständig, vorgeschlagen wird der alte" "$(zahl) $(zahl --tag home,unvollstaendig,zurueckdrehen-unfertig) $waehlbar" "3 1 $voll" ;;
+  esac
+done
 
 elif [ "$1" = schaden ]; then
 # Drei Ergebnisse der Archivprüfung: in Ordnung, beschädigt, nicht möglich. Nach einem Schaden wird nichts gelöscht.

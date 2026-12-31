@@ -79,6 +79,8 @@ P
   haengt) cp -p $LIB/austausch.py /root/echt.py; sed -i 's/^    def tauschen(self, b):$/&\n        time.sleep(1000)/' $LIB/austausch.py; grep -c 'time.sleep(1000)' $LIB/austausch.py; sync ;;
   klemmt) cp -p $LIB/austausch.py /root/echt.py; sed -i -E 's/^    def (vergleichen|zuruecktauschen)\(self, b\):$/&\n        raise Problem("klemmt")/' $LIB/austausch.py; grep -c 'Problem("klemmt")' $LIB/austausch.py; sync ;;
   reparieren) $V zurueckdrehen-reparatur "${2:-}" ;;
+  unklar) echo '{}' > /etc/sicherung-ablage/unklar; $V zurueckdrehen-holen "$ziel" < /root/plan.json; echo "rc $?"; systemctl start sicherung-taeglich
+    echo "unvollständig: $($R snapshots --latest 1 --json --tag home,unvollstaendig,zurueckdrehen-unfertig | grep -c '"id"')"; $V zurueckdrehen-inordnung; ls /etc/sicherung-ablage/unklar 2>&1 ;;
   offen) ls /etc/sicherung-ablage | grep -xE 'unfertig|reparatur|wartet' || echo "nichts offen" ;;
   wiederholen) $V zurueckdrehen-nochmal ;;
   sichernoffen) systemctl start sicherung-taeglich; $R snapshots --tag home,unvollstaendig,zurueckdrehen-unfertig 2>&1 | tail -n 1 ;;
@@ -173,6 +175,7 @@ for womit in "" kopie; do
   soll "Reparatur vormerken ${womit:-nochmal}" "$(t reparieren $womit)" "Vorgemerkt. Repariert"; neustart; soll "repariert: alles wie vorher" "$(t stand)" "$HEUTE"; soll "repariert: Meldung" "$(t lage)" "Repariert"
   soll "repariert: nichts mehr offen" "$(t offen)" "nichts offen"; t vor > /dev/null
 done
+a="$(t unklar)"; soll "unklarer Zustand: erst bestätigen" "$a" "rc 1"; soll "bis dahin ist die Sicherung gekennzeichnet" "$a" "unvollständig: 1"; soll "bestätigt" "$a" "Bestätigt."; soll "Marke ist weg" "$a" "unklar'"
 soll "neuer Plan" "$(t holen; t verwerfen)" "Verworfen."; a="$(t mount)"; soll "Laufwerk im betroffenen Ordner: abgelehnt" "$a" "rc 1"; soll "mit diesem Grund" "$a" "Laufwerk"; soll "Laufwerk unberührt" "$a" brief
 a="$(t terminal)"; soll "im Terminal" "$a" "Bereit. Ausgetauscht"; soll "im Terminal mit Passwort" "$a" "rc 0 Passwort verlangt"
 soll "nicht deinstallieren, solange etwas vorgemerkt ist" "$(t bleibt)" "Es wurde nichts entfernt"; soll "zum Schluss verwerfen" "$(t verwerfen; t lage)" "Marke weg"

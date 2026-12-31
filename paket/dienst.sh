@@ -213,6 +213,10 @@ hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
 
 loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweifel bleibt alles stehen.
   if [ -e "$ALARM" ]; then log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 1; fi
+  if [ -e "$ZURUECK_ABLAGE/unklar" ]; then
+    hinweis "$(txt '⚠️ Ein früherer Austausch von Einstellungen wurde vielleicht nicht fertig. Bis du bestätigst, dass alles in Ordnung ist, werden keine alten Stände gelöscht. Das geht in Restwell unter „Zurückholen“ mit „Einstellungen sind in Ordnung“')"
+    return 1
+  fi
   if zurueck_offen; then
     hinweis "$(txt '⚠️ Ein Austausch von Einstellungen wurde nicht richtig fertig. Bis das behoben ist, werden keine alten Stände gelöscht. Starte den Rechner neu. Hilft das nicht, klicke in Restwell unter „Zurückholen“ auf „Reparieren“')"
     return 1
@@ -329,8 +333,8 @@ listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur
     || log "$(txt '%s: Die benutzten Ausschlusslisten ließen sich nicht vermerken. Gesichert ist trotzdem alles, beim Zurückdrehen von Einstellungen fragt Restwell dann öfter nach.' "$1")"
 }
 
-zurueck_offen() {   # Ist ein Austausch von Einstellungen begonnen und nicht abgeschlossen, oder muss er repariert werden? Beide Dateien schreibt zurueckdrehen.py
-  [ -e "$ZURUECK_ABLAGE/unfertig" ] || [ -e "$ZURUECK_ABLAGE/reparatur" ]
+zurueck_offen() {   # Ist ein Austausch von Einstellungen begonnen und nicht abgeschlossen, muss er repariert werden, oder ist das unklar? Die Dateien schreibt zurueckdrehen.py
+  [ -e "$ZURUECK_ABLAGE/unfertig" ] || [ -e "$ZURUECK_ABLAGE/reparatur" ] || [ -e "$ZURUECK_ABLAGE/unklar" ]
 }
 
 unvollstaendig() {   # Zusätzliches Tag. Aufgeräumt wird nach Tags getrennt, so verdrängt der Stand keinen vollständigen.

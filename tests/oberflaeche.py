@@ -268,6 +268,19 @@ for lage, mehr, knoepfe in (("gescheitert", {"nochmal": True}, ("Noch einmal ver
     druecken("Geschützte Kopie")
     f.zurueck.nochmal_versuchen()
     pruefe(f"{lage}: {gerufen}", gerufen == [("zurueckdrehen-nochmal",) if lage == "gescheitert" else ("zurueckdrehen-reparatur", "kopie")])
+# Halb Fertiges von einer älteren Fassung: Der Benutzer bestätigt, dass alles in Ordnung ist, oder bricht ab
+with open(T + "/ablage/lage.json", "w", encoding="utf-8") as g:
+    json.dump({"lage": "uebernommen", "grund": "", "namen": ["Kate"], "stand": "10.12.2026 05:00", "richtung": "vor", "zeit": 1}, g)
+with open(T + "/ablage/unklar", "w", encoding="utf-8") as g:
+    g.write("{}")
+f.zurueck.lage_zeigen()
+pruefe("Unklarer Zustand: ein Knopf zum Bestätigen, kein Rückgängig", f.zurueck.nochmal.text() == "Einstellungen sind in Ordnung ..." and not f.zurueck.nochmal.isHidden() and f.zurueck.zurueck_weg.isHidden())
+for knopf, soll_ruf in (("", []), ("Ja, alles", [("zurueckdrehen-inordnung",)])):
+    gerufen.clear()
+    druecken(knopf)
+    f.zurueck.nochmal_versuchen()
+    pruefe(f"Bestätigen, Knopf {knopf!r}: {gerufen}", gerufen == soll_ruf)
+os.unlink(T + "/ablage/unklar")
 oberflaeche.skript, oberflaeche.QMessageBox.information = echt, ja
 
 # Der Empfänger meldet "bereit", erst dann wird geladen. Ohne das (Passwort abgebrochen) wird gar nichts angefordert

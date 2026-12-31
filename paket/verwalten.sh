@@ -12,7 +12,7 @@
 #   benutzer-geben NAME          tar von stdin in einen neuen Ordner in dessen Home legen
 #   benutzer-holen NAME ZIEL STAND PFAD...   dasselbe direkt aus dem Archiv. STAND leer = der neueste
 #   zurueckdrehen-liste ZIEL [STAND [SYSTEMSTAND]] | zurueckdrehen-holen ZIEL   Einstellungen aus einem früheren Stand, Plan von stdin
-#   zurueckdrehen-wechseln NR [GESEHEN] | zurueckdrehen-verwerfen | zurueckdrehen-nochmal | zurueckdrehen-reparatur [kopie] |
+#   zurueckdrehen-wechseln NR [GESEHEN] | zurueckdrehen-verwerfen | zurueckdrehen-nochmal | zurueckdrehen-reparatur [kopie] | zurueckdrehen-inordnung |
 #   zurueckdrehen-entfernen NR [GESEHEN] | zurueckdrehen-herausholen NR   (zurueckdrehen.py)
 #   intern-setzen NAME WO QUELLE...     interne Platte: PARTUUID, Einhängepunkt oder "system"
 #   intern-neu NAME SERIENNUMMER QUELLE... | intern-weg
@@ -354,6 +354,7 @@ case "$was" in
   zurueckdrehen-herausholen) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" herausholen "${1:-}" ;;
   zurueckdrehen-verwerfen) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" verwerfen || exit; sag 'Verworfen. Es ist nichts mehr vorgemerkt.' ;;
   zurueckdrehen-nochmal) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" nochmal || exit; sag 'Vorgemerkt. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung.' ;;
+  zurueckdrehen-inordnung) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" bestaetigen || exit; sag 'Bestätigt. Neue Sicherungen gelten wieder als vollständig.' ;;
   zurueckdrehen-reparatur) zurueck_allein; python3 -I "$LIB/zurueckdrehen.py" reparieren "${1:-}" || exit; sag 'Vorgemerkt. Repariert wird beim nächsten Neustart, vor der Anmeldung.' ;;
   benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;
   benutzer-ohne) python3 -I "$LIB/benutzer.py" ohne "${1:-}" ;;

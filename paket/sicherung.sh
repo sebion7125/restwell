@@ -73,6 +73,7 @@ Mit deinem Linux-Passwort:
   sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde
   sicherung.sh zurueckdrehen-nochmal          nach einem gescheiterten Austausch beim nächsten Neustart noch einmal versuchen
   sicherung.sh zurueckdrehen-reparieren       wenn Restwell „Reparatur nötig“ meldet
+  sicherung.sh zurueckdrehen-bestaetigen      deine Einstellungen sind in Ordnung, wenn Restwell danach fragt
   sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)
   sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern
                                WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)
@@ -801,9 +802,10 @@ case "${1:-}" in
   zurueckdrehen-ablage) python3 -I "$LIB/zurueckdrehen.py" ablage ;;
   zurueckdrehen-loeschen) [ $# -eq 2 ] || hilfe; python3 -I "$LIB/zurueckdrehen.py" loeschen "$2" ;;
   zurueckdrehen-verwerfen|zurueckdrehen-nochmal) mit_passwort "$1" ;;
+  zurueckdrehen-bestaetigen) python3 -I "$LIB/zurueckdrehen.py" inordnung ;;
   zurueckdrehen-reparieren) python3 -I "$LIB/zurueckdrehen.py" reparatur ;;
   zurueckdrehen-herausholen) [ $# -eq 2 ] || hilfe; mit_passwort "$@" ;;
-  zurueckdrehen-wechseln|zurueckdrehen-entfernen|zurueckdrehen-reparatur) mit_passwort "$@" ;;      # ohne Rückfrage, für die Oberfläche und die Fragen in zurueckdrehen.py
+  zurueckdrehen-wechseln|zurueckdrehen-entfernen|zurueckdrehen-reparatur|zurueckdrehen-inordnung) mit_passwort "$@" ;;      # ohne Rückfrage, für die Oberfläche und die Fragen in zurueckdrehen.py
   benutzer)   benutzer_zeigen ;;
   benutzer-neu) [ $# -eq 2 ] || hilfe
     if [ -t 0 ]; then
