@@ -1703,20 +1703,20 @@ def nicht_gesichert(pfade, auftrag_):
 
 
 def gesichert_text(pfade, auftrag_):
-    """(Überschrift, Text) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn alles nachweislich im Archiv ist"""
+    """(Überschrift, Text, alles gesichert?) nach dem Sichern vor einem Wechsel. „Gesichert“ steht dort nur, wenn alles nachweislich im Archiv ist"""
     fehlt = nicht_gesichert(pfade, auftrag_)
     if fehlt is None:
         return txt("Nicht bestätigt"), txt("⚠️ Restwell kann nicht bestätigen, dass deine jetzigen Einstellungen vollständig gesichert sind. Vielleicht lief gerade schon eine andere Sicherung. Versuche es noch einmal, oder sieh in der "
-                                           "Übersicht nach, ob die Sicherung geklappt hat. Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage.")
+                                           "Übersicht nach, ob die Sicherung geklappt hat. Machst du trotzdem weiter, liegt der jetzige Zustand danach vielleicht nur in der Ablage."), False
     if fehlt:
         liste = "\n".join("    " + k for k in fehlt[:15]) + ("\n    " + txt("und {0} weitere").format(len(fehlt) - 15) if len(fehlt) > 15 else "")
         return txt("Nicht alles gesichert"), txt("⚠️ Das steht nicht so in der Sicherung, wie es jetzt ist. Entweder hat es sich seitdem geändert, es ist ausgeschlossen, oder dein Ziel bekommt nur einen Teil deiner Daten. "
-                                                 "Es liegt danach vielleicht nur in der Ablage:") + "\n" + liste
+                                                 "Es liegt danach vielleicht nur in der Ablage:") + "\n" + liste, False
     if any(p.startswith("/") for p in pfade):      # Lesen darf sie nur root, deshalb lässt sich hier nichts vergleichen
         return txt("Nicht alles bestätigt"), txt("⚠️ Die Sicherung enthält WLAN-, VPN- und Druckereinstellungen, aber so, wie Restwell sie zuletzt eingesammelt hat. Das geschieht einmal am Tag. Was du seitdem daran geändert hast, "
-                                                 "liegt danach nur in der Ablage. Alles andere, was du ausgewählt hast, ist geprüft und vollständig in der Sicherung.")
+                                                 "liegt danach nur in der Ablage. Alles andere, was du ausgewählt hast, ist geprüft und vollständig in der Sicherung."), False
     return txt("Gesichert"), txt("Gesichert. Restwell hat deine Einstellungen gerade Datei für Datei mit dem Archiv verglichen: Sie sind vollständig darin. Diese Sicherung löscht Restwell nie von selbst. "
-                                 "Was sich ab jetzt noch ändert, ist nicht dabei. Schließe deshalb am besten die Programme, um die es geht.")
+                                 "Was sich ab jetzt noch ändert, ist nicht dabei. Schließe deshalb am besten die Programme, um die es geht."), True
 
 
 def neues(gemeldet):

@@ -18,9 +18,10 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
+PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 VORSICHERUNG=""; I_QUELLEN=""; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
 uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
@@ -505,6 +506,9 @@ auftrag taeglich "$EINS"; n="$(for i in 1 2 3 4 5 6 7 8; do ( TMP="$T/t$i"; mkdi
 auftrag taeglich "$EINS"; auftrag taeglich "$ZWEI"; auftrag taeglich "weg $EINS"; soll "zurücknehmen kann man nur den eigenen" "$(cat "$STATUS_DIR/vorsicherung-taeglich")" "$ZWEI"
 auftrag taeglich "weg $ZWEI"; soll "zurückgenommen" "$(ls "$STATUS_DIR/vorsicherung-taeglich" 2>/dev/null)" ""
 auftrag taeglich "$ZWEI"; touch -d '2 days ago' "$STATUS_DIR/vorsicherung-taeglich"; vorsicherung_uebernehmen taeglich; soll "ein alter Auftrag gilt nicht mehr" "$VORSICHERUNG" ""
+auftrag taeglich "$ZWEI"; touch -d '2 days ago' "$STATUS_DIR/vorsicherung-taeglich"
+( find() { command find "$@"; if [ ! -e "$T/einmal" ]; then touch "$T/einmal"; auftrag taeglich "$EINS"; fi; }; vorsicherung_uebernehmen taeglich )
+soll "ein neuer Auftrag, der beim Verwerfen eines alten eintrifft, bleibt" "$(cat "$STATUS_DIR/vorsicherung-taeglich" 2>/dev/null)" "$EINS"; rm -f "$STATUS_DIR/vorsicherung-taeglich"
 soll "Unlesbares und fremde Pfade abgelehnt" "$(for p in Dokumente .ssh ../x .config/../.ssh; do auftrag cloud "{\"zahl\": \"$(printf 'a%.0s' {1..64})\", \"pfade\": [\"$p\"]}"; done | grep -c unlesbar) $(auftrag cloud Unsinn | grep -c unlesbar) $(ls "$STATUS_DIR/vorsicherung-cloud" 2>/dev/null)" "4 1 "
 for i in 1 2 3 4 5 6; do n="$(auftrag cloud "$EINS")"; done; soll "höchstens zehnmal am Tag" "$(grep -c '10-mal' <<< "$n") $(wc -l < "$STATUS_DIR/vorsicherungen")" "1 10"; soll "der Auftrag ist nur für den Dienst lesbar" "$(stat -c %a "$STATUS_DIR/vorsicherung-cloud")" 600; TMP="$T"
 VORSICHERUNG=x; echo neu > "$H/lesezeichen"; sichern home --time "$heute 00:01:00" "$H"; sichern eigene --time "$heute 00:01:00" "$H"
@@ -527,7 +531,7 @@ if [ "$1" = gesichert ]; then      # „Gesichert“ steht nur da, wenn es wirkl
 source <(funktion dienst.sh abschluss); telegram() { :; }
 neu ges; ANZEIGE="$T/anzeige"; mkdir "$ANZEIGE"; H="$T/heim"; mkdir -p "$H/.config/kate/tief" "$H/.local/share/kate" "$H/Dokumente"; echo 1 > "$H/.config/kate/x"; echo 1 > "$H/.config/kate/geheim"
 echo 1 > "$H/.config/kate/tief/ü \"y"; ln -s x "$H/.config/kate/link"; echo 1 > "$H/.local/share/kate/z"; echo 1 > "$H/Dokumente/brief"; : > "$T/leer"; quelle_lesen() { Q_PFAD="$H"; }
-PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"; WAS=(.config/kate .config/fehlt .local/share/kate)
+WAS=(.config/kate .config/fehlt .local/share/kate)
 neuer() { python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import zurueckdrehen as z; print(z.vorsicherung_auftrag(sys.argv[2:]))' "$PAKET" "$@"; }; AUFTRAG="$(neuer "${WAS[@]}")"; ALT="$(neuer "${WAS[@]}")"
 frage() { HOME="$H" python3 -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import zurueckdrehen as z
 z.ANZEIGE, a = sys.argv[2] + "/anzeige", json.loads(sys.argv[3])
@@ -572,7 +576,17 @@ lauf gut home "$H"; command restic tag -q --remove vor-zurueckdrehen >/dev/null;
 ( python3() { [[ "$*" != *passt-hin* ]] && command python3 "$@"; }; lauf gut home "$H" ); soll "kein Platz zum Nachsehen" "$(fragen)" "None Nicht bestätigt"
 ( python3() { [[ "$*" != *vorsicherung-pfade* ]] && command python3 "$@"; }; lauf gut home "$H" ); soll "Archiv nicht lesbar" "$(fragen)" "None Nicht bestätigt"
 echo "$H/Dokumente" > "$T/wolke"; lauf gut cloud --files-from-verbatim "$T/wolke"; soll "nur Dokumente in der Cloud: nicht gesichert" "$(fragen)" "['.config/kate', '.local/share/kate'] Nicht alles gesichert"
-VORSICHERUNG=""; rm "$ANZEIGE"/gesichert-*.json; sichern home "$H"; gesichert_vermerken; soll "eine gewöhnliche Sicherung vermerkt nichts" "$(ls "$ANZEIGE")" ""
+# Harter Abbruch mitten im Vergleich, wie bei einem Stromausfall. Auch ein Ordner ohne Schreibrecht darf dem Aufräumen nicht entgehen
+( restic() { command restic "$@" || return; if [ "$1" = restore ]; then d="$(find "$PROBE" -type d -name tief)"; chmod 500 "$d"; kill -9 "$BASHPID"; fi; }; lauf gut home "$H" ) 2>/dev/null
+soll "harter Abbruch: Arbeitskopie liegt noch da, nichts bestätigt" "$(find "$PROBE_ORT" -name tief | wc -l) $(fragen)" "1 None Nicht bestätigt"
+( nur_einmal; flock -n 9 ); soll "der nächste Lauf räumt sie weg" "$? $(ls -A "$PROBE_ORT" | wc -l)" "0 0"
+# Ein anderer Lauf holt gerade: warten, seine Arbeitskopie in Ruhe lassen und den Platz erst danach prüfen
+( probe_anfangen; mkdir "$PROBE_ORT/fremd"; touch "$T/haelt"; sleep 4; [ -d "$PROBE_ORT/fremd" ] && touch "$T/unberuehrt"; rm -r "$PROBE_ORT/fremd"; touch "$T/frei"; probe_ende ) & p=$!
+while [ ! -e "$T/haelt" ] && kill -0 $p 2>/dev/null; do sleep .05; done; ( nur_einmal ); soll "ein neuer Lauf wartet deshalb nicht" "$([ -e "$T/frei" ] || echo laeuft) $(ls "$PROBE_ORT")" "laeuft fremd"
+( python3() { if [[ "$*" = *passt-hin* ]]; then ls "$T/frei" > "$T/geprueft" 2>&1; fi; command python3 "$@"; }; lauf gut home "$H" ); wait $p
+soll "Platz erst nach dem Warten geprüft, danach bestätigt" "$(cat "$T/geprueft") $(ls "$T/unberuehrt") $(fragen)" "$T/frei $T/unberuehrt [] Gesichert"
+( flock() { return 1; }; lauf gut home "$H" ); soll "zu lange gewartet: nicht bestätigt, die Sicherung zählt trotzdem" "$(fragen) $(find "$STATUS_DIR/zuletzt-test" -mmin -1 | wc -l)" "None Nicht bestätigt 1"
+VORSICHERUNG=""; rm -f "$ANZEIGE"/gesichert-*.json; sichern home "$H"; gesichert_vermerken; soll "eine gewöhnliche Sicherung vermerkt nichts" "$(ls "$ANZEIGE")" ""
 fi
 
 if [ "$1" = getrennt ]; then      # Eigene Laufwerke und Unterlaufwerke in einer Quelle: gesagt, nicht verschwiegen. Echte Laufwerke prüft tests/vm/zurueckdrehen.sh
@@ -645,6 +659,7 @@ if [ -n "$andere" ]; then
     | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "$plan" > "$T/meldung" 2>&1 ); soll "eine Gruppe fehlt in der Angabe: abgelehnt" "$? $(grep -c 'zu welcher Gruppe .config/kate/x' "$T/meldung")" "1 1"
   rm -rf "$T/packen/neu"; hol zurueck-holen ort "$ID" .config/kate 2>/dev/null | python3 -c 'import json,sys; z=json.loads(sys.stdin.buffer.readline()); z[".config/kate/x"]=["gibtesnicht",int(sys.argv[1])]; sys.stdout.buffer.write(json.dumps(z).encode()+b"\n"+sys.stdin.buffer.read())' "$(getent group "$andere" | cut -d: -f3)" \
     | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "$plan" > "$T/meldung" 2>&1 ); soll "Name der Gruppe gibt es nicht mehr, ihre Nummer gehört heute einer anderen: nachfragen" "$? $(grep -c '^    .config/kate/x' "$T/meldung")" "5 1"
+  soll "zu wenig Platz: gar nicht erst holen" "$( ( python3() { [[ "$*" != *passt-hin* ]] && command python3 "$@"; }; hol zurueck-holen ort "$ID" .config/kate 2>&1 >/dev/null ) | cut -c1-41) $(ls -A "$PROBE_ORT" | wc -l)" "ABBRUCH Auf der Systemplatte ist zu wenig 0"
   for erlaubt in false true; do rm -rf "$T/packen/neu"; hol zurueck-holen ort "$ID" .config/kate 2>/dev/null | python3 -c 'import json,sys; z=json.loads(sys.stdin.buffer.readline()); z[".config/kate/x"]=["gibtesnicht",54321]; sys.stdout.buffer.write(json.dumps(z).encode()+b"\n"+sys.stdin.buffer.read())' \
     | ( cd "$T/packen" && HOME="$H" python3 -I "$PAKET/zurueckdrehen.py" auspacken "${plan%\}}, \"fremde_gruppen\": $erlaubt}" > "$T/meldung" 2>&1 ); soll "Gruppe gibt es nicht, erlaubt: $erlaubt" "$? $(grep -c '^    .config/kate/x' "$T/meldung")" "$([ $erlaubt = true ] && echo '0 0' || echo '5 1')"; done
 else echo "staende: Gruppen übersprungen, dieser Benutzer hat nur eine"; fi

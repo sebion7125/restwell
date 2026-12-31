@@ -2,6 +2,7 @@
 """Öffnet die Oberfläche unsichtbar, mit einer Attrappe statt sicherung.sh, und geht den Assistenten durch.
 Braucht PyQt6. Aufruf: tests/oberflaeche.py [ORDNER FÜR BILDER]"""
 import datetime as dt
+import faulthandler
 import json
 import os
 import shutil
@@ -152,6 +153,9 @@ pruefe(f"Zurückdrehen: Plan {p}", (p["pfade"], p["weg"], p["system"]) == ([".co
 
 
 # Fehlt etwas in der Sicherung, entscheidet der Benutzer. Vorgabe ist Abbrechen, gemischt wird nur auf ausdrücklichen Wunsch
+faulthandler.dump_traceback_later(100, exit=True)      # Geht ein Fenster auf, das niemand schließt, soll der Test zeigen, wo, statt zu hängen
+
+
 def druecken(wahl, name=""):
     """Im nächsten Fenster vom Typ Liste den Knopf mit dieser Beschriftung drücken, leer = schließen. Hinterlässt dessen Texte in gesehen"""
     def tun():
@@ -231,6 +235,17 @@ druecken("Zuerst sichern")
 oberflaeche.QTimer.singleShot(300, lambda: druecken(""))
 f.zurueck.zurueck_aendern()
 pruefe(f"Zuerst sichern, danach noch einmal gefragt: {gerufen}", [a[0] for a in gerufen] == ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen"])
+# Nicht alles gesichert: abbrechen heißt abbrechen, erst „Trotzdem weiter“ führt zur Frage nach dem Wechsel
+for danach_, fragt in (("Abbrechen", False), ("Trotzdem weiter", True)):
+    gerufen.clear()
+    oberflaeche.skript = Antwort(0, json.dumps(["Nicht alles gesichert", "Text dazu", False]))
+    fragen_, gefragt = oberflaeche.wechsel_fragen, []
+    druecken("Zuerst sichern")
+    oberflaeche.QTimer.singleShot(300, lambda w=danach_: druecken(w))
+    oberflaeche.wechsel_fragen = lambda *a, **k: gefragt.append(1) or True
+    fragen_(f.zurueck, f.zurueck.letztes, lambda: None)
+    oberflaeche.wechsel_fragen = fragen_
+    pruefe(f"Rückgängig, nicht alles gesichert, dann {danach_}: {gefragt}", bool(gefragt) == fragt and [a[0] for a in gerufen] == ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen"] and vorgabe == ["Abbrechen"])
 gerufen.clear()
 oberflaeche.skript = Antwort(4, 'summe\n["/etc/cups/printers.conf", "geändert"]\n["/etc/cups/ppd", "hardlink"]\n')
 druecken("Ohne Sicherung")
@@ -241,16 +256,37 @@ pruefe(f"Geändertes am Systemteil wird genannt: {gesehen}", {"/etc/cups/printer
 gerufen.clear()
 gesagt = []
 oberflaeche.QMessageBox.information = lambda *a: gesagt.append(a[1])
-for wahl_, soll in (("Zuerst sichern", ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen", "zurueckdrehen-holen"]), ("Ohne Sicherung", ["zurueckdrehen-holen"]), ("Abbrechen", [])):
+mit = ["zurueckdrehen-sichern", "zurueckdrehen-nachsehen"]
+for wahl_, gut_, danach_, soll in (("Zuerst sichern", True, None, [*mit, "zurueckdrehen-holen"]), ("Zuerst sichern", False, "", mit), ("Zuerst sichern", False, "Abbrechen", mit),
+                                   ("Zuerst sichern", False, "Trotzdem weiter", [*mit, "zurueckdrehen-holen"]), ("Ohne Sicherung", True, None, ["zurueckdrehen-holen"]), ("Abbrechen", True, None, [])):
     d = oberflaeche.Zurueckdrehen(f.zurueck, [{"id": "prog:x", "name": "X", "art": "einstellungen", "pfade": [".config/gibtsnicht"], "weg": [], "bleibt": [], "groesse": 1}],
                                   {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "", "cloud", False, [".config/gibtsnicht"], {"ausschluss.txt": [], "container.txt": []})
     d.eintraege[0][0].setCheckState(0, oberflaeche.Qt.CheckState.Checked)
-    oberflaeche.skript = Antwort()
+    oberflaeche.skript = Antwort(0, json.dumps(["Gesichert" if gut_ else "Nicht alles gesichert", "Text dazu", gut_]))
     gerufen.clear()
     gesagt.clear()
     druecken(wahl_)
+    if danach_ is not None:      # Nicht alles gesichert: erst fragen, Vorgabe ist Abbrechen
+        oberflaeche.QTimer.singleShot(300, lambda w=danach_: druecken(w))
     d.holen()
-    pruefe(f"Vor dem Zurückdrehen, {wahl_}: {[a[0] for a in gerufen]} {gesagt[:1]}", [a[0] for a in gerufen] == soll and vorgabe == ["Abbrechen"] and (wahl_ != "Zuerst sichern" or gesagt[0] == "Nicht bestätigt"))
+    pruefe(f"Vor dem Zurückdrehen, {wahl_}, gesichert {gut_}, dann {danach_}: {[a[0] for a in gerufen]} {gesagt[:1]}", [a[0] for a in gerufen] == soll and vorgabe == ["Abbrechen"]
+           and (wahl_ != "Zuerst sichern" or (gesagt[0] == "Gesichert" if gut_ else "Text dazu" in gesehen)))
+    d.close()
+# Kam nach dem Sichern noch etwas zur Auswahl dazu, ist das nicht gesichert: noch einmal anbieten
+for dazu, soll in ((False, [*mit, "zurueckdrehen-holen"]), (True, mit)):
+    e_ = [{"id": f"prog:{n}", "name": n, "art": "einstellungen", "pfade": [f".config/{n}"], "weg": [], "bleibt": [], "groesse": 1} for n in ("gibtsnicht", "auchnicht")]
+    d = oberflaeche.Zurueckdrehen(f.zurueck, e_, {"id": "c" * 64, "time": "2026-12-10T05:00:00Z", "hostname": "x", "tags": ["home"]}, "", "cloud", False, [".config/gibtsnicht", ".config/auchnicht"],
+                                  {"ausschluss.txt": [], "container.txt": []})
+    d.eintraege[0][0].setCheckState(0, oberflaeche.Qt.CheckState.Checked)
+    oberflaeche.skript = Antwort(0, json.dumps(["Gesichert", "Text", True]))
+    if dazu:
+        oberflaeche.QMessageBox.information = lambda *a, d=d: d.eintraege[1][0].setCheckState(0, oberflaeche.Qt.CheckState.Checked)
+    gerufen.clear()
+    druecken("Zuerst sichern")
+    if dazu:
+        oberflaeche.QTimer.singleShot(300, lambda: druecken("Abbrechen"))
+    d.holen()
+    pruefe(f"Auswahl nach dem Sichern erweitert {dazu}: {[a[0] for a in gerufen]}", [a[0] for a in gerufen] == soll)
     d.close()
 oberflaeche.QMessageBox.information = lambda *a: None
 gerufen.clear()

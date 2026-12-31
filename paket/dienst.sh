@@ -104,12 +104,33 @@ melden() {   # melden info|fehler TEXT [TEXT_FÜR_TELEGRAM]
   return 0
 }
 
+probe_weg() {   # Ausgepackte Ordner haben ihre Rechte von damals. Ohne Schreibrecht ließe sich ihr Inhalt nicht löschen
+  chmod -R u+rwX -- "$@" 2>/dev/null; rm -rf -- "$@" || true
+}
+
+probe_anfangen() {   # probe_anfangen [SEKUNDEN]: Vor jedem Holen auf die Systemplatte. Nur ein Lauf zur Zeit, sonst hielte jeder denselben freien Platz für seinen.
+  # Wer die Sperre hat, ist allein. Was dann noch daliegt, stammt von einem harten Abbruch oder Stromausfall und kommt weg
+  local reste=()
+  { exec 6>> "$STATUS_DIR/probe-sperre"; } 2>/dev/null || return 1
+  if ! flock -n 6; then
+    if [ "${1:-1800}" != 0 ]; then log "$(txt 'Restwell holt gerade schon etwas anderes aus einem Archiv. Ich warte, höchstens 30 Minuten.')" >&2; fi
+    if [ "${1:-1800}" = 0 ] || ! flock -w "${1:-1800}" 6; then exec 6>&-; return 1; fi
+  fi
+  mapfile -d '' -t reste < <(find "$PROBE_ORT" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+  if [ ${#reste[@]} -gt 0 ]; then probe_weg "${reste[@]}"; fi
+}
+
+probe_ende() {
+  if [ -n "$PROBE" ]; then probe_weg "$PROBE"; PROBE=""; fi
+  exec 6>&-
+}
+
 ende() {
   local rc=$?
   trap - EXIT
   if [ -n "$FORT" ]; then rm -f "$FORT" "$FORT.neu"; fi
   rm -rf "$TMP"
-  if [ -n "$PROBE" ]; then rm -rf "$PROBE"; fi
+  if [ -n "$PROBE" ]; then probe_weg "$PROBE"; fi
   exit "$rc"
 }
 trap ende EXIT
@@ -748,10 +769,10 @@ aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
 
 vorsicherung_uebernehmen() {   # vorsicherung_uebernehmen ZIEL: Hat der Benutzer genau hierher vor einem Zurückdrehen sichern wollen? Den Auftrag legt der Helfer ab.
   # Umbenennen kann ihn nur ein einziger Lauf, danach gibt es ihn nicht mehr. Auch ein verwaister gilt damit höchstens einmal
+  # Erst danach zählt das Alter, sonst träfe das Verwerfen vielleicht einen neuen, der gerade eintrifft
   local f="$STATUS_DIR/vorsicherung-$1"
-  [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ] || { rm -f "$f"; return 0; }
   if mv "$f" "$f.$$" 2>/dev/null; then
-    if mv "$f.$$" "$TMP/vorsicherung" 2>/dev/null; then VORSICHERUNG="$TMP/vorsicherung"; else rm -f "$f.$$"; fi
+    if [ -n "$(find "$f.$$" -mmin -1440 2>/dev/null)" ] && mv "$f.$$" "$TMP/vorsicherung" 2>/dev/null; then VORSICHERUNG="$TMP/vorsicherung"; else rm -f "$f.$$"; fi
   fi
   return 0
 }
@@ -766,7 +787,7 @@ gesichert_vermerken() {   # Steht im Archiv wirklich, was der Benutzer vor dem Z
   quelle_lesen home
   da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" <<< "$da")" || return 0
   mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
-  [ "${pfade[-1]:-}" = ganz ] || return 0
+  [ ${#pfade[@]} -gt 0 ] && [ "${pfade[-1]}" = ganz ] || return 0
   unset "pfade[-1]"
   for p in "${pfade[@]}"; do einschluss+=(--include "$(printf '%s' "$p" | sed 's/[][*?\\]/\\&/g')"); done
   mkdir -p "$TMP/inhalt"; : > "$TMP/inhalt/leer.ls"
@@ -775,17 +796,18 @@ gesichert_vermerken() {   # Steht im Archiv wirklich, was der Benutzer vor dem Z
     restic ls --no-lock --json --recursive "$id" "${pfade[@]}" > "$TMP/inhalt/$id.ls" 2>/dev/null || return 0
   done <<< "$staende"
   # Geholt wird auf die Systemplatte, die dabei nicht volllaufen darf
-  if ! cat "$TMP/inhalt"/*.ls | python3 -I "$z" passt-hin "$PROBE_ORT"; then log "$(txt 'Zum Nachsehen im Archiv ist auf der Systemplatte zu wenig Platz frei.')"; return 0; fi
-  if ! PROBE="$(mktemp -d "$PROBE_ORT/XXXXXX")"; then PROBE=""; return 0; fi
+  if ! probe_anfangen; then log "$(txt 'Im Archiv nachsehen ging nicht: Restwell holte zu lange etwas anderes.')"; return 0; fi
+  if ! cat "$TMP/inhalt"/*.ls | python3 -I "$z" passt-hin "$PROBE_ORT"; then log "$(txt 'Zum Nachsehen im Archiv ist auf der Systemplatte zu wenig Platz frei.')"; probe_ende; return 0; fi
+  if ! PROBE="$(mktemp -d "$PROBE_ORT/XXXXXX")"; then PROBE=""; probe_ende; return 0; fi
   for p in "$TMP/inhalt"/*.ls; do
     id="$(basename "$p" .ls)"
-    if [ "$id" != leer ]; then restic restore --quiet --no-lock "$id" "${einschluss[@]}" --target "$PROBE/$id" >/dev/null 2>&1 || { rm -rf "${PROBE:?}"; PROBE=""; return 0; }; fi
+    if [ "$id" != leer ]; then restic restore --quiet --no-lock "$id" "${einschluss[@]}" --target "$PROBE/$id" >/dev/null 2>&1 || { probe_ende; return 0; }; fi
   done
   neu="$ANZEIGE/gesichert.$$"
   if python3 -I "$z" inhalt "$VORSICHERUNG" "$Q_PFAD" "$TMP/inhalt" "$PROBE" <<< "$staende" > "$neu" 2>/dev/null && name="$(python3 -I "$z" vorsicherung-name "$VORSICHERUNG")"; then
     chmod 640 "$neu"; mv "$neu" "$ANZEIGE/gesichert-$name.json"
   else rm -f "$neu"; fi
-  rm -rf "${PROBE:?}"; PROBE=""
+  probe_ende
   find "$ANZEIGE" -maxdepth 1 -name 'gesichert*' -mmin +1440 -delete 2>/dev/null
   return 0
 }
@@ -856,6 +878,7 @@ ziel() {   # Archiv für liste/probe/pruefen wählen; externe Platten hängt vor
 }
 
 nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen kann
+  if probe_anfangen 0; then probe_ende; fi      # räumt weg, was nach einem Stromausfall noch daliegt
   exec 9> "$STATUS_DIR/sperre${1:-}"
   flock -n 9 && return 0
   log "$(txt 'Eine andere Sicherung läuft noch, diese wartet auf ihr Ende.')"
@@ -1407,10 +1430,11 @@ probe() {   # probe ZIEL [ORDNER]: Ordner zurückholen und mit dem Original verg
   done
   [ "$RESTIC_REPOSITORY" != "${CLOUD_ARCHIV:-}" ] || tag=cloud
   [ -n "$tag" ] || abbruch "$(txt '%s wird auf diesem Ziel nicht gesichert.' "$quelle")"
+  probe_anfangen || abbruch "$(txt 'Restwell holt seit 30 Minuten etwas anderes aus einem Archiv. Bitte versuche es später noch einmal.')"
   brauche="$(du -sk "$quelle" | cut -f1)"; frei="$(df -k --output=avail /var/lib/sicherung | tail -n 1)"
   [ $((brauche + 5000000)) -lt "$frei" ] \
     || abbruch "$(txt 'Für %s ist nicht genug Platz auf der Systemplatte. Bitte einen kleineren Ordner nehmen.' "$quelle")"
-  PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"
+  PROBE="$(mktemp -d "$PROBE_ORT/XXXXXX")"
   restic restore latest --tag "$tag" --include "$(printf '%s' "$quelle" | sed 's/[][*?\\]/\\&/g')" --target "$PROBE" \
     || abbruch "$(txt 'Test-Wiederherstellung fehlgeschlagen.')"
   [ -d "$PROBE$quelle" ] || abbruch "$(txt '%s ist in diesem Archiv nicht enthalten.' "$quelle")"
@@ -1508,7 +1532,11 @@ case "${1:-}" in
     { if [ -n "${4:-}" ]; then restic dump --no-lock "$4" "$SYSTEMTEIL/dateien.tar" 2>/dev/null; fi; } | python3 -I "$LIB/zurueckdrehen.py" listen "$STATUS_DIR/listen/${stand:-$3}"; exit 0 ;;
   zurueck-holen)      # zurueck-holen ZIEL STAND PFAD_IM_HOME...: als tar auf die Standardausgabe
     ziel "${2:-}" >&2; quelle_lesen home
-    PROBE="$(mktemp -d /var/lib/sicherung/probe/XXXXXX)"; einschluss=()
+    pfade=("${@:4}"); pfade=("${pfade[@]/#/$Q_PFAD/}")
+    probe_anfangen || abbruch "$(txt 'Restwell holt seit 30 Minuten etwas anderes aus einem Archiv. Bitte versuche es später noch einmal.')" >&2
+    restic ls --no-lock --json --recursive "$3" "${pfade[@]}" 2>/dev/null | python3 -I "$LIB/zurueckdrehen.py" passt-hin "$PROBE_ORT" \
+      || abbruch "$(txt 'Auf der Systemplatte ist zu wenig Platz, um die Einstellungen aus dem Archiv zu holen, oder das Archiv antwortet nicht. Es wurde nichts geändert. Schaffe Platz und versuche es noch einmal.')" >&2
+    PROBE="$(mktemp -d "$PROBE_ORT/XXXXXX")"; einschluss=()
     for p in "${@:4}"; do einschluss+=(--include "$(printf '%s' "$Q_PFAD/$p" | sed 's/[][*?\\]/\\&/g')"); done
     # In einem Durchgang, denn einzeln müsste restic jedes Mal das Verzeichnis des ganzen Archivs lesen
     restic restore --quiet --no-lock "$3" "${einschluss[@]}" --target "$PROBE" > "$PROBE/meldungen" 2>&1 \

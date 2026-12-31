@@ -1509,7 +1509,7 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
         eltern.setEnabled(True)
         if fehler:
             QMessageBox.warning(eltern, txt("Nicht möglich"), fehler)
-        elif wechsel_fragen(eltern, e, danach):
+        elif fehler is not None and wechsel_fragen(eltern, e, danach):
             return
         danach()
     eltern.setEnabled(False)
@@ -1521,7 +1521,7 @@ def wechsel_fragen(eltern, e, danach, liste=False, gesehen="", doppelt=()):
 
 
 def sichern_und_nachsehen(eltern, pfade, danach):
-    """Vor dem Zurückdrehen sichern und danach im Archiv nachsehen. danach(Fehlertext oder leer)"""
+    """Vor dem Zurückdrehen sichern und danach im Archiv nachsehen. danach(Fehlertext), leer = weiter, None = der Benutzer hat abgebrochen"""
     auftrag = zurueckdrehen.vorsicherung_auftrag(pfade)
 
     def gesichert(rc, _, fehler):
@@ -1531,11 +1531,19 @@ def sichern_und_nachsehen(eltern, pfade, danach):
 
         def nachgesehen(rc, aus, _):      # in einem eigenen Programm, denn große Ordner zu lesen dauert
             try:
-                titel, text = json.loads(aus)
+                titel, text, gut = json.loads(aus)
             except ValueError:
-                titel, text = zurueckdrehen.gesichert_text([], {"zahl": "", "pfade": []})
-            QMessageBox.information(eltern, titel, text)
-            danach("")
+                titel, text, gut = zurueckdrehen.gesichert_text([], {"zahl": "", "pfade": []})
+            if gut:
+                QMessageBox.information(eltern, titel, text)
+                danach("")
+                return
+            k = Liste(eltern, titel)      # Er wollte sichern, und das hat nicht ganz geklappt. Weiter geht es nur, wenn er es jetzt so will
+            k.absatz(text)
+            k.knopf(txt("Abbrechen"), "", vorgabe=True)
+            k.knopf(txt("Trotzdem weiter"), "los")
+            k.exec()
+            danach("" if k.wahl else None)
         skript(eltern, "zurueckdrehen-nachsehen", eingabe=json.dumps({"pfade": pfade, "auftrag": json.loads(auftrag)})).fertig.connect(nachgesehen)
     skript(eltern, "zurueckdrehen-sichern", eingabe=auftrag + "\n").fertig.connect(gesichert)
 
@@ -1638,8 +1646,9 @@ class Zurueckdrehen(Dialog):
         k.exec()
         return (k.wahl, [a for a, _ in ab["fragen"] if not a.startswith("/")] if k.wahl == "behalten" else []) if k.wahl else None
 
-    def holen(self, gesichert=False):
-        if self.gewaehlt()[1] and self.system_halb and not gesichert:
+    def holen(self, gesichert=None):
+        """gesichert: was der Benutzer gerade zuerst gesichert hat"""
+        if self.gewaehlt()[1] and self.system_halb and gesichert is None:
             k = Liste(self, txt("Bitte vorher ansehen"))
             k.absatz(zurueckdrehen.HALB_SYSTEM)
             k.knopf(txt("Abbrechen"), "", vorgabe=True)
@@ -1651,7 +1660,7 @@ class Zurueckdrehen(Dialog):
         if not wie:
             return
         plan = zurueckdrehen.plan_machen(*self.gewaehlt(), self.stand, self.zeit, self.sysstand, *wie)
-        if not gesichert:
+        if gesichert is None or not set(zurueckdrehen.plan_pfade(plan)) <= set(gesichert):      # auch, wenn inzwischen etwas dazukam
             k = Liste(self, txt("Zuerst sichern?"))
             k.absatz(txt("Der jetzige Zustand kommt in die Ablage. Eine Sicherung ist sie nicht. Sichere ihn deshalb am besten zuerst."))
             k.knopf(txt("Abbrechen"), "", vorgabe=True)
@@ -1686,8 +1695,9 @@ class Zurueckdrehen(Dialog):
             self.sperren(False)
             if fehler:
                 QMessageBox.warning(self, txt("Nicht möglich"), fehler)
+            if fehler != "":
                 return
-            self.holen(True)      # noch einmal nachsehen, denn inzwischen kann sich etwas geändert haben
+            self.holen(pfade)      # noch einmal nachsehen, denn inzwischen kann sich etwas geändert haben
         self.sperren(True, txt("Sichere zuerst deinen jetzigen Zustand. Je nach Menge dauert das wenige Minuten bis Stunden. Danach vergleicht Restwell deine Einstellungen mit dem Archiv. Den Fortschritt zeigt die Übersicht."))
         sichern_und_nachsehen(self, pfade, fertig)
 

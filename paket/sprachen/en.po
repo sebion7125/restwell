@@ -2485,6 +2485,10 @@ msgid "Bereit. Ausgetauscht wird beim nächsten Neustart, vor der Anmeldung."
 msgstr "Ready. The settings are swapped at the next restart, before you log in."
 
 #: oberflaeche.py
+msgid "Trotzdem weiter"
+msgstr "Continue anyway"
+
+#: oberflaeche.py
 msgid "Name"
 msgstr "Name"
 
@@ -2523,10 +2527,6 @@ msgstr "Keep as they are today"
 #: oberflaeche.py
 msgid "Genau wie gesichert (empfohlen)"
 msgstr "Exactly as backed up (recommended)"
-
-#: oberflaeche.py
-msgid "Trotzdem weiter"
-msgstr "Continue anyway"
 
 #: oberflaeche.py
 msgid "Zuerst sichern?"
@@ -4445,6 +4445,10 @@ msgid "Telegram nicht erreichbar, Nachricht wird später nachgereicht."
 msgstr "Telegram not reachable, the message will be sent later."
 
 #: dienst.sh
+msgid "Restwell holt gerade schon etwas anderes aus einem Archiv. Ich warte, höchstens 30 Minuten."
+msgstr "Restwell is already fetching something else from an archive. Waiting, 30 minutes at most."
+
+#: dienst.sh
 msgid "%s ist nicht eingehängt, Sicherung abgebrochen."
 msgstr "%s is not mounted, backup cancelled."
 
@@ -4707,6 +4711,10 @@ msgstr "Cleaning up old snapshots"
 #: dienst.sh
 msgid "Sehe im Archiv nach, ob deine jetzigen Einstellungen darin sind"
 msgstr "Checking in the archive whether your current settings are in it"
+
+#: dienst.sh
+msgid "Im Archiv nachsehen ging nicht: Restwell holte zu lange etwas anderes."
+msgstr "The archive could not be checked: Restwell was busy fetching something else for too long."
 
 #: dienst.sh
 msgid "Zum Nachsehen im Archiv ist auf der Systemplatte zu wenig Platz frei."
@@ -5045,6 +5053,10 @@ msgid "%s wird auf diesem Ziel nicht gesichert."
 msgstr "%s is not backed up to this destination."
 
 #: dienst.sh
+msgid "Restwell holt seit 30 Minuten etwas anderes aus einem Archiv. Bitte versuche es später noch einmal."
+msgstr "Restwell has been fetching something else from an archive for 30 minutes. Please try again later."
+
+#: dienst.sh
 msgid "Für %s ist nicht genug Platz auf der Systemplatte. Bitte einen kleineren Ordner nehmen."
 msgstr "There is not enough space on the system drive for %s. Please choose a smaller folder."
 
@@ -5103,6 +5115,10 @@ msgstr "Service does not run as root"
 #: dienst.sh
 msgid "Es gibt noch keinen Stand von \"%s\"."
 msgstr "There is no snapshot of \"%s\" yet."
+
+#: dienst.sh
+msgid "Auf der Systemplatte ist zu wenig Platz, um die Einstellungen aus dem Archiv zu holen, oder das Archiv antwortet nicht. Es wurde nichts geändert. Schaffe Platz und versuche es noch einmal."
+msgstr "There is not enough free space on the system drive to fetch the settings from the archive, or the archive is not responding. Nothing was changed. Free up some space and try again."
 
 #: dienste.sh
 msgid "zeitplan: %s ist keine Uhrzeit"

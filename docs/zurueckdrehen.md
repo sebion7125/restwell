@@ -27,6 +27,10 @@ Dateien in `tests/` und durch `tests/vm/zurueckdrehen.sh`. Was davon wirklich ge
    bestätigt sind und das Kennzeichen tragen. Verglichen wird der Inhalt, dazu Rechte samt Sonderrechten, Besitzer, Gruppe und Zeiten. Größe und Zeiten allein genügen nicht:
    Schreibt ein Programm über eingeblendeten Speicher (mmap), ändern sie sich nicht immer. Auch restic hält so eine Datei dann für unverändert und liest sie nicht neu.
    Gewöhnliche Sicherungen vergleichen nichts, dort bleibt diese Lücke, bis sich die Datei das nächste Mal gewöhnlich ändert.
+   Verglichen wird Datei für Datei, nicht der ganze Zustand eines Programms zu einem Zeitpunkt. Ändert es währenddessen mehrere Dateien, passen sie vielleicht nicht
+   zusammen, deshalb der Rat, es zu schließen. ACLs (zusätzliche Zugriffsrechte) und erweiterte Attribute sichert restic mit, dieser Vergleich prüft sie aber nicht.
+   Holen darf auf die Systemplatte immer nur ein Lauf, auch Cloud und lokal nicht zugleich (`probe-sperre`). Erst mit der Sperre wird der Platz geprüft. Arbeitskopien, die ein
+   harter Abbruch hinterlässt, räumt die nächste Sicherung weg. Ist nicht alles bestätigt, geht es nur weiter, wenn der Benutzer das ausdrücklich wählt.
    Abgelegt werden nur Prüfwerte ohne Namen (`gesichert-….json`, lesbar für den Dienst und die Gruppe des Benutzers, nach einem Tag weg). Auf manchen Systemen teilen sich alle
    Benutzer diese Gruppe. Nachrechnen kann sie nur, wer die Zufallszahl hat, und die kennen nur der Benutzer und der Dienst.
    WLAN-, VPN- und Druckereinstellungen darf nur root lesen und werden nur täglich gesammelt, sie gelten deshalb nie als bestätigt. Diese Stände löscht
