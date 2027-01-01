@@ -40,6 +40,7 @@ This test version checks what happens when free space runs out while Restwell is
   completed it
 - New: You can turn settings back to an earlier state, they are exchanged when the computer restarts. If that gets stuck because the disk is full, Restwell now says that you need to free up
   space first. Until now it only told you to restart
+- Fixed: If very many files that you selected one by one for the backup were missing at once, about a thousand or more, the backup still counted as complete. Now Restwell warns in that case too
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

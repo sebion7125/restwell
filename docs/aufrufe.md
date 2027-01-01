@@ -45,6 +45,7 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | `restic check --read-data-subset=n/t` | Dieselben Zahlen treffen immer dieselben Pakete, auch nach neuen Sicherungen. Bei einer Größe oder Prozentangabe ist die Auswahl jedes Mal zufällig |
 | `umbenennen` in `dateien.py` | Ein Fehler kann auch erst nach dem Umbenennen auftreten. Was gilt, zeigt nur ein Blick auf die Ordner |
 | `fsync` | Linux meldet einen Schreibfehler über dieselbe geöffnete Datei nur einmal. Ein zweites `fsync` gelingt dann, ohne etwas zu beweisen. `syncfs` meldet, was seit dem Öffnen schiefging (Linux ab 5.8) |
+| `… \| grep -q` mit `pipefail` | grep hört beim ersten Treffer auf, das Programm davor wird dann abgebrochen, und der Treffer gilt als Fehlschlag. Stattdessen mit `grep -c` zählen. `tests/pruefen.sh` lehnt es ab |
 | `grep` | 1: kein Treffer, 2: Fehler |
 | `systemctl is-active A B` | Erfolg, sobald einer läuft. Deshalb einzeln fragen |
 | `docker pause`, `unpause` | Nach einer Zeitüberschreitung ist das Ergebnis offen. `unpause` meldet einen Fehler, wenn schon alles läuft. Es zählt `docker ps --filter status=paused` |

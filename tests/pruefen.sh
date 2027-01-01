@@ -15,6 +15,10 @@ if aus="$(python3 -m pyflakes paket/*.py tests/*.py 2>&1)"; then ok "pyflakes"; 
 
 if aus="$(python3 tests/auswahl.py)"; then ok "Auswahl der Stände in wiederherstellen.sh wie in staendewahl.py"; else schlecht "$aus"; fi
 
+# grep -q hört beim ersten Treffer auf. Schreibt das Programm davor noch weiter, bricht es ab, und mit pipefail gilt der Treffer als Fehlschlag. Deshalb zählen: grep -c
+aus="$(grep -nE "[^|]\\| *grep +(-[a-zA-Z]+ +)*-[a-zA-Z]*q" paket/*.sh tests/*.sh tests/vm/*.sh bauen.sh | grep -v '^tests/pruefen.sh:')"
+if [ -z "$aus" ]; then ok "kein grep -q hinter einer Pipe"; else schlecht "grep -q hinter einer Pipe"; echo "$aus"; fi
+
 # Keine Geheimnisse und nichts Persönliches. Geprüft wird alles, was git kennt oder aufnehmen würde.
 mapfile -d '' -t dateien < <(git ls-files -z --cached --others --exclude-standard)
 muster='[0-9]{8,}:[A-Za-z0-9_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY|GOCSPX-|ya29\.|"refresh_token"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/home/[a-z]'

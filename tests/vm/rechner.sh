@@ -65,7 +65,7 @@ soll "Inhalt" "$(cat "$D/home/Dokumente/brief.txt" "$D/D/bild.jpg" "$D/D/fremd" 
 soll "Eigentümer und Rechte" "$(stat -c '%U:%G %a' "$D/D/bild.jpg" "$D/D/fremd" "$D/D/prog" 2>&1 | paste -sd ' ')" "test:test 644 daemon:daemon 600 test:test 755"
 soll "Zeit" "$(stat -c %y "$D/D/fremd" 2>&1)" "2020-05-05 05:05:05"
 soll "Ordner selbst gehört dem Benutzer" "$(stat -c '%U %a' "$D" 2>&1)" "test"
-if restic restore --help | grep -q exclude-xattr; then soll "Zusatzangabe trotz Sonderrecht da, Sonderrecht weg" "$(python3 -c 'import os,sys; print(os.listxattr(sys.argv[1]))' "$D/D/bild.jpg")" "['user.farbe']"
+if [ "$(restic restore --help | grep -c exclude-xattr)" != 0 ]; then soll "Zusatzangabe trotz Sonderrecht da, Sonderrecht weg" "$(python3 -c 'import os,sys; print(os.listxattr(sys.argv[1]))' "$D/D/bild.jpg")" "['user.farbe']"
 else soll "altes restic: dass Zusatzangaben fehlen können, steht dabei" "$(cat "$D/Was hier liegt.txt")" "Nicht prüfbar"; fi
 soll "Archivstände unverändert" "$(staende)" "$vorher"
 soll "keine Sperre übrig, und nichts Fremdes im Archiv" "$(ls "$A/locks" | wc -l) $(find "$A" ! -user "$(stat -c %U "$A/config")" | wc -l)" "0 0"
@@ -87,7 +87,7 @@ if [ "${m:-0}" -gt 0 ]; then
   soll "  Schreibversuche daneben scheitern, auch im Archiv" "offen:$offen." "offen:."
   soll "  Kennwortdateien unlesbar" "$(nsenter -t "$m" -m -- head -c 20 /etc/shadow 2>&1 | wc -c; nsenter -t "$m" -m -- stat -c %a /etc/shadow)" $'0\n0'
   soll "  eine Sperre schützt das Archiv" "$(restic -r "$A" prune 2>&1)" "already locked"
-  offen=""; for o in "$H" /etc /usr /var/lib/sicherung-system; do if nsenter -t "$m" -m -- findmnt -no OPTIONS -T "$o" | grep -qE '(^|,)rw(,|$)'; then offen+=" $o"; fi; done
+  offen=""; for o in "$H" /etc /usr /var/lib/sicherung-system; do if [ "$(nsenter -t "$m" -m -- findmnt -no OPTIONS -T "$o" | grep -cE '(^|,)rw(,|$)')" != 0 ]; then offen+=" $o"; fi; done
   soll "kann sonst nur in Restwells eigenem Ordner schreiben" "offen:$offen." "offen:."
 else schlecht "Dienst war schon fertig, Abschottung nicht geprüft"; fi
 du "sicherung.sh abbrechen abfrage" | tail -n 1; wait "$p"
@@ -108,6 +108,6 @@ Z3="$H/Frisch"; install -d -o test -g test "$Z3"; d="$(restic -r "$A" --no-lock 
 e="$(printf '\n%s\nj\n' "$Z3" | runuser -u test -- env HOME=$H RESTWELL_SPRACHE=de python3 -I /tmp/stick/restwell-sprache/rechner.py frisch "$S/restic-archiv" "$d" home 2>&1)"; echo "$e" | tail -n 12
 soll "frischer Rechner: geholt" "$e" "Fertig. Alles ist da"
 soll "  nur das Übrige, nicht das Home" "$(find "$Z3" -name brief.txt | wc -l) $(find "$Z3" -name bild.jpg | wc -l)" "0 1"
-if journalctl --no-pager -o verbose --since "$anfang" 2>/dev/null | grep -q geheim-nur-test; then schlecht "Passwort im Protokoll"; else ok "Passwort nicht im Protokoll"; fi
+if [ "$(journalctl --no-pager -o verbose --since "$anfang" 2>/dev/null | grep -c geheim-nur-test)" != 0 ]; then schlecht "Passwort im Protokoll"; else ok "Passwort nicht im Protokoll"; fi
 rm -rf /var/klein.img "$S"; echo "ENDE rc $rc"
 exit "$rc"

@@ -858,7 +858,7 @@ liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem frühe
   if [ "$dabei" = 5 ]; then
     # Die mitgelieferte Vorlage nennt Ordner, die nicht jede Distribution hat. Alles andere hat der Benutzer selbst eingetragen, dann gilt es von Anfang an als Lücke
     vorlage="$LIB/paket/$2"; [ -e "$vorlage" ] || vorlage="$LIB/$2"
-    if ! printf '%s\n' "${WEG[@]}" | grep -qvxFf <(grep '^/' "$vorlage" 2>/dev/null); then
+    if [ "$(printf '%s\n' "${WEG[@]}" | grep -cvxFf <(grep '^/' "$vorlage" 2>/dev/null))" = 0 ]; then      # Zählen statt grep -q, siehe docs/aufrufe.md
       hinweis "$(txt 'Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
     fi
     LUECKE="$1"

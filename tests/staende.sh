@@ -948,6 +948,9 @@ soll "Telegram: die Nachricht kommt an" "$( { voll telegram "ALARM: Test" > /dev
 # Nicht festzustellen, ob etwas zuletzt dabei war: Lücke, kein „gab es nie“
 ( TMP="$T"; staende_lesen() { echo '[]'; }; echo "$T/weg" > "$T/cloud.txt"; : > "$T/cloud"; LUECKE=""; cloud_luecken; soll "war nie dabei: nur ein Hinweis" "$LUECKE" ""
   zuletzt_dabei() { return 1; }; LUECKE=""; cloud_luecken; soll "nicht festzustellen: Lücke" "$LUECKE" cloud ) || exit 1
+# Sehr viele fehlen zugleich, mehr als in eine Pipe passt. Das darf nicht wie „nur die Vorlage“ aussehen
+( TMP="$T"; staende_lesen() { echo '[]'; }; fehlende_suchen() { mapfile -t WEG < <(printf '/daten/ein/eigener/ordner/%s\n' {1..5000}); }; : > "$T/container"; LUECKE=""; UNVOLL=""; HINWEISE=(); liste_luecken container container.txt
+  soll "5000 ausgewählte Dateien fehlen: unvollständig" "$LUECKE$UNVOLL" "container container " ) || exit 1
 # Arbeitslisten: abgeschnitten oder leer wird nicht gesichert. Gemeldet wird einmal am Tag, der Takt holt es nach
 TMP="$T/w"; mkdir "$TMP"; melden() { echo "$1" >> "$T/gemeldet"; }; fremde_mounts() { :; }; : > "$T/ausschluss.txt"; : > "$T/trotzdem-sichern.txt"; for i in {1..40}; do f="$T/k/$(printf '%060d' "$i")"; : > "$f"; echo "$f"; done > "$T/container.txt"
 python3() { if [[ "$*" == *benutzer.py\ ausschluss* ]]; then cat "${@: -1}"; else command python3 "$@"; fi; }
@@ -992,7 +995,7 @@ mkdir "$SA/lauf.rest"; echo viel > "$SA/lauf.rest/docker-volumes.tar"; sammeln_ 
 ganz="$(inhalt_)"; echo "neu" > "$T/w/etc/datei31"; gut=0; alt=0; falsch=""
 for g in 0 1 2 3 4 6 8 10 12 16 20 24 32 48 64 80 96 128 400; do      # Kilobyte, ab denen keine Datei mehr wächst
   vorher="$(cat "$SA/fertig/stand") $(inhalt_)"; rm -f "$SA/fehler"; if sammeln_ "$g"; then
-    gut=$((gut + 1)); if ! tar tf "$SA/fertig/dateien.tar" | grep -q datei31 || [ "$(grep -c . "$SA/fertig/luecken")" != 1 ] || [ "$(tar xOf "$SA/fertig/listen.tar" ./apt-alle | wc -l)" != 200 ]; then falsch+=" $g:halb"; fi
+    gut=$((gut + 1)); if [ "$(tar tf "$SA/fertig/dateien.tar" | grep -c datei31)" = 0 ] || [ "$(grep -c . "$SA/fertig/luecken")" != 1 ] || [ "$(tar xOf "$SA/fertig/listen.tar" ./apt-alle | wc -l)" != 200 ]; then falsch+=" $g:halb"; fi
     rm -rf "$SA/fertig"; rm "$T/w/etc/datei31"; sammeln_ ""; [ "$(inhalt_)" = "$ganz" ] || falsch+=" $g:danach"; echo neu > "$T/w/etc/datei31"
   else alt=$((alt + 1)); [ "$(cat "$SA/fertig/stand") $(inhalt_)" = "$vorher" ] || falsch+=" $g:verändert"; [ -e "$SA/fehler" ] || falsch+=" $g:stumm"; fi
   [ -z "$(find "$SA" -name 'lauf.*' -type d)" ] || falsch+=" $g:Rest"

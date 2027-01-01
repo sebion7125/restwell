@@ -9,7 +9,7 @@ soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1:
 sperren() { find "$A/locks" -type f | wc -l; }
 summe() { (cd "$1/Dokumente" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum); }
 # Nach dem Start holt die VM verpasste Sicherungen nach, so lange lässt sich nichts installieren
-for _ in {1..90}; do systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -qv aufgewacht || break; sleep 2; done
+for _ in {1..90}; do [ "$(systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -cv aufgewacht)" != 0 ] || break; sleep 2; done
 rm -rf "$H/abbruch"; install -d -o test "$H/abbruch"; tar xzf "$1" -C "$H/abbruch"; chown -R test: "$H/abbruch"
 runuser -l test -c "export RESTWELL_SPRACHE=de XDG_RUNTIME_DIR=/run/user/$(id -u test); bash abbruch/restwell-main/paket/install.sh" < /dev/null 2>&1 | grep Installiert || { echo "FEHLER  Installation"; exit 1; }
 restic version

@@ -38,6 +38,7 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   ergänzte sie nicht mehr
 - Neu: Mit „Zurückdrehen“ bringst du Einstellungen auf einen früheren Stand, ausgetauscht werden sie beim Neustart. Bleibt das stecken, weil die Platte voll ist, sagt Restwell jetzt, dass du
   zuerst Platz schaffen musst. Bisher stand dort nur, du sollst neu starten
+- Behoben: Fehlten sehr viele Dateien auf einmal, die du einzeln zum Sichern ausgewählt hast, etwa tausend oder mehr, galt die Sicherung trotzdem als vollständig. Jetzt warnt Restwell auch dann
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

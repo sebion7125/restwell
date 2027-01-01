@@ -9,7 +9,7 @@ vm hin "$N" "$2" /root/strom.tar.gz
 vm root "$N" 'cat > /root/strom.sh' <<'I'
 [ "$(uname -n)" = testrechner ] || exit 1
 export RESTIC_PASSWORD=geheim-nur-test; A=/var/lib/sicherung/archiv/restic-archiv; H="$(echo ~test)"; D=sicherung-taeglich
-ruhe() { for _ in {1..90}; do systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -qv aufgewacht || return 0; sleep 2; done; }
+ruhe() { for _ in {1..90}; do [ "$(systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -cv aufgewacht)" != 0 ] || return 0; sleep 2; done; }
 zahl() { restic -r "$A" snapshots --no-lock --json --tag "$1" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 summe() { (cd "$1/Dokumente" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum); }
 case "$1" in

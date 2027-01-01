@@ -407,7 +407,7 @@ liste="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then liste="$L/apt-manuel
 
 ist_da() {
   case "$art" in
-    apt-get) dpkg -s "$1" 2>/dev/null | grep -q '^Status: install ok installed' ;;
+    apt-get) [ "$(dpkg -s "$1" 2>/dev/null | grep -c '^Status: install ok installed')" != 0 ] ;;
     pacman) pacman -Qq "$1" >/dev/null 2>&1 ;;
     *) rpm -q "$1" >/dev/null 2>&1 ;;
   esac
