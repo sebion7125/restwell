@@ -21,6 +21,10 @@ NEU=""; if [ ! -e /etc/sicherung/sicherung.conf ] && [ ! -e "$ALT/sicherung.conf
 frage() { ja_sagen "$1"; }
 
 # --- Läuft gerade etwas? ----------------------------------------------------
+# Immer nur eine Installation. Der Teil mit root hat dafür noch eine eigene Sperre
+if { mkdir -p "$STAND" && exec 7>> "$STAND/einrichtung-sperre"; } 2>/dev/null && ! flock -n 7; then
+  sag 'Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert.'; exit 1
+fi
 for f in "$STAND/sperre" "$STAND/sperre-cloud"; do
   if [ -e "$f" ] && ! flock -n "$f" true; then sag 'Es läuft gerade eine Sicherung. Bitte warten, bis sie fertig ist.'; exit 1; fi
 done
@@ -258,7 +262,7 @@ if [ -n "$UPLOAD" ]; then   # nachsehen, nicht annehmen
   else sag 'Der Upload in die Cloud ist inzwischen fertig.'; fi
 fi
 # Läuft die Oberfläche, soll sie gleich die neue Fassung zeigen
-/usr/local/bin/sicherung-oberflaeche --neustart || true
+/usr/local/bin/sicherung-oberflaeche --neustart 7>&- || true
 rm -f "$MERK/einrichtung-offen"
 echo
 sag 'Installiert: %s' "$(python3 -I sprache.py fassung < fassung)"
@@ -269,7 +273,7 @@ if [ ! -s /etc/sicherung/passwort ]; then
   sag 'Noch ist nichts eingerichtet. Das macht der Assistent: Was, wohin, Passwort, fertig.'
   if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     sag 'Er öffnet sich jetzt. Später: im Startmenü "Restwell".'
-    setsid /usr/local/bin/sicherung-oberflaeche >/dev/null 2>&1 < /dev/null &
+    setsid /usr/local/bin/sicherung-oberflaeche >/dev/null 2>&1 < /dev/null 7>&- &
   else sag 'Hier starten mit:  sicherung.sh einrichten'; fi
   exit 0
 fi

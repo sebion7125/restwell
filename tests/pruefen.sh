@@ -60,6 +60,7 @@ pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh
 pruefe "Update suchen und installieren" bash tests/update.sh
 pruefe "Unterbrochene Installation fertigstellen" bash tests/unfertig.sh
+pruefe "Installieren und Aktualisieren, während anderes läuft" bash tests/einrichten.sh gleichzeitig
 for n in {0..9}; do pruefe "Installieren und Aktualisieren, an jeder Stelle gestört, Teil $((n + 1)) von 10" bash tests/einrichten.sh "$n/10"; done
 pruefe "Cloud-Anzeige" python3 -I tests/anzeige.py
 pruefe "Oberfläche" python3 tests/oberflaeche.py

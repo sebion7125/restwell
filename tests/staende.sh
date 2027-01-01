@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz archiv_sperren archiv_erkennen archiv_umstellen stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz archiv_ort gemerkt archiv_erkennen archiv_umziehen stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
@@ -42,6 +42,8 @@ quelle_lesen() { Q_GRENZE=50; }; SCHON_GEPRUEFT=""
 RECHNER=eins; FERN=""; FORT=""; FORTSCHRITT=""; ALARM="$T/alarm"; ZURUECK_ABLAGE="$T/ablage"; ZURUECK_FRUEHER="$T/fehlt"; STATUS_DIR="$T"; AUFRAEUMEN_TAGE=30; CLOUD_ARCHIV=""; CLOUD_BEHALTEN=()
 AUFFAELLIG="$PAKET/auffaellig.py"; Q="$T/q"; mkdir "$Q"; echo a > "$Q/a"; echo b > "$Q/b"
 
+# Außer in „wechsel“ gehören alle Merkdateien zu einem Archiv und liegen direkt im Testordner
+if [ "$1" != wechsel ]; then archiv_ort() { echo "$STATUS_DIR"; }; gemerkt() { if [ "$1" = "$(archiv_kurz)" ]; then echo "$STATUS_DIR/$2"; else echo "$STATUS_DIR/fehlt"; fi; }; fi
 set +e   # wie der Dienst selbst, soll() bricht bei Abweichungen ab
 if [ "$1" = aufbewahrung ]; then
 neu tage; heute="$(date +%F)"; gestern="$(date -d '1 day ago' +%F)"
@@ -81,7 +83,7 @@ done
 
 elif [ "$1" = schaden ]; then
 # Drei Ergebnisse der Archivprüfung: in Ordnung, beschädigt, nicht möglich. Nach einem Schaden wird nichts gelöscht.
-TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; marke="$T/beschaedigt-extern-platte"
+TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; marke="$T/beschaedigt"
 neu heil; head -c 3000000 /dev/urandom > "$Q/daten"; for i in 1 2 3; do command restic backup -q --host "$RECHNER" --tag home --time "2025-01-0$i 10:00:00" "$Q"; done
 # Vor 0.17 wartet restic mit --retry-lock, das dauert hier zu lange
 restic() { local kurz=() x; for x in "$@"; do [ "$x" = 10m ] && x=1s; kurz+=("$x"); done; command restic "${kurz[@]}"; }
@@ -100,14 +102,14 @@ soll "beschädigt" "$(pruefen platte alles | tail -n 1) $(ls "$marke")" "FEHLER 
 soll "Schaden sofort gemeldet" "$(gemeldet 'Externe Platte (platte)')" 1
 pruefen platte alles >/dev/null; soll "derselbe Schaden nur einmal" "$(gemeldet)" 1
 rm "$marke"; FERN=1; archiv_pruefen --read-data >/dev/null; FERN=""; soll "Sicherungslauf meldet es selbst, hier nicht doppelt" "$(gemeldet) $(ls "$marke")" "1 $marke"
-rm "$marke"; INNEN="$T/kaputt"; I_NAME=innen; archiv_pruefen --read-data >/dev/null; soll "interne Platte benannt" "$(gemeldet 'Interne Platte (innen)')" 1; rm "$T/beschaedigt-taeglich"; INNEN=""
-CLOUD_ARCHIV="$T/kaputt"; archiv_pruefen --read-data >/dev/null; soll "Cloud benannt" "$(gemeldet 'Cloud')" 1; rm "$T/beschaedigt-cloud"; CLOUD_ARCHIV=""; echo gestern > "$marke"
+rm "$marke"; INNEN="$T/kaputt"; I_NAME=innen; archiv_pruefen --read-data >/dev/null; soll "interne Platte benannt" "$(gemeldet 'Interne Platte (innen)')" 1; rm "$T/beschaedigt"; INNEN=""
+CLOUD_ARCHIV="$T/kaputt"; archiv_pruefen --read-data >/dev/null; soll "Cloud benannt" "$(gemeldet 'Cloud')" 1; rm "$T/beschaedigt"; CLOUD_ARCHIV=""; echo gestern > "$marke"
 HINWEISE=(); aufraeumen "extern-platte" --keep-last 1; soll "nach einem Schaden wird nichts gelöscht" "$(zahl) $(grep -c 'nicht gelöscht' <<< "${HINWEISE[0]}")" "3 1"
 archiv_pruefen >/dev/null; soll "Prüfung ohne Daten hebt den Schaden nicht auf" "$? $(ls "$marke")" "0 $marke"
 # Die Sperre gegen das Löschen steht schon vor der Prüfung da. Jedes ( ) ist ein eigener Dienstlauf, der nur kennt, was in Dateien steht
-offene() { find "$T" -maxdepth 1 -name 'pruefung-offen-*' | wc -l; }; darf() { ( HINWEISE=(); FEHLER=(); MERKEN_KAPUTT=""; if loeschen_erlaubt > /dev/null; then echo ja; else echo nein; fi ); }
+offene() { find "$T" -maxdepth 1 -name 'pruefung-offen.*' | wc -l; }; darf() { ( HINWEISE=(); FEHLER=(); MERKEN_KAPUTT=""; if loeschen_erlaubt > /dev/null; then echo ja; else echo nein; fi ); }
 cp "$T/gemeldet" "$T/gemeldet-vorher"; rm "$marke"; soll "vorher darf gelöscht werden" "$(darf) $(offene)" "ja 0"
-( mv() { [[ "$*" != *beschaedigt-* ]] || return 1; command mv "$@"; }; archiv_pruefen --read-data ) > /dev/null; soll "Schaden nicht zu vermerken: die Sperre bleibt über den Lauf hinaus" "$? $(ls "$marke" 2>/dev/null) $(darf) $(offene)" "1  nein 1"
+( mv() { [[ "$*" != *beschaedigt* ]] || return 1; command mv "$@"; }; archiv_pruefen --read-data ) > /dev/null; soll "Schaden nicht zu vermerken: die Sperre bleibt über den Lauf hinaus" "$? $(ls "$marke" 2>/dev/null) $(darf) $(offene)" "1  nein 1"
 n="$(zahl)"; ( aufraeumen x --keep-last 1 ) > /dev/null; soll "  der nächste Lauf löscht nichts" "$(zahl)" "$n"
 cat "$T/gut" > "$f"; archiv_pruefen --read-data-subset=1M > /dev/null; soll "  eine gelungene Stichprobe hebt sie nicht auf" "$? $(darf)" "0 nein"
 archiv_pruefen --read-data > /dev/null; soll "  die Prüfung des ganzen Archivs schon" "$? $(darf) $(offene)" "0 ja 0"
@@ -118,7 +120,7 @@ p = subprocess.Popen(["bash", "-c", sys.argv[2], "probe", *sys.argv[3:]], start_
 for _ in range(100):
     if os.path.exists(os.environ["T"] + "/laeuft"): break
     time.sleep(.05)
-time.sleep(.2); os.killpg(p.pid, getattr(signal, "SIG" + sys.argv[1])); p.wait()' "$1" "TMP='$T'; $(declare -f archiv_erkennen archiv_umstellen archiv_sperren merken mit_pruefsperre stichprobe_waehlen stichprobe_weiter archiv_pruefen archiv_pruefen_jetzt pruefung_ende ablegen schaden_marke archiv_kurz in_der_cloud txt hinweis log 2>/dev/null)
+time.sleep(.2); os.killpg(p.pid, getattr(signal, "SIG" + sys.argv[1])); p.wait()' "$1" "TMP='$T'; $(declare -f archiv_ort archiv_erkennen archiv_umziehen merken mit_pruefsperre stichprobe_waehlen stichprobe_weiter archiv_pruefen archiv_pruefen_jetzt pruefung_ende ablegen schaden_marke archiv_kurz in_der_cloud txt hinweis log 2>/dev/null)
 STATUS_DIR='$T'; RESTIC_REPOSITORY='$T/heil'; EXTERN_NAME=platte; INNEN=''; LAUF=\$\$; FERN=; HINWEISE=(); restic() { if [ \"\$1\" = cat ]; then command restic \"\$@\"; return; fi; echo \"\$TEXT\"; touch '$T/laeuft'; sleep 20; }; trap pruefung_ende EXIT; trap 'exit 130' TERM; archiv_pruefen \"\$@\"" "${@:3}"
 }
 pruefen_und KILL "load indexes"; soll "Stromausfall beim Prüfen: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen > /dev/null; soll "  bis dieselbe Prüfung gelingt" "$(darf) $(offene)" "ja 0"
@@ -140,16 +142,16 @@ archiv_pruefen --read-data-subset=$teil/3 > /dev/null; soll "  ist dort etwas be
 cat "$T/gut" > "$f"; rm "$marke"; pruefen_und KILL "load indexes" --read-data-subset=$teil/3; archiv_pruefen --read-data-subset=$teil/3 > /dev/null; soll "  ist alles gut, ist er erledigt" "$? $(darf) $(offene)" "0 ja 0"
 # Jeder Teil kommt in einer Runde genau einmal dran, auch wenn das Archiv dabei wächst. Erst danach wird neu eingeteilt
 pakete_() { restic() { case "$1" in list) seq "$PAKETE" ;; cat) command restic "$@" ;; check) [ -z "${GEHT_NICHT:-}" ] || { echo "load indexes"; return 1; } ;; esac; }; }
-rm -f "$T/stichprobe-extern-platte"; a="$(pakete_; for PAKETE in 4 4 5 7 7 9; do STICHPROBE=""; archiv_pruefen stichprobe=17 > /dev/null; printf '%s ' "$STICHPROBE"; done)"; soll "reihum, die Zahl der Teile bleibt eine Runde lang" "$a" "1/4 2/4 3/4 4/4 1/7 2/7 "
-a="$(pakete_; PAKETE=7; GEHT_NICHT=1 archiv_pruefen stichprobe=17 > /dev/null; cat "$T/stichprobe-extern-platte"; archiv_pruefen stichprobe=17 > /dev/null; cat "$T/stichprobe-extern-platte"; offene)"; soll "  eine gescheiterte zählt nicht weiter, die Wiederholung schon" "$a" $'3 7\n4 7\n0'
+rm -f "$T/stichprobe"; a="$(pakete_; for PAKETE in 4 4 5 7 7 9; do STICHPROBE=""; archiv_pruefen stichprobe=17 > /dev/null; printf '%s ' "$STICHPROBE"; done)"; soll "reihum, die Zahl der Teile bleibt eine Runde lang" "$a" "1/4 2/4 3/4 4/4 1/7 2/7 "
+a="$(pakete_; PAKETE=7; GEHT_NICHT=1 archiv_pruefen stichprobe=17 > /dev/null; cat "$T/stichprobe"; archiv_pruefen stichprobe=17 > /dev/null; cat "$T/stichprobe"; offene)"; soll "  eine gescheiterte zählt nicht weiter, die Wiederholung schon" "$a" $'3 7\n4 7\n0'
 a="$(pakete_; PAKETE=15; archiv_pruefen stichprobe=17 > /dev/null; echo "$STICHPROBE")"; soll "  Archiv mehr als doppelt so groß: neu eingeteilt" "$a" 1/15
-echo 7 > "$T/stichprobe-extern-platte"; a="$(pakete_; PAKETE=5; archiv_pruefen stichprobe=17 > /dev/null; echo "$STICHPROBE")"; soll "  Angabe einer früheren Testversion: neue Runde" "$a" 1/5; rm -f "$T/stichprobe-extern-platte"
+echo 7 > "$T/stichprobe"; a="$(pakete_; PAKETE=5; archiv_pruefen stichprobe=17 > /dev/null; echo "$STICHPROBE")"; soll "  Angabe einer früheren Testversion: neue Runde" "$a" 1/5; rm -f "$T/stichprobe"
 ( restic() { return 1; }; stichprobe_waehlen 500; echo "${STICHPROBE#*/}" ) > "$T/aus"; soll "  Größe unbekannt: der kleinste Teil" "$(cat "$T/aus")" 256
 # Prüfen und Löschen gleichzeitig: Das Löschen wartet und kennt dann das Ergebnis
 n="$(zahl)"; rm -f "$T/prueft"; ( restic() { case "$1" in cat) command restic "$@" ;; check) touch "$T/prueft"; sleep 1.5; echo "load indexes"; echo "ciphertext verification failed"; echo "Fatal: repository contains errors"; return 1 ;; esac; }; archiv_pruefen ) > /dev/null 2>&1 & p=$!
 for _ in {1..200}; do [ ! -e "$T/prueft" ] || break; sleep .05; done; ( aufraeumen x --keep-last 1 ) > /dev/null; soll "Prüfung findet einen Schaden, während gelöscht werden soll: nichts gelöscht" "$([ "$(zahl)" = "$n" ] && echo alle da) $([ -e "$marke" ] && echo vermerkt)" "alle da vermerkt"; wait "$p"; rm "$marke"
-( exec 4>> "$T/pruefung-sperre-extern-platte"; flock 4; HINWEISE=(); PRUEFEN_WARTEN=1; aufraeumen x --keep-last 1; echo "${HINWEISE[*]}" ) > "$T/aus"; soll "  dauert die Prüfung zu lange: nichts gelöscht, gesagt" "$([ "$(zahl)" = "$n" ] && echo alle da) $(grep -c 'erst beim nächsten Mal' "$T/aus")" "alle da 1"
-( sleep 2; aufraeumen_jetzt() { flock -n "$T/pruefung-sperre-extern-platte" true || echo gesperrt; }; aufraeumen x ) > "$T/aus"; soll "  während gelöscht wird, kann keine Prüfung beginnen" "$(cat "$T/aus")" gesperrt
+( exec 4>> "$T/pruefung-sperre"; flock 4; HINWEISE=(); PRUEFEN_WARTEN=1; aufraeumen x --keep-last 1; echo "${HINWEISE[*]}" ) > "$T/aus"; soll "  dauert die Prüfung zu lange: nichts gelöscht, gesagt" "$([ "$(zahl)" = "$n" ] && echo alle da) $(grep -c 'erst beim nächsten Mal' "$T/aus")" "alle da 1"
+( sleep 2; aufraeumen_jetzt() { flock -n "$T/pruefung-sperre" true || echo gesperrt; }; aufraeumen x ) > "$T/aus"; soll "  während gelöscht wird, kann keine Prüfung beginnen" "$(cat "$T/aus")" gesperrt
 pruefen_und TERM "load indexes, Pack ID does not match" --read-data; soll "heruntergefahren, aber etwas gefunden: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen --read-data > /dev/null
 printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null; pruefen platte alles > /dev/null; mv "$T/gemeldet-vorher" "$T/gemeldet"; cat "$T/gut" > "$f"; soll "ganz geprüft und heil" "$(pruefen platte alles | tail -n 1) $(ls "$marke" 2>/dev/null)" "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt. "
 aufraeumen "extern-platte" --keep-last 1; soll "danach wird wieder aufgeräumt" "$(zahl)" 1
@@ -168,17 +170,17 @@ echt="$(declare -f restic)"; eval "echt_$echt"; sleep 1.1
 { ( ich="$BASHPID"; restic() { [ "$1" != tag ] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ); } 2>/dev/null
 soll "mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
 soll "zählt im Bericht nicht als vollständig" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; print(list(json.load(sys.stdin)["unvollstaendig"]))')" "['home']"
-rm -f "$T"/*-unbestaetigt; auswahl() { STAND=""; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
+rm -f "$T"/unbestaetigt; auswahl() { STAND=""; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
 soll "Wiederherstellung nimmt den vollständigen" "$(auswahl)" "$gut"
 aufraeumen x --keep-last 1; soll "er verdrängt ihn auch nicht" "$(auswahl)" "$gut"
 restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; sleep 1.1; sichern home "$Q"; eval "$echt"
-soll "Vermerk ging nicht: bleibt vorgemerkt" "$(wc -l < "$T/extern-platte-unbestaetigt")" 1
-bestaetigen; soll "wird nachgeholt" "$([ "$(auswahl)" != "$gut" ] && echo ja) $([ -e "$T/extern-platte-unbestaetigt" ] || echo leer)" "ja leer"
+soll "Vermerk ging nicht: bleibt vorgemerkt" "$(wc -l < "$T/unbestaetigt")" 1
+bestaetigen; soll "wird nachgeholt" "$([ "$(auswahl)" != "$gut" ] && echo ja) $([ -e "$T/unbestaetigt" ] || echo leer)" "ja leer"
 # Bekannter Schaden oder Alarm: Auch Zwischenstände bleiben
 neu teile; sichern home "$Q"; TAG=home-teil sichern home "$Q"; ZWISCHEN_FERTIG=(home)
-echo gestern > "$T/beschaedigt-extern-platte"; aufraeumen x --keep-last 1; zwischenstaende_weg home; soll "Schaden: Zwischenstand bleibt" "$(zahl --tag home-teil) ${#HINWEISE[@]}" "1 1"
+echo gestern > "$T/beschaedigt"; aufraeumen x --keep-last 1; zwischenstaende_weg home; soll "Schaden: Zwischenstand bleibt" "$(zahl --tag home-teil) ${#HINWEISE[@]}" "1 1"
 soll "Bericht: Platte nicht grün" "$(EXTERNE=("platte|x|home"); I_NAME=""; date '+%F %T' > "$T/zuletzt-extern-platte"; SYSTEMTEIL="$T/x"; bericht_text | grep -c '^❌ platte: .*ARCHIV BESCHÄDIGT')" 1
-rm "$T/beschaedigt-extern-platte"; touch "$ALARM"; aufraeumen x --keep-last 1; soll "Alarm: bleibt auch" "$(zahl --tag home-teil)" 1
+rm "$T/beschaedigt"; touch "$ALARM"; aufraeumen x --keep-last 1; soll "Alarm: bleibt auch" "$(zahl --tag home-teil)" 1
 rm "$ALARM"; aufraeumen x --keep-last 1; soll "sonst weg" "$(zahl --tag home-teil)" 0
 # Vergleich für den Trojaner-Alarm geht nicht: nichts löschen und beim nächsten Mal nachholen
 neu vergleich; : > "$T/container"; : > "$T/fuse"; : > "$T/ausschluss.txt"; KONF_DIR="$T"; LIB="$PAKET"
@@ -240,16 +242,16 @@ TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte; KONF_DIR="$T"; LIB="$PAKET"; : > 
 merker() { find "$T" -maxdepth 1 -name 'vergleich-offen*' | wc -l; }; alarme() { if [ -e "$T/alarme" ]; then wc -l < "$T/alarme"; else echo 0; fi; }
 lauf() { HINWEISE=(); FEHLER=(); UNVERGLICHEN=""; UNMARKIERT=""; MERKEN_KAPUTT=""; UNVOLL=""; ZWISCHEN_FERTIG=(); }
 viele() { mkdir -p "$Q/viele"; local i; for i in {1..80}; do echo "$i" > "$Q/viele/$i"; done; }
-echt="$(declare -f restic)"; eval "echt_$echt"; V="$T/vergleich-offen-extern-platte-home"
+echt="$(declare -f restic)"; eval "echt_$echt"; V="$T/vergleich-offen-home"
 if [ "$1" = stumm ]; then
 neu stumm; normal home "$Q"; lauf; restic() { [ "$1" != tag ] || { echo "unable to modify the tags for snapshot ID, ignoring" >&2; return 0; }; echt_restic "$@"; }
 normal home "$Q"; aufraeumen x --keep-last 1; eval "$echt"
-soll "Tag nicht geändert, trotzdem Rückgabe 0: bleibt vorgemerkt, nichts gelöscht" "$(wc -l < "$T/extern-platte-unbestaetigt") $(zahl --tag home)" "1 2"
-bestaetigen; soll "nachgeholt" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+soll "Tag nicht geändert, trotzdem Rückgabe 0: bleibt vorgemerkt, nichts gelöscht" "$(wc -l < "$T/unbestaetigt") $(zahl --tag home)" "1 2"
+bestaetigen; soll "nachgeholt" "$([ -e "$T/unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
 # Tag gesetzt, dann Ausfall: Die Merkdatei nennt noch die alte Kennung. restic 0.20 meldet dafür einen Fehler, ältere nicht
-lauf; sichern home "$Q"; echo "$NEU_STAND" > "$T/extern-platte-unbestaetigt"
+lauf; sichern home "$Q"; echo "$NEU_STAND" > "$T/unbestaetigt"
 restic() { echt_restic "$@" || return; [ "$1" != tag ] || return 1; }; bestaetigen; eval "$echt"
-soll "schon bestätigt, restic meldet Fehler: erledigt" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) ${#HINWEISE[@]}" "leer 0"
+soll "schon bestätigt, restic meldet Fehler: erledigt" "$([ -e "$T/unbestaetigt" ] || echo leer) ${#HINWEISE[@]}" "leer 0"
 # Ein einzelner beschädigter Eintrag (echtes restic): ab 0.20 kommt gar keine Liste mehr, bis 0.19 fehlt er nur
 a="$(letzter_stand home)"; cp -r "$RESTIC_REPOSITORY" "$T/defekt"; f="$T/defekt/snapshots/$a"; chmod u+w "$f"; echo kaputt > "$f"
 ( export RESTIC_REPOSITORY="$T/defekt" RESTIC_CACHE_DIR="$T/cache2"; staende_lesen > "$T/liste"; echo "$? $(head -c 1 "$T/liste")"
@@ -293,9 +295,9 @@ neu allein; rm -f "$T"/alarme; echo unbekannt > "$V"; sichern home "$Q"; verglei
 neu voll; lauf; normal home "$Q"; n="$(zahl)"; mktemp() { [[ "$*" != *.merken* ]] || return 1; command mktemp "$@"; }; lauf; OFFEN=""
 ( melden() { echo "$2" > "$T/gesagt"; }; normal home "$Q"; echo weiter ) > "$T/aus"; soll "Vergleich nicht vorzumerken: kein neuer Stand, das wird gesagt" "$(zahl) $(grep -c weiter "$T/aus") $(grep -c 'nicht merken' "$T/gesagt")" "$n 0 1"
 soll "  danach wieder Platz: gesichert und verglichen" "$(unset -f mktemp; lauf; VERGLICHEN=(); normal home "$Q" > /dev/null; echo "${VERGLICHEN[*]} $(merker) $(zahl)")" "home 0 $((n + 1))"
-printf '%s\n%s\n' "$(letzter_stand home)" "$(letzter_stand home)" > "$T/extern-platte-unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
-soll "Bestätigen endet, Liste bleibt" "$([ -e "$T/fertig" ] && echo ja) $(wc -l < "$T/extern-platte-unbestaetigt")" "ja 2"
-unset -f mktemp; echo "abc" >> "$T/extern-platte-unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/extern-platte-unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
+printf '%s\n%s\n' "$(letzter_stand home)" "$(letzter_stand home)" > "$T/unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
+soll "Bestätigen endet, Liste bleibt" "$([ -e "$T/fertig" ] && echo ja) $(wc -l < "$T/unbestaetigt")" "ja 2"
+unset -f mktemp; echo "abc" >> "$T/unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
 fi
 
 elif [ "$1" = zustand ] || [ "$1" = nachholen ] || [ "$1" = vermerk ]; then
@@ -400,18 +402,18 @@ sleep 1.1; FALL=teilweise; sichern home "$Q"; soll "unvollständiger bleibt unbe
 bestaetigen; soll "auch später" "$(zeiten)" "True ['home'] ['home']"
 # Ausfall zwischen Stand und Vermerk: für einen neuen Rechner ohne Merkliste ist er nicht vollständig
 echt="$(declare -f restic)"; eval "echt_$echt"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || return 1; echt_restic "$@"; }
-sleep 1.1; FALL=gut; sichern home "$Q"; cp "$T/cloud-unbestaetigt" "$T/merk"; rm "$T/cloud-unbestaetigt"
+sleep 1.1; FALL=gut; sichern home "$Q"; cp "$T/unbestaetigt" "$T/merk"; rm "$T/unbestaetigt"
 offen() { command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; print(json.load(sys.stdin)["ausstehend"])'; }
-cp "$T/merk" "$T/cloud-unbestaetigt"; soll "Vermerk steht aus: wird gesondert gezeigt" "$(offen) $(bericht | grep -c '^⚠️ home: .*noch nicht als vollständig bestätigt')" "['home'] 1"; rm "$T/cloud-unbestaetigt"
+cp "$T/merk" "$T/unbestaetigt"; soll "Vermerk steht aus: wird gesondert gezeigt" "$(offen) $(bericht | grep -c '^⚠️ home: .*noch nicht als vollständig bestätigt')" "['home'] 1"; rm "$T/unbestaetigt"
 soll "Ausfall vor dem Vermerk: gilt nicht" "$(zahl --tag home) $(zeiten)" "3 True ['home'] ['home']"
-eval "$echt"; mv "$T/merk" "$T/cloud-unbestaetigt"; bestaetigen; rm -f "$T/cloud-unbestaetigt"
+eval "$echt"; mv "$T/merk" "$T/unbestaetigt"; bestaetigen; rm -f "$T/unbestaetigt"
 soll "beim nächsten Mal nachgeholt" "$(zahl --tag home) $(zeiten) $(offen)" "3 False ['home'] [] []"
 CLOUD_BEHALTEN=(--keep-daily 7); sichern home "$Q"; soll "mit Aufbewahrung: Tag entfernt statt Vermerk" "$(zahl --tag home,unbestaetigt) $(zahl --tag home) $(zahl)" "3 4 6"; CLOUD_BEHALTEN=()
 # Dasselbe mit hartem Ausfall (kill -9) genau zwischen Stand und Vermerk, danach das echte Wiederherstellungsskript auf einem neuen Rechner
 neu ausfall; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; gut="$(letzter_stand home)"; sleep 1.1
 ( ich="$BASHPID"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ) 2>/dev/null
 soll "Rechner ist mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
-rm -f "$T/cloud-unbestaetigt" "$T/unvollstaendig-cloud"; neuer="$(letzter_stand home)"
+rm -f "$T/unbestaetigt" "$T/unvollstaendig-cloud"; neuer="$(letzter_stand home)"
 auswahl() { STAND="$1"; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh"); }
 soll "neuer Rechner nimmt den bestätigten" "$(auswahl "" >/dev/null; echo "$STAND")" "$gut"
 soll "und nennt den neueren" "$(auswahl "" | grep -c "neueren, aber unvollständigen Stand: ${neuer:0:8}")" 1
@@ -423,36 +425,48 @@ server() { printf 'Host storagebox\n  HostName %s\n  User u1\n  Port 23\n' "$1" 
 merker() { cloud_gewechselt; if [ -e "$STATUS_DIR/cloud-angelegt" ]; then echo bleibt; else echo weg; fi; }
 CLOUD_ARCHIV=sftp:storagebox:a; server eins; : > "$STATUS_DIR/cloud-angelegt"
 soll "leerer Merker bleibt" "$(merker)" bleibt
-cloud_kennung > "$STATUS_DIR/cloud-angelegt"; touch "$STATUS_DIR/cloud-unbestaetigt"; soll "gleiches Ziel" "$(merker)" bleibt
-server zwei; soll "anderer Server, gleicher Ordner: neu verbinden, aber jede Sperre bleibt" "$(merker) $(ls "$STATUS_DIR")" "weg cloud-unbestaetigt"; rm "$STATUS_DIR/cloud-unbestaetigt"
+cloud_kennung > "$STATUS_DIR/cloud-angelegt"; touch "$STATUS_DIR/unbestaetigt"; soll "gleiches Ziel" "$(merker)" bleibt
+server zwei; soll "anderer Server, gleicher Ordner: neu verbinden, aber jede Sperre bleibt" "$(merker) $(ls "$STATUS_DIR")" "weg unbestaetigt"; rm "$STATUS_DIR/unbestaetigt"
 cloud_kennung > "$STATUS_DIR/cloud-angelegt"; CLOUD_ARCHIV=sftp:storagebox:b; soll "anderer Ordner" "$(merker)" weg
 cloud_kennung > "$STATUS_DIR/cloud-angelegt"; CLOUD_ARCHIV=rclone:google:b; soll "anderer Anbieter" "$(merker)" weg
 STATUS_DIR="$T"; CLOUD_ARCHIV=""
 elif [ "$1" = wechsel ]; then
-# Sperren gehören zum Archiv, nicht zu seiner Adresse. Zwei echte Archive, eines davon über zwei Wege
-TMP="$T"; ( CLOUD_ARCHIV="$T/eins"; neu eins; CLOUD_ARCHIV="$T/zwei"; neu zwei ); ln -s "$T/eins" "$T/eins-anders"; export RESTIC_REPOSITORY=""; FEHLER=(); HINWEISE=(); MERKEN_KAPUTT=""; UNMARKIERT=""; UNVERGLICHEN=""; ALARM="$T/alarm"; FALL=gut; KONF_DIR="$T/konf"; mkdir "$KONF_DIR"; STATUS_DIR="$T/wechsel"; mkdir "$STATUS_DIR"
-wege() { CLOUD_ARCHIV="$T/$1"; RESTIC_REPOSITORY="$CLOUD_ARCHIV"; }; sperren() { ( HINWEISE=(); MERKEN_KAPUTT=""; cloud_gewechselt; archiv_erkennen ${1:+"$1"}; echo "$? $(loeschen_erlaubt > /dev/null && echo frei || echo gesperrt)$MERKEN_KAPUTT" ); }
-wege eins; echo gestern > "$STATUS_DIR/beschaedigt-cloud"; soll "aus einer früheren Fassung, noch ohne Kennung: die Sperre bleibt" "$(sperren)" "0 gesperrt"; cloud_kennung > "$STATUS_DIR/cloud-angelegt"
-for f in pruefung-offen-cloud.daten.x cloud-unbestaetigt vergleich-offen-cloud-cloud; do echo "$f" > "$STATUS_DIR/$f"; done
-wege eins-anders; soll "dasselbe Archiv unter anderer Adresse: gesperrt" "$(sperren) $([ -e "$STATUS_DIR/cloud-angelegt" ] || echo neu verbunden) $(archiv_sperren "$STATUS_DIR" | wc -l)" "0 gesperrt neu verbunden 4"
-wege zwei; soll "wirklich ein anderes Archiv: frei" "$(sperren)" "0 frei"; echo heute > "$STATUS_DIR/beschaedigt-cloud"; soll "  dessen eigener Schaden zählt" "$(sperren)" "0 gesperrt"
-archiv_pruefen --read-data > /dev/null; soll "  dessen Prüfung hebt nur dessen Sperre auf" "$? $(sperren)" "0 0 frei"
-wege eins; soll "zurück beim ersten: wieder gesperrt" "$(sperren) $(archiv_sperren "$STATUS_DIR" | wc -l) $(cat "$STATUS_DIR/beschaedigt-cloud")" "0 gesperrt 4 gestern"
-wege zwei; ( mv "$T/eins" "$T/eins-weg"; wege eins; archiv_pruefen --read-data; echo "$?" > "$T/aus" ) > /dev/null 2>&1; mv "$T/eins-weg" "$T/eins"; soll "nicht zu öffnen: keine Entwarnung" "$(cat "$T/aus") $(archiv_sperren "$STATUS_DIR" | wc -l)" "2 4"
-# Bricht der Wechsel an irgendeiner Stelle ab oder ist die Platte voll, geht trotzdem keine Sperre verloren
-for w in eins zwei; do command restic -r "$T/$w" cat config --no-lock > "$T/kennung-$w" 2> /dev/null; done      # Hier zählen nur die Dateien. So geht es schnell
-restic() { cat "$T/kennung-${RESTIC_REPOSITORY##*/}"; }
-rm -rf "$T/vor"; cp -a "$STATUS_DIR" "$T/vor"; schlecht=""; stellen=0
-for art in aus voll; do for n in {1..12}; do
+# Sperren gehören zum Archiv, nicht zu Adresse, Platte oder Name. Zwei echte Archive, eines davon über zwei Wege
+TMP="$T"; CLOUD_ARCHIV=""; EXTERN_NAME=x; neu eins; command restic backup -q --host "$RECHNER" --tag home "$Q"; neu zwei; ln -s "$T/eins" "$T/eins-anders"
+KONF_DIR="$T/konf"; mkdir "$KONF_DIR"; STATUS_DIR="$T/wechsel"; mkdir "$STATUS_DIR"; ids=(); for w in eins zwei; do ids+=("$(command restic -r "$T/$w" cat config | sed -n 's/.*"id": "\(.*\)".*/\1/p')"); done
+wege() { if [ -n "${2:-}" ]; then CLOUD_ARCHIV=""; EXTERN_NAME="$2"; else CLOUD_ARCHIV="$T/$1"; fi; RESTIC_REPOSITORY="$T/$1"; }
+sperren() { ( HINWEISE=(); MERKEN_KAPUTT=""; cloud_gewechselt; archiv_erkennen ${1:+"$1"}; echo "$? $(loeschen_erlaubt > /dev/null && echo frei || echo gesperrt)" ); }; merk() { find "$STATUS_DIR" -type f \( -name '*beschaedigt*' -o -name '*unbestaetigt*' -o -name 'pruefung-offen*' -o -name 'vergleich-offen*' \) | wc -l; }
+alte() { echo gestern > "$STATUS_DIR/beschaedigt-cloud"; for f in pruefung-offen-cloud.daten.x cloud-unbestaetigt vergleich-offen-cloud-cloud; do echo "$f" > "$STATUS_DIR/$f"; done; }
+A="$STATUS_DIR/archive/${ids[0]}"; B="$STATUS_DIR/archive/${ids[1]}"
+wege eins; soll "nicht erkannt: kein Löschen" "$(loeschen_erlaubt > /dev/null && echo frei || echo gesperrt)" gesperrt
+alte; soll "angezeigt wird ein alter Schaden schon vorher" "$(cat "$(gemerkt cloud beschaedigt)")" gestern
+soll "aus einer früheren Fassung, ohne Kennung: alles zieht um" "$(sperren) $(cd "$A" && echo *)" "0 gesperrt beschaedigt pruefung-offen.daten.x unbestaetigt vergleich-offen-cloud"; cloud_kennung > "$STATUS_DIR/cloud-angelegt"
+soll "  angezeigt wird er weiter" "$(cat "$(gemerkt cloud beschaedigt)")" gestern
+echo spaet > "$STATUS_DIR/cloud-unbestaetigt"; soll "  ein Lauf der alten Fassung schreibt noch etwas: kommt dazu" "$(sperren) $(xargs < "$A/unbestaetigt") $(merk)" "0 gesperrt cloud-unbestaetigt spaet 4"
+wege eins-anders; soll "dasselbe Archiv unter anderer Adresse: gesperrt" "$(sperren) $([ -e "$STATUS_DIR/cloud-angelegt" ] || echo neu verbunden)" "0 gesperrt neu verbunden"
+wege eins platte; soll "als Platte mit anderem Namen: gesperrt" "$(sperren) $(cat "$(gemerkt extern-platte beschaedigt)")" "0 gesperrt gestern"; wege eins neuername; soll "  auch nach dem Umbenennen der Platte" "$(sperren)" "0 gesperrt"
+( wege eins platte; archiv_erkennen; exec 4>> "$(archiv_ort)/pruefung-sperre"; flock 4; PRUEFEN_WARTEN=1; wege eins neuername; archiv_pruefen --read-data; echo "$? $PRUEF_GRUND" > "$T/aus" ) > /dev/null; soll "  zwei Namen, ein Archiv: nie zwei Prüfungen zugleich" "$(grep -c '^2 .*gerade schon geprüft' "$T/aus")" 1
+wege zwei; soll "wirklich ein anderes Archiv: frei" "$(sperren)" "0 frei"; echo heute > "$B/beschaedigt"; soll "  dessen eigener Schaden zählt" "$(sperren)" "0 gesperrt"
+archiv_pruefen --read-data > /dev/null; soll "  dessen Prüfung hebt nur dessen Sperre auf" "$? $(sperren) $(merk)" "0 0 frei 4"
+wege eins; soll "zurück beim ersten: wieder gesperrt" "$(sperren)" "0 gesperrt"
+( mv "$T/eins" "$T/eins-weg"; archiv_pruefen --read-data; echo "$?" > "$T/aus" ) > /dev/null 2>&1; mv "$T/eins-weg" "$T/eins"; soll "nicht zu öffnen: keine Entwarnung" "$(cat "$T/aus") $(merk)" "2 4"
+# Ein neues Archiv an der Stelle des alten, dessen Merkdateien noch keine Kennung haben
+rm -rf "${STATUS_DIR:?}"/*; alte; wege zwei; soll "leeres Archiv: fremde alte Merkdateien gelten nicht" "$(sperren)" "0 frei"; archiv_pruefen --read-data > /dev/null; soll "  und seine Prüfung löscht sie nicht" "$? $(merk)" "0 4"; wege eins; soll "  das frühere kommt zurück: gesperrt" "$(sperren) $(ls "$A" | wc -l)" "0 gesperrt 4"
+# Lässt sich nichts zuordnen, hebt auch eine gelungene Prüfung nichts auf
+rm -rf "${STATUS_DIR:?}"/*; alte; ( mv() { return 1; }; archiv_pruefen --read-data; echo "$?" > "$T/aus" ) > /dev/null; soll "Zuordnung scheitert: nicht geprüft, nichts aufgehoben" "$(cat "$T/aus") $(merk) $(grep -c gestern "$STATUS_DIR/beschaedigt-cloud")" "2 4 1"
+# Bricht es an irgendeiner Stelle ab oder ist die Platte voll, geht trotzdem keine Sperre verloren, auch nicht durch eine gelungene Prüfung danach. Hier zählen nur die Dateien
+for w in eins zwei; do command restic -r "$T/$w" cat config --no-lock > "$T/kennung-$w" 2> /dev/null; done
+restic() { case "$1" in cat) cat "$T/kennung-${RESTIC_REPOSITORY##*/}" ;; list) if [ "${RESTIC_REPOSITORY##*/}" = eins ]; then echo x; fi ;; esac; }
+rm -rf "${STATUS_DIR:?}"/*; alte; rm -rf "$T/vor"; cp -a "$STATUS_DIR" "$T/vor"; schlecht=""; stellen=0
+for art in aus voll; do for zuerst in eins zwei; do for n in {1..14}; do
   rm -rf "$STATUS_DIR"; cp -a "$T/vor" "$STATUS_DIR"; echo 0 > "$T/zaehler"
   ( stelle() { local z; z=$(($(< "$T/zaehler") + 1)); echo "$z" > "$T/zaehler"; if [ "$z" -lt "$n" ]; then return 0; elif [ "$art" = aus ]; then kill -KILL "$BASHPID"; else return 1; fi; }
-    mv() { stelle && command mv "$@"; }; mkdir() { stelle && command mkdir "$@"; }; mktemp() { stelle && command mktemp "$@"; }; wege zwei; HINWEISE=(); MERKEN_KAPUTT=""; archiv_erkennen > /dev/null
-    if [ "$(cat "$STATUS_DIR/archiv-cloud")" != "$(restic | sed -n 's/.*"id": "\(.*\)".*/\1/p')" ] && loeschen_erlaubt > /dev/null; then echo "$art $n: zu früh frei" > "$T/zufrueh"; fi ) 2> /dev/null &
+    for f in mv mkdir mktemp sync; do eval "$f() { stelle && command $f \"\$@\"; }"; done; wege "$zuerst"; HINWEISE=(); MERKEN_KAPUTT=""; archiv_erkennen > /dev/null
+    if [ "$zuerst" = eins ] && loeschen_erlaubt > /dev/null; then echo "$art $n: zu früh frei" > "$T/zufrueh"; fi ) 2> /dev/null &
   wait "$!" 2> /dev/null
   stellen=$((stellen + 1)); [ ! -e "$T/zufrueh" ] || { schlecht+=" $(cat "$T/zufrueh")"; rm "$T/zufrueh"; }
-  wege eins; [ "$(sperren) $(archiv_sperren "$STATUS_DIR" | wc -l)" = "0 gesperrt 4" ] || schlecht+=" $art $n: $(sperren) $(find "$STATUS_DIR" -type f | wc -l)"
-done; done; soll "Wechsel bricht an $stellen Stellen ab: keine Sperre verloren" "$schlecht" ""
-wege zwei; rm -rf "$STATUS_DIR"; mkdir "$STATUS_DIR"; echo alt > "$STATUS_DIR/beschaedigt-cloud"; soll "eben neu angelegt: frei" "$(sperren neu)" "0 frei"; wege eins; soll "  das frühere kommt zurück: gesperrt" "$(sperren)" "0 gesperrt"
+  ( wege zwei; archiv_pruefen --read-data ) > /dev/null 2>&1; wege eins; [ "$(sperren) $(find "$A" -type f -not -name ".*" | wc -l)" = "0 gesperrt 4" ] || schlecht+=" $art $zuerst $n: $(sperren) $(merk)"
+done; done; done; soll "Umzug bricht an $stellen Stellen ab: keine Sperre verloren" "$schlecht" ""
 elif [ "$1" = vorab ]; then
 # Vor der externen Platte: Was intern nicht verglichen wurde, muss extern verglichen werden
 I_NAME=intern; I_QUELLEN="home D"; INNEN="$T/innen"; TMP="$T"; ANZEIGE="$T"; LAUFZEIT="$T"; ARCHIV_NAME=archiv; EXTERN_ORT="$T/extern"
@@ -977,7 +991,7 @@ soll "Telegram: die Nachricht kommt an" "$( { voll telegram "ALARM: Test" > /dev
 ( restic() { if [ "$1" = check ]; then echo "Fatal: repository contains errors"; return 1; elif [ "$1" = cat ]; then printf '{"id": "%064d"}' 7; elif [ "$1" = snapshots ]; then echo 'Ignoring "abc": kaputt' >&2; echo '[]'; fi; }
   RESTIC_REPOSITORY="$T"; EXTERN_NAME=platte; INNEN=""; voll staende_lesen > /dev/null; soll "Lücke in der Liste der Stände fällt auf" "$?" 2
   printf '%064d\n' 7 > "$T/archiv-extern-platte"; schon="$(declare -f ablegen)"; ablegen() { [ ! -e "$T/einmal" ] || return 1; echo x > "$1"; echo > "$T/einmal"; }      # ab dem Beginn der Prüfung ist kein Platz mehr
-  archiv_pruefen > /dev/null; soll "Schaden im Archiv fällt auf und ist gemerkt" "$? $([ -e "$T/beschaedigt-extern-platte" ] && echo gemerkt)" "1 gemerkt"; eval "$schon" ) || exit 1; rm -f "$T"/beschaedigt-* "$T/einmal"
+  archiv_pruefen > /dev/null; soll "Schaden im Archiv fällt auf und ist gemerkt" "$? $([ -e "$T/beschaedigt" ] && echo gemerkt)" "1 gemerkt"; eval "$schon" ) || exit 1; rm -f "$T"/beschaedigt "$T/einmal"
 # Nicht festzustellen, ob etwas zuletzt dabei war: Lücke, kein „gab es nie“
 ( TMP="$T"; staende_lesen() { echo '[]'; }; echo "$T/weg" > "$T/cloud.txt"; : > "$T/cloud"; LUECKE=""; cloud_luecken; soll "war nie dabei: nur ein Hinweis" "$LUECKE" ""
   zuletzt_dabei() { return 1; }; LUECKE=""; cloud_luecken; soll "nicht festzustellen: Lücke" "$LUECKE" cloud ) || exit 1

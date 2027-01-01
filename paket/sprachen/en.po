@@ -3821,6 +3821,10 @@ msgid "Dieser Zettel gilt nur, wenn im Namen des Ordners nicht „(unfertig)“ 
 msgstr "This note is only valid if the name of the folder does not contain “(unfinished)”."
 
 #: rechner.py
+msgid "Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es später noch einmal."
+msgstr "The archive could not be protected from being cleaned up. Maybe another computer is cleaning it up right now. Nothing was restored, try again later."
+
+#: rechner.py
 msgid "Der Sicherungsstand ließ sich nicht ganz lesen."
 msgstr "The snapshot could not be read completely."
 
@@ -4069,10 +4073,6 @@ msgid "Abfrage des Archivs"
 msgstr "Reading the archive"
 
 #: rechner.py
-msgid "Es liegt in {0}"
-msgstr "It is in {0}"
-
-#: rechner.py
 msgid "\n  ... und weitere"
 msgstr "\n  ... and more"
 
@@ -4133,6 +4133,10 @@ msgid "Dieser Ordner ist deshalb nicht zu Ende geprüft und nur für den Verwalt
 msgstr "This folder has therefore not been fully checked and can only be read by the administrator of this computer. Restore it once more."
 
 #: rechner.py
+msgid "Es liegt in {0}"
+msgstr "It is in {0}"
+
+#: rechner.py
 msgid "Den Benutzer „{0}“ gibt es auf diesem Rechner nicht. Seine Dateien gehören jetzt dir ({1})."
 msgstr "The user “{0}” does not exist on this computer. Their files now belong to you ({1})."
 
@@ -4155,6 +4159,14 @@ msgstr "These programs ran with the rights of another user, often the administra
 #: rechner.py
 msgid "Eingesammelt wurde das schon am {0}."
 msgstr "This was already collected on {0}."
+
+#: rechner.py
+msgid "⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s"
+msgstr "⚠️ Old locks in the archive could not be removed. Cleaning up and checking the archive may fail because of this: %s"
+
+#: rechner.py
+msgid "Die Verbindung zum Archiv ist abgebrochen."
+msgstr "The connection to the archive was lost."
 
 #: rechner.py
 msgid "Was nicht zu Ende geprüft ist, ließ sich nicht einzeln sperren. Deshalb bleibt der ganze neue Ordner für andere verschlossen."
@@ -4183,10 +4195,6 @@ msgstr "“{0}” does not fit here. Enter numbers from the list, for example: 1
 #: rechner.py
 msgid "[j/N]"
 msgstr "[y/N]"
-
-#: rechner.py
-msgid "Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es später noch einmal."
-msgstr "The archive could not be protected from being cleaned up. Maybe another computer is cleaning it up right now. Nothing was restored, try again later."
 
 #: rechner.py
 msgid "Jetzt zurückholen?"
@@ -4491,6 +4499,10 @@ msgstr "Nothing is scheduled."
 #: zurueckdrehen.py
 msgid "Es gibt nichts zu reparieren."
 msgstr "There is nothing to repair."
+
+#: zurueckdrehen.py
+msgid "Ein Update von Restwell wurde unterbrochen. Der Austausch der Einstellungen wartet, bis es fertig ist."
+msgstr "An update of Restwell was interrupted. The exchange of the settings waits until it is finished."
 
 #: zurueckdrehen.py
 msgid "⚠️ Die Kopie in der Ablage ist beschädigt oder fehlt, es ließ sich nichts herausholen. In deinen Sicherungen ist der Zustand von damals vielleicht noch: Restwell, „Zurückholen“."
@@ -5049,10 +5061,6 @@ msgid "Suche alte Sperren im Archiv und entferne sie"
 msgstr "Looking for old locks in the archive and removing them"
 
 #: dienst.sh
-msgid "⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s"
-msgstr "⚠️ Old locks in the archive could not be removed. Cleaning up and checking the archive may fail because of this: %s"
-
-#: dienst.sh
 msgid "Alte Sperren im Archiv entfernt: %s. Ein früherer Lauf wurde angehalten oder hart beendet, zum Beispiel durch einen Stromausfall"
 msgstr "Old locks removed from the archive: %s. An earlier run was paused or ended abruptly, for example by a power failure"
 
@@ -5089,6 +5097,10 @@ msgid "⚠️ Ein Austausch von Einstellungen wurde nicht richtig fertig. Bis da
 msgstr "⚠️ A swap of settings was not completed properly. Until that is fixed, no old snapshots are deleted. Restart the computer. If that does not help, click “Repair” in Restwell under “Restore”"
 
 #: dienst.sh
+msgid "Alte Stände bleiben diesmal alle stehen."
+msgstr "This time all old snapshots are kept."
+
+#: dienst.sh
 msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
 msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
 
@@ -5099,10 +5111,6 @@ msgstr "⚠️ A check of the archive is still running or was interrupted. It is
 #: dienst.sh
 msgid "⚠️ Ein neuer Stand ist noch nicht als vollständig bestätigt. Alte Stände werden deshalb diesmal nicht gelöscht"
 msgstr "⚠️ A new snapshot is not yet confirmed as complete. Old snapshots are therefore not deleted this time"
-
-#: dienst.sh
-msgid "Alte Stände bleiben diesmal alle stehen."
-msgstr "This time all old snapshots are kept."
 
 #: dienst.sh
 msgid "Interne Platte (%s)"
@@ -5129,10 +5137,6 @@ msgid "Hier liegt jetzt ein anderes Archiv als bisher."
 msgstr "There is now a different archive here than before."
 
 #: dienst.sh
-msgid "Dieses Archiv wird gerade schon geprüft."
-msgstr "This archive is already being checked."
-
-#: dienst.sh
 msgid "Das Archiv lässt sich gerade nicht öffnen."
 msgstr "The archive cannot be opened right now."
 
@@ -5141,8 +5145,8 @@ msgid "Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplat
 msgstr "Restwell would not be able to save the result. Usually the system drive is full, please free up space there."
 
 #: dienst.sh
-msgid "Die Verbindung zum Archiv ist abgebrochen."
-msgstr "The connection to the archive was lost."
+msgid "Dieses Archiv wird gerade schon geprüft."
+msgstr "This archive is already being checked."
 
 #: dienst.sh
 msgid "Passwortdatei fehlt, bitte install.sh ausführen."
@@ -5873,6 +5877,10 @@ msgid "Unbekannter Benutzer: %s"
 msgstr "Unknown user: %s"
 
 #: einrichten.sh
+msgid "Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert."
+msgstr "Restwell is already being installed or updated. Please wait until that is finished. Nothing was changed here."
+
+#: einrichten.sh
 msgid "Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu und versuche es dann noch einmal."
 msgstr "An earlier update was interrupted and could not be finished. Restart the computer and then try again."
 
@@ -5939,6 +5947,14 @@ msgstr "The SELinux rule could not be installed. The backup will probably not st
 #: einrichten.sh
 msgid "Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt."
 msgstr "The services of Restwell could not be set up. Everything keeps running as before this attempt. Your settings and archives are intact."
+
+#: einrichten.sh
+msgid "Restwell arbeitet gerade noch an etwas anderem. Das Update wartet, bis das fertig ist, höchstens 10 Minuten ..."
+msgstr "Restwell is still working on something else. The update waits until that is finished, 10 minutes at most ..."
+
+#: einrichten.sh
+msgid "Es läuft noch etwas anderes von Restwell. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal."
+msgstr "Something else of Restwell is still running. Therefore the update was not switched on, everything keeps running as before this attempt. Try again later."
 
 #: einrichten.sh
 msgid "Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt."

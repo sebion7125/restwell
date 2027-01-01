@@ -8,6 +8,14 @@ set -uo pipefail
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 LIB="$(dirname "$(readlink -f "$0")")"
+# Schaltet gerade ein Update um, erst danach beginnen, und zwar mit der Fassung, die dann gilt
+if { exec 12< /run/restwell-umschalten; } 2>/dev/null; then flock -s -w 120 12; fi
+if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -x "$LIB/dienst.sh" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/dienst.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/dienst.sh" "$@"; fi
+unset RESTWELL_GEWARTET
+# Ein Lauf bleibt bis zum Ende bei seiner Fassung, auch wenn ein Update währenddessen den Ordner austauscht (ein Upload kann Tage dauern). Deshalb hält er seinen eigenen Ordner
+# offen und ruft alles über ihn auf, auch die Programme, die er startet, erben ihn. Solange er gesperrt ist, löscht einrichten.sh ihn nicht
+if { exec 13< "$LIB"; } 2>/dev/null && flock -s -n 13; then LIB=/proc/self/fd/13; fi
+exec 12<&-
 KONF_DIR=/etc/sicherung
 AUSSCHLUSS=""      # um andere Benutzer ergänzte ausschluss.txt, siehe vorbereiten
 STATUS_DIR=/var/lib/sicherung/status      # nur für den Dienst
@@ -254,7 +262,18 @@ archiv_kurz() {   # Name des gewählten Archivs für Merkdateien
   else echo "extern-${EXTERN_NAME:-}"; fi
 }
 
-schaden_marke() { echo "$STATUS_DIR/beschaedigt-$(archiv_kurz)"; }   # Datei, die an einen festgestellten Schaden in diesem Archiv erinnert
+# Was über den Zustand eines Archivs gemerkt ist, liegt fest unter der Kennung, die restic jedem Archiv bei der Anlage gibt: archive/KENNUNG/. So gilt es immer für genau dieses
+# Archiv, egal unter welcher Adresse, auf welcher Platte oder unter welchem Namen es gerade zu finden ist. archiv_erkennen stellt sie fest. Vorher gibt es hier nichts zu
+# lesen und nichts zu schreiben, und gelöscht wird auch nichts (loeschen_erlaubt)
+archiv_ort() { if [ -n "${ARCHIV_ORT:-}" ] && [ "${ARCHIV_FUER:-}" = "$RESTIC_REPOSITORY" ]; then echo "$ARCHIV_ORT"; else echo /dev/null/unbekannt; fi; }
+
+gemerkt() {   # gemerkt NAME DATEI: nur zum Anzeigen, ohne das Archiv zu öffnen: die Merkdatei des Archivs, das zuletzt unter diesem Namen lag (Name wie archiv_kurz)
+  local id f; id="$(cat "$STATUS_DIR/archiv-$1" 2>/dev/null)"; f="$STATUS_DIR/archive/${id:-unbekannt}/$2"
+  if [ ! -e "$f" ] && [ ! -e "$STATUS_DIR/archive/${id:-unbekannt}/von-anfang" ]; then if [ "$2" = unbestaetigt ]; then f="$STATUS_DIR/$1-$2"; else f="$STATUS_DIR/$2-$1"; fi; fi      # bis Testversion 36
+  echo "$f"
+}
+
+schaden_marke() { echo "$(archiv_ort)/beschaedigt"; }   # Datei, die an einen festgestellten Schaden in diesem Archiv erinnert
 
 hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
   local h; for h in "${HINWEISE[@]}"; do [ "$h" != "$1" ] || return 0; done
@@ -273,6 +292,7 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
     hinweis "$(txt '⚠️ Ein Austausch von Einstellungen wurde nicht richtig fertig. Bis das behoben ist, werden keine alten Stände gelöscht. Starte den Rechner neu. Hilft das nicht, klicke in Restwell unter „Zurückholen“ auf „Reparieren“')"
     return 1
   fi
+  if [ ! -d "$(archiv_ort)" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi      # Welches Archiv das ist, steht nicht fest
   if [ -e "$(schaden_marke)" ]; then
     hinweis "$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")"
     return 1
@@ -281,10 +301,10 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
     hinweis "$(txt '⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Die nächste Prüfung sieht an derselben Stelle noch einmal nach. Kommt dieser Hinweis länger als eine Woche, prüfe in Restwell das ganze Archiv')"; return 1
   fi
   # Beides steht in Dateien und gilt damit auch über Läufe hinweg, in denen die Quelle gar nicht an der Reihe war
-  if [ -s "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" ]; then
+  if [ -s "$(archiv_ort)/unbestaetigt" ]; then
     hinweis "$(txt '⚠️ Ein neuer Stand ist noch nicht als vollständig bestätigt. Alte Stände werden deshalb diesmal nicht gelöscht')"; return 1
   fi
-  local f; for f in "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*; do
+  local f; for f in "$(archiv_ort)/vergleich-offen-"*; do
     if [ -e "$f" ]; then unverglichen "${f##*-}"; return 1; fi
   done
   if [ -n "$UNMARKIERT$UNVERGLICHEN$MERKEN_KAPUTT" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi
@@ -303,7 +323,7 @@ schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wir
 # Die Sperre gegen das Löschen liegt schon da, bevor restic zu prüfen beginnt. Aufgehoben wird sie nur durch eine gelungene Prüfung derselben Daten. So kann weder eine
 # volle Platte noch ein Stromausfall oder ein Verbindungsabbruch einen gefundenen Schaden verschwinden lassen. Der Name sagt, was geprüft wurde: „struktur“ steckt in jeder Prüfung,
 # „teil-3-17“ ist der dritte von 17 Teilen (restic teilt nach den Namen der Pakete ein, es sind also immer dieselben), „daten“ ist das ganze Archiv
-pruefung_offen() { compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).*" >/dev/null; }
+pruefung_offen() { compgen -G "$(archiv_ort)/pruefung-offen.*" >/dev/null; }
 
 pruefung_ende() {   # Ohne gelungene Prüfung, auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Weg darf die Sperre nur, wenn feststeht, dass restic noch nichts gelesen hatte:
   # Jede Zeile seiner Ausgabe muss eine sein, die vorher kommt. Keine Ausgabe oder eine unbekannte beweist das nicht
@@ -323,7 +343,7 @@ schaden_gemeldet() { [[ "$PRUEF_TEXT" =~ repository\ contains\ errors|LoadIndex\
 mit_pruefsperre() {   # mit_pruefsperre BEFEHL...: Ob gelöscht werden darf und das Löschen selbst gehören zusammen. Dazwischen darf keine Prüfung einen Schaden finden
   local rc
   if [ -n "${PRUEF_GESPERRT:-}" ]; then "$@"; return; fi
-  if ! { exec 5>> "$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; } 2>/dev/null; then
+  if ! { exec 5>> "$(archiv_ort)/pruefung-sperre"; } 2>/dev/null; then
     hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"; return 0
   fi
   if ! flock -n 5; then
@@ -337,8 +357,8 @@ mit_pruefsperre() {   # mit_pruefsperre BEFEHL...: Ob gelöscht werden darf und 
 stichprobe_waehlen() {   # stichprobe_waehlen MEGABYTE: setzt STICHPROBE auf „n/t“, ungefähr so groß. Zuerst die, deren Ergebnis noch aussteht, sonst reihum, so kommt jeder Teil einmal dran
   # Gemerkt ist „n t“: der nächste Teil und wie viele es in dieser Runde sind. Die Zahl bleibt bis zum Ende der Runde, denn mit ihr ändert sich, welche Pakete ein Teil enthält.
   # Weiter zählt erst eine gelungene Prüfung (stichprobe_weiter). Nur unter der Prüfsperre aufrufen
-  local f pakete t=256 n=0 alt=0; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
-  STICHPROBE="$(compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).teil-*" | sed -nE 's#.*\.teil-([0-9]+)-([0-9]+)\..*#\1/\2#p' | sed -n 1p)"
+  local f pakete t=256 n=0 alt=0; f="$(archiv_ort)/stichprobe"
+  STICHPROBE="$(compgen -G "$(archiv_ort)/pruefung-offen.teil-*" | sed -nE 's#.*\.teil-([0-9]+)-([0-9]+)\..*#\1/\2#p' | sed -n 1p)"
   [ -z "$STICHPROBE" ] || return 0
   if pakete="$(restic list packs --no-lock 2>/dev/null | wc -l)"; then t=$(((pakete * 17 + $1 - 1) / $1)); fi      # Ein Paket hat etwa 17 MB
   if [ "$t" -lt 1 ]; then t=1; elif [ "$t" -gt 256 ]; then t=256; fi      # mehr Teile kann restic nicht
@@ -349,67 +369,73 @@ stichprobe_waehlen() {   # stichprobe_waehlen MEGABYTE: setzt STICHPROBE auf „
 }
 
 stichprobe_weiter() {   # stichprobe_weiter N T: Dieser Teil ist in Ordnung. War er in der Runde an der Reihe, kommt als Nächstes der folgende
-  local f; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
+  local f; f="$(archiv_ort)/stichprobe"
   if [ "$(cat "$f" 2>/dev/null)" = "$1 $2" ]; then ablegen "$f" "$(($1 + 1)) $2"; fi
 }
 
-# Was über den Zustand eines Archivs gemerkt ist, gehört zu genau diesem Archiv und nicht zu der Adresse oder Platte, unter der es gerade zu finden ist. restic gibt jedem
-# Archiv bei der Anlage eine eigene Kennung. Liegt an der bekannten Stelle ein anderes, werden die Sperren des bisherigen aufgehoben und gelten wieder, sobald es zurückkommt
-archiv_sperren() {   # archiv_sperren ORDNER: die Dateien mit Sperren gegen das Löschen für das gewählte Archiv
-  local k f; k="$(archiv_kurz)"
-  for f in "$1/beschaedigt-$k" "$1/$k-unbestaetigt" "$1/pruefung-offen-$k."* "$1/vergleich-offen-$k-"*; do if [ -e "$f" ]; then printf '%s\n' "$f"; fi; done
-}
-
-archiv_erkennen() {   # archiv_erkennen [neu]: Rückgabe 1 = nicht zu öffnen oder ohne Kennung, dann bleibt jede Sperre. Grund in $TMP/fehler. neu: eben erst angelegt
-  local k merk id alt konf
-  k="$(archiv_kurz)"; merk="$STATUS_DIR/archiv-$k"
-  # Erst in den Speicher: Ohne freien Platz ließe sich $TMP/fehler nicht anlegen, und die Prüfung fiele deshalb aus
+archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das ist. neu: eben erst angelegt
+  # Rückgabe 1: nicht zu öffnen oder ohne Kennung, Grund in $TMP/fehler. 2: Restwell kann sich dazu nichts merken. In beiden Fällen gilt nichts, und gelöscht wird nichts
+  local k id ort konf f
+  ARCHIV_ORT=""; ARCHIV_FUER=""; k="$(archiv_kurz)"
+  # Erst in den Speicher: Ohne freien Platz ließe sich $TMP/fehler nicht anlegen
   if ! konf="$(restic cat config --no-lock 2>&1)"; then { printf '%s\n' "$konf" > "$TMP/fehler"; } 2>/dev/null; return 1; fi
   { : > "$TMP/fehler"; } 2>/dev/null
   [[ "$konf" =~ \"id\":\ *\"([0-9a-f]{64})\" ]] || return 1
-  id="${BASH_REMATCH[1]}"; alt="$(cat "$merk" 2>/dev/null)"
-  if [ -z "$alt" ] && [ "${1:-}" = neu ] && [ -n "$(archiv_sperren "$STATUS_DIR")" ]; then alt=unbekannt; fi
-  if [ "$id" = "$alt" ] && ! compgen -G "$STATUS_DIR/sperren-$k.$id/*" >/dev/null; then return 0; fi
-  if [ -z "$alt" ]; then merken "$merk" "$id" || true; return 0; fi      # Zum ersten Mal mit Kennung: Was schon gesperrt ist, bleibt es
-  mit_pruefsperre archiv_umstellen "$alt" "$id" "${1:-}"
-  if [ "$(cat "$merk" 2>/dev/null)" != "$id" ]; then MERKEN_KAPUTT=1; fi
-  return 0
+  id="${BASH_REMATCH[1]}"; ort="$STATUS_DIR/archive/$id"
+  if [ ! -d "$ort" ]; then
+    # Zum ersten Mal hier. Ist noch kein Stand darin, kann auch nichts von früher gemeint sein. Der Ordner erscheint erst, wenn das mit darin steht
+    if [ "${1:-}" != neu ]; then f="$(restic list snapshots --no-lock 2>"$TMP/fehler")" || return 1; else f=""; fi
+    { rm -rf "${ort:?}.neu" && mkdir -p "$ort.neu" && { [ -n "$f" ] || : > "$ort.neu/von-anfang"; } && sync "$ort.neu" && { mv -T "$ort.neu" "$ort" || [ -d "$ort" ]; } && sync "$STATUS_DIR/archive"; } 2>/dev/null || return 2
+  fi
+  # Merkdateien bis Testversion 36 hießen nach Platte oder Cloud und nicht nach dem Archiv. Jede einzelne zieht hierher um, und solange noch eine übrig ist, gilt das Archiv
+  # als nicht erkannt. Deshalb darf es an jeder Stelle abbrechen
+  if [ ! -e "$ort/von-anfang" ]; then
+    for f in "$STATUS_DIR/beschaedigt-$k" "$STATUS_DIR/$k-unbestaetigt" "$STATUS_DIR/pruefung-offen-$k."* "$STATUS_DIR/vergleich-offen-$k-"*; do
+      if [ -e "$f" ]; then archiv_umziehen "$f" "$ort" "$k" || return 2; fi
+    done
+  fi
+  if [ "$(cat "$STATUS_DIR/archiv-$k" 2>/dev/null)" != "$id" ]; then      # nur für die Anzeige, siehe gemerkt
+    if [ -e "$STATUS_DIR/archiv-$k" ]; then
+      log "$(txt 'Hier liegt jetzt ein anderes Archiv als bisher.')"
+      if [ "$k" = cloud ]; then rm -f "$STATUS_DIR/zuletzt-cloud" "$STATUS_DIR/aufgeraeumt-cloud"; fi
+    fi
+    ablegen "$STATUS_DIR/archiv-$k" "$id" 2>/dev/null || return 2
+  fi
+  ARCHIV_ORT="$ort"; ARCHIV_FUER="$RESTIC_REPOSITORY"
 }
 
-archiv_umstellen() {   # archiv_umstellen ALT KENNUNG [neu]: Bricht es an irgendeiner Stelle ab, macht der nächste Lauf dort weiter. Keine Sperre geht verloren
-  local k f o; k="$(archiv_kurz)"; o="$STATUS_DIR/sperren-$k"
-  if [ "$1" != "$2" ]; then
-    # Zuerst alles schreiben, was Platz braucht. Danach wird nur noch umbenannt
-    { ablegen "$STATUS_DIR/archiv-$k.neu" "$2" && mkdir -p "$o.$1"; } 2>/dev/null || return 0
-    while IFS= read -r f; do mv -f "$f" "$o.$1/" || return 0; done < <(archiv_sperren "$STATUS_DIR")
-    sync "$o.$1" "$STATUS_DIR"; rm -f "$STATUS_DIR/stichprobe-$k"
-    if [ "$k" = cloud ]; then rm -f "$STATUS_DIR/zuletzt-cloud" "$STATUS_DIR/aufgeraeumt-cloud"; fi
-    mv -f "$STATUS_DIR/archiv-$k.neu" "$STATUS_DIR/archiv-$k" || return 0
-    rmdir "$o.$1" 2>/dev/null      # nur wenn es nichts aufzuheben gab
-    log "$(txt 'Hier liegt jetzt ein anderes Archiv als bisher.')"
-  fi
-  while IFS= read -r f; do mv -f "$f" "$STATUS_DIR/" || MERKEN_KAPUTT=1; done < <(archiv_sperren "$o.$2"; if [ "${3:-}" != neu ]; then archiv_sperren "$o.unbekannt"; fi)
-  sync "$STATUS_DIR"; rmdir "$o.$2" "$o.unbekannt" 2>/dev/null
-  return 0
+archiv_umziehen() {   # archiv_umziehen DATEI ORDNER NAME
+  local z="${1##*/}"
+  case "$z" in
+    beschaedigt-*) z=beschaedigt ;;
+    *-unbestaetigt) z=unbestaetigt ;;
+    pruefung-offen-*) z="pruefung-offen.${z#"pruefung-offen-$3."}" ;;
+    *) z="vergleich-offen-${z#"vergleich-offen-$3-"}" ;;
+  esac
+  # Gibt es dort schon eine, kam die alte von einem Lauf, den das Update nicht unterbrochen hat. Dann gilt beides
+  if [ -s "$2/$z" ]; then ablegen "$2/$z" "$(cat "$2/$z" "$1")" 2>/dev/null && rm -f "$1" && [ ! -e "$1" ]; return; fi
+  mv -f "$1" "$2/$z" 2>/dev/null && sync "$2" && [ ! -e "$1" ]
 }
 
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
   # stichprobe=MEGABYTE statt der Optionen von restic: den Teil, der an der Reihe ist. Welcher es war, steht danach in STICHPROBE
-  local rc art=struktur sperre PRUEF_GESPERRT=1; sperre="$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
+  local rc art=struktur sperre PRUEF_GESPERRT=1; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
+  # Erst feststellen, welches Archiv das ist. Steht das nicht fest, wird gar nicht geprüft: Eine gelungene Prüfung höbe sonst Sperren auf, die zu einem anderen gehören
+  archiv_erkennen; rc=$?
+  if [ "$rc" = 1 ]; then
+    PRUEF_TEXT="$(cat "$TMP/fehler" 2>/dev/null)"; PRUEF_GRUND="$(sed -nE '/already locked by|^Fatal/p' <<< "$PRUEF_TEXT" | sed -n 1p | cut -c1-300)"
+    PRUEF_GRUND="${PRUEF_GRUND:-$(txt 'Das Archiv lässt sich gerade nicht öffnen.')}"; return 2
+  elif [ "$rc" != 0 ]; then PRUEF_GRUND="$(txt 'Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz.')"; return 2; fi
+  sperre="$(archiv_ort)/pruefung-sperre"
   # Nacheinander, sonst höbe die eine die Sperre der anderen auf
   if { exec 5>> "$sperre"; } 2>/dev/null; then
     if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
   else art=""; fi
-  # Erst feststellen, welches Archiv das ist. Sonst höbe die Prüfung des einen die Sperre eines anderen auf, das vorher hier lag
-  if [ -n "$art" ] && ! archiv_erkennen; then
-    exec 5>&-; PRUEF_TEXT="$(cat "$TMP/fehler" 2>/dev/null)"; PRUEF_GRUND="$(sed -nE '/already locked by|^Fatal/p' <<< "$PRUEF_TEXT" | sed -n 1p | cut -c1-300)"
-    PRUEF_GRUND="${PRUEF_GRUND:-$(txt 'Das Archiv lässt sich gerade nicht öffnen.')}"; return 2
-  fi
   if [[ "${1:-}" == stichprobe=* ]]; then stichprobe_waehlen "${1#*=}"; set -- --read-data-subset="$STICHPROBE" "${@:2}"; fi
   if [ -z "$art" ]; then :
   elif [[ " $* " =~ \ --read-data-subset=([0-9]+)/([0-9]+)\  ]]; then art="teil-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; elif [[ " $* " == *" --read-data"* ]]; then art=daten; fi
   if [ -n "$art" ] && [ ! -e "$(schaden_marke)" ]; then
-    PRUEF_OFFEN="$STATUS_DIR/pruefung-offen-$(archiv_kurz).$art.$LAUF"; PRUEF_TEXT=unbekannt
+    PRUEF_OFFEN="$(archiv_ort)/pruefung-offen.$art.$LAUF"; PRUEF_TEXT=unbekannt
     while [ -e "$PRUEF_OFFEN" ]; do PRUEF_OFFEN+=x; done      # nie die einer früheren Prüfung nehmen, sie würde mit dieser aufgehoben
     if ! ablegen "$PRUEF_OFFEN" "$(date '+%F %H:%M')"; then rm -f "$PRUEF_OFFEN"; PRUEF_OFFEN=""; art=""; fi
   fi
@@ -425,14 +451,14 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
 
 archiv_pruefen_jetzt() {
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
-  local rc marke kurz z art="$1"; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"; shift
+  local rc marke ort z art="$1"; marke="$(schaden_marke)"; ort="$(archiv_ort)"; shift
   # Wer liest, lässt sich nicht beenden. So fehlt auch beim Herunterfahren nichts von dem, was restic noch gesagt hat
   { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | { trap '' INT TERM; while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; }; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
   if [ "$rc" = 0 ]; then
-    rm -f "$STATUS_DIR/pruefung-offen-$kurz.struktur."* ${PRUEF_OFFEN:+"$PRUEF_OFFEN"}
-    if [[ "$art" == teil-* ]]; then rm -f "$STATUS_DIR/pruefung-offen-$kurz.$art."*; z="${art#teil-}"; stichprobe_weiter "${z%-*}" "${z#*-}"; fi
+    rm -f "$ort/pruefung-offen.struktur."* ${PRUEF_OFFEN:+"$PRUEF_OFFEN"}
+    if [[ "$art" == teil-* ]]; then rm -f "$ort/pruefung-offen.$art."*; z="${art#teil-}"; stichprobe_weiter "${z%-*}" "${z#*-}"; fi
     # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
-    if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke" "$STATUS_DIR/pruefung-offen-$kurz."*; fi
+    if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke" "$ort/pruefung-offen."*; fi
     return 0
   fi
   PRUEF_GRUND="$(printf '%s\n' "$PRUEF_TEXT" | sed -nE '/already locked by|^Fatal/p' | sed -n 1p | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
@@ -442,7 +468,7 @@ archiv_pruefen_jetzt() {
     if [[ "$RESTIC_REPOSITORY" != /* ]] && ! [[ "${PRUEF_TEXT,,}" =~ does\ not\ match|invalid\ data|ciphertext\ verification|does\ not\ exist|not\ found|missing ]]; then return 2; fi
     if [ -n "$PRUEF_OFFEN" ]; then      # sonst ist der Schaden schon vermerkt
       # Umbenennen braucht keinen freien Platz. Ginge nicht einmal das, bliebe die Sperre von oben liegen
-      if ! { mv "$PRUEF_OFFEN" "$marke" && sync "$STATUS_DIR"; } 2>/dev/null; then MERKEN_KAPUTT=1; fi
+      if ! { mv "$PRUEF_OFFEN" "$marke" && sync "$ort"; } 2>/dev/null; then MERKEN_KAPUTT=1; fi
       PRUEF_OFFEN=""
       # Sicherungsläufe melden den Schaden selbst als Fehler. Bericht und Prüfung von Hand tun das nicht, deshalb hier, je Schaden einmal
       if [ -z "$FERN" ]; then schaden_melden; fi
@@ -453,7 +479,7 @@ archiv_pruefen_jetzt() {
 }
 
 archiv_bereit() {   # legt das Archiv beim ersten Mal an
-  local neu=""
+  local neu="" rc
   [ -r "$PASSWORTDATEI" ] || abbruch "$(txt 'Passwortdatei fehlt, bitte install.sh ausführen.')"
   if [ ! -f "$RESTIC_REPOSITORY/config" ]; then
     if [ -d "$RESTIC_REPOSITORY" ] && [ -n "$(ls -A "$RESTIC_REPOSITORY")" ]; then
@@ -463,7 +489,9 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
     restic init || abbruch "$(txt 'Archiv konnte nicht angelegt werden.')"
     neu=neu
   fi
-  archiv_erkennen "$neu" || { cat "$TMP/fehler" >&2; abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"; }
+  archiv_erkennen "$neu"; rc=$?
+  if [ "$rc" = 2 ]; then platz_fehlt; fi
+  [ "$rc" = 0 ] || { cat "$TMP/fehler" >&2; abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"; }
   sperren_weg
   bestaetigen
 }
@@ -498,7 +526,7 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   set -- --force "$@"
   done
   if [ -z "${TAG:-}" ] && [ -n "$NEU_STAND" ]; then      # Was seit dem Vergleichsstand dazukam, gehört zum offenen Vergleich
-    offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name"
+    offen="$(archiv_ort)/vergleich-offen-$name"
     if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
   fi
   listen_vermerken "$name"
@@ -563,7 +591,7 @@ sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:
 # Jeder neue Stand ist zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
 # dazwischen aus, hält ihn so auch ein neuer Rechner nicht für vollständig. Ältere Stände ohne das Tag gelten wie bisher.
 bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzten Mal nicht mehr ging
-  local id offen rest; offen="$STATUS_DIR/$(archiv_kurz)-unbestaetigt"
+  local id offen rest; offen="$(archiv_ort)/unbestaetigt"
   if [ -n "${1:-}" ]; then
     # Ohne Kennung nicht raten: Der Stand bleibt unbestätigt, der nächste vollständige löst ihn ab
     if [ -z "$NEU_STAND" ]; then
@@ -618,7 +646,7 @@ alarm_ausloesen() {
 # wenn das vollständig gelesene Archiv keinen anderen Stand dieser Quelle enthält. Restwell selbst löscht bis dahin nichts.
 vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
   local name="$1" merk="$2" alt neu grenze="${3:-}" aus rc offen da
-  offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
+  offen="$(archiv_ort)/vergleich-offen-$1"
   if [ -e "$offen" ]; then merk="$(cat "$offen")"; elif [ -z "$merk" ]; then return 0; fi
   if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
   phase "$(txt 'Vergleiche mit der vorigen Sicherung: %s' "$name")"
@@ -672,7 +700,7 @@ print(alt["id"] if alt else "", neu["id"], sep="\n")' "$1" "$2" "$NEU_STAND" "$(
 }
 
 vergleich_merken() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, damit auch ein Ausfall danach den Vergleich nicht verschluckt
-  local offen; offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
+  local offen; offen="$(archiv_ort)/vergleich-offen-$1"
   # Ein älterer, noch offener Vergleich geht vor. Rückgabe 1: nicht vorgemerkt, dann darf es keinen neuen Stand geben, sonst wüsste später niemand vom Vergleich
   if [ -n "$2" ] && [ ! -e "$offen" ]; then ablegen "$offen" "$2"; fi
 }
@@ -680,7 +708,7 @@ vergleich_merken() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, d
 vergleiche_nachholen() {   # für Quellen, die diesmal nicht an der Reihe waren oder gar nicht mehr gesichert werden
   local f NEU_STAND="" NACHHOLEN=1
   if in_der_cloud || [ -n "$UNVERGLICHEN" ] || [ -e "$ALARM" ]; then return 0; fi
-  for f in "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*; do
+  for f in "$(archiv_ort)/vergleich-offen-"*; do
     if [ -e "$f" ]; then vergleichen "${f##*-}" ""; fi
   done
 }
@@ -847,7 +875,7 @@ normal() {   # Quelle mit Ausschlussliste und ohne Container
   if [ ${#FEHLER[@]} -eq 0 ]; then rm -f "$STATUS_DIR/zwischen-$ZIELNAME-$name"; ZWISCHEN_FERTIG+=("$name"); fi
   FEHLER=("${bisher[@]}" "${FEHLER[@]}")
   if [ ${#FEHLER[@]} -gt "$fehler" ]; then return; fi
-  if [ -e "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$name" ]; then vergleichen "$name" "$vorher"; fi
+  if [ -e "$(archiv_ort)/vergleich-offen-$name" ]; then vergleichen "$name" "$vorher"; fi
 }
 
 netz_mounts() {   # netz_mounts LISTE: eingehängte Netz- und Cloudordner (z. B. Google Drive über rclone), die
@@ -1203,7 +1231,7 @@ for s in alle:
             ziel[k] = max(ziel.get(k, ""), s["time"])
 json.dump({"quellen": voll, "ausstehend": [k for k, n in nurhier.items() if n], "unvollstaendig": {k: t for k, t in halb.items() if t > voll.get(k, "")}}, sys.stdout)' \
     "$(if [ -e "$STATUS_DIR/unvollstaendig-cloud" ]; then echo "$STATUS_DIR/unvollstaendig-cloud"; fi)" \
-    "$(if [ -e "$STATUS_DIR/cloud-unbestaetigt" ]; then echo "$STATUS_DIR/cloud-unbestaetigt"; fi)"    # das eine von Testversion 16
+    "$(z="$(gemerkt cloud unbestaetigt)"; if [ -e "$z" ]; then echo "$z"; fi)"    # das eine von Testversion 16
 }
 
 alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
@@ -1277,12 +1305,12 @@ bericht_text() {
       if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
       ALTER+="$(txt ', unvollständig:%s' "$(tr -s ' ' <<< "$z")")"
     fi
-    if [ -s "$STATUS_DIR/extern-$name-unbestaetigt" ]; then
+    if [ -s "$(gemerkt "extern-$name" unbestaetigt)" ]; then
       if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
       ALTER+="$(txt ', noch nicht als vollständig bestätigt. Das holt die nächste Sicherung nach')"
     fi
-    if [ -e "$STATUS_DIR/beschaedigt-extern-$name" ]; then
-      ZEICHEN="❌"; ALTER+="$(txt ', ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen' "$(cat "$STATUS_DIR/beschaedigt-extern-$name")")"
+    if [ -e "$(gemerkt "extern-$name" beschaedigt)" ]; then
+      ZEICHEN="❌"; ALTER+="$(txt ', ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen' "$(cat "$(gemerkt "extern-$name" beschaedigt)")")"
     fi
     echo "$ZEICHEN $name: $ALTER"
   done
@@ -1462,7 +1490,7 @@ cloud_unterbrochen() {   # Netz weg o. Ä.: der Takt versucht es weiter, gemelde
 cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie bei Platten, Grenze der großzügigsten Quelle
   local e grenze=0
   # Was gerade erst als harmlos bestätigt wurde, soll hier nicht noch einmal Alarm geben
-  if [ "$STATUS_DIR/entwarnt" -nt "$STATUS_DIR/zuletzt-cloud" ]; then log "$(txt 'Nach der Entwarnung entfällt der Vergleich dieses Mal.')"; rm -f "$STATUS_DIR/vergleich-offen-cloud-cloud"; return 0; fi
+  if [ "$STATUS_DIR/entwarnt" -nt "$STATUS_DIR/zuletzt-cloud" ]; then log "$(txt 'Nach der Entwarnung entfällt der Vergleich dieses Mal.')"; rm -f "$(archiv_ort)/vergleich-offen-cloud"; return 0; fi
   for e in "${QUELLEN[@]}"; do
     quelle_lesen "${e%%|*}"
     if [ "${Q_GRENZE:-0}" -gt "$grenze" ]; then grenze="$Q_GRENZE"; fi
@@ -1544,13 +1572,17 @@ lauf_cloud() {
   touch "$ANZEIGE/cloud-unfertig"
   cloud_gewechselt
   phase "$(txt 'Verbinde mit dem Cloudspeicher')"
-  if ! archiv_erkennen; then
+  archiv_erkennen; platz=$?
+  if [ "$platz" = 2 ]; then platz_fehlt; fi
+  if [ "$platz" != 0 ]; then
     # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
     if [ -e "$STATUS_DIR/cloud-angelegt" ]; then
       cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
     fi
     restic init || abbruch "$(txt 'Cloudarchiv konnte nicht angelegt werden.')"
-    archiv_erkennen neu || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
+    archiv_erkennen neu; platz=$?
+    if [ "$platz" = 2 ]; then platz_fehlt; fi
+    [ "$platz" = 0 ] || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
   fi
   sperren_weg
   ablegen "$STATUS_DIR/cloud-angelegt" "$(cloud_kennung)" || true
@@ -1635,10 +1667,10 @@ status() {   # status [cloud]. Rückgabe 1: Etwas ließ sich nicht zwischenspeic
     name="${e%%|*}"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
       "$(zuletzt "extern-$name")" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" \
-      "$(teilweise "extern-$name")" "$(cat "$STATUS_DIR/beschaedigt-extern-$name" 2>/dev/null)" \
-      "$([ ! -s "$STATUS_DIR/extern-$name-unbestaetigt" ] || echo ja)" >> "$TMP/externe" || return 1
+      "$(teilweise "extern-$name")" "$(cat "$(gemerkt "extern-$name" beschaedigt)" 2>/dev/null)" \
+      "$([ ! -s "$(gemerkt "extern-$name" unbestaetigt)" ] || echo ja)" >> "$TMP/externe" || return 1
   done
-  marke="$STATUS_DIR/beschaedigt-$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)"
+  marke="$(gemerkt "$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)" beschaedigt)"
   : > "$TMP/beschaedigt" || return 1
   if [ -e "$marke" ]; then cat "$marke" > "$TMP/beschaedigt" || return 1; fi
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
@@ -1672,7 +1704,7 @@ entwarnung() {
   mv "$ALARM" "$STATUS_DIR/alarm-erledigt-$(date +%Y%m%d-%H%M%S)"
   koeder_erfassen
   touch "$STATUS_DIR/entwarnt"
-  rm -f "$STATUS_DIR"/vergleich-offen-* "$STATUS_DIR"/sperren-*/vergleich-offen-*      # Was bis hierher geschah, ist damit als harmlos bestätigt
+  rm -f "$STATUS_DIR"/vergleich-offen-* "$STATUS_DIR"/archive/*/vergleich-offen-*      # Was bis hierher geschah, ist damit als harmlos bestätigt
   sag 'Alarm aufgehoben.'
 }
 

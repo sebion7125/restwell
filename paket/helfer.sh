@@ -21,6 +21,12 @@ LIB=/usr/local/lib/sicherung
 RUN=/run/sicherung
 EXT="$RUN/extern"
 ANZEIGE=/var/lib/sicherung/anzeige
+# Schaltet gerade ein Update um, erst danach weiter, und zwar mit der Fassung, die dann gilt
+if { exec 6< /run/restwell-umschalten; } 2>/dev/null; then
+  flock -s -w 60 6 || true; exec 6<&-
+  if [ -z "${RESTWELL_GEWARTET:-}" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/helfer.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/helfer.sh" "$@"; fi
+fi
+unset RESTWELL_GEWARTET
 # shellcheck source=texte.sh
 source "$LIB/texte.sh"
 fehler() { echo "$*" >&2; exit 1; }

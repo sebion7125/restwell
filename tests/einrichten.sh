@@ -19,13 +19,13 @@ for b in cp mv sync sed chmod awk python3; do stub "$b" "$zaehlen"$'\n'"exec $(t
 stub install "$zaehlen"$'\na=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; exec '"$(type -P install)"' "${a[@]}"'
 stub id 'case "$1" in -u) echo 0 ;; *) echo 1000 ;; esac'
 stub getent 'case "$2" in sicherung*) echo "$2:x:990:990::/:/x" ;; *) echo "$2:x:1000:1000::'"$W"'/heim:/bin/bash" ;; esac'
-stub systemctl 'case "$1" in is-enabled) exit 1 ;; esac'
+stub systemctl 'case "$1" in is-enabled) exit 1 ;; list-units) cat "'"$T"'/laeuft" 2>/dev/null; true ;; daemon-reload) ! { [ -e "'"$T"'/reload-kaputt" ] && [ -e "'"$W"'/usr/local/lib/sicherung/unfertig" ]; } ;; esac'
 for b in chown useradd visudo semodule sleep; do stub "$b" ":"; done; stub selinuxenabled 'exit 1'
 }
 attrappen; mkdir "$T/schnell"; cp "$T"/bin/* "$T/schnell/"; rm "$T"/schnell/{cp,mv,sync,sed,chmod,awk,python3}; "$(type -P sed)" -i '/voll\|echo "$n"\|fi; fi\|ART/d' "$T/schnell/install"
 welt() {   # welt ORDNER: das Paket, mit Pfaden in die kleine Welt
   cp -r paket "$1"; rm -rf "$1/__pycache__"
-  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#; s#/run/restwell#$T/restwell#" "$1"/*.sh
+  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#; s#/run/restwell#$T/restwell#g" "$1"/*.sh
 }
 welt "$T/neu-p"; welt "$T/alt-p"
 for f in "$T"/alt-p/*.{sh,py}; do echo "# vorige Fassung" >> "$f"; done; sed -i 's/^Description=Restwell: /&vorher /' "$T/alt-p/dienste.sh"; echo "Fassung 18, Stand 1.1.2026" > "$T/alt-p/fassung"
@@ -50,7 +50,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
   local n ende a b r datei wann summe halb nur_alt nur_neu i was="$1${2:+, $2}" gesperrt gleich; ART="${2:-voll}"
   frisch; bild > "$T/bild-alt"; rm -f "$T/folge"; einrichten neu-p 99999 || { fehler "$was: läuft ohne Störung nicht"; tail -5 "$T/aus"; return; }
   ende="$(cat "$T/zahl")"; bild > "$T/bild-neu"; i=0
-  if grep -q '\.neu\|\.alt\|/unfertig\|/dienste-offen' "$T/bild-neu"; then fehler "$was: ohne Störung bleibt etwas liegen: $(grep -m3 '\.neu\|\.alt\|fertig\|offen' "$T/bild-neu")"; fi
+  if grep -q '\.neu\|\.alt\|\.bisher\|/unfertig\|/dienste-offen' "$T/bild-neu"; then fehler "$was: ohne Störung bleibt etwas liegen: $(grep -m3 '\.neu\|\.alt\|fertig\|offen' "$T/bild-neu")"; fi
   declare -A A=() N=() GESEHEN=(); while read -r summe datei; do A[$datei]="$summe"; done < "$T/bild-alt"; while read -r summe datei; do N[$datei]="$summe"; done < "$T/bild-neu"
   local -a folge; mapfile -t -O 1 folge < "$T/folge"; a=0
   for ((n = 1; n <= ende; n++)); do
@@ -63,7 +63,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
     while read -r summe datei; do
       # Was noch danebenliegt, zählt nicht: nach einem Stromausfall immer, sonst nur solange die Liste „unfertig“ da ist
       if [[ "$datei" == */sicherung/@(unfertig|dienste-offen) ]]; then continue; fi
-      if [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == */.restwell.* ]] && { [ "$ART" = aus ] || [ -n "$gesperrt" ]; }; then continue; fi
+      if [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == *.bisher-*/* || "$datei" == */.restwell.* ]] && { [ "$ART" = aus ] || [ -n "$gesperrt" ]; }; then continue; fi
       da[$datei]=1
       if [ "$summe" != "${A[$datei]:-}" ] && [ "$summe" != "${N[$datei]:-}" ] && [ "$summe" != "${ZWISCHEN[$datei]:-}" ]; then halb+=" $datei"; fi
       if [[ "$datei" == ./usr/local/* || "$datei" == ./etc/systemd/* || "|$datei" == "${MIT:-nichts}" ]] && [[ "$datei" != */datensicherung-abschliessen.service ]] && [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then
@@ -82,7 +82,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
     gleich=""; if cmp -s "$T/bild" "$T/bild-davor"; then gleich=1; fi      # Der Neustart hatte nichts zu tun
     if grep -q '/sicherung/unfertig$\|/sicherung/dienste-offen$' "$T/bild"; then fehler "$was ab $n: nach dem Neustart immer noch unfertig"; fi
     while read -r summe datei; do
-      if [[ "$datei" != ./usr/local/* && "$datei" != ./etc/systemd/* && "|$datei" != "${MIT:-nichts}" ]] || [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == */.restwell.* || "$datei" == */datensicherung-abschliessen.service ]]; then continue; fi
+      if [[ "$datei" != ./usr/local/* && "$datei" != ./etc/systemd/* && "|$datei" != "${MIT:-nichts}" ]] || [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == *.bisher-*/* || "$datei" == */.restwell.* || "$datei" == */datensicherung-abschliessen.service ]]; then continue; fi
       if [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
     done < "$T/bild"
     if [ -n "$nur_alt" ] && [ -n "$nur_neu" ]; then fehler "$was ab $n: nach dem Neustart gemischt ($nur_alt, $nur_neu)"; fi
@@ -96,6 +96,41 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
   done
   echo "ok $was: $i Stellen, ${#GESEHEN[@]} verschiedene Zustände"
 }
+if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch geschieht
+  soll() { if [ "$2" = "$3" ]; then echo "ok $1"; else fehler "$1: \"$2\" statt \"$3\""; fi; }
+  warte() { local _; for _ in {1..400}; do if eval "$1"; then return 0; fi; "$(type -P sleep)" .05; done; return 1; }
+  L="$W/usr/local/lib/sicherung"; FRAGE=ja; PASSWORT="ein-langes-Passwort"; : > "$T/sagt"
+  # Der echte Anfang von dienst.sh. Danach wartet er und sagt, aus welcher Fassung er selbst und seine Hilfsprogramme sind
+  for p in alt neu; do
+    { "$(type -P sed)" '/^exec 12<&-$/q' "$T/$p-p/dienst.sh"; echo ": > \"$T/lauf-\$1\"; for _ in {1..600}; do [ ! -e \"$T/los-\$1\" ] || break; $(type -P sleep) .05; done"; echo "echo \"\$1 $p \$(python3 -I \"\$LIB/marke.py\") \$(< \"\$LIB/fassung-probe\")\" >> \"$T/sagt\""; } > "$T/d"; cat "$T/d" > "$T/$p-p/dienst.sh"
+    printf 'import os, sys\nsys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))\nimport marke2\nprint(marke2.x)\n' > "$T/$p-p/marke.py"; echo "x = '$p'" > "$T/$p-p/marke2.py"; echo "$p" > "$T/$p-p/fassung-probe"
+    "$(type -P sed)" -i 's#^install -m 644 gesperrt/LIESMICH.txt "$NEU/gesperrt/"#install -m 644 marke.py marke2.py fassung-probe "$NEU/"\n&#' "$T/$p-p/einrichten.sh"
+  done
+  dienst() { ( export ATTRAPPEN="$T/schnell"; unset RESTWELL_GEWARTET; exec "$L/dienst.sh" "$1" ) & }
+  frisch; einrichten alt-p 0 || { fehler "vorige Fassung lässt sich nicht einrichten"; tail -5 "$T/aus"; }
+  # Ein Auftrag läuft, dazu ein Upload. Das Update wartet auf den einen, nicht auf den anderen
+  dienst upload; warte '[ -e "$T/lauf-upload" ]'; printf 'sicherung-cloud.service x\nsicherung-taeglich.service x\n' > "$T/laeuft"
+  einrichten neu-p 0 & p=$!; warte 'grep -q "noch an etwas anderem" "$T/aus"' || fehler "sagt nicht, dass es wartet"
+  soll "ein Auftrag läuft: noch die bisherige Fassung" "$(cat "$L/fassung-probe")" alt
+  aus2="$( cd "$T/neu-p" && echo | TMPDIR="$T/tmp" ART=voll ATTRAPPEN="$T/schnell" timeout 20 bash -p ./einrichten.sh "$ich" "" "" "$T/ssh" de 2>&1 )"; soll "zweites Update zugleich: abgelehnt" "$? $(grep -c 'gerade schon installiert' <<< "$aus2")" "1 1"
+  dienst dazwischen; warte '[ -e "$T/lauf-dazwischen" ]'; touch "$T/los-dazwischen"; warte 'grep -q dazwischen "$T/sagt"'; soll "ein neuer Auftrag, solange es wartet: läuft mit der bisherigen" "$(cat "$T/sagt")" "dazwischen alt alt alt"
+  echo "sicherung-cloud.service x" > "$T/laeuft"; wait "$p"; soll "danach schaltet es um, das erste Update ist fertig" "$? $(cat "$L/fassung-probe") $([ -e "$L/unfertig" ] || echo fertig)" "0 neu fertig"
+  soll "der Ordner der vorigen Fassung bleibt für den Upload" "$(find "$W/usr/local/lib" -maxdepth 1 -name 'sicherung.*' | wc -l)" 1
+  : > "$T/sagt"; touch "$T/los-upload"; warte 'grep -q upload "$T/sagt"'; soll "  der nimmt bis zum Ende die Programme seiner Fassung" "$(cat "$T/sagt")" "upload alt alt alt"
+  einrichten neu-p 0; soll "  danach räumt das nächste Update ihn weg" "$? $(find "$W/usr/local/lib" -maxdepth 1 -name 'sicherung.*' | wc -l)" "0 0"
+  # Ein Auftrag beginnt genau während des Umschaltens
+  rm -rf "$T/n"; cp -a "$L" "$T/n"; rm -rf "$W"; cp -a "$T/alt" "$W" 2> /dev/null; frisch; einrichten alt-p 0; : > "$T/sagt"; exec 8>> "$T/restwell-umschalten"; flock 8; dienst mitten 8>&-; "$(type -P sleep)" .5
+  soll "Auftrag beginnt beim Umschalten: wartet" "$([ -e "$T/lauf-mitten" ] || echo wartet)" wartet; mv "$L" "$L.weg"; mv "$T/n" "$L"; exec 8>&-; touch "$T/los-mitten"; warte 'grep -q mitten "$T/sagt"'; soll "  und nimmt dann ganz die neue Fassung" "$(cat "$T/sagt")" "mitten neu neu neu"; rm -rf "$L.weg"
+  # Die neuen Dienste ließen sich nicht einlesen: Das Update ist nicht fertig, und auch Einstellungen werden nicht ausgetauscht
+  frisch; einrichten alt-p 0; touch "$T/reload-kaputt"; einrichten neu-p 0; soll "Dienste nicht eingelesen: meldet es, bleibt unfertig" "$? $([ -e "$L/unfertig" ] && echo unfertig)" "1 unfertig"
+  ATTRAPPEN="$T/schnell" "$L/abschliessen.sh" start; soll "  nächster Neustart scheitert auch: bleibt unfertig" "$? $([ -e "$L/unfertig" ] && echo unfertig)" "1 unfertig"
+  austausch() { python3 -B -Ic 'import sys; sys.path.insert(0, sys.argv[1]); import zurueckdrehen as z
+z.uebernahme = lambda: print("beginnt"); z.dateien.lesen = lambda *_: None
+z.start()' "$L" 2>&1 | grep -o "beginnt\|wartet"; }
+  soll "  vorgemerkter Austausch von Einstellungen wartet" "$(RESTWELL_SPRACHE=de austausch)" wartet
+  rm "$T/reload-kaputt"; ATTRAPPEN="$T/schnell" "$L/abschliessen.sh" start; soll "  wieder in Ordnung: fertig, und der Austausch beginnt" "$? $([ -e "$L/unfertig" ] || echo fertig) $(austausch)" "0 fertig beginnt"
+  wait; [ "$rc" != 0 ] || echo bestanden; exit "$rc"
+fi
 declare -A ZWISCHEN=()      # übernommen, aber noch nicht ergänzt: auch das ist vollständig
 FRAGE=ja; PASSWORT="ein-langes-Passwort-mit-Ende"; pruefen "neu installiert"
 # Umstieg von einer Fassung, bei der noch alles im Home lag

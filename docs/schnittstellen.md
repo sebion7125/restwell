@@ -114,6 +114,22 @@ kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/syste
 `einrichtung-offen` in `~/.local/state/sicherung` liegt da, bis auch der Teil von `install.sh` ohne root fertig ist. Liegt eine der drei Dateien da, meldet `update.py suchen` `"unfertig": true`.
 `/usr/local/sbin/sicherung-helfer`, `sicherung-verwalten` und `/usr/local/bin/sicherung.sh` rufen nur die Programme im Ordner auf.
 
+Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine zweite wird abgelehnt. `/run/restwell-umschalten` hält `einrichten.sh` nur beim Umschalten, und
+`abschliessen.sh` beim Reparieren. `dienst.sh`, `helfer.sh` und `verwalten.sh` warten beim Start darauf und nehmen dann die Fassung, die gilt. Umgeschaltet wird erst, wenn kein Auftrag läuft.
+Ausgenommen ist nur der Upload: `dienst.sh` hält seinen Programmordner offen und ruft alles über `/proc/self/fd/13` auf. Der Ordner heißt nach dem Tausch `sicherung.bisher-NUMMER` und
+verschwindet beim nächsten Update oder Neustart, wenn ihn niemand mehr benutzt.
+
 ## Welches Archiv gemeint ist
-`archiv-NAME` im Zustandsordner nennt die Kennung des restic-Archivs, zu dem die Sperren gegen das Löschen gehören (`beschaedigt-`, `pruefung-offen-`, `unbestaetigt`, `vergleich-offen-`).
-Liegt dort ein anderes Archiv, wandern sie nach `sperren-NAME.KENNUNG` und kommen zurück, sobald das frühere wieder da ist (`archiv_erkennen` in `dienst.sh`).
+Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG/`. Die Kennung vergibt restic bei der Anlage. So gilt es unabhängig von Adresse, Platte und Name.
+
+| Datei | Bedeutung |
+|---|---|
+| `beschaedigt` | festgestellter Schaden, es wird nichts gelöscht |
+| `pruefung-offen.WAS.LAUF` | Prüfung läuft noch oder brach ab |
+| `unbestaetigt` | Stände, deren Vermerk „vollständig“ noch aussteht |
+| `vergleich-offen-QUELLE` | Vergleich für den Trojaner-Alarm steht aus |
+| `stichprobe`, `pruefung-sperre` | Reihenfolge der Stichproben, Sperre gegen zwei Prüfungen zugleich |
+| `von-anfang` | das Archiv war beim ersten Öffnen leer, alte Merkdateien ohne Kennung gehören also nicht dazu |
+
+`archiv_erkennen` in `dienst.sh` stellt die Kennung fest. Bis dahin wird weder geprüft noch gelöscht. Merkdateien bis Testversion 36 (`beschaedigt-NAME` usw.) ziehen dabei einzeln um.
+`archiv-NAME` nennt die Kennung nur für die Anzeige.

@@ -26,6 +26,16 @@ nebenher() {   # nebenher MUSTER ORDNER VORGANG: füllt ORDNER, sobald es MUSTER
 }
 traf() { wait; soll "  der Platz ging wirklich währenddessen aus" "$(cat /root/nebenher)" währenddessen; }
 sammlung() { find "$M/fertig" -type f -exec sha256sum {} + | sort | sha256sum; }
+lesbar() { local f n=0 k=0; for f in "$M"/fertig/*.tar; do n=$((n + 1)); tar tf "$f" > /dev/null 2>&1 || k=$((k + 1)); done; if [ "$n" = 0 ]; then echo "keine Pakete da"; else echo "kaputt $k von $n"; fi; }
+inhalt() {   # Namen aller Dateien der Sammlung, dazu jede Datei in den Paketen mit Rechten und Prüfsumme. Ohne Zeiten, die sind bei jedem Einsammeln andere
+  ( cd "$M/fertig" && ls -1 ); python3 -I - "$M/fertig" <<'PY'
+import glob, hashlib, os, sys, tarfile
+for p in sorted(glob.glob(sys.argv[1] + "/*.tar")):
+    with tarfile.open(p) as t:
+        for m in sorted(t.getmembers(), key=lambda m: m.name):
+            print(os.path.basename(p), m.name, oct(m.mode), m.uid, m.gid, m.linkname, hashlib.sha256(t.extractfile(m).read()).hexdigest() if m.isfile() else "")
+PY
+}
 trap 'frei "$M"; frei "$A"; frei /var/tmp; umount "$M" "$A" "$H" 2>/dev/null; chattr -i /etc/systemd/system/sicherung-taeglich.service; [ ! -e /root/sammeln.echt ] || cp -p /root/sammeln.echt /usr/local/lib/sicherung/sammeln.sh' EXIT
 ruhig; systemctl stop 'sicherung-*.timer'
 
@@ -49,8 +59,11 @@ klein "$M" 1500M; soll "mit Platz gelingt es" "$(starten system)" success
 for stelle in vor nach; do
   echo "$stelle" > /etc/neu-zum-testen; vorher="$(sammlung)"; rm -f "$M/halt"; halt_bei "$stelle"; nebenher "$M/halt" "$M" sicherung-system; r="$(starten system)"; traf; cp -p /root/sammeln.echt "$P/sammeln.sh"
   jetzt="$(tar xOf "$M/fertig/dateien.tar" --wildcards '*etc/neu-zum-testen' 2>&1)"
-  soll "$stelle dem Austausch voll: alles ist da, lesbar und ganz alt oder ganz neu" "$([ "$(sammlung)" = "$vorher" ] && echo ganz || { [ "$jetzt" = "$stelle" ] && echo ganz; }) $(for f in "$M"/fertig/*.tar; do tar tf "$f" > /dev/null || echo "kaputt $f"; done)" "ganz "
+  da="$(inhalt)"; soll "$stelle dem Austausch voll: jedes Paket der Sammlung ist lesbar" "$(lesbar)" "kaputt 0 von"
+  # Vergleich mit dem, was erwartet wird: das Alte unverändert, oder derselbe Inhalt wie bei einer Sammlung mit genug Platz
+  if [ "$(sammlung)" = "$vorher" ]; then echo "ok        ganz die alte"; erwartet=""; else soll "  nicht die alte, also mit der neuen Datei" "$jetzt" "$stelle"; erwartet=neu; fi
   frei "$M"; rm -f "$M/halt"; soll "  wieder Platz: gelingt, keine Reste" "$(starten system) $(tar xOf "$M/fertig/dateien.tar" --wildcards '*etc/neu-zum-testen') $(find "$M" -maxdepth 1 \( -name 'lauf.*' -o -name neu -o -name alt \) | wc -l)" "success $stelle 0"
+  if [ -n "$erwartet" ]; then soll "  die neue war schon vollständig, sie enthielt dasselbe" "$([ "$da" = "$(inhalt)" ] && echo gleich || diff <(echo "$da") <(inhalt) | head -n 5)" gleich; fi
 done; umount "$M"
 echo "--- Einsammeln: keine neue Datei mehr möglich"
 klein "$M" 1500M -N 200; vorher="$(sammlung)"; echo nochmal > /etc/neu-zum-testen; mkdir "$M/.fueller"; n=0; while touch "$M/.fueller/$n" 2>/dev/null; do n=$((n + 1)); done

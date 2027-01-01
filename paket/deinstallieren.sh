@@ -97,7 +97,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
   sag 'Entferne Programme ...'
   rm -f /usr/local/share/applications/sicherung.desktop /usr/local/bin/sicherung-oberflaeche /usr/local/bin/sicherung.sh \
     /usr/local/sbin/sicherung-verwalten /usr/local/sbin/sicherung-helfer || rest /usr/local
-  rm -rf --one-file-system /usr/local/lib/sicherung.neu /usr/local/lib/sicherung.alt
+  rm -rf --one-file-system /usr/local/lib/sicherung.neu /usr/local/lib/sicherung.alt /usr/local/lib/sicherung.bisher-*
   rm -rf --one-file-system /usr/local/lib/sicherung || rest /usr/local/lib/sicherung
   if [ -n "$archiv" ]; then sag 'Das Archiv auf der Systemplatte bleibt: %s (nur mit sudo lesbar)' "$archiv"; fi
   if [ -d /etc/sicherung/zurueck ]; then sag 'Früher beiseitegelegte WLAN-, VPN- und Druckereinstellungen bleiben in %s.' /etc/sicherung/zurueck; fi

@@ -1353,7 +1353,7 @@ def dienst_fragen():
     """Die echten Funktionen aus dienst.sh, zu genau dem Zustand, der gerade in der Ablage liegt"""
     ort_ = os.path.dirname(z.__file__)
     p = subprocess.run(["bash", "-c", '''source <(sed -n '/^zurueck_offen() /,/^}/p;/^loeschen_erlaubt() /,/^}/p;/^hinweis() /,/^}/p' "$1/dienst.sh")
-        log() { :; }; txt() { printf "$@"; }; schaden_marke() { echo /fehlt; }; archiv_kurz() { echo x; }; unverglichen() { return 1; }; cloud_luecken() { :; }
+        log() { :; }; txt() { printf "$@"; }; schaden_marke() { echo /fehlt; }; archiv_kurz() { echo x; }; archiv_ort() { echo /; }; unverglichen() { return 1; }; cloud_luecken() { :; }
         ALARM=/fehlt STATUS_DIR=/fehlt HINWEISE=() ZURUECK_ABLAGE="$2" ZURUECK_FRUEHER="$3" UNVERGLICHEN="" UNMARKIERT="" MERKEN_KAPUTT=""
         if loeschen_erlaubt; then echo -n "erlaubt "; else echo -n "gesperrt "; fi; if zurueck_offen; then echo offen; else echo gut; fi''', "x", ort_, z.ABLAGE, z.FRUEHER + "/zurueck-stand.json"], capture_output=True, text=True, check=False)
     return p.stdout.strip() or p.stderr

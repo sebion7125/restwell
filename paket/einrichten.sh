@@ -17,17 +17,22 @@ HEIM="$(getent passwd "$WER" | cut -d: -f6)"; GRUPPE="$(id -gn "$WER")"
 KONF=/etc/sicherung; LIB=/usr/local/lib/sicherung; VAR=/var/lib/sicherung; ALT="$HEIM/.config/sicherung"
 STAND="$HEIM/.local/state/sicherung"
 read -r NEUES_PASSWORT || true
+# Immer nur eine Installation. Die Sperre gilt bis zum Ende dieses Skripts
+exec 7>> /run/restwell-einrichten
+flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert.'; exit 1; }
 
 # --- Wenn der Platz ausgeht oder der Strom -----------------------------------------------------------
 # Zuerst wird alles vollständig danebengelegt: der ganze Programmordner als $NEU, alles andere als DATEI.neu. Dann tauscht umschalten() den Ordner in einem Schritt. Vorher gilt
 # überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
 NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
 umgeschaltet() { [ -e "$LIB/unfertig" ]; }
+# Der Programmordner der vorigen Fassung. Arbeitet noch ein Upload damit, bleibt er bis zum nächsten Neustart oder Update (dienst.sh hält ihn so lange gesperrt)
+bisherige_weg() { local o; for o in "$LIB".bisher-*; do if [ -d "$o" ] && flock -n "$o" true; then rm -rf --one-file-system "${o:?}"; fi; done; }
 ende() {
   local rc=$? z
   if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi
   if ! umgeschaltet; then for z in "${BEREIT[@]}"; do rm -f "$z.neu"; done; fi
-  rm -rf --one-file-system "${NEU:?}"
+  rm -rf --one-file-system "${LIB:?}.neu"; bisherige_weg
   rm -f "${KONF:?}/sprache.neu"
   rm -rf "${ARBEIT:?}"
   if [ "$rc" != 0 ]; then platz_da 50 /usr/local /etc /var/lib "${TMPDIR:-/tmp}" || true; fi
@@ -282,12 +287,31 @@ mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
 # Dieser Dienst hilft nach einem Stromausfall, deshalb muss es ihn schon vorher geben. Ohne etwas Unfertiges tut er nichts
 f=/etc/systemd/system/datensicherung-abschliessen.service
 mv -fT "$f.neu" "$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
+# Solange noch ein Auftrag läuft, wird nicht umgeschaltet, sonst bekäme er mittendrin Programme einer anderen Fassung. Nur ein Upload darf weiterlaufen, er kann Tage dauern
+beschaeftigt() {
+  systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | awk '$1 != "sicherung-cloud.service" && $1 !~ /aufgewacht/ {print $1}'
+  pgrep -f '^/bin/bash -p (/usr/local/lib/sicherung/(verwalten|helfer)\.sh|/usr/local/sbin/sicherung-(verwalten|helfer))' || true
+}
+allein() {   # Rückgabe 0: Niemand arbeitet mit Restwell, und bis zum Freigeben (flock -u 8) beginnt auch niemand. Wer startet, wartet so lange
+  local gesagt="" bis=$((SECONDS + 600))
+  exec 8>> /run/restwell-umschalten; chmod 644 /run/restwell-umschalten
+  while true; do
+    flock -w 60 8 || return 1
+    if [ -z "$(beschaeftigt)" ]; then return 0; fi
+    flock -u 8      # Was gerade erst beginnen will, käme sonst nie zum Ende
+    [ "$SECONDS" -lt "$bis" ] || return 1
+    if [ -z "$gesagt" ]; then sag 'Restwell arbeitet gerade noch an etwas anderem. Das Update wartet, bis das fertig ist, höchstens 10 Minuten ...'; gesagt=1; fi
+    sleep 2
+  done
+}
 umschalten() {
-  local nr
+  local nr bisher
   printf '%s\n' "${BEREIT[@]}" > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
     && sync -f "$NEU" && sync -f /etc/systemd/system && sync -f "$KONF" && sync -f /usr/local/bin || return 1
   if [ ! -e "$LIB" ]; then mv -T "$NEU" "$LIB"; return; fi
   nr="$(stat -c %i "$NEU")"
+  # Nach dem Tausch liegt das Bisherige gleich unter dem Namen, den es behält. Ein Upload, der es noch benutzt, merkt nichts davon
+  bisher="$LIB.bisher-$(stat -c %i "$LIB")"; rm -rf --one-file-system "$bisher"; mv -T "$NEU" "$bisher" || return 1; NEU="$bisher"
   python3 -Ic 'import sys
 sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
 import dateien
@@ -298,6 +322,7 @@ dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU" "$
   if ! mv -T "$NEU" "$LIB"; then mv -T "$LIB.alt" "$LIB"; return 1; fi
   sync; mv -T "$LIB.alt" "$NEU" || true      # liegt jetzt wie nach einem Tausch
 }
+allein || { sag 'Es läuft noch etwas anderes von Restwell. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal.'; exit 1; }
 umschalten || { sag 'Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1; }
 # Dieser Ordner verdeckt vielleicht gerade das Archiv der internen Platte (helfer.sh). Er soll derselbe bleiben
 if [ -d "$NEU/gesperrt" ]; then
@@ -306,10 +331,10 @@ sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
 import dateien
 dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU/gesperrt" "$LIB/gesperrt" 2>/dev/null && mv -f "$NEU/gesperrt/LIESMICH.txt" "$LIB/gesperrt/" || true
 fi
-if ! "$LIB/abschliessen.sh"; then
+if ! RESTWELL_UMSCHALTEN=gehalten "$LIB/abschliessen.sh"; then
   sag 'Die neue Fassung ist da, aber noch nicht ganz eingeschaltet. Bis dahin wird nichts gesichert. Starte den Rechner neu, dann holt Restwell den Rest nach.'; exit 1
 fi
-BEREIT=()
+BEREIT=(); exec 8>&-      # Aufträge dürfen wieder beginnen
 if [ -n "$UMGESTELLT" ]; then sag 'umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)'; fi
 # Vor den Diensten: Blieb mit Testversion 31 ein Austausch von Einstellungen halb stehen, dürfen sie davon keine alten Sicherungsstände löschen
 python3 -I "$LIB/zurueckdrehen.py" uebernahme || sag 'Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal.'

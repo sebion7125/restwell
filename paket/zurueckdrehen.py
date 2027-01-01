@@ -870,6 +870,10 @@ def reparieren(womit):
 
 # --- Beim Start, vor der Anmeldung --------------------------------------------------------------------
 def start():
+    # Der Dienst davor hat das Update vielleicht nicht zu Ende gebracht. Mit Programmen aus zwei Fassungen wird nichts ausgetauscht. Es bleibt vorgemerkt
+    if os.path.exists(os.path.join(os.path.dirname(HIER), "unfertig")):
+        print(txt("Ein Update von Restwell wurde unterbrochen. Der Austausch der Einstellungen wartet, bis es fertig ist."), file=sys.stderr)
+        return
     try:
         uebernahme()      # falls sie beim Update nicht zu Ende kam
     except Exception as x:      # noqa: BLE001  Was hier auch schiefgeht, darf den Austausch darunter nicht aufhalten

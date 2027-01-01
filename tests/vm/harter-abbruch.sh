@@ -16,7 +16,7 @@ restic version
 /usr/local/sbin/sicherung-verwalten entwarnung > /dev/null 2>&1      # Alarm aus einem früheren Durchlauf: Damit löschte Restwell zu Recht nichts
 echo de > /etc/sicherung/sprache; restic -r "$A" unlock > /dev/null
 # Reste früherer Durchläufe weg: Unter 5 GB frei sichert Restwell nicht mehr auf die Systemplatte
-rm -rf /root/abbruch /root/gut "$H/Dokumente/viel.bin" /var/lib/sicherung/status/beschaedigt-*; [ ! -e /etc/sicherung/sicherung.conf.vorher ] || mv /etc/sicherung/sicherung.conf.vorher /etc/sicherung/sicherung.conf
+rm -rf /root/abbruch /root/gut "$H/Dokumente/viel.bin" /var/lib/sicherung/status/archive/*/beschaedigt; [ ! -e /etc/sicherung/sicherung.conf.vorher ] || mv /etc/sicherung/sicherung.conf.vorher /etc/sicherung/sicherung.conf
 restic -r "$A" forget --group-by host,tags --keep-last 1 --prune > /dev/null; chown -R sicherung: "$A"
 frei="$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)"; [ "$frei" -ge 6 ] || { echo "FEHLER  nur $frei GB frei, gebraucht werden 6"; exit 1; }
 head -c 150000000 /dev/urandom > "$H/Dokumente/viel.bin"; chown test: "$H/Dokumente/viel.bin"
@@ -74,7 +74,7 @@ vorher="$(n)"; ids > /root/ids; systemctl start "$D"; nachher="$(n)"; [ -s /root
 soll "Hinweis dazu" "$(journalctl -u "$D" --since "$beginn" -o cat --no-pager)" "Alte Stände werden deshalb nicht gelöscht"
 beginn="$(date '+%F %T')"; systemctl start sicherung-bericht; soll "Bericht warnt" "$(journalctl -u sicherung-bericht --since "$beginn" -o cat --no-pager)" "ARCHIV BESCHÄDIGT"
 [ "$(warnungen)" = 1 ] && grep -q '^Sicherungsbericht' /root/tg.log && echo "ok      Bericht kam an, die Warnung nicht noch einmal" || { echo "FEHLER  Telegram: $(cat /root/tg.log 2>&1)"; rc=1; }
-rm -f /var/lib/sicherung/status/beschaedigt-taeglich; systemctl start sicherung-bericht
+rm -f /var/lib/sicherung/status/archive/*/beschaedigt; systemctl start sicherung-bericht
 echo "Bericht als erster Fund: $(warnungen) Warnungen (Stichprobe von 5 GB, liest hier alles)"; [ "$(warnungen)" = 2 ] || { echo "FEHLER  Bericht hat nicht gewarnt"; rc=1; }
 kill "$tg"; rm -f "$tgk"; [ ! -e "$tgk.vorher" ] || mv "$tgk.vorher" "$tgk"
 cat /root/gut > "$f"; soll "repariert, ganz geprüft" "$("$V" abfrage pruefen intern alles < /dev/null 2>&1)" "BESTANDEN: Das ganze Archiv"

@@ -10,8 +10,11 @@ set -uo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 LIB=/usr/local/lib/sicherung
 if [ -e "$LIB/unfertig" ]; then
-  exec 9>> /run/restwell-abschliessen || exit 1
-  flock -w 60 9 || exit 1
+  # Dieselbe Sperre wie beim Umschalten in einrichten.sh. So lange beginnt auch kein Auftrag
+  if [ -z "${RESTWELL_UMSCHALTEN:-}" ]; then
+    exec 9>> /run/restwell-umschalten || exit 1
+    chmod 644 /run/restwell-umschalten; flock -w 60 9 || exit 1
+  fi
   rc=0
   if [ -e "$LIB/unfertig" ]; then      # sonst war ein anderer schneller
     while IFS= read -r z; do
@@ -19,11 +22,13 @@ if [ -e "$LIB/unfertig" ]; then
     done < "$LIB/unfertig"
     [ "$rc" = 0 ] || exit 1
     sync -f "$LIB" && sync -f /etc/systemd/system && sync -f /etc/sicherung && sync -f /usr/local/bin || exit 1      # Erst muss alles auf der Platte stehen, dann darf die Liste weg
-    systemctl daemon-reload || true      # Nach einem Neustart sind sie ohnehin gelesen
+    systemctl daemon-reload || exit 1      # Sonst liefen die neuen Programme mit den alten Diensten
     rm -f "$LIB/unfertig" || exit 1
   fi
   exec 9>&-
 fi
-if [ "${1:-}" = start ]; then rm -rf --one-file-system "$LIB.alt" "$LIB.neu"; fi      # Reste der vorigen Fassung
+if [ "${1:-}" = start ]; then      # Reste der vorigen Fassung, außer es läuft gerade ein Update
+  ( exec 7>> /run/restwell-einrichten && flock -n 7 && rm -rf --one-file-system "$LIB.alt" "$LIB.neu" "$LIB".bisher-* ) || true
+fi
 if [ "${1:-}" = start ] && [ -s "$LIB/dienste-offen" ]; then exec "$LIB/dienste.sh" "$(cat "$LIB/dienste-offen")"; fi
 exit 0

@@ -36,6 +36,8 @@ This test version checks what happens when free space runs out while Restwell is
   space is missing
 - Fixed: If the space ran out or the power failed in the middle of an update, old and new parts of Restwell could be mixed. Now Restwell first prepares everything completely and then switches
   in one step. If it is interrupted while doing so, it finishes on its own at the next startup. Until then it backs up nothing
+- Fixed: An update and other work of Restwell could get in each other's way, and two updates could run at the same time. Now there is only ever one, and it switches only when Restwell is
+  not doing anything else. Only an upload to the cloud keeps running as before. It works until the end with the programs it started with
 - Fixed: If something was left undone when installing or updating, for example the schedule for the backups, the search for updates found nothing any more. Now it offers to finish the
   installation: under “Settings” next to the update, or in the terminal with: sicherung.sh update. This also works without internet
 - Fixed: If a check finds damage in the cloud archive, Restwell does not delete any old snapshots there. If you then only changed the address of the server, it forgot this. Now Restwell

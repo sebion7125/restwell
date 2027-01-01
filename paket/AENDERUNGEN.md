@@ -34,6 +34,8 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   wo Platz fehlt
 - Behoben: Ging mitten in einem Update der Platz aus oder fiel der Strom aus, konnten alte und neue Teile von Restwell gemischt sein. Jetzt legt Restwell zuerst alles vollständig bereit und
   schaltet dann in einem Schritt um. Wird es dabei unterbrochen, bringt es das beim nächsten Hochfahren von selbst zu Ende. Solange sichert es nichts
+- Behoben: Ein Update und andere Arbeiten von Restwell konnten sich in die Quere kommen, und zwei Updates konnten zugleich laufen. Jetzt läuft immer nur eines, und es schaltet erst um,
+  wenn Restwell gerade nichts anderes tut. Nur ein Upload in die Cloud läuft weiter wie bisher. Er arbeitet bis zum Ende mit den Programmen, mit denen er begonnen hat
 - Behoben: Blieb beim Installieren oder Aktualisieren ein Rest liegen, etwa der Zeitplan für die Sicherungen, fand die Suche nach Updates nichts mehr. Jetzt bietet sie an, die Installation
   fertigzustellen: unter „Einstellungen“ beim Update, oder im Terminal mit: sicherung.sh update. Das geht auch ohne Internet
 - Behoben: Findet eine Prüfung einen Schaden im Cloud-Archiv, löscht Restwell dort keine alten Sicherungsstände. Hast du danach nur die Adresse des Servers geändert, vergaß es das. Jetzt

@@ -58,7 +58,7 @@ systemctl start --no-block sicherung-cloud; systemctl start sicherung-taeglich
 for _ in {1..120}; do [ "$(systemctl show -p ActiveState --value sicherung-cloud)" = activating ] || break; sleep 1; done
 b="$(journalctl -u sicherung-cloud -u sicherung-taeglich --since "$a" -o cat)"
 soll "Cloud fertig" "$b" "Cloudsicherung fertig"; soll "Platte fertig" "$b" "Tägliche Sicherung fertig"; ohne "keine Warnung" "$b" "⚠️"
-soll "nichts bleibt offen" "offen:$(find "$Z/status" -name 'vergleich-offen-*' -o -name '*-unbestaetigt' -o -name '.merken*')." "offen:."
+soll "nichts bleibt offen" "offen:$(find "$Z/status" -name 'vergleich-offen-*' -o -name '*unbestaetigt' -o -name '.merken*')." "offen:."
 echo "--- Auszug, ausführlich"; printf '%s\n' "$seit" | cut -c1-150
 echo "--- Nachsehen, ob die Cloud erreichbar ist"
 sed -i 's/HostName 127.0.0.1/HostName wolke.example.org\n  HostKeyAlias 127.0.0.1/' "$K/ssh/config"; S=$Z/anzeige/status-cloud.json
