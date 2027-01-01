@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 30 Dec 2026, test version 32. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 1 Jan 2027, test version 35. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,19 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 35, whether a backup is really complete and whether restoring notices it. In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44,
+openSUSE Tumbleweed and Arch:
+- All runs, 250 to 263 checks per system without errors: Debian, openSUSE and Arch with `5f946d4` in the public repository, Ubuntu and Fedora with `490bf5d`. A first attempt with
+  six VMs at once could not be used because the drive of the test machine filled up
+- New: `tests/vm/vollstaendig.sh` with a missing container, data that keeps changing during the backup, and an outdated or missing system part. Then everything was really restored
+  and the contents compared, also for a second user including extended permissions
+- What was fixed after that ran in a targeted way with `4880745` on all six systems, 79 to 81 checks each without errors: installation, other users, restore,
+  `vollstaendig.sh` and `tests/vm/docker.sh`
+- `docker.sh` uses real Docker: a program keeps writing, Docker does not respond, its data is deselected. Deleted data came back from the archive with the same checksum, and as
+  long as a program is still running, the script does not touch it
+- Only simulated: Docker cannot be stopped or does not start afterwards, single queries fail, Docker was removed or replaced by Podman (`tests/staende.sh`)
+- Not tested: a real interruption of the cloud backup with the new identifier for snapshots that belong together, Docker with a relocated data folder
 
 Test version 34, compared to test version 33 only the display of whether the cloud can be reached:
 - Installation and cloud backup in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch, without errors. Included with

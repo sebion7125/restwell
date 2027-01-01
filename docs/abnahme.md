@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 30.12.2026, Testversion 32. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 01.01.2027, Testversion 35. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,19 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 35, ob eine Sicherung wirklich vollständig ist und ob das Zurückholen das erkennt. In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44,
+openSUSE Tumbleweed und Arch:
+- Alle Abläufe, je System 250 bis 263 Prüfpunkte ohne Fehler: Debian, openSUSE und Arch mit `5f946d4` im öffentlichen Repo, Ubuntu und Fedora mit `490bf5d`. Ein erster Anlauf mit
+  sechs VMs zugleich war nicht verwertbar, weil die Platte der Testmaschine voll lief
+- Neu dabei `tests/vm/vollstaendig.sh`: fehlender Container, Daten, die sich beim Sichern ständig ändern, veralteter oder fehlender Systemteil. Danach wirklich zurückgeholt
+  und die Inhalte verglichen, auch bei einem zweiten Benutzer samt erweiterten Rechten
+- Was danach noch korrigiert wurde, lief gezielt mit `4880745` auf allen sechs Systemen, je 79 bis 81 Punkte ohne Fehler: Installation, weitere Benutzer, Wiederherstellung,
+  `vollstaendig.sh` und `tests/vm/docker.sh`
+- `docker.sh` nimmt echtes Docker: Ein Programm schreibt ständig, Docker antwortet nicht, seine Daten sind abgewählt. Gelöschte Daten kamen aus dem Archiv mit gleicher Prüfsumme
+  zurück, und solange noch ein Programm läuft, rührt das Skript sie nicht an
+- Nur nachgestellt: Docker lässt sich nicht anhalten oder danach nicht starten, einzelne Abfragen scheitern, Docker wurde entfernt oder durch Podman ersetzt (`tests/staende.sh`)
+- Nicht getestet: eine echte Unterbrechung der Cloudsicherung mit der neuen Kennung für zusammengehörige Sicherungsstände, Docker mit verlegtem Datenordner
 
 Testversion 34, gegenüber Testversion 33 nur die Anzeige, ob die Cloud erreichbar ist:
 - Installation und Cloudsicherung in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch, ohne Fehler. Dabei mit
