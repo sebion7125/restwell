@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""netz.py RECHNERNAME: Steht gerade eine Internetverbindung? Rückgabe 0 = ja, 1 = nein.
+"""netz.py RECHNERNAME: Steht vermutlich eine Internetverbindung? Rückgabe 0 = ja, 1 = nicht bestätigt.
 
 Gefragt wird der eingestellte DNS-Server nach einem Zufallsnamen unter der Adresse des eigenen Cloudspeichers. Den hat weder der Rechner noch der Router
-im Zwischenspeicher, also muss die Antwort aus dem Internet kommen. „Gibt es nicht“ genügt als Beweis. Ohne Verbindung kommt keine Antwort oder eine Fehlermeldung.
-Ein Speicher im eigenen Netz (etwa nas.fritz.box) braucht kein Internet: Dort antwortet der Router selbst, und das ist ebenso richtig."""
+im Zwischenspeicher, also kommt die Antwort in aller Regel aus dem Internet. „Gibt es nicht“ genügt. Ohne Verbindung kommt keine Antwort oder eine Fehlermeldung.
+Ein Beweis ist beides nicht: Manche Server merken sich auch „darunter gibt es nichts“ oder antworten für das eigene Netz selbst, und über VPN oder /etc/hosts
+geht es auch ohne DNS. Deshalb entscheidet am Ende immer die Abfrage des Speichers selbst, siehe cloud_nachsehen in sicherung.sh."""
 import os
 import socket
 import struct

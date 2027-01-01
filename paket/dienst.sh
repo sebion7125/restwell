@@ -1073,9 +1073,9 @@ sperren_bericht() {   # was sperren_weg in den letzten 7 Tagen entfernt hat
 
 cloud_platz() {   # freier Platz des Cloudspeichers, soweit der Anbieter ihn verrät (SSH und rclone)
   if [[ "$CLOUD_ARCHIV" =~ ^sftp:([^:/]+): ]]; then
-    ssh -n -F "$KONF_DIR/ssh/config" -o BatchMode=yes -o ConnectTimeout=20 "${BASH_REMATCH[1]}" df -h 2>/dev/null | platz
+    timeout -k 5 "${PLATZ_FRIST:-60}" ssh -n -F "$KONF_DIR/ssh/config" -o BatchMode=yes -o ConnectTimeout=20 "${BASH_REMATCH[1]}" df -h 2>/dev/null | platz
   elif [[ "$CLOUD_ARCHIV" =~ ^rclone:([^:]+): ]]; then
-    timeout 60 rclone about "${BASH_REMATCH[1]}:" --json 2>/dev/null | python3 -Ic 'import json,sys
+    timeout -k 5 "${PLATZ_FRIST:-60}" rclone about "${BASH_REMATCH[1]}:" --json 2>/dev/null | python3 -Ic 'import json,sys
 d=json.load(sys.stdin); g,f=d["total"],d["free"]
 print("x %.0fG %.0fG %.0fG %d%% x" % (g/2**30, (g-f)/2**30, f/2**30, (g-f)*100//g))' 2>/dev/null | platz
   fi
@@ -1348,22 +1348,27 @@ lauf_cloud() {
 
 status() {   # status [cloud]
   local e name
-  echo '[]' > "$TMP/snap"; : > "$TMP/platz"
+  echo '[]' > "$TMP/snap"; : > "$TMP/platz"; rm -f "$TMP/grund" "$TMP/wirt" "$TMP/cloud-rc"
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
-      # Mit Zeitgrenze: restic selbst versucht es ohne Netz eine Viertelstunde lang, und so lange stünde in der Übersicht ein alter Zustand
-      ( cloud_vorbereiten; rc=0; opt=("${CLOUD_VERBINDUNG[@]}")
+      # Alles zusammen dauert höchstens etwa drei Minuten: 140 Sekunden für restic, 30 für den freien Platz. restic selbst versucht es ohne Netz eine
+      # Viertelstunde lang, und so lange stünde in der Übersicht ein alter Zustand
+      ( cloud_vorbereiten; rc=0; frist=$((SECONDS + ${CLOUD_FRIST:-140})); opt=("${CLOUD_VERBINDUNG[@]}")
         if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
         # shellcheck disable=SC2033
-        timeout 180 restic "${opt[@]}" snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>"$TMP/snap-fehler" || rc=$?
-        # Warum es nicht ging, in der Übersicht steht dazu Verständliches. Meldet restic einzelne Stände, steht die Verbindung
-        grund=verbindung
-        if grep -q '^could not load snapshots' "$TMP/snap-fehler"; then rc=1; grund=liste; fi
-        case "$(restic_grund "$rc" "$TMP/snap-fehler")" in
-          0) exit ;; 10) echo '[]' > "$TMP/snap"; exit ;;      # 10: noch kein Archiv
-          12) grund=passwort ;; esac
-        echo null > "$TMP/snap"; echo "$grund" > "$TMP/grund" )
-      [ -s "$TMP/grund" ] || ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
+        restic() { local rc=0 rest=$((frist - SECONDS)); [ "$rest" -gt 0 ] || return 124
+          timeout -k 5 "$rest" restic "${opt[@]}" "$@" || rc=$?; [ -e "$TMP/cloud-rc" ] || echo "$rc" > "$TMP/cloud-rc"; return "$rc"; }
+        # Warum es nicht ging, in der Übersicht steht dazu Verständliches. 2: Die Verbindung steht, einzelne Stände ließen sich nicht lesen
+        staende_lesen --no-lock --host "$(uname -n)" > "$TMP/snap" || rc=$?
+        if [ "$rc" = 2 ]; then echo liste > "$TMP/grund"; [ "$(head -c 3 "$TMP/snap")" = '[{"' ] || echo null > "$TMP/snap"; exit; fi
+        [ "$rc" != 0 ] || exit 0
+        case "$(restic_grund "$(cat "$TMP/cloud-rc")" "$TMP/staende-fehler")" in
+          10) echo '[]' > "$TMP/snap"; exit ;;      # noch kein Archiv
+          12) echo passwort > "$TMP/grund" ;;
+          *) echo verbindung > "$TMP/grund" ;; esac
+        echo null > "$TMP/snap" )
+      # Scheitert nur das, ist die Cloud trotzdem erreichbar
+      if [ "$(cat "$TMP/snap")" != null ]; then ( cloud_vorbereiten; PLATZ_FRIST=30; cloud_platz > "$TMP/platz" ); fi
       cloud_wirt > "$TMP/wirt"
     else echo '"aus"' > "$TMP/snap"; fi
   elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
@@ -1496,9 +1501,19 @@ zugriff() {   # Selbsttest für sicherung.sh schutz: kann der Dienst alles Nöti
   return "$rc"
 }
 
-status_ablegen() {   # status_ablegen [cloud]
-  local d="$ANZEIGE/status${1:+-$1}.json"
-  status "${1:-}" > "$d.neu" && mv "$d.neu" "$d"
+status_ablegen() {   # status_ablegen [cloud]: Mehrere Läufe dürfen das zugleich tun. Jeder schreibt für sich, und es gilt, wer zuletzt nachzusehen begann
+  local d="$ANZEIGE/status${1:+-$1}.json" neu beginn zuvor rc=0
+  find "$ANZEIGE" -maxdepth 1 -name '.status.*' -mmin +60 -delete 2>/dev/null      # Reste nach einem Stromausfall
+  neu="$(mktemp "$ANZEIGE/.status.XXXXXX")" || return 1
+  beginn="$(date +%s%N)"
+  if ! status "${1:-}" > "$neu" || ! chmod 640 "$neu"; then rm -f "$neu"; return 1; fi
+  { flock -w 30 8 || rc=1
+    zuvor="$(cat "$STATUS_DIR/status-beginn${1:+-$1}" 2>/dev/null)"; [[ "$zuvor" =~ ^[0-9]+$ ]] || zuvor=0
+    if [ "$zuvor" -gt "$(date +%s%N)" ]; then zuvor=0; fi      # die Uhr wurde zurückgestellt
+    if [ "$rc" = 0 ] && [ "$beginn" -ge "$zuvor" ]; then mv "$neu" "$d" && echo "$beginn" > "$STATUS_DIR/status-beginn${1:+-$1}" || rc=1; fi
+  } 8>> "$STATUS_DIR/status-sperre"
+  rm -f "$neu"
+  return "$rc"
 }
 
 danach() {   # danach BEFEHL...: ausführen und den angezeigten Zustand auffrischen
@@ -1516,7 +1531,7 @@ case "${1:-}" in
   extern)   FERN=1; danach lauf_extern "${2:-}" ;;
   cloud)    FERN=1; danach lauf_cloud ;;
   bericht)  danach lauf_bericht ;;
-  status)   status_ablegen "${2:-}" ;;
+  status)   status_ablegen "${2:-}"; exit ;;
   liste)    ziel "${2:-}"; restic snapshots --no-lock ;;
   probe)    ziel "${2:-}"; probe "${2:-}" "${3:-}" ;;
   pruefen)  ziel "${2:-}"; pruefen "${2:-}" "${3:-}"; rc=$?

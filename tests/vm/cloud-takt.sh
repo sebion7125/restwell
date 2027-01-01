@@ -67,7 +67,8 @@ soll "erreichbar, mit echter DNS-Frage" "$(du 'sicherung.sh cloud-nachsehen; ech
 mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; soll "Speicher lehnt ab" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'antwortet nicht.\nrc 1'; soll "Grund im Zustand" "$(cat "$S")" '"erreichbar": false, "grund": "verbindung"'
 mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "gleich danach wieder erreichbar" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
 cp -P /etc/resolv.conf /root/resolv.alt; rm /etc/resolv.conf; echo 'nameserver 192.0.2.1' > /etc/resolv.conf; vor="$(stat -c %Y "$S")"
-soll "kein Internet" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'keine Internetverbindung.\nrc 3'; soll "Speicher dann gar nicht gefragt" "$(stat -c %Y "$S")" "$vor"
+soll "DNS geht nicht, der Speicher schon" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"; vor="$(stat -c %Y "$S")"
+soll "kein Internet, kurz" "$(du 'sicherung.sh cloud-nachsehen kurz; echo "rc $?"')" $'ließ sich nicht bestätigen.\nrc 3'; soll "Speicher dann gar nicht gefragt" "$(stat -c %Y "$S")" "$vor"
 rm /etc/resolv.conf; cp -P /root/resolv.alt /etc/resolv.conf; soll "Internet wieder da" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
 # Ein gelungener Test in den Einstellungen frischt den angezeigten Zustand auf
 mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; systemctl start sicherung-status-cloud; mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "abgelegt: weg" "$(cat "$S")" '"erreichbar": false'

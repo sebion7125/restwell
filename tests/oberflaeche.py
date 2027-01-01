@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 PAKET = os.path.join(os.path.dirname(HIER), "paket")
@@ -536,12 +537,15 @@ oberflaeche.time.monotonic = lambda: uhr[0]
 
 def nachsehen_mit(rc):
     def ruf(eltern, *a, **k):
-        rufe.append((a[0], uhr[0]))
-        return type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda g: g(rc, "", ""))})})
+        if a[0] != "status":
+            rufe.append((a, uhr[0]))
+        aus = json.dumps(danach[0]) if a[0] == "status" else ""
+        return type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda g: g(rc, aus, ""))})})
     return ruf
 
 
 weg = {"erreichbar": False, "eingerichtet": True, "grund": "verbindung", "quellen": {}, "platz": ""}
+danach = [weg]
 oberflaeche.skript = nachsehen_mit(3)
 u_._cloud_geladen(0, json.dumps(weg), "")
 pruefe(f"Cloud weg, nächste Prüfung: {u_.cloud.text.text()}", "antwortet nicht" in u_.cloud.text.text() and "Nächste Prüfung in 10 Sekunden, um " in u_.cloud.text.text())
@@ -549,8 +553,9 @@ for _ in range(125):
     uhr[0] += 1
     u_.cloud_warten()
 abstand = [round(b - a) for a, b in zip([1000.0] + [t for _, t in rufe], [t for _, t in rufe])]
-pruefe(f"Takt beim Nachsehen: {rufe} {abstand}", abstand == [10, 10, 10, 30, 30, 30] and {a for a, _ in rufe} == {"cloud-nachsehen"})
-pruefe(f"Kein Internet wird gesagt: {u_.cloud.text.text()}", "keine Internetverbindung" in u_.cloud.text.text())
+pruefe(f"Takt beim Nachsehen: {rufe} {abstand}", abstand == [10, 10, 10, 30, 30, 30] and {a[0] for a, _ in rufe} == {"cloud-nachsehen"})
+pruefe(f"Jedes vierte Mal auch ohne DNS den Speicher selbst fragen: {rufe}", [a[1:] for a, _ in rufe] == [("kurz",)] * 3 + [()] + [("kurz",)] * 2)
+pruefe(f"Kein Internet wird gesagt: {u_.cloud.text.text()}", "Internetverbindung ließ sich nicht bestätigen" in u_.cloud.text.text())
 u_._cloud_geladen(0, json.dumps({**weg, "erreichbar": True, "quellen": {"cloud": "2026-12-31T05:00:00"}}), "")
 rufe.clear()
 uhr[0] += 100
@@ -560,6 +565,15 @@ u_._cloud_geladen(0, json.dumps({**weg, "grund": "passwort"}), "")
 uhr[0] += 60
 u_.cloud_warten()
 pruefe(f"Falsches Passwort: nicht dauernd nachsehen {rufe}", not rufe and "anderes Passwort" in u_.cloud.text.text() and "14 Minuten" in u_.cloud.text.text())
+# Erst der neue Grund bestimmt, wann wieder nachgesehen wird: Aus dem falschen Passwort wird eine kurze Störung
+danach[0] = weg
+oberflaeche.skript = nachsehen_mit(1)
+uhr[0] += 900
+u_.cloud_warten()
+pruefe(f"Neuer Grund, neuer Takt: {u_.cloud.text.text()}", len(rufe) == 1 and "Nächste Prüfung in 10 Sekunden" in u_.cloud.text.text())
+u_._cloud_geladen(0, json.dumps({**weg, "erreichbar": True, "grund": "liste", "quellen": {"cloud": time.strftime("%Y-%m-%dT%H:%M:%S")}}), "")
+pruefe(f"Einzelne Stände unlesbar: {u_.cloud.urteil.text()} {u_.cloud.text.text()}", u_.cloud.urteil.text() == "Nicht ganz lesbar" and "nicht ganz lesen" in u_.cloud.text.text())
+u_._cloud_geladen(0, json.dumps(weg), "")
 oberflaeche.skript = lambda *a, **k: type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda g: None)})})
 uhr[0] += 900
 u_.cloud_warten()

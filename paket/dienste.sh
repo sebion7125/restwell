@@ -40,7 +40,7 @@ dienst extern@ "$(txt 'Sicherung auf die externe Platte %%i')" "" "ExecStopPost=
 dienst bericht "$(txt 'Wochenbericht der Sicherung')" "" "" bericht
 # Der Zustand wird öfter aufgefrischt und soll das Protokoll nicht füllen
 dienst status "$(txt 'Zustand der Sicherung auffrischen')" "" "LogLevelMax=warning" status
-dienst status-cloud "$(txt 'Zustand der Cloudsicherung auffrischen')" "" "LogLevelMax=warning" status cloud
+dienst status-cloud "$(txt 'Zustand der Cloudsicherung auffrischen')" "" $'LogLevelMax=warning\nTimeoutStartSec=4min' status cloud
 zeitgeber taeglich "$(txt 'Tägliche Sicherung')" "*-*-* $ZEIT:00"
 zeitgeber cloud "$(txt 'Sicherung in die Cloud')" "*-*-* $CLOUDZEIT:00"
 zeitgeber bericht "$(txt 'Wochenbericht der Sicherung')" "$BERICHTSTAG *-*-* $BERICHTSZEIT:00"

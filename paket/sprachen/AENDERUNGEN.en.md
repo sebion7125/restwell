@@ -5,7 +5,8 @@ The headings stay German, the updater reads them. They are translated when shown
 ## Fassung 19 (Testversion 34)
 - Fixed: If the connection to the cloud storage was lost only briefly, the overview still said “Not reachable” for up to six hours, even though the cloud had long been working
   again. Now Restwell checks again by itself: three times after 10 seconds, then every 30 seconds. This applies as long as the program is running
-- New: Restwell first checks whether there is an internet connection at all. To do so, it asks a DNS server, the address book of the internet. The overview says what the problem is and when Restwell will check again
+- New: Restwell first checks whether there is an internet connection at all. To do so, it asks a DNS server, the address book of the internet. This is only a
+  hint, Restwell still asks the storage itself regularly. The overview says what the problem is and when Restwell will check again
 - New: A successful connection test under “Settings”, “Cloud” also updates the overview
 - New: In the terminal, `sicherung.sh cloud-nachsehen` shows whether the internet and the cloud storage can be reached right now
 

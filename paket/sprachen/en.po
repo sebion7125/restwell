@@ -1597,6 +1597,10 @@ msgid "Keine Laufwerke in VOLUMES gefunden."
 msgstr "No drives found in VOLUMES."
 
 #: oberflaeche.py
+msgid "Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen. Bleibt das so, prüfe das Archiv: bei der Cloud auf „Mehr“, „Stichprobe prüfen“."
+msgstr "The cloud storage responds, but the list of snapshots could not be read completely. If this persists, check the archive: for the cloud, click “More”, “Check a sample”."
+
+#: oberflaeche.py
 msgid "Im Archiv wurde ein Schaden festgestellt: {0}. Bitte nichts Altes löschen. Im Menü „Ganzes Archiv prüfen“ wählen, erst wenn das fehlerfrei ist, wird wieder aufgeräumt."
 msgstr "Damage was found in the archive: {0}. Please do not delete anything old. Choose “Check the whole archive” in the menu, old snapshots are only deleted again once that finds no errors."
 
@@ -1785,8 +1789,8 @@ msgid "<b>Noch wird nichts gesichert.</b><br>Der Assistent führt dich durch: Wa
 msgstr "<b>Nothing is backed up yet.</b><br>The assistant guides you: what, where to, password, done."
 
 #: oberflaeche.py
-msgid "Gerade keine Internetverbindung. Deine bisherigen Sicherungen sind davon nicht betroffen."
-msgstr "No internet connection right now. Your existing backups are not affected."
+msgid "Die Internetverbindung ließ sich nicht bestätigen, vermutlich fehlt sie gerade. Deine bisherigen Sicherungen sind davon nicht betroffen."
+msgstr "The internet connection could not be confirmed, it is probably down right now. Your existing backups are not affected."
 
 #: oberflaeche.py
 msgid "Dateien zurückholen ..."
@@ -2937,10 +2941,6 @@ msgid "Nicht erreichbar"
 msgstr "Not reachable"
 
 #: oberflaeche.py
-msgid "Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen. Bleibt das so, prüfe das Archiv: bei der Cloud auf „Mehr“, „Stichprobe prüfen“."
-msgstr "The cloud storage responds, but the list of snapshots could not be read completely. If this persists, check the archive: for the cloud, click “More”, “Check a sample”."
-
-#: oberflaeche.py
 msgid "Der Cloudspeicher antwortet nicht. Oft liegt es nur an einer kurzen Unterbrechung. Testen kannst du ihn unter „Einstellungen“, „Cloud“."
 msgstr "The cloud storage is not responding. Often this is only a brief interruption. You can test it under “Settings”, “Cloud”."
 
@@ -3371,6 +3371,10 @@ msgstr "Please connect"
 #: oberflaeche.py
 msgid "Noch nicht vollständig."
 msgstr "Not complete yet."
+
+#: oberflaeche.py
+msgid "Nicht ganz lesbar"
+msgstr "Not fully readable"
 
 #: oberflaeche.py
 msgid "Wenig Platz"
@@ -5881,8 +5885,12 @@ msgid "Es ist kein Cloudspeicher eingerichtet."
 msgstr "No cloud storage has been set up."
 
 #: sicherung.sh
-msgid "Gerade keine Internetverbindung."
-msgstr "No internet connection right now."
+msgid "Die Internetverbindung ließ sich nicht bestätigen."
+msgstr "The internet connection could not be confirmed."
+
+#: sicherung.sh
+msgid "Restwell konnte gerade nicht nachsehen. Einzelheiten: sicherung.sh protokoll cloud ausfuehrlich"
+msgstr "Restwell could not check right now. Details: sicherung.sh protokoll cloud ausfuehrlich"
 
 #: sicherung.sh
 msgid "Der Cloudspeicher ist erreichbar."
@@ -5895,6 +5903,10 @@ msgstr "The cloud storage responds, but the archive there has a different passwo
 #: sicherung.sh
 msgid "Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen."
 msgstr "The cloud storage responds, but the list of snapshots could not be read completely."
+
+#: sicherung.sh
+msgid "Der Cloudspeicher antwortet nicht, und die Internetverbindung ließ sich nicht bestätigen."
+msgstr "The cloud storage is not responding, and the internet connection could not be confirmed."
 
 #: sicherung.sh
 msgid "Der Cloudspeicher antwortet nicht."

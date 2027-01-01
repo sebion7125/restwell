@@ -304,21 +304,24 @@ sitzung() {   # sitzung ZIEL: für die Oberfläche, Protokoll siehe sitzung.py
 
 frisch() { [ -n "$(find "$1" -mmin -"$2" 2>/dev/null)" ]; }
 
-cloud_nachsehen() {   # Rückgabe: 0 = erreichbar, 3 = kein Internet, 1 = der Speicher antwortet nicht oder lässt sich nicht lesen
-  local d="$ANZEIGE/status-cloud.json" wirt grund
+cloud_nachsehen() {   # cloud_nachsehen [kurz]: 0 = erreichbar, 3 = nicht, und auch das Internet ließ sich nicht bestätigen, 1 = nicht erreichbar oder nicht lesbar
+  # Die DNS-Frage (netz.py) ist nur ein Hinweis: Über VPN oder im eigenen Netz kann der Speicher auch ohne sie erreichbar sein. Nur mit „kurz“ erspart sie die
+  # eigentliche Prüfung, und die Oberfläche lässt regelmäßig auch ganz nachsehen
+  local d="$ANZEIGE/status-cloud.json" wirt grund netz="" marke="$EIGENES/gefragtcloud"
   [ -n "${CLOUD_ARCHIV:-}" ] || { sag 'Es ist kein Cloudspeicher eingerichtet.' >&2; return 1; }
   wirt="$(python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1])).get("wirt") or "")' "$d" 2>/dev/null)"
-  # Erst nur das Internet prüfen, siehe netz.py. Das geht schnell, und ohne Internet muss niemand auf restic warten
-  if [[ "$wirt" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z][A-Za-z0-9-]*$ ]] && ! timeout 20 python3 -I "$LIB/netz.py" "$wirt"; then
-    sag 'Gerade keine Internetverbindung.'; return 3
-  fi
-  touch "$EIGENES/gefragtcloud"; helfer starten status-cloud >&2
-  grund="$(python3 -Ic 'import json,sys; s=json.load(open(sys.argv[1])); print("" if s["erreichbar"] else s.get("grund") or "verbindung")' "$d" 2>/dev/null || echo verbindung)"
+  if [[ "$wirt" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z][A-Za-z0-9-]*$ ]] && ! timeout 20 python3 -I "$LIB/netz.py" "$wirt"; then netz=weg; fi
+  if [ "$netz" = weg ] && [ "${1:-}" = kurz ]; then sag 'Die Internetverbindung ließ sich nicht bestätigen.'; return 3; fi
+  touch "$marke"
+  # Nur ein Ergebnis von jetzt zählt, nicht eines, das noch von früher daliegt
+  if ! helfer starten status-cloud >&2 || ! [ "$d" -nt "$marke" ]; then sag 'Restwell konnte gerade nicht nachsehen. Einzelheiten: sicherung.sh protokoll cloud ausfuehrlich'; return 1; fi
+  grund="$(python3 -Ic 'import json,sys; s=json.load(open(sys.argv[1])); print(s.get("grund") or ("" if s["erreichbar"] else "verbindung"))' "$d" 2>/dev/null || echo verbindung)"
   case "$grund" in
     "") sag 'Der Cloudspeicher ist erreichbar.'; return 0 ;;
     passwort) sag 'Der Cloudspeicher antwortet, aber das Archiv dort hat ein anderes Passwort.' ;;
     liste) sag 'Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen.' ;;
-    *) sag 'Der Cloudspeicher antwortet nicht.' ;;
+    *) if [ "$netz" = weg ]; then sag 'Der Cloudspeicher antwortet nicht, und die Internetverbindung ließ sich nicht bestätigen.'; return 3; fi
+      sag 'Der Cloudspeicher antwortet nicht.' ;;
   esac
   return 1
 }
@@ -880,7 +883,7 @@ case "${1:-}" in
   melder)     melder ;;
   zurueckdrehen-melden) zurueckdrehen_melden ;;      # von systemd nach der Anmeldung
   status)     status "${2:-}" ;;
-  cloud-nachsehen) cloud_nachsehen ;;
+  cloud-nachsehen) cloud_nachsehen "${2:-}" ;;
   cloud-groesse) cloud_groesse ;;
   *) hilfe ;;
 esac

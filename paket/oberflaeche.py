@@ -39,6 +39,7 @@ KONF = os.environ.get("SICHERUNG_KONF", "/etc/sicherung")
 AUTOSTART = os.path.join(os.environ.get("XDG_CONFIG_HOME", HEIM + "/.config"), "autostart", "sicherung.desktop")
 QUELLEN = {"home": txt("Home"), "cloud": txt("Auswahl für die Cloud"),
            "system": txt("Systemteil"), "container": txt("VeraCrypt-Container"), "ausnahmen": txt("Ausnahmen")}
+LISTE_HALB = txt("Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen. Bleibt das so, prüfe das Archiv: bei der Cloud auf „Mehr“, „Stichprobe prüfen“.")
 GRUEN, GELB, ROT, GRAU, BLAU = "#2e9e5b", "#d99a1c", "#d64545", "#8a9199", "#3b82c4"
 EXTERN_ORT = "/run/sicherung/extern"
 LAGE_SICHERUNG = (BLAU, txt("eingehängt für die Sicherung, nicht abziehen"), True)
@@ -920,6 +921,8 @@ class Uebersicht(QWidget):
             s = json.loads(aus)
         except ValueError:
             s = {"erreichbar": False, "eingerichtet": True}
+        if not self.cloud_prueft and (self.cloud_status or {}).get("grund") != s.get("grund"):      # ein neuer Grund hat seinen eigenen Takt
+            self.cloud_wieder, self.cloud_versuche = None, 0
         self.cloud_status = s
         self.cloud.mehr.setEnabled(s["eingerichtet"])
         if not s["eingerichtet"]:
@@ -933,6 +936,9 @@ class Uebersicht(QWidget):
                 self.f.ampel()
                 return
             self._stand(self.cloud, s, [x for x in ("cloud", "system", "container") if x == "cloud" or x in self._gesichert(s)], 3)
+            if s.get("grund") == "liste":      # die lesbaren Stände stimmen, aber es kann weitere geben
+                self.cloud.setze(GELB if self.cloud.farbe == GRUEN else self.cloud.farbe, txt("Nicht ganz lesbar") if self.cloud.farbe == GRUEN else self.cloud.urteil.text(),
+                                 self.cloud.text.text() + "\n" + LISTE_HALB)
         self.f.ampel()
 
     def cloud_warten(self):
@@ -950,12 +956,12 @@ class Uebersicht(QWidget):
         rest = self.cloud_wieder - time.monotonic()
         if rest <= 0:
             self.cloud_prueft = True
-            skript(self, "cloud-nachsehen").fertig.connect(self._cloud_nachgesehen)
+            # Die DNS-Frage kann irren. Fällt sie schlecht aus, trotzdem jedes vierte Mal den Speicher selbst fragen
+            skript(self, "cloud-nachsehen", *([] if self.cloud_versuche % 4 == 3 else ["kurz"])).fertig.connect(self._cloud_nachgesehen)
             return
-        warum = (txt("Gerade keine Internetverbindung. Deine bisherigen Sicherungen sind davon nicht betroffen.") if self.cloud_rc == 3
+        warum = (txt("Die Internetverbindung ließ sich nicht bestätigen, vermutlich fehlt sie gerade. Deine bisherigen Sicherungen sind davon nicht betroffen.") if self.cloud_rc == 3
                  else txt("Der Cloudspeicher antwortet, aber das Archiv dort hat ein anderes Passwort. Genaueres zeigt der Test unter „Einstellungen“, „Cloud“.") if grund == "passwort"
-                 else txt("Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen. Bleibt das so, prüfe das Archiv: bei der Cloud auf „Mehr“, „Stichprobe prüfen“.")
-                 if grund == "liste" else txt("Der Cloudspeicher antwortet nicht. Oft liegt es nur an einer kurzen Unterbrechung. Testen kannst du ihn unter „Einstellungen“, „Cloud“."))
+                 else LISTE_HALB if grund == "liste" else txt("Der Cloudspeicher antwortet nicht. Oft liegt es nur an einer kurzen Unterbrechung. Testen kannst du ihn unter „Einstellungen“, „Cloud“."))
         self.cloud.text.setText(warum + "\n" + txt("Nächste Prüfung in {0}, um {1:%H:%M:%S} Uhr.").format(
             txt("{0} Sekunden").format(round(rest + .5)) if rest < 90 else dauer(rest), dt.datetime.now() + dt.timedelta(seconds=rest)))
 
@@ -965,10 +971,12 @@ class Uebersicht(QWidget):
         self.cloud_wieder = time.monotonic() + (900 if anders else 10 if self.cloud_versuche < 3 else 30)
 
     def _cloud_nachgesehen(self, rc, aus, fehler):
-        self.cloud_prueft, self.cloud_rc = False, rc
-        self.cloud_versuche += 1
-        self._cloud_naechstes()
-        self.cloud_laden()
+        def gelesen(rc_, aus_, fehler_):      # erst jetzt ist der neue Grund bekannt, und von ihm hängt der nächste Zeitpunkt ab
+            self.cloud_prueft = False
+            self.cloud_rc, self.cloud_wieder = rc, None
+            self.cloud_versuche += 1
+            self._cloud_geladen(rc_, aus_, fehler_)
+        skript(self, "status", "cloud").fertig.connect(gelesen)
 
     @staticmethod
     def _gesichert(s):

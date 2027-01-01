@@ -49,13 +49,13 @@ echo /mnt/platte > "$T/eingehaengt"
 rm "$T/df-kaputt"; attrappe df 'echo Unsinn'; pruefe "df liefert Unsinn" "h|/mnt/platte|home" True "$alt"
 
 # "sicherung.sh cloud-nachsehen": erst das Internet, dann den Speicher. Ohne Internet wird er gar nicht erst gefragt
-attrappe sudo 'echo "$*" >> "$T/sudo"; [ ! -e "$T/danach" ] || cp "$T/danach" "$T/anzeige/status-cloud.json"'
+attrappe sudo 'echo "$*" >> "$T/sudo"; [ ! -e "$T/dienst-kaputt" ] || exit 1; [ ! -s "$T/danach" ] || cp "$T/danach" "$T/anzeige/status-cloud.json"'
 printf 'import os, sys\nopen(os.environ["T"] + "/netz", "a").write(sys.argv[1] + "\\n")\nsys.exit(os.path.exists(os.environ["T"] + "/offline"))\n' > "$T/lib/netz.py"
 printf 'QUELLEN=()\nEXTERNE=()\nINTERN=""\nCLOUD_ARCHIV="sftp:storagebox:x"\n' > "$T/konf/sicherung.conf"
 nachsehen() {   # nachsehen WAS WIRT DANACH RÜCKGABE TEXT INTERNET_GEPRÜFT SPEICHER_GEFRAGT
   local rc=0 aus; rm -f "$T/sudo" "$T/netz"
-  printf '{"erreichbar": false, "wirt": "%s", "externe": []}' "$2" > "$T/anzeige/status-cloud.json"; printf '%s' "$3" > "$T/danach"
-  aus="$(bash "$T/sicherung.sh" cloud-nachsehen)" || rc=$?
+  printf '{"erreichbar": false, "wirt": "%s", "externe": []}' "$2" > "$T/anzeige/status-cloud.json"; if [ -n "${VORHER:-}" ]; then echo "$VORHER" > "$T/anzeige/status-cloud.json"; fi; printf '%s' "$3" > "$T/danach"
+  aus="$(bash "$T/sicherung.sh" cloud-nachsehen ${KURZ:+kurz})" || rc=$?
   aus="$rc|$(grep -c "$5" <<< "$aus" || true)|$(cat "$T/netz" 2>/dev/null)|$(grep -c 'starten status-cloud$' "$T/sudo" 2>/dev/null || true)"
   [ "$aus" = "$4|1|$6|$7" ] || { echo "$1: erwartet \"$4|1|$6|$7\", bekommen \"$aus\""; exit 1; }
 }
@@ -67,4 +67,12 @@ nachsehen "Liste unlesbar" $W '{"erreichbar": false, "grund": "liste"}' 1 'Liste
 nachsehen "Adresse unbekannt: gleich fragen" "" '{"erreichbar": true}' 0 'ist erreichbar' "" 1
 nachsehen "Zahlenadresse: gleich fragen" 192.0.2.7 '{"erreichbar": true}' 0 'ist erreichbar' "" 1
 nachsehen "Auffrischen misslungen" $W 'kaputt' 1 'antwortet nicht' $W 1
-touch "$T/offline"; nachsehen "kein Internet" $W '{"erreichbar": true}' 3 'keine Internetverbindung' $W ""
+nachsehen "einzelne Stände unlesbar" $W '{"erreichbar": true, "grund": "liste"}' 1 'Liste der Sicherungsstände' $W 1
+# Ein Ergebnis von früher zählt nicht, auch nicht, wenn darin „erreichbar“ steht
+G='{"erreichbar": true, "wirt": "box.example.org", "externe": []}'
+VORHER="$G" nachsehen "Dienst legt nichts Neues ab" $W '' 1 'konnte gerade nicht nachsehen' $W 1
+touch "$T/dienst-kaputt"; VORHER="$G" nachsehen "Dienst startet nicht" $W '' 1 'konnte gerade nicht nachsehen' $W 1; rm "$T/dienst-kaputt"
+# DNS ist nur ein Hinweis: Der Speicher kann auch ohne erreichbar sein, zum Beispiel über VPN
+touch "$T/offline"; KURZ=1 nachsehen "kein Internet, kurz" $W '{"erreichbar": true}' 3 'ließ sich nicht bestätigen' $W ""
+nachsehen "DNS geht nicht, der Speicher schon" $W '{"erreichbar": true}' 0 'ist erreichbar' $W 1
+nachsehen "beides geht nicht" $W '{"erreichbar": false, "grund": "verbindung"}' 3 'Internetverbindung ließ sich nicht' $W 1

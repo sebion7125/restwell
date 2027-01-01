@@ -3,7 +3,8 @@
 ## Fassung 19 (Testversion 34)
 - Behoben: Fiel die Verbindung zum Cloudspeicher nur kurz aus, stand in der Übersicht danach noch bis zu sechs Stunden „Nicht erreichbar“, auch wenn die Cloud längst
   wieder ging. Jetzt sieht Restwell von selbst nach: dreimal nach 10 Sekunden, dann alle 30 Sekunden. Das gilt, solange das Programm läuft
-- Neu: Dabei prüft Restwell zuerst, ob überhaupt eine Internetverbindung besteht. Dazu fragt es einen DNS-Server, das Adressbuch des Internets. Die Übersicht sagt, woran es liegt, und wann Restwell das nächste Mal nachsieht
+- Neu: Dabei prüft Restwell zuerst, ob überhaupt eine Internetverbindung besteht. Dazu fragt es einen DNS-Server, das Adressbuch des Internets. Das ist nur ein
+  Hinweis, regelmäßig fragt es auch dann den Speicher selbst. Die Übersicht sagt, woran es liegt, und wann Restwell das nächste Mal nachsieht
 - Neu: Ein gelungener Verbindungstest unter „Einstellungen“, „Cloud“ aktualisiert auch die Übersicht
 - Neu: Im Terminal zeigt `sicherung.sh cloud-nachsehen`, ob Internet und Cloudspeicher gerade erreichbar sind
 
