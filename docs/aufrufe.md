@@ -15,7 +15,8 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Liste, die zum Sichern nötig ist | Es wird nicht gesichert, sondern später nachgeholt |
 | Vergleich vormerken (Trojaner-Alarm) | Es entsteht kein neuer Stand |
 | Sperre vor der Archivprüfung | Es wird nicht geprüft und auf externen Platten nicht gelöscht |
-| Schaden im Archiv | Die Sperre von vor der Prüfung bleibt liegen |
+| Schaden im Archiv, oder die Prüfung endet ohne Ergebnis | Die Sperre von vor der Prüfung bleibt liegen, bis dieselben Daten ohne Fehler geprüft sind |
+| Austausch der Sammlung festschreiben | Beide Sammlungen bleiben, nichts wird gelöscht |
 | Neuer Stand, zum Beispiel weil die Platte mit dem Archiv voll ist | Auf diesem Ziel wird nichts gelöscht |
 | Zurückgeholte Datei | Das Original bleibt |
 | Zurückholen abschließen | Der Vorgang gilt als nicht abgeschlossen |
@@ -38,6 +39,8 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | `restic backup` | 3: Stand entstanden, aber unvollständig |
 | `tar --create` | 1: Dateien änderten sich dabei. Beim Entpacken bedeutet 1 etwas anderes |
 | `tar x --wildcards MUSTER` | Fehler auch dann, wenn es zu einem Muster nichts gibt |
+| `restic check --read-data-subset=n/t` | Dieselben Zahlen treffen immer dieselben Pakete, auch nach neuen Sicherungen. Bei einer Größe oder Prozentangabe ist die Auswahl jedes Mal zufällig |
+| `umbenennen` in `dateien.py` | Ein Fehler kann auch erst nach dem Umbenennen auftreten. Was gilt, zeigt nur ein Blick auf die Ordner |
 | `grep` | 1: kein Treffer, 2: Fehler |
 | `systemctl is-active A B` | Erfolg, sobald einer läuft. Deshalb einzeln fragen |
 | `docker pause`, `unpause` | Nach einer Zeitüberschreitung ist das Ergebnis offen. `unpause` meldet einen Fehler, wenn schon alles läuft. Es zählt `docker ps --filter status=paused` |
@@ -63,9 +66,11 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | Listen der Modelle und Python-Umgebungen | Lücke: Nur sie sagen, was bewusst nicht gesichert ist |
 | Docker: jede Abfrage, Anhalten, Ordner mit den Daten | Lücke |
 | Docker: Fortsetzen | bis zu sechsmal, danach Hinweis im Bericht und neuer Versuch beim nächsten Lauf. Die Sicherung selbst gilt |
-| `dpkg-repack` | verzichtbar: Das Paket steht in der Liste und erscheint beim Zurückholen als nicht verfügbar |
-| Zuordnung Programm zu Paket, `AutoInstalled` von zypper, Dateien aus Paketen | verzichtbar: Es käme höchstens zu viel mit, oder der Umzug auf eine andere Distribution findet weniger und sagt das |
-| Laufwerke, Kernel, Rechnername, Flatpak des Benutzers | verzichtbar: nur zum Nachsehen |
+| `dpkg-repack` und die Abfrage dazu | Lücke: Ohne die Kopie lässt sich das Programm nicht zurückholen. Eine ältere Kopie bleibt |
+| Zuordnung Programm zu Paket | verzichtbar, was das Programm angeht. Ließ sich die Liste nicht ganz schreiben: Lücke |
+| Freier Platz und Größe der Docker-Daten | Lücke: Ohne beides wird nichts angehalten |
+| `AutoInstalled` von zypper, Dateien aus Paketen | verzichtbar: Es käme höchstens zu viel mit, oder der Umzug auf eine andere Distribution findet weniger und sagt das |
+| Laufwerke, Kernel, Rechnername, Flatpak des Benutzers | verzichtbar: nur zum Nachsehen. Nicht schreiben zu können bricht trotzdem ab, damit nichts halb daliegt |
 
 ## `wiederherstellen.sh`
 | Was | Art |

@@ -275,7 +275,7 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
     return 1
   fi
   if pruefung_offen; then
-    hinweis "$(txt '⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Kommt dieser Hinweis wieder, prüfe in Restwell das ganze Archiv')"; return 1
+    hinweis "$(txt '⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Die nächste Prüfung sieht an derselben Stelle noch einmal nach. Kommt dieser Hinweis länger als eine Woche, prüfe in Restwell das ganze Archiv')"; return 1
   fi
   # Beides steht in Dateien und gilt damit auch über Läufe hinweg, in denen die Quelle gar nicht an der Reihe war
   if [ -s "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" ]; then
@@ -297,22 +297,47 @@ schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wir
   melden fehler "$(txt 'ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell löscht dort keine alten Stände mehr. Bitte selbst auch nichts Altes löschen und in Restwell das ganze Archiv prüfen.' "$wo")"
 }
 
-# Die Sperre gegen das Löschen liegt schon da, bevor restic zu prüfen beginnt, und wird nur aufgehoben, wenn die Prüfung nichts gefunden hat. So kann weder eine volle
-# Platte noch ein Stromausfall einen gefundenen Schaden verschwinden lassen. Der Name sagt, was geprüft wurde: „struktur“ widerlegt jede spätere gelungene Prüfung,
-# „daten“ nur die des ganzen Archivs, denn eine andere Stichprobe liest andere Daten
+# Die Sperre gegen das Löschen liegt schon da, bevor restic zu prüfen beginnt. Aufgehoben wird sie nur durch eine gelungene Prüfung derselben Daten. So kann weder eine
+# volle Platte noch ein Stromausfall oder ein Verbindungsabbruch einen gefundenen Schaden verschwinden lassen. Der Name sagt, was geprüft wurde: „struktur“ steckt in jeder Prüfung,
+# „teil-3-17“ ist der dritte von 17 Teilen (restic teilt nach den Namen der Pakete ein, es sind also immer dieselben), „daten“ ist das ganze Archiv
 pruefung_offen() { compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).*" >/dev/null; }
 
-pruefung_ende() {   # Auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Hat restic bis dahin nichts Auffälliges gemeldet, war nichts
-  local da
+pruefung_ende() {   # Ohne gelungene Prüfung, auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Nur wenn restic noch gar nichts gelesen hatte, war nichts
   [ -n "${PRUEF_OFFEN:-}" ] || return 0
-  da="$(printf '%s\n' "${PRUEF_TEXT,,}" | sed '/context canceled/d')"
-  if ! [[ "$da" =~ unbekannt|error|damaged|corrupt|not\ match|missing|failed|invalid|not\ found|not\ exist ]]; then rm -f "$PRUEF_OFFEN"; fi
+  if [ "$PRUEF_TEXT" != unbekannt ] && ! [[ "$PRUEF_TEXT" =~ load\ indexes ]] && ! schaden_gemeldet; then rm -f "$PRUEF_OFFEN"; fi
   PRUEF_OFFEN=""
+}
+
+schaden_gemeldet() { [[ "$PRUEF_TEXT" =~ repository\ contains\ errors|LoadIndex\ returned\ errors|ciphertext\ verification\ failed|invalid\ data\ returned ]]; }
+
+mit_pruefsperre() {   # mit_pruefsperre BEFEHL...: Ob gelöscht werden darf und das Löschen selbst gehören zusammen. Dazwischen darf keine Prüfung einen Schaden finden
+  local rc
+  if [ -n "${PRUEF_GESPERRT:-}" ]; then "$@"; return; fi
+  if ! { exec 5>> "$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; } 2>/dev/null; then
+    hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"; return 0
+  fi
+  if ! flock -n 5; then
+    phase "$(txt 'Warte auf das Ende einer Archivprüfung, höchstens 10 Minuten')"
+    if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; hinweis "$(txt 'Das Archiv wird gerade geprüft. Alte Stände räumt Restwell deshalb erst beim nächsten Mal auf')"; return 0; fi
+  fi
+  PRUEF_GESPERRT=1; "$@"; rc=$?; PRUEF_GESPERRT=""; exec 5>&-
+  return "$rc"
+}
+
+stichprobe_waehlen() {   # stichprobe_waehlen MEGABYTE: setzt STICHPROBE auf „n/t“, ungefähr so groß. Zuerst die, deren Ergebnis noch aussteht, sonst reihum, so kommt jeder Teil einmal dran
+  local f pakete t=256 n; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
+  STICHPROBE="$(compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).teil-*" | sed -nE 's#.*\.teil-([0-9]+)-([0-9]+)\..*#\1/\2#p' | sed -n 1p)"
+  [ -z "$STICHPROBE" ] || return 0
+  if pakete="$(restic list packs --no-lock 2>/dev/null | wc -l)"; then t=$(((pakete * 17 + $1 - 1) / $1)); fi      # Ein Paket hat etwa 17 MB
+  if [ "$t" -lt 1 ]; then t=1; elif [ "$t" -gt 256 ]; then t=256; fi      # mehr Teile kann restic nicht
+  n="$(cat "$f" 2>/dev/null)"; [[ "$n" =~ ^[0-9]{1,3}$ ]] || n=$RANDOM
+  n=$((10#$n % t + 1)); ablegen "$f" "$n"
+  STICHPROBE="$n/$t"
 }
 
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
   local rc art=struktur sperre; sperre="$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
-  if [[ " $* " == *" --read-data"* ]]; then art=daten; fi
+  if [[ " $* " =~ \ --read-data-subset=([0-9]+)/([0-9]+)\  ]]; then art="teil-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; elif [[ " $* " == *" --read-data"* ]]; then art=daten; fi
   # Nacheinander, sonst höbe die eine die Sperre der anderen auf
   if { exec 5>> "$sperre"; } 2>/dev/null; then
     if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
@@ -326,26 +351,27 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
     exec 5>&-; PRUEF_GRUND="$(txt 'Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz.')"; return 2
   fi
   if [ "$BASH_SUBSHELL" -gt 0 ]; then trap pruefung_ende EXIT; trap 'exit 130' INT TERM; fi      # dort gilt das trap von oben nicht
-  archiv_pruefen_jetzt "$@"; rc=$?
-  if [ -n "$PRUEF_OFFEN" ]; then rm -f "$PRUEF_OFFEN"; PRUEF_OFFEN=""; fi      # kein Schaden. Bei einem steht hier nichts mehr
+  archiv_pruefen_jetzt "$art" "$@"; rc=$?
+  if [ "$rc" = 0 ]; then PRUEF_OFFEN=""; else pruefung_ende; fi
   exec 5>&-
   return "$rc"
 }
 
 archiv_pruefen_jetzt() {
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
-  local rc marke kurz; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"
+  local rc marke kurz art="$1"; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"; shift
   # Wer liest, lässt sich nicht beenden. So fehlt auch beim Herunterfahren nichts von dem, was restic noch gesagt hat
   { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | { trap '' INT TERM; while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; }; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
   if [ "$rc" = 0 ]; then
-    rm -f "$STATUS_DIR/pruefung-offen-$kurz.struktur."*
+    rm -f "$STATUS_DIR/pruefung-offen-$kurz.struktur."* ${PRUEF_OFFEN:+"$PRUEF_OFFEN"}
+    if [[ "$art" == teil-* ]]; then rm -f "$STATUS_DIR/pruefung-offen-$kurz.$art."*; fi
     # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
     if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke" "$STATUS_DIR/pruefung-offen-$kurz."*; fi
     return 0
   fi
   PRUEF_GRUND="$(printf '%s\n' "$PRUEF_TEXT" | sed -nE '/already locked by|^Fatal/p' | sed -n 1p | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
-  if [[ "$PRUEF_TEXT" =~ repository\ contains\ errors|LoadIndex\ returned\ errors|ciphertext\ verification\ failed|invalid\ data\ returned ]]; then
-    # Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
+  if schaden_gemeldet; then
+    # Ob es am Archiv liegt, ist in diesen beiden Fällen offen. Die Sperre gegen das Löschen bleibt dann (pruefung_ende). Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
     if ! restic cat config --no-lock >/dev/null 2>&1; then PRUEF_GRUND="$(txt 'Die Verbindung zum Archiv ist abgebrochen.')"; return 2; fi
     if [[ "$RESTIC_REPOSITORY" != /* ]] && ! [[ "${PRUEF_TEXT,,}" =~ does\ not\ match|invalid\ data|ciphertext\ verification|does\ not\ exist|not\ found|missing ]]; then return 2; fi
     if [ -n "$PRUEF_OFFEN" ]; then      # sonst ist der Schaden schon vermerkt
@@ -662,7 +688,9 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
   FORTSCHRITT_TEIL="$(txt 'Teil %s von %s' "$((alle + 1))" "$((alle + 1))")"; export FORTSCHRITT_TEIL
 }
 
-zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
+zwischenstaende_weg() { mit_pruefsperre zwischenstaende_weg_jetzt "$@"; }
+
+zwischenstaende_weg_jetzt() {   # zwischenstaende_weg NAME: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
   # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
   local ids da
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
@@ -861,7 +889,9 @@ wege = {p.rstrip("/") for s in (voll if welche == "alle" else voll[-1:]) for p i
 sys.exit(0 if any(w.rstrip("/") in wege for w in weg) else 5)' "$@"
 }
 
-aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
+aufraeumen() { mit_pruefsperre aufraeumen_jetzt "$@"; }
+
+aufraeumen_jetzt() {   # aufraeumen NAME AUFBEWAHRUNG...
   # Nur die Stände dieses Rechners: Ein anderer im selben Archiv hat vielleicht gerade einen Alarm, von dem hier niemand weiß
   local marke="$STATUS_DIR/aufgeraeumt-$1" opt=() z; shift
   vergleiche_nachholen
@@ -1060,7 +1090,10 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   if [ -e "$stand" ] && [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then      # Fehlt er ganz, sagt das schon systemteil
     HINWEISE+=("$(txt 'Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system')")
   fi
-  if [ -e "${SYSTEMTEIL%/*}/fehler" ] && grep -qx platz "${SYSTEMTEIL%/*}/fehler"; then
+  # Hält niemand die Sperre, sammelt gerade auch niemand. Dann ist der Vermerk von einem Lauf, der hart endete
+  if [ -e "${SYSTEMTEIL%/*}/fehler-vorab" ] && ( exec 8< "${SYSTEMTEIL%/*}" && flock -n -s 8 ) 2>/dev/null; then
+    HINWEISE+=("$(txt 'Das Einsammeln der Systemeinstellungen wurde unterbrochen, zum Beispiel durch einen Stromausfall. Gesichert werden die vorigen. Beim nächsten Mal versucht Restwell es wieder')")
+  elif [ -e "${SYSTEMTEIL%/*}/fehler" ] && grep -qx platz "${SYSTEMTEIL%/*}/fehler"; then
     HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln, weil auf der Systemplatte zu wenig Platz frei ist. Gesichert werden die vorigen. Schaffe dort Platz, zum Beispiel im Papierkorb. Danach geht es von selbst weiter')")
   elif [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
@@ -1143,7 +1176,8 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
   else
     ZIELNAME="$titel" sperren_weg >/dev/null
-    archiv_pruefen --read-data-subset="$menge" >/dev/null
+    stichprobe_waehlen "$menge"; menge="$(txt 'Teil %s von %s' "${STICHPROBE%/*}" "${STICHPROBE#*/}")"
+    archiv_pruefen --read-data-subset="$STICHPROBE" >/dev/null
     case $? in
       0) if [ -e "$(schaden_marke)" ]; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen' "$menge" "$(cat "$(schaden_marke)")"
         elif pruefung_offen; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), eine frühere Prüfung wurde aber unterbrochen, und ihr Ergebnis ist unbekannt. Bitte das ganze Archiv prüfen' "$menge"
@@ -1163,7 +1197,7 @@ bericht_text() {
   if [ -n "$I_NAME" ]; then
     if innen_da && [ -f "$INNEN/config" ]; then
       read -ra quellen <<< "$I_QUELLEN"
-      RESTIC_REPOSITORY="$INNEN" archiv_bericht "$(txt 'Interne Platte (%s)' "$I_NAME")" 2 "" 5G "${quellen[@]}" "${container[@]}"
+      RESTIC_REPOSITORY="$INNEN" archiv_bericht "$(txt 'Interne Platte (%s)' "$I_NAME")" 2 "" 5000 "${quellen[@]}" "${container[@]}"
       df -h "$INNEN" | platz
     else echo; sag 'Interne Platte (%s)' "$I_NAME"; sag '❌ nicht eingehängt oder noch kein Archiv'; fi
   fi
@@ -1190,7 +1224,7 @@ bericht_text() {
     [ "$CLOUD_CONTAINER" = ja ] || container=()
     ( cloud_vorbereiten || { echo; sag '❌ Cloud: Der eingerichtete Zugang ließ sich nicht übernehmen. Meist ist die Systemplatte voll'; exit; }
       BERICHT_WARTEN=5
-      archiv_bericht "$(txt 'Cloud')" 3 -cloud 500M cloud "${container[@]}"
+      archiv_bericht "$(txt 'Cloud')" 3 -cloud 500 cloud "${container[@]}"
       cloud_platz )
   fi
   echo
@@ -1392,7 +1426,9 @@ cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lese
   fi
 }
 
-cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
+cloud_aufbewahren() { mit_pruefsperre cloud_aufbewahren_jetzt; }
+
+cloud_aufbewahren_jetzt() {   # nur wenn ausdrücklich eingestellt, sonst wird in der Cloud nie etwas gelöscht
   [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
   aufraeumen cloud "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
@@ -1575,9 +1611,10 @@ entwarnung() {
 
 pruefen() {   # pruefen ZIEL [alles]; ohne "alles" nur eine Stichprobe der Daten
   ZIELNAME="$1" sperren_weg      # sonst sähe eine alte Sperre wie ein Fehler im Archiv aus
-  local rc=0 opt=(--read-data-subset=5G)
-  if [ "$1" = cloud ]; then opt=(--read-data-subset=500M); fi   # muss heruntergeladen werden
-  if [ "${2:-}" = alles ]; then
+  local rc=0 opt STICHPROBE
+  if [ "${2:-}" != alles ]; then
+    stichprobe_waehlen "$(if [ "$1" = cloud ]; then echo 500; else echo 5000; fi)"; opt=(--read-data-subset="$STICHPROBE")      # aus der Cloud muss es heruntergeladen werden
+  else
     opt=(--read-data)
     log "$(txt 'Lese das ganze Archiv ein und vergleiche alle Prüfsummen. Das kann Stunden dauern.')"
   fi

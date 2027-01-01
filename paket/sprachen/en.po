@@ -4589,8 +4589,8 @@ msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werde
 msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
 
 #: dienst.sh
-msgid "⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Kommt dieser Hinweis wieder, prüfe in Restwell das ganze Archiv"
-msgstr "⚠️ A check of the archive is still running or was interrupted. It is therefore not certain whether the archive is in order, and old snapshots are not deleted. If this note comes back, check the whole archive in Restwell"
+msgid "⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Die nächste Prüfung sieht an derselben Stelle noch einmal nach. Kommt dieser Hinweis länger als eine Woche, prüfe in Restwell das ganze Archiv"
+msgstr "⚠️ A check of the archive is still running or was interrupted. It is therefore not certain whether the archive is in order, and old snapshots are not deleted. The next check looks at the same part again. If this note keeps appearing for more than a week, check the whole archive in Restwell"
 
 #: dienst.sh
 msgid "⚠️ Ein neuer Stand ist noch nicht als vollständig bestätigt. Alte Stände werden deshalb diesmal nicht gelöscht"
@@ -4611,6 +4611,14 @@ msgstr "External drive (%s)"
 #: dienst.sh
 msgid "ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell löscht dort keine alten Stände mehr. Bitte selbst auch nichts Altes löschen und in Restwell das ganze Archiv prüfen."
 msgstr "ARCHIVE DAMAGED: %s. The check found damage. Restwell no longer deletes old snapshots there. Please do not delete anything old yourself either, and check the whole archive in Restwell."
+
+#: dienst.sh
+msgid "Warte auf das Ende einer Archivprüfung, höchstens 10 Minuten"
+msgstr "Waiting for an archive check to finish, at most 10 minutes"
+
+#: dienst.sh
+msgid "Das Archiv wird gerade geprüft. Alte Stände räumt Restwell deshalb erst beim nächsten Mal auf"
+msgstr "The archive is being checked right now. Restwell will therefore clean up old snapshots next time"
 
 #: dienst.sh
 msgid "Dieses Archiv wird gerade schon geprüft."
@@ -4895,6 +4903,10 @@ msgstr "Daily backup to the internal drive is running."
 #: dienst.sh
 msgid "Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system"
 msgstr "The backed-up system settings are older than 7 days, because Restwell has not been able to collect them again since then. This command in the terminal shows the reason: journalctl -u sicherung-system"
+
+#: dienst.sh
+msgid "Das Einsammeln der Systemeinstellungen wurde unterbrochen, zum Beispiel durch einen Stromausfall. Gesichert werden die vorigen. Beim nächsten Mal versucht Restwell es wieder"
+msgstr "Collecting the system settings was interrupted, for example by a power failure. The previous ones are backed up. Restwell tries again next time"
 
 #: dienst.sh
 msgid "⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln, weil auf der Systemplatte zu wenig Platz frei ist. Gesichert werden die vorigen. Schaffe dort Platz, zum Beispiel im Papierkorb. Danach geht es von selbst weiter"
@@ -5817,8 +5829,16 @@ msgid "Bitte als root starten."
 msgstr "Please start as root."
 
 #: sammeln.sh
+msgid "Restwell sammelt die Systemeinstellungen gerade schon ein."
+msgstr "Restwell is already collecting the system settings."
+
+#: sammeln.sh
 msgid "Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s"
 msgstr "These programs in Docker could not be resumed after the backup: %s"
+
+#: sammeln.sh
+msgid "Was vom vorigen Einsammeln übrig ist, ließ sich nicht klären. Restwell hat nichts davon gelöscht."
+msgstr "What is left over from the previous collection could not be sorted out. Restwell has not deleted any of it."
 
 #: sammeln.sh
 msgid "Schritt %s von 5: %s"
@@ -5849,6 +5869,10 @@ msgid "Liste der weiteren Benutzer"
 msgstr "List of other users"
 
 #: sammeln.sh
+msgid "Zuordnung der Programme zu Paketen, für den Umzug auf eine andere Distribution"
+msgstr "Which program belongs to which package, for moving to another distribution"
+
+#: sammeln.sh
 msgid "Liste der Snap-Programme"
 msgstr "List of Snap programs"
 
@@ -5875,6 +5899,10 @@ msgstr "List of Python environments (perhaps not complete)"
 #: sammeln.sh
 msgid "von Hand installierte Pakete"
 msgstr "manually installed packages"
+
+#: sammeln.sh
+msgid "Paket %s"
+msgstr "Package %s"
 
 #: sammeln.sh
 msgid "Hinweis: %s ließ sich nicht als .deb sichern"
@@ -5937,6 +5965,10 @@ msgid "Auf der Systemplatte ist zu wenig Platz, um die Daten der Programme einzu
 msgstr "There is too little space on the system drive to collect the data of the programs"
 
 #: sammeln.sh
+msgid "Wie viel Platz die Daten der Programme brauchen, ließ sich nicht feststellen"
+msgstr "It could not be determined how much space the data of the programs needs"
+
+#: sammeln.sh
 msgid "Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen"
 msgstr "Which programs were paused could not be saved. Check with “sudo docker ps” that all of them are running"
 
@@ -5959,6 +5991,10 @@ msgstr "Restwell could not make a note of what is missing from the new collectio
 #: sammeln.sh
 msgid "Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s."
 msgstr "The system part is being backed up right now. The previous one from %s stays in place."
+
+#: sammeln.sh
+msgid "Die neue Sammlung ließ sich nicht sicher ablegen. Restwell hat nichts gelöscht und versucht es beim nächsten Mal wieder."
+msgstr "The new collection could not be stored safely. Restwell has not deleted anything and tries again next time."
 
 #: sammeln.sh
 msgid "System gesammelt: %s in %s"

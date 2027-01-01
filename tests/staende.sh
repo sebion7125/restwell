@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
@@ -123,8 +123,26 @@ STATUS_DIR='$T'; RESTIC_REPOSITORY='$T/heil'; EXTERN_NAME=platte; INNEN=''; LAUF
 }
 pruefen_und KILL "load indexes"; soll "Stromausfall beim Prüfen: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen > /dev/null; soll "  bis dieselbe Prüfung gelingt" "$(darf) $(offene)" "ja 0"
 pruefen_und KILL "read some data" --read-data-subset=1M; archiv_pruefen > /dev/null; soll "  eine unterbrochene Stichprobe hebt nur die ganze Prüfung auf" "$(darf) $(offene)" "nein 1"; archiv_pruefen --read-data > /dev/null; soll "  hier" "$(darf)" ja
-pruefen_und TERM "load indexes" --read-data; soll "heruntergefahren, bis dahin nichts gefunden: keine Sperre" "$(darf) $(offene)" "ja 0"
-pruefen_und TERM "Pack ID does not match" --read-data; soll "heruntergefahren, aber etwas gefunden: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen --read-data > /dev/null
+pruefen_und TERM "create exclusive lock for repository" --read-data; soll "heruntergefahren, bevor restic etwas las: keine Sperre" "$(darf) $(offene)" "ja 0"
+pruefen_und TERM "load indexes" --read-data; soll "heruntergefahren, während es las: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen --read-data > /dev/null
+# Ein Schaden ist schon gemeldet, dann reißt die Verbindung ab
+( restic() { if [ "$1" = check ]; then printf 'load indexes\nciphertext verification failed\nFatal: repository contains errors\n'; fi; return 1; }; archiv_pruefen ) > /dev/null; rc=$?
+n="$(zahl)"; ( aufraeumen x --keep-last 1 ) > /dev/null; soll "Schaden gemeldet, danach keine Verbindung: gesperrt, auch im nächsten Lauf" "$rc $(darf) $([ "$(zahl)" = "$n" ] && echo alle da)" "2 nein alle da"; archiv_pruefen > /dev/null
+# Eine unterbrochene Stichprobe wird genau wiederholt. Der Teil mit dem beschädigten Paket ergibt sich aus dessen Namen
+b="$(basename "$f")"; teil=$((16#${b:0:2} % 3 + 1)); pruefen_und KILL "load indexes" --read-data-subset=$teil/3
+archiv_pruefen --read-data-subset=$((teil % 3 + 1))/3 > /dev/null; soll "ein anderer Teil gelingt: weiter gesperrt" "$? $(darf)" "0 nein"
+STICHPROBE=""; stichprobe_waehlen 1; soll "  als Nächstes kommt der unterbrochene dran" "$STICHPROBE" "$teil/3"
+echo mehr > "$Q/mehr"; command restic backup -q --host "$RECHNER" --tag home "$Q/mehr"; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null
+archiv_pruefen --read-data-subset=$teil/3 > /dev/null; soll "  ist dort etwas beschädigt, findet er es, auch nach einer neuen Sicherung" "$? $([ -e "$marke" ] && echo vermerkt)" "1 vermerkt"
+cat "$T/gut" > "$f"; rm "$marke"; pruefen_und KILL "load indexes" --read-data-subset=$teil/3; archiv_pruefen --read-data-subset=$teil/3 > /dev/null; soll "  ist alles gut, ist er erledigt" "$? $(darf) $(offene)" "0 ja 0"
+a=""; for i in 1 2 3 4; do stichprobe_waehlen 17; a+="${STICHPROBE%/*} "; t="${STICHPROBE#*/}"; done; soll "sonst reihum" "$(tr ' ' '\n' <<< "$a" | grep . | sort -u | wc -l)" "$([ "$t" -lt 4 ] && echo "$t" || echo 4)"
+( restic() { return 1; }; stichprobe_waehlen 500; echo "${STICHPROBE#*/}" ) > "$T/aus"; soll "  Größe unbekannt: der kleinste Teil" "$(cat "$T/aus")" 256
+# Prüfen und Löschen gleichzeitig: Das Löschen wartet und kennt dann das Ergebnis
+n="$(zahl)"; rm -f "$T/prueft"; ( restic() { case "$1" in check) touch "$T/prueft"; sleep 1.5; echo "load indexes"; echo "ciphertext verification failed"; echo "Fatal: repository contains errors"; return 1 ;; esac; }; archiv_pruefen ) > /dev/null 2>&1 & p=$!
+for _ in {1..200}; do [ ! -e "$T/prueft" ] || break; sleep .05; done; ( aufraeumen x --keep-last 1 ) > /dev/null; soll "Prüfung findet einen Schaden, während gelöscht werden soll: nichts gelöscht" "$([ "$(zahl)" = "$n" ] && echo alle da) $([ -e "$marke" ] && echo vermerkt)" "alle da vermerkt"; wait "$p"; rm "$marke"
+( exec 4>> "$T/pruefung-sperre-extern-platte"; flock 4; HINWEISE=(); PRUEFEN_WARTEN=1; aufraeumen x --keep-last 1; echo "${HINWEISE[*]}" ) > "$T/aus"; soll "  dauert die Prüfung zu lange: nichts gelöscht, gesagt" "$([ "$(zahl)" = "$n" ] && echo alle da) $(grep -c 'erst beim nächsten Mal' "$T/aus")" "alle da 1"
+( sleep 2; aufraeumen_jetzt() { flock -n "$T/pruefung-sperre-extern-platte" true || echo gesperrt; }; aufraeumen x ) > "$T/aus"; soll "  während gelöscht wird, kann keine Prüfung beginnen" "$(cat "$T/aus")" gesperrt
+pruefen_und TERM "load indexes, Pack ID does not match" --read-data; soll "heruntergefahren, aber etwas gefunden: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen --read-data > /dev/null
 printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null; pruefen platte alles > /dev/null; mv "$T/gemeldet-vorher" "$T/gemeldet"; cat "$T/gut" > "$f"; soll "ganz geprüft und heil" "$(pruefen platte alles | tail -n 1) $(ls "$marke" 2>/dev/null)" "BESTANDEN: Das ganze Archiv ist lesbar und unbeschädigt. "
 aufraeumen "extern-platte" --keep-last 1; soll "danach wird wieder aufgeräumt" "$(zahl)" 1
 f="$(find "$T/kaputt/data" -type f -size +500k | head -n 1)"; chmod u+w "$f"; printf XXXX | dd of="$f" bs=1 seek=5000 conv=notrunc 2>/dev/null
@@ -356,7 +374,7 @@ KONF_DIR="$T"; LIB="$PAKET"; TMP="$T"; ZIELNAME=platte; ETAPPE_PLATTE=1000000; :
 neu halb; normal home "$Q"; voll="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["time"])')"
 zeiten() { command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys
 d=json.load(sys.stdin); print(d["quellen"].get("home")==sys.argv[1], sorted(d["quellen"]), sorted(d["unvollstaendig"]))' "$voll"; }
-flock() { return 1; }; bericht() { archiv_bericht x 2 "" 1% home | grep home; }
+bericht() { ( flock() { return 1; }; archiv_bericht x 2 "" 1 home ) | grep home; }
 soll "vollständig" "$(zeiten) $(bericht | cut -d: -f1)" "True ['home'] [] ✅ home"
 sleep 1.1; mkdir "$Q/neu"; for n in 1 2 3 4; do head -c 700000 /dev/urandom > "$Q/neu/$n"; done
 FALL=teilweise; normal home "$Q"; soll "unvollständiges Ende: Zwischenstand bleibt" "${#FEHLER[@]} $(zahl --tag home-teil)" "0 1"
@@ -536,7 +554,7 @@ for ohne in "" ja; do for k in {1..200}; do
   A="$T/s$ohne$k"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"; rm -f "$W/etc/sicherung-ablage/reparatur"
   if [ "$k" = 1 ]; then teil > "$T/teil.sh"; fi
   lauf() { ( L="$A/lauf/listen"; P="$A/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"; echo "$1" > "$T/docker-volumes.tar"; echo "$1" > "$T/docker-stand"; HALB=""
-    if [ -n "$ohne" ]; then python3() { return 1; }; fi
+    if [ -n "$ohne" ]; then python3() { return 3; }; fi
     # Auch ein einzelnes mv oder cp mit mehreren Dateien kann mittendrin enden
     einzeln() { local was="$1" opt=() z; shift; while [[ "$1" == -* ]]; do opt+=("$1"); shift; done; for z in "${@:1:$#-1}"; do command "$was" "${opt[@]}" "$z" "${*: -1}" || return; done; }
     mv() { einzeln mv "$@"; }; cp() { einzeln cp "$@"; }
@@ -966,10 +984,37 @@ soll "  der Bericht nennt den Grund" "$(SYSTEMTEIL="$SA/fertig"; EXTERNE=(); HIN
 rm "$T/bin/df"; ln -s "$(type -P df)" "$T/bin/df"; sammeln_ ""; soll "  danach geht es wieder" "$? $([ -e "$SA/fehler" ] || echo ohne)" "0 ohne"
 # Docker mit zu vielen Daten für die Platte: nichts anhalten, als Lücke nennen
 mkdir -p "$T/dv/volumes/db"; echo x > "$T/dv/volumes/db/a"; stub docker 'echo "$*" >> "'"$T"'/docker-aufrufe"; case "$*" in --version) echo Docker ;; "info --format"*) echo "'"$T"'/dv" ;; "ps --filter"*) echo "c1 datenbank" ;; esac'
-rm "$T/bin/du"; stub du 'printf "999999999999\tx\n"'; sammeln_ ""; soll "Docker-Daten passen nicht: nichts angehalten, Lücke" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c 'Docker: .*zu wenig Platz' "$SA/fertig/luecken")" "0 0 1"
+rm "$T/bin/du"; stub du 'if [[ "$*" == *--apparent-size* ]]; then printf "999999999999\tx\n"; else printf "1\tx\n"; fi'; sammeln_ ""; soll "Docker-Daten passen nicht: nichts angehalten, Lücke" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c 'Docker: .*zu wenig Platz' "$SA/fertig/luecken")" "0 0 1"
 rm "$T/bin/du"; ln -s "$(type -P du)" "$T/bin/du"; sammeln_ ""; soll "  passen sie: eingesammelt" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c Docker "$SA/fertig/luecken") $(tar xOf "$SA/fertig/docker-volumes.tar" ./db/a)" "0 1 0 x"; rm "$T/bin/docker"
 # Von Hand installierte Pakete: Das halbe eines gescheiterten Versuchs bekommt nie den Namen des nächsten
-stub apt 'echo "Listing..."; echo "aaa/x 1"; echo "bbb/x 1"'; stub dpkg-query 'case "$*" in *Architecture*) printf "1_all" ;; -W*) printf "aaa\t1\tx\n" ;; esac'; stub dpkg-deb 'grep -q ganz "$2"'
-stub dpkg-repack 'if [ "$1" = aaa ]; then for i in {1..30}; do echo halb > "$i.deb"; done; exit 1; fi; for f in *; do if [ -e "$f" ]; then exit 1; fi; done; echo "ganz $1" > "$1.deb"'; sammeln_ ""; soll "Paket: halbes verworfen, das nächste richtig" "$? $(ls "$SA/deb") $(cat "$SA"/deb/*)" "0 bbb_1_all.deb ganz bbb"
-stub dpkg-repack 'echo halb > "$1.deb"'; rm "$SA"/deb/*; sammeln_ ""; soll "  abgeschnitten, obwohl Erfolg gemeldet: auch nicht" "$? $(find "$SA/deb" -type f | wc -l)" "0 0"
+stub apt 'echo "Listing..."; echo "aaa/x 1"; echo "bbb/x 1"'; stub dpkg-query 'case "$*" in *Architecture*) [ ! -e "'"$T"'/abfrage-kaputt" ] || exit 1; printf "installed 1_all" ;; -W*) printf "aaa\t1\tx\n" ;; esac'; stub dpkg-deb 'grep -q ganz "$2"'
+stub dpkg-repack 'if [ "$1" = aaa ]; then for i in {1..30}; do echo halb > "$i.deb"; done; exit 1; fi; for f in *; do if [ -e "$f" ]; then exit 1; fi; done; echo "ganz $1" > "$1.deb"'; sammeln_ ""; soll "Paket: halbes verworfen und als Lücke genannt, das nächste richtig" "$? $(ls "$SA/deb") $(cat "$SA"/deb/*) $(grep '^Paket' "$SA/fertig/luecken")" "0 bbb_1_all.deb ganz bbb Paket aaa"
+touch "$T/abfrage-kaputt"; sammeln_ ""; soll "  Abfrage scheitert: die Kopie bleibt, beide sind Lücken" "$? $(tar tf "$SA/fertig/deb.tar" | grep deb) $(grep -c '^Paket' "$SA/fertig/luecken")" "0 ./bbb_1_all.deb 2"; rm "$T/abfrage-kaputt"
+mkdir -p "$T/w/etc/sicherung"; echo "Paket aaa" > "$T/w/etc/sicherung/system-ausnahmen.txt"; sammeln_ ""; soll "  ausdrücklich abgewählt: keine Lücke" "$? $(grep -c '^Paket' "$SA/fertig/luecken")" "0 0"; rm "$T/w/etc/sicherung/system-ausnahmen.txt"
+mv "$T/bin/dpkg-repack" "$T/weg-repack"; sammeln_ ""; soll "  dpkg-repack fehlt: Lücke" "$? $(grep '^Paket' "$SA/fertig/luecken")" "0 Paket aaa"; mv "$T/weg-repack" "$T/bin/dpkg-repack"
+stub dpkg-repack 'echo halb > "$1.deb"'; rm "$SA"/deb/*; sammeln_ ""; soll "  abgeschnitten, obwohl Erfolg gemeldet: auch nicht" "$? $(find "$SA/deb" -type f | wc -l) $(grep -c '^Paket' "$SA/fertig/luecken")" "0 0 2"
+stub apt 'echo "Listing..."'
+# Wie viel Docker braucht, muss feststehen, bevor etwas angehalten wird
+stub docker 'echo "$*" >> "'"$T"'/docker-aufrufe"; case "$*" in --version) echo Docker ;; "info --format"*) echo "'"$T"'/dv" ;; "ps --filter"*) echo "c1 datenbank" ;; esac'
+for was in 'echo "du: x: Permission denied" >&2; printf "5\tx\n"; exit 1' 'exit 1' 'true'; do rm -f "$T/docker-aufrufe" "$T/bin/du"; stub du "$was"; sammeln_ ""; soll "Platzbedarf von Docker unbekannt: nichts angehalten, Lücke" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c 'nicht feststellen' "$SA/fertig/luecken")" "0 0 1"; done
+stub du 'echo "du: x: No such file or directory" >&2; printf "5\tx\n"; exit 1'; sammeln_ ""; soll "  nur etwas gerade Gelöschtes: geht" "$? $(grep -c 'Docker' "$SA/fertig/luecken")" "0 0"; rm "$T/bin/du" "$T/bin/docker"; ln -s "$(type -P du)" "$T/bin/du"
+# Zwei Läufe zugleich: Der zweite rührt nichts an
+stub systemctl ': > "'"$T"'/mitten"; sleep 2; echo "neu.service enabled enabled"'; rm -f "$T/mitten"; ( sammeln_ "" ) & p=$!; for _ in {1..200}; do [ ! -e "$T/mitten" ] || break; sleep .05; done
+bild() { find "$SA" -printf '%p %i %s %T@\n' | sort; }; vorher="$(bild)"; ( PATH="$T/bin" WURZEL="$T/w" SAMMELN_WARTEN=0 bash "$T/p/sammeln.sh" "$(id -un)" ) > "$T/zweiter" 2>&1; rc=$?; nachher="$(bild)"
+soll "zweiter Lauf gleichzeitig: endet, ändert nichts" "$rc $([ "$vorher" = "$nachher" ] && echo gleich) $(grep -c 'gerade schon ein' "$T/zweiter")" "1 gleich 1"; wait "$p"; soll "  der erste wird fertig" "$?" 0; stub systemctl 'echo "neu.service enabled enabled"'
+# Hart beendet: Das erfährt der Benutzer, und die Reste sind beim nächsten Mal als Erstes weg
+gemeldet_() { ( SYSTEMTEIL="$SA/fertig"; EXTERNE=(); HINWEISE=(); source <(funktion dienst.sh erinnern); erinnern; echo "${HINWEISE[*]}" ); }
+date > "$SA/fehler-vorab"; mkdir "$SA/lauf.rest" "$SA/neu"; echo halb > "$SA/neu/dateien.tar"; soll "hart beendet: gesagt" "$(gemeldet_ | grep -c 'wurde unterbrochen')" 1
+( exec 6< "$SA"; flock 6; gemeldet_ ) > "$T/aus"; soll "  nicht, solange noch gesammelt wird" "$(cat "$T/aus")" ""
+stub mktemp 'if [ -e "'"$SA"'/lauf.rest" ] || [ -e "'"$SA"'/neu" ]; then echo "Reste noch da" >&2; exit 1; fi; exec "'"$(type -P mktemp)"'" "$@"' 2>/dev/null; sammeln_ ""; soll "  Reste weg, bevor etwas Neues angelegt wird" "$? $(grep -c 'Reste noch da' "$T/ausgabe")" "0 0"; soll "  danach kein Hinweis mehr" "$(gemeldet_)" ""
+# Austausch: Was gilt, entscheidet, welcher Ordner wo liegt, nicht allein der Rückgabewert
+cp "$T/p/dateien.py" "$T/dateien-ganz.py"; stand_() { cat "$SA/fertig/stand"; }; da_() { ( cd "$SA" && echo fertig neu alt | tr ' ' '\n' | while read -r x; do if [ -s "$x/stand" ]; then echo "$x"; fi; done | paste -sd ' ' ); }
+nach_tausch() { { cat "$T/dateien-ganz.py"; printf '_echt = umbenennen\ndef umbenennen(*a):\n%b\n' "$1"; } > "$T/p/dateien.py"; echo "$RANDOM" > "$T/w/etc/datei1"; sleep 1.1; vorher="$(stand_)"; sammeln_ ""; }
+nach_tausch '    _echt(*a)\n    raise OSError(5, "fsync")'; soll "getauscht, aber nicht festgeschrieben: neu gilt, beide da, Fehler" "$? $([ "$(stand_)" != "$vorher" ] && echo neu) $(da_)" "1 neu fertig neu"
+nach_tausch '    raise OSError(5, "vorher")'; soll "nicht getauscht: alt gilt, beide da, Fehler" "$? $([ "$(stand_)" = "$vorher" ] && echo alt) $(da_)" "1 alt fertig neu"
+nach_tausch '    raise Problem("kann es nicht")'; soll "Dateisystem kann nicht tauschen: neu gilt, aufgeräumt" "$? $([ "$(stand_)" != "$vorher" ] && echo neu) $(da_)" "0 neu fertig"
+nach_tausch '    _echt(*a)\n    raise Problem("doch getauscht")'; soll "  unstimmige Antwort: beide bleiben" "$? $(da_)" "1 fertig neu"
+cp "$T/dateien-ganz.py" "$T/p/dateien.py"; rm -r "$SA/neu"; mv "$SA/fertig" "$SA/alt"; sammeln_ ""; soll "zwischen den Umbenennungen ausgegangen: geht weiter, auch die alten Docker-Daten sind noch da" "$? $(da_) $(tar xOf "$SA/fertig/docker-volumes.tar" ./db/a)" "0 fertig x"
+# Listen zum Nachsehen: ganz oder gar nicht
+mv "$T/bin/awk" "$T/awk-echt"; stub awk 'case "$*" in *NR==FNR*) printf "kate.desk"; exit 1 ;; esac; exec "'"$T"'/awk-echt" "$@"'; sammeln_ ""; soll "Zuordnung der Programme nur halb: fehlt und ist eine Lücke" "$? $(tar tf "$SA/fertig/listen.tar" | grep -c programme) $(grep -c '^Zuordnung' "$SA/fertig/luecken")" "0 0 1"
 fi

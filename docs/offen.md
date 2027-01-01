@@ -59,8 +59,8 @@
   - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
   - Erledigt in Testversion 37, `sammeln.sh`: Lücken vermerken, Platz vorher prüfen, Reste nach einem Stromausfall, halbe Pakete (`tests/staende.sh sammelplatz`, nachgestellt: Das ganze
     Skript läuft mit 19 verschiedenen Grenzen)
-  - Bekannt: Wird eine Stichprobe der Archivprüfung durch einen Stromausfall unterbrochen, bleibt das Löschen alter Stände gesperrt, bis das ganze Archiv geprüft ist. Ob restic schon
-    etwas gefunden hatte, ist nicht mehr festzustellen. Beim Herunterfahren passiert das nicht
+  - Bekannt: Wird die Prüfung des **ganzen** Archivs unterbrochen, löscht Restwell dort keine alten Stände mehr, bis sie einmal ganz durchläuft. Eine unterbrochene Stichprobe wiederholt es
+    dagegen von selbst
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
     Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
   - Zu prüfen: dauerhaft volle Platte beim Zurückdrehen und bei der Rückabwicklung, Inodes und Quoten, `wiederherstellen.sh` samt halb installierten

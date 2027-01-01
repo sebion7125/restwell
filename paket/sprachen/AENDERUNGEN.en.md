@@ -12,7 +12,7 @@ This test version checks what happens when free space runs out while Restwell is
 - New: If the drive with the archive is full, the message says so instead of only “restic error” and a number. It also says what you can do
 - Fixed: The time of the last backup is no longer lost if the new one cannot be saved
 - Fixed: If an archive check finds damage, Restwell no longer deletes old snapshots there. If the system drive was full, it forgot this by the next backup.
-  Now the lock is in place before the check starts and is only lifted if nothing was found. If the power fails during the check, it stays until a new check succeeds
+  Now the lock is in place before the check starts and is only lifted once the check has finished without errors. If it is interrupted, Restwell checks the same part again next time
 - New: If a backup has failed, Restwell does not delete any old snapshot on that destination
 - Fixed: If Restwell cannot make a note before a backup of what to compare it with, it only backs up once that works again. The comparison is part of the protection against trojans
 - Fixed: A newly set up access to Google Drive and similar services sometimes counted as adopted although that had failed. The backup then kept going to the old storage
@@ -21,6 +21,10 @@ This test version checks what happens when free space runs out while Restwell is
   Now the previous collection is kept in that case, and Restwell names too little space as the reason
 - New: Restwell checks beforehand whether the data of your Docker programs still fits on the system drive. If not, it does not pause any program and says that this data is missing
 - Fixed: If the computer went off while collecting, a working folder was left behind forever. It could be as large as all Docker data. Now Restwell clears it away
+- New: The weekly sample now takes a different part of the archive each time, one after the other, so everything gets its turn. Until now it was a random selection. For archives in the
+  cloud from about 130 GB, this downloads more than before, for example 4 GB instead of 500 MB per week for 1 TB
+- Fixed: Restwell keeps programs that are in no package source as a package. If that failed for one of them, you were not told. Now the backup counts as incomplete in that case and
+  names the package. If you do not need it, enter exactly this line in /etc/sicherung/system-ausnahmen.txt, for example: Package myprogram
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

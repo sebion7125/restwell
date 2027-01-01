@@ -15,20 +15,22 @@ HEIM="$(getent passwd "$WER" | cut -d: -f6)"
 [ "$(id -u)" -eq 0 ] || { sag 'Bitte als root starten.' >&2; exit 1; }
 A="$W/var/lib/sicherung-system"
 ZIEL="$A/fertig"
-# Nur ohne RENAME_EXCHANGE (siehe unten): Der Rechner ging genau zwischen den beiden Umbenennungen aus
-if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || exit 1; fi
-mkdir -p "$ZIEL" && chmod 700 "$A" "$ZIEL" || exit 1; umask 077
-T="$(mktemp -d "$A/lauf.XXXXXX")" || exit 1
-{ : > "$T/luecken" && : > "$T/unstimmig" && : > "$T/unlesbar"; } || { rm -rf "${T:?}"; exit 1; }
-# Was nach einem Stromausfall liegen blieb, kann so groß sein wie alle Docker-Daten. Nur wer die Sperre hat, ist sicher der einzige Lauf
-if { exec 6>> "$A/lauf-sperre"; } 2>/dev/null && flock -n 6; then find "$A" -mindepth 1 -maxdepth 1 -name 'lauf.*' ! -path "$T" -exec rm -rf {} +; fi
+mkdir -p "$A" && chmod 700 "$A" || exit 1; umask 077
+# Nur ein Lauf zur Zeit, und vor allem anderen: Alle benutzen dieselben Ordner. Gesperrt wird der Ordner selbst, das geht auch ohne freien Platz. Programme, die vielleicht
+# länger laufen als Restwell, bekommen die Sperre nicht mit (6<&-)
+exec 6< "$A" || exit 1
+if ! flock -w "${SAMMELN_WARTEN:-10}" 6; then sag 'Restwell sammelt die Systemeinstellungen gerade schon ein.' >&2; exit 1; fi
+T=""
 NICHT_VERMERKT=""; PLATZ=""
 vermerken() {   # vermerken luecken|unstimmig|unlesbar TEXT: Ginge ein Eintrag verloren, sähe die Sammlung vollständig aus. Dann gilt sie am Ende nicht
   printf '%s\n' "$2" >> "$T/$1" || NICHT_VERMERKT=1
 }
-platz_fuer() {   # platz_fuer KILOBYTE: Passt das noch auf die Systemplatte, und bleibt etwas für die anderen Programme? Unbekanntes hält nicht auf, dann merkt es tar
-  local frei; frei="$(df -k --output=avail "$T" 2>/dev/null | tail -n 1 | tr -dc 0-9)"
-  if [ -z "$frei" ] || [[ ! "$1" =~ ^[0-9]+$ ]] || [ "$frei" -ge $(($1 + 500000)) ]; then return 0; fi
+platz_fuer() {   # platz_fuer KILOBYTE [streng]: Passt das noch auf die Systemplatte, mit dem, was am Ende noch dazukommt, und bleiben 500 MB für die anderen Programme?
+  # Lässt es sich nicht feststellen, hält das nur mit „streng“ auf. Sonst merkt es tar
+  local frei rest; frei="$(df -k --output=avail "${A:-$T}" 2>/dev/null | tail -n 1 | tr -dc 0-9)"
+  rest="$(du -sk "${L:-}" "${P:-}" 2>/dev/null | awk '{s += $1} END {print s + 0}')"
+  if [[ ! "$frei" =~ ^[0-9]+$ ]] || [[ ! "$1" =~ ^[0-9]+$ ]]; then [ -z "${2:-}" ]; return; fi
+  if [ "$frei" -ge $(($1 + rest + 500000)) ]; then return 0; fi
   PLATZ=1; return 1
 }
 hat() { command -v "$1" >/dev/null 2>&1; }
@@ -64,25 +66,42 @@ ende() {
   trap '' INT TERM      # Ein zweites Abbrechen soll das Fortsetzen nicht verhindern
   # Der Sicherungsdienst liest das und weist täglich darauf hin (erinnern in dienst.sh)
   # Der Vermerk liegt schon seit dem Anfang da und wird nur umbenannt. Das geht auch auf einer vollen Platte
-  if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler" "$A/fehler-vorab"
+  if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler"; mv -f "$A/fehler-vorab" "$A/fehler-reserve" 2>/dev/null      # So ist beim nächsten Mal schon eine Datei da
   else
     platz_fuer 0
     if ! mv -f "$A/fehler-vorab" "$A/fehler" 2>/dev/null; then date '+%F %T' > "$A/fehler"; fi
   fi
   if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(stehende)" >&2; fi
-  rm -rf "${T:?}"
+  if [ -n "$T" ]; then rm -rf "${T:?}"; fi
   if [ "$rc" -ne 0 ] && [ -n "$PLATZ" ]; then echo platz >> "$A/fehler"; fi      # der Grund, für erinnern
 }
 trap ende EXIT
 trap 'exit 130' INT TERM
-date '+%F %T' > "$A/fehler-vorab" || exit 1
+if [ -e "$A/fehler-vorab" ]; then mv -f "$A/fehler-vorab" "$A/fehler"; fi      # Der vorige Lauf endete hart
+mv -f "$A/fehler-reserve" "$A/fehler-vorab" 2>/dev/null || date '+%F %T' > "$A/fehler-vorab" || exit 1
+reste_klaeren() {   # Was vom vorigen Lauf daliegt. Zuerst, denn es kann die ganze Platte füllen. Weg darf es erst, wenn feststeht, welche Sammlung gilt: Nur eine fertige hat „stand“
+  local f
+  if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || return 1; fi      # Der Rechner ging zwischen den beiden Umbenennungen unten aus
+  for f in alt neu; do
+    if [ ! -s "$ZIEL/stand" ] && [ -s "$A/$f/stand" ]; then
+      if [ -e "$ZIEL" ]; then mv -T "$ZIEL" "$(mktemp -u "$A/lauf.XXXXXX")" || return 1; fi
+      mv -T "$A/$f" "$ZIEL" || return 1
+    fi
+  done
+  if [ -e "$ZIEL" ] && ! { sync -f "$ZIEL" && sync "$A"; }; then return 1; fi
+  rm -rf "${A:?}/alt" "$A/neu"; find "$A" -mindepth 1 -maxdepth 1 -name 'lauf.*' -exec rm -rf {} +
+}
+reste_klaeren || { sag 'Was vom vorigen Einsammeln übrig ist, ließ sich nicht klären. Restwell hat nichts davon gelöscht.' >&2; exit 1; }
+mkdir -p "$ZIEL" && chmod 700 "$ZIEL" || exit 1
+T="$(mktemp -d "$A/lauf.XXXXXX")" || exit 1
+{ : > "$T/luecken" && : > "$T/unstimmig" && : > "$T/unlesbar"; } || exit 1
 # Falls der vorige Lauf es nicht geschafft hat. Bestätigtes setzt Restwell fort. Bei allem anderen kann inzwischen der Benutzer selbst angehalten haben, das entscheidet er
 if [ -s "$ANGEHALTEN" ]; then
   while IFS=$'\t' read -r c _ z s; do if [ "$z" = angehalten ] && [ -n "$START" ] && [ "$s" = "$START" ]; then DARF[$c]=1; fi; done < "$ANGEHALTEN"
   merkliste -v s="$START" 's == "" || $4 == "" || $4 == s {if ($3 != "angehalten") $3 = "unklar"; print}'
 fi
 fortsetzen
-als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
+als() { runuser -u "$WER" -- env HOME="$HEIM" "$@" 6<&-; }
 # Für die Anzeige beim Installieren (einrichten.sh)
 schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" >> "$A/schritt"; }      # einrichten.sh zeigt die Datei an
 # Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.
@@ -120,14 +139,15 @@ gruppen_lesen() {   # Jede Nummer einzeln: Eine Gruppe ohne Namen (getent: 2) is
   for n in $nummern; do g="$(getent group "$n")"; case $? in 0) echo "${g%%:*}" || return 1 ;; 2) ;; *) return 1 ;; esac; done
 }
 if ! gruppen_lesen > "$L/gruppen" || [ ! -s "$L/gruppen" ]; then vorige_liste gruppen "$(txt 'Liste deiner Gruppen')"; fi
-uname -n > "$L/rechnername"
+# Nur zum Nachsehen. Antwortet ein Programm nicht, fehlt es. Halb soll aber nichts daliegen
+printf '%s\n' "$(uname -n)" > "$L/rechnername" || exit 1
 # Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
 # "streng": Fehlende oder unlesbare Einstellungen sind hier ein Fehler. Sammeln kommt erst nach ihnen dran (einrichten.sh), es muss sie also geben
 if ! python3 -I "$HIER/benutzer.py" liste streng | awk -F'\t' 'NF < 7 {exit 1} ($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"; then
   vorige_liste weitere-benutzer "$(txt 'Liste der weiteren Benutzer')"
 fi
-uname -a > "$L/kernel"
-lsblk -f > "$L/laufwerke" 2>/dev/null
+printf '%s\n' "$(uname -a)" > "$L/kernel" || exit 1
+printf '%s\n' "$(lsblk -f 2>/dev/null)" > "$L/laufwerke" || exit 1
 if hat apt-mark; then
   apt-mark showmanual | sort > "$L/apt-manuell" && [ -s "$L/apt-manuell" ] || abfrage_kaputt apt-mark
   dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' > "$L/apt-alle" || abfrage_kaputt dpkg-query
@@ -150,12 +170,15 @@ fi
 # die Startdatei des Programms (org.kde.kate.desktop) aber meist gleich.
 gewaehlt="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then gewaehlt="$L/apt-manuell"; fi
 find /usr/share/applications -maxdepth 1 -name '*.desktop' 2>/dev/null | sort > "$T/startdateien"
+[ "${PIPESTATUS[1]}" = 0 ] || exit 1
 if hat dpkg-query; then xargs -r -d '\n' dpkg-query -S < "$T/startdateien" 2>/dev/null | sed -nE 's,^([^:, ]+)[^/]*: /.*/([^/]+)$,\2\t\1,p'
 else while IFS= read -r f; do
     if hat pacman; then p="$(pacman -Qoq "$f" 2>/dev/null)"; else p="$(rpm -qf --queryformat '%{NAME}\n' "$f" 2>/dev/null)"; fi || continue
     printf '%s\t%s\n' "${f##*/}" "${p%%$'\n'*}"
   done < "$T/startdateien"; fi \
   | awk -F'\t' 'NR==FNR{sub(/:.*/, "", $1); da[$1]=1; next} $2 in da' "$gewaehlt" - > "$L/programme"
+# Dass zu einer Startdatei kein Paket gehört, ist normal. Zählen darf nur, ob die Liste ganz geschrieben ist
+if [ "${PIPESTATUS[1]}" != 0 ]; then rm -f "${L:?}/programme"; vermerken luecken "$(txt 'Zuordnung der Programme zu Paketen, für den Umzug auf eine andere Distribution')"; fi
 if hat snap && ! snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap"; then
   # Abgeschaltet und nie benutzt ist keine Lücke
   if [ -n "$(find "$W/var/lib/snapd/snaps" -maxdepth 1 -name '*.snap' -print -quit 2>/dev/null)" ]; then vorige_liste snap "$(txt 'Liste der Snap-Programme')"; else rm -f "${L:?}/snap"; fi
@@ -190,18 +213,25 @@ fi
 # --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
 schritt 2 "$(txt 'von Hand installierte Pakete')"
 P="$A/deb"; mkdir -p "$P" || exit 1
-if hat dpkg-repack && [ -e "$L/apt-ohne-quelle" ]; then
+paket_fehlt() {   # paket_fehlt NAME: Es gibt dafür keine Paketquelle, zurückholen lässt es sich also nur aus dieser Kopie. Eine ältere Kopie bleibt
+  local f; vermerken luecken "$(txt 'Paket %s' "$1")"
+  for f in "$P/${1%%:*}"_*.deb; do SOLL[${f##*/}]=1; done
+}
+if [ -e "$L/apt-ohne-quelle" ]; then
   declare -A SOLL=()      # nicht in einer Datei: Fehlte dort etwas, würden gleich unten die falschen gelöscht
   while read -r p; do
     [ -n "$p" ] || continue
     case "$p" in linux-image*|linux-headers*|linux-modules*|linux-tools*) continue ;; esac
-    v="$(dpkg-query -W -f='${Version}_${Architecture}' "$p" 2>/dev/null)" || continue
-    n="${p%%:*}_${v//:/%}.deb"; SOLL[$n]=1
+    # Abwählen lässt es sich mit genau der Zeile, die der Hinweis nennt
+    if grep -qxF -e "Paket $p" -e "$(txt 'Paket %s' "$p")" "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null; then continue; fi
+    if ! v="$(dpkg-query -W -f='${db:Status-Status} ${Version}_${Architecture}' "$p" 2>/dev/null)" || [ -z "$v" ]; then paket_fehlt "$p"; continue; fi
+    [ "${v%% *}" = installed ] || continue      # nur noch Einstellungen davon da
+    v="${v#* }"; n="${p%%:*}_${v//:/%}.deb"; SOLL[$n]=1
     if [ ! -e "$P/$n" ]; then
-      rm -rf "${T:?}/repack"; mkdir "$T/repack" || continue      # sonst läge noch das halbe Paket von vorhin da und bekäme diesen Namen
-      if (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1) && f="$(find "$T/repack" -name '*.deb' -print -quit)" && [ -n "$f" ] \
+      rm -rf "${T:?}/repack"      # sonst läge noch das halbe Paket von vorhin da und bekäme diesen Namen
+      if hat dpkg-repack && mkdir "$T/repack" && (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1) && f="$(find "$T/repack" -name '*.deb' -print -quit)" && [ -n "$f" ] \
         && dpkg-deb --contents "$f" >/dev/null 2>&1 && sync "$f" && mv "$f" "$P/$n"; then :
-      else sag 'Hinweis: %s ließ sich nicht als .deb sichern' "$p"; fi
+      else paket_fehlt "$p"; sag 'Hinweis: %s ließ sich nicht als .deb sichern' "$p"; fi
     fi
   done < "$L/apt-ohne-quelle"
   for f in "$P"/*.deb; do   # überholte Versionen weg
@@ -240,6 +270,7 @@ unlesbares eigenes "$T/find.log" >> "$T/luecken" || NICHT_VERMERKT=1
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
 elif hat rpm; then rpm -qa --list; fi | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
+[ "${PIPESTATUS[2]}" = 0 ] || exit 1      # Scheitert nur die Abfrage, kommt höchstens zu viel mit
 python3 - "$T" "$L/zu-gross-oder-modell" "${W:-/}" <<'PY' || exit 1
 import os, stat, sys
 t = sys.argv[1]
@@ -300,6 +331,13 @@ docker_luecke() {   # docker_luecke GRUND: nennt auch, von wann die Daten sind, 
   else vermerken luecken "$(txt 'Docker: %s' "$1")"; fi
   DOCKER_GENANNT=1
 }
+docker_kb() {   # Was das laufende Programm gerade löscht, darf du übersehen. Jeder andere Fehler heißt, dass die Größe nicht stimmt
+  local aus
+  if ! aus="$(du -sk --apparent-size --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' "$wo" 2> "$T/du.log")"; then
+    if [ ! -s "$T/du.log" ] || grep -qv ': No such file or directory$' "$T/du.log"; then return 1; fi
+  fi
+  printf '%s\n' "${aus%%[!0-9]*}"
+}
 docker_stand() { cat "$ZIEL/docker-stand" 2>/dev/null || echo "$(cat "$ZIEL/stand" 2>/dev/null)?"; }      # Fragezeichen: aus der Zeit, als nur der ganze Systemteil ein Datum hatte
 DOCKER_GENANNT=""
 # podman gibt sich auf manchen Systemen als docker aus. Seine Daten liegen woanders und gehören nicht dazu (docs/offen.md)
@@ -316,8 +354,9 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
       if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then rm -f "${L:?}/docker-netze.json"; docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
       if [ ! -d "$wo" ]; then docker_luecke "$(txt 'Der Ordner mit den Daten ist nicht zu finden')"
       # Vorher nachsehen: Liefe die Platte erst beim Einsammeln voll, träfe das auch alle anderen Programme, und die in Docker stünden solange still
-      elif ! platz_fuer "$(du -sk --apparent-size --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' "$wo" 2>/dev/null | cut -f1)"; then
-        docker_luecke "$(txt 'Auf der Systemplatte ist zu wenig Platz, um die Daten der Programme einzusammeln')"
+      elif ! kb="$(docker_kb)" || ! platz_fuer "$kb" streng; then
+        if [ -n "$PLATZ" ]; then docker_luecke "$(txt 'Auf der Systemplatte ist zu wenig Platz, um die Daten der Programme einzusammeln')"
+        else docker_luecke "$(txt 'Wie viel Platz die Daten der Programme brauchen, ließ sich nicht feststellen')"; fi
       else
         # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
         for z in "${laufend[@]}"; do
@@ -377,15 +416,27 @@ date '+%F %T' > "$NEU/stand" || exit 1
 sync -f "$NEU" || exit 1
 exec 7>> "$A/sperre" || exit 1
 if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
-  sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; exit 0
+  sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; rm -rf "${NEU:?}"; exit 0
 fi
-if ! python3 -I -c 'import sys
+# Ein Fehler heißt nicht, dass nicht getauscht wurde: Auch das Festschreiben danach kann scheitern. Was gilt, sagt nur, welcher Ordner jetzt wo liegt
+kennung() { stat -c %d:%i "$1" 2>/dev/null; }
+neue="$(kennung "$NEU")" && vorige="$(kennung "$ZIEL")" || exit 1
+python3 -I -c 'import sys
 sys.path.insert(0, sys.argv[1])
 import dateien
-dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$HIER" "$NEU" "$ZIEL" 2>/dev/null; then
+try:
+    dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)
+except dateien.Problem:
+    sys.exit(3)' "$HIER" "$NEU" "$ZIEL" 2>/dev/null
+rc=$?
+if [ "$rc" = 3 ] && [ "$(kennung "$ZIEL")" = "$vorige" ] && [ "$(kennung "$NEU")" = "$neue" ]; then
   # Das Dateisystem kann nicht tauschen. Dann fehlt der Systemteil einen Augenblick lang, gemischt ist er nie
   rm -rf "${A:?}/alt"; mv -T "$ZIEL" "$A/alt" || exit 1
   mv -T "$NEU" "$ZIEL" || { mv -T "$A/alt" "$ZIEL"; exit 1; }
+  sync "$A"; rc=$?
+fi
+if [ "$rc" != 0 ] || [ "$(kennung "$ZIEL")" != "$neue" ]; then      # Beide Sammlungen bleiben liegen. reste_klaeren räumt auf, sobald die Platte wieder zuverlässig schreibt
+  sag 'Die neue Sammlung ließ sich nicht sicher ablegen. Restwell hat nichts gelöscht und versucht es beim nächsten Mal wieder.' >&2; exit 1
 fi
 exec 7>&-
 rm -rf "${NEU:?}" "${A:?}/alt"      # die vorige Sammlung
