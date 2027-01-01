@@ -48,7 +48,8 @@ Neu seit Testversion 35: `sammeln.sh` legt neben den Systemteil `luecken` (ließ
 Container, die sich nicht anhalten ließen) und `geaendert` (Protokolldateien, nur ein Hinweis). Bei den ersten beiden gilt der Stand als unvollständig. `wiederherstellen.sh` zeigt alle drei.
 Neu seit Testversion 35: Jeder Stand nennt bei seinen Ausschlüssen (`excludes` in `restic snapshots --json`) den Lauf, aus dem er stammt: `/restwell-lauf-KENNUNG`. Das Muster trifft keine
 Datei. Ein Tag wäre falsch: `restic forget` gruppiert nach Rechner und Tags, jeder Stand stünde allein und würde nie aufgeräumt. `wiederherstellen.sh` nimmt Systemteil, Ausnahmen und
-weitere Benutzer aus demselben Lauf. Ohne Kennung zählt beim Systemteil, wann `stand` darin geschrieben wurde, sonst fragt das Skript.
+weitere Benutzer aus demselben Lauf. Jeder Start des Dienstes ist ein eigener Lauf, auch eine fortgesetzte Cloudsicherung: Den Stand `cloud` legt immer der Lauf an, der fertig wird.
+Wie alt der Inhalt des Systemteils ist, sagt die Kennung nicht. Das zeigt das Skript getrennt an und warnt ab 26 Stunden. Ohne Kennung zählt beim Systemteil, wann `stand` darin geschrieben wurde, sonst fragt das Skript.
 Neu seit Testversion 33: Stände, die der Benutzer mit „Zuerst sichern“ vor einem Zurückdrehen angelegt hat, tragen zusätzlich `vor-zurueckdrehen`. Restwell löscht
 sie nie von selbst, auch nicht, wenn der Eintrag in der Ablage weg ist. Auch das ist keine Quelle.
 Aufgeräumt werden auf jedem Ziel nur Stände des eigenen Rechners (`uname -n`).

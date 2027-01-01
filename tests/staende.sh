@@ -464,7 +464,7 @@ soll "altes /etc: jeder Versuch für sich" "$( (altes_etc "$T/e1") | tail -n 1) 
 einzeln="$liste"; stand_() { stand "$1" "$2" eins "$3"; }; lauf_() { stand_ "$2" "$3" "$4" | sed "s#\"tags\"#\"excludes\":[\"*.tmp\",\"/restwell-lauf-$1\"],\"tags\"#"; }
 wahl() { rm -f "$T/fragen"; waehle "$1"; }; gefragt() { cat "$T/fragen" 2>/dev/null | wc -l; }
 liste="[$(lauf_ A h1 1T10:00:00 home; lauf_ A s1 1T10:05:00 system; lauf_ A a1 1T10:06:00 ausnahmen; lauf_ B s8 8T10:05:00 system; lauf_ B a8 8T10:06:00 ausnahmen; lauf_ C h9 9T10:00:00 home)"
-soll "derselbe Lauf, ohne Frage" "$(wahl h1) $(gefragt) $(text h1 | grep -c ACHTUNG)" "h1 s1 a1 0 0"
+soll "derselbe Lauf, ohne Frage" "$(wahl h1) $(gefragt) $(text h1 | grep -c "ACHTUNG: Er stammt")" "h1 s1 a1 0 0"
 liste="[$(lauf_ A s1 1T10:05:00 system; lauf_ B h2 2T10:00:00 home; lauf_ C s2 2T16:00:00 system; lauf_ C a2 2T16:01:00 ausnahmen)"
 soll "anderer Lauf 6 Stunden später: nie von selbst, der davor mit Warnung" "$(ANTWORT=nein; wahl h2) $(gefragt) $(text h2 | grep -c 'ACHTUNG: Er stammt von vor')" "h2 s1  1 1"
 soll "  die Frage nennt den neueren" "$(text h2 | grep -c 'Ausnahmen: Hier gibt es nur einen neueren')" 1; soll "  nur auf ausdrücklichen Wunsch" "$(wahl h2)" "h2 s1 a2"
@@ -475,7 +475,14 @@ liste="[$(stand_ s1 1T10:00:00 system; stand_ h2 2T10:00:00 home; stand_ s2 2T16
 restic() { if [ "$1" = ls ]; then printf '{"type":"dir","path":"/x"}\n{"type":"file","path":"/x/stand","mtime":"%s"}\n' "$GESAMMELT"; else echo "${liste%,}]"; fi; }
 GESAMMELT=2026-01-02T09:45:00.123456+01:00; soll "ohne Kennung, eingesammelt vor dem Home: ohne Frage" "$(ANTWORT=nein; wahl h2) $(gefragt)" "h2 s2  0"
 GESAMMELT=2026-01-02T15:45:00+01:00; soll "eingesammelt nach dem Home: gefragt, bei Nein der davor" "$(ANTWORT=nein; wahl h2) $(gefragt) / $(wahl h2)" "h2 s1  1 / h2 s2 "
-GESAMMELT=2025-12-28T09:45:00+01:00; soll "Stand ist frisch, der Inhalt Tage alt: Warnung mit Datum" "$(text h2 | grep -c 'Systemeinstellungen darin sind vom 28.12.2025')" 1
+GESAMMELT=2025-12-28T09:45:00+01:00; soll "Stand ist frisch, der Inhalt Tage alt: Warnung mit Datum" "$(text h2 | grep -c 'darin am 28.12.2025\|deutlich älter als das gewählte Home')" 2
+alt_="$liste"; liste="[$(lauf_ A h2 2T10:00:00 home; lauf_ A s2 2T10:05:00 system)"
+soll "derselbe Lauf, aber der Inhalt ist Tage alt: auch Warnung" "$(wahl h2) $(gefragt) $(text h2 | grep -c 'darin am 28.12.2025\|deutlich älter als das gewählte Home')" "h2 s2  0 2"
+GESAMMELT=2026-01-02T03:45:00+01:00; soll "von derselben Nacht: nur das Datum" "$(text h2 | grep -c 'darin am 02.01.2026') $(text h2 | grep -c ACHTUNG)" "1 0"
+GESAMMELT=kaputt; soll "Zeitpunkt unbekannt: Das wird gesagt" "$(text h2 | grep -c 'ließ sich nicht feststellen')" 1
+# Cloud unterbrochen und fortgesetzt: Der angefangene Stand gehört nicht zum Systemteil aus der Fortsetzung
+liste="[$(lauf_ A w1 1T10:00:00 home; lauf_ B w2 2T10:00:00 home; lauf_ B s2 2T10:05:00 system)"
+soll "unterbrochen und fortgesetzt: jeder Stand nur mit seinem Lauf" "$(ANTWORT=nein; wahl w1) $(gefragt) / $(ANTWORT=nein; wahl w2) $(gefragt)" "w1   1 / w2 s2  0"; liste="$alt_"
 GESAMMELT=kaputt; soll "Zeitpunkt nicht lesbar: fragen" "$(wahl h2) $(gefragt)" "h2 s2  1"; eval "$ALLES"
 liste="$einzeln"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"

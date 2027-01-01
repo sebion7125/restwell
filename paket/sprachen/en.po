@@ -6677,8 +6677,16 @@ msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien li
 msgstr "  This snapshot is incomplete: the run was interrupted, some files could not be read, or a repair was still needed after turning back settings."
 
 #: wiederherstellen.sh
-msgid "  ACHTUNG: Die Systemeinstellungen darin sind vom %s, also deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln."
-msgstr "  WARNING: The system settings in it are from %s, much older than the home you chose. Restwell could not collect them again back then."
+msgid "  Eingesammelt wurden die Systemeinstellungen darin am %s."
+msgstr "  The system settings in it were collected on %s."
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Wann die Systemeinstellungen darin eingesammelt wurden, ließ sich nicht feststellen. Sie können älter sein als das gewählte Home."
+msgstr "  WARNING: It could not be determined when the system settings in it were collected. They may be older than the home you chose."
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Das ist deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln. Beides passt vielleicht nicht zusammen."
+msgstr "  WARNING: This is much older than the home you chose. Restwell could not collect them again back then. The two may not match."
 
 #: wiederherstellen.sh
 msgid "Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben."

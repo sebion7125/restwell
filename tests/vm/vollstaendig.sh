@@ -9,7 +9,7 @@ sichern() { systemctl start sicherung-system.service; systemctl start sicherung-
 staende() { restic -r "$R" snapshots --no-lock --json | python3 -Ic 'import json,sys
 for s in json.load(sys.stdin):
     if sys.argv[1] in s["tags"]: print(s["id"], "halb" if "unvollstaendig" in s["tags"] else "ganz", *s["paths"])' "$1"; }
-mkdir -p "$C" "$D"; head -c 2000000 /dev/urandom > "$C/eins.hc"; head -c 2000000 /dev/urandom > "$C/zwei.hc"; head -c 200000000 /dev/urandom > "$D/datenbank"; echo gut > "$D/einstellung"; chmod 755 "$C" "$D"
+mkdir -p "$C" "$D"; head -c 2000000 /dev/urandom > "$C/eins.hc"; head -c 2000000 /dev/urandom > "$C/zwei.hc"; head -c 60000000 /dev/urandom > "$D/datenbank"; echo gut > "$D/einstellung"; chmod 755 "$C" "$D"
 cp /etc/sicherung/container.txt /root/container.alt; printf '%s\n' "$C/eins.hc" "$C/zwei.hc" >> /etc/sicherung/container.txt; sha256sum "$C/zwei.hc" "$D/datenbank" "$D/einstellung" > /root/summen
 # Zugriffsrechte für einen weiteren Benutzer und eine Zusatzangabe, ohne setfacl, das nicht überall da ist
 acl() { python3 -Ic 'import os,struct,sys
@@ -47,5 +47,9 @@ echo "--- Kein Systemteil"
 mv /var/lib/sicherung-system/fertig /root/fertig.weg; systemctl start sicherung-taeglich.service
 soll "gemeldet und nicht vollständig" "$(journalctl -u sicherung-taeglich --no-pager -n 60) $(cat /var/lib/sicherung/status/teilweise-taeglich 2>&1)" "noch nie einsammeln konnte"
 rm -rf /var/lib/sicherung-system/fertig; mv /root/fertig.weg /var/lib/sicherung-system/fertig; cp /root/container.alt /etc/sicherung/container.txt; rm -rf "$C"
+# Das Einsammeln scheitert seit Tagen, gesichert wird trotzdem: derselbe Lauf, aber alter Inhalt
+touch -d '5 days ago' /var/lib/sicherung-system/fertig/stand; systemctl start sicherung-taeglich.service
+n="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes nein; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
+soll "alter Inhalt im selben Lauf: Datum und Warnung" "$(grep -c "darin am $(date -d '5 days ago' +%d.%m.%Y)\|deutlich älter als das gewählte Home" <<< "$n")" 2
 soll "danach wieder alles vollständig" "$(sichern) $(staende system | tail -n 1 | cut -d' ' -f2)" "success ganz"
 echo "ENDE rc $rc"; exit "$rc"

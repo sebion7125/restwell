@@ -187,8 +187,11 @@ dazu_waehlen() {   # dazu_waehlen NAME ZEILE (von AUSWAHL): setzt WAHL auf den S
   if [ "$halb" = halb ]; then sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'; fi
   if [ "$was" = system ]; then
     if [ "$WAHL" != "$id" ]; then wann="$(gesammelt "$WAHL")"; fi
+    # Auch im selben Lauf kann der Inhalt alt sein: Gesichert wird, was sammeln.sh zuletzt zustande brachte
+    if [ -n "$wann" ]; then sag '  Eingesammelt wurden die Systemeinstellungen darin am %s.' "$(date -d "@$wann" '+%d.%m.%Y %H:%M')"
+    else sag '  ACHTUNG: Wann die Systemeinstellungen darin eingesammelt wurden, ließ sich nicht feststellen. Sie können älter sein als das gewählte Home.'; fi
     if [ -n "$wann" ] && [ $((HOME_ANFANG - wann)) -gt 93600 ]; then      # gesammelt wird jede Nacht
-      sag '  ACHTUNG: Die Systemeinstellungen darin sind vom %s, also deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln.' "$(date -d "@$wann" '+%d.%m.%Y %H:%M')"
+      sag '  ACHTUNG: Das ist deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln. Beides passt vielleicht nicht zusammen.'
     fi
   fi
 }
