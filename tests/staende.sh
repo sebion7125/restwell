@@ -496,14 +496,15 @@ soll "unbekannte Kennung wird abgelehnt" "$( (waehle zzzz) 2>/dev/null || echo n
 
 elif [ "$1" = systemteil ]; then
 # Systemteil: Solange eine Sicherung liest, wird nichts ausgetauscht
-source <(sed -n '/^austausch_offen()/,/^}/p' "$PAKET/sammeln.sh"); W="$T/wurzel"
+source <(sed -n '/^austausch_offen()/,/^}/p;/^docker_stand()/p' "$PAKET/sammeln.sh"); W="$T/wurzel"
 HIER="$PAKET"; A="$T/sys"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"
 tausch() { ( L="$T/sys/lauf/listen"; P="$T/sys/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"
   SPERRE_WARTEN=1; source <(sed -n '/^# Erst alles fertigstellen/,/^exec 7>&-/p' "$PAKET/sammeln.sh") ) >/dev/null; }
 tausch eins; soll "erster Systemteil liegt bereit" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6< "$A/sperre"; flock -s 6; tausch zwei; soll "während des Lesens bleibt alles beim alten" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6<&-; rm -f "$ZIEL/docker-stand"; echo alt > "$ZIEL/docker-volumes.tar"; echo 2026-12-01 > "$ZIEL/stand"; tausch zwei; tausch zwei
-soll "übernommene Docker-Daten behalten ihren Zeitpunkt, auch beim zweiten Mal" "$(cat "$ZIEL/docker-volumes.tar" "$ZIEL/docker-stand" | paste -sd ' ')" "alt 2026-12-01"
+soll "übernommene Docker-Daten behalten ihren Zeitpunkt, auch beim zweiten Mal" "$(cat "$ZIEL/docker-volumes.tar" "$ZIEL/docker-stand" | paste -sd ' ')" "alt 2026-12-01?"
+DOCKER_AUS=1; tausch zwei; soll "Docker abgewählt: nicht mehr in der neuen Sammlung" "$(find "$ZIEL" -name "docker*" | wc -l)" 0; unset DOCKER_AUS
 soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
 # Der Rechner geht nach jedem einzelnen Befehl aus, mit und ohne Tausch in einem Schritt: Es gilt immer ganz das Alte oder ganz das Neue, mit eigenem Vermerk
 mkdir -p "$W/etc/sicherung-ablage"
@@ -697,7 +698,7 @@ CODE=2; MELDUNG="tar: srv/offen: Cannot open: Permission denied"; soll "nicht le
 
 # Docker: Was sich nicht anhalten ließ oder sich beim Lesen änderte, gilt als unstimmig
 mkdir -p "$T/docker/volumes/db"; echo x > "$T/docker/volumes/db/a"
-docker_() { ( L="$T/lesen"; PAUSIERT=(); ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T/docker-volumes.tar" "$T/docker-stand"; : > "$T/unstimmig"; : > "$T/luecken"; hat() { true; }; schritt() { :; }; sag() { :; }
+docker_() { ( L="$T/lesen"; PAUSIERT=(); ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T/docker-volumes.tar" "$T/docker-stand"; : > "$T/unstimmig"; : > "$T/luecken"; hat() { [ -z "${WEG_:-}" ]; }; schritt() { :; }; sag() { :; }
   timeout() { shift; "$@"; }      # kennt keine Shell-Funktionen
   docker() { [ "$*" != "${GEHT_NICHT:-}" ] || return 1; case "$*" in --version) echo "${DOCKER:-Docker version 29}" ;; "info --format"*) echo "$T/docker" ;; "ps -q --filter"*) echo c1 ;; pause*) [ "$PAUSE" = geht ] ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
   tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
@@ -705,11 +706,22 @@ docker_() { ( L="$T/lesen"; PAUSIERT=(); ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T
 MELDUNG=""; PAUSE=geht; LAEUFT=true; mkdir -p "$T/dziel"; soll "Docker: angehalten" "$(docker_)" "||neu"
 PAUSE=nein; soll "Docker: nicht angehalten" "$(docker_)" "Docker datenbank||neu"; LAEUFT=false; soll "Docker: war inzwischen beendet" "$(docker_)" "||neu"
 PAUSE=geht; MELDUNG="tar: ./db/app.log: file changed as we read it"; soll "Docker: geändert" "$(docker_)" "$T/docker/volumes/db/app.log||neu"; MELDUNG=""
-GEHT_NICHT=info; soll "Docker antwortet nicht, hatte nie Daten: keine Lücke" "$(docker_)" "||"
-echo alt > "$T/dziel/docker-volumes.tar"; echo "2026-12-01 03:45:00" > "$T/dziel/stand"; soll "Docker antwortet nicht: alte Daten sind eine Lücke, mit Zeitpunkt" "$(docker_)" "|Docker: Es antwortet nicht, die Daten der Programme darin sind noch vom 2026-12-01 03:45:00|"
-echo "2026-11-01 03:45:00" > "$T/dziel/docker-stand"; soll "schon öfter: der Zeitpunkt der Docker-Daten zählt" "$(docker_ | grep -c 'noch vom 2026-11-01')" 1
+GEHT_NICHT=info; soll "Docker antwortet nicht, erste Sicherung: Lücke, seine Daten können überall liegen" "$(docker_)" "|Docker: Es antwortet nicht|"
+DOCKER_AUS=1; soll "ausdrücklich abgewählt: keine Lücke" "$(docker_)" "||"; unset DOCKER_AUS
+echo alt > "$T/dziel/docker-volumes.tar"; echo "2026-12-01 03:45:00" > "$T/dziel/stand"; soll "Docker antwortet nicht: alte Daten sind eine Lücke, mit Zeitpunkt" "$(docker_)" "|Docker: Es antwortet nicht, die Daten der Programme darin sind noch vom 2026-12-01 03:45:00 oder von früher|"
+echo "2026-11-01 03:45:00" > "$T/dziel/docker-stand"; WEG_=1; soll "Docker deinstalliert: alte Daten werden genannt" "$(docker_ | grep -c 'nicht mehr da .*noch vom 2026-11-01 03:45:00$\|nicht mehr da .*noch vom 2026-11-01 03:45:00|')" 1; WEG_=""; soll "schon öfter: der Zeitpunkt der Docker-Daten zählt" "$(docker_ | grep -c 'noch vom 2026-11-01')" 1
 for GEHT_NICHT in "ps -aq" "ps -q --filter status=running" "info --format {{.DockerRootDir}}" "network ls -q --filter type=custom"; do soll "Docker, es scheitert: $GEHT_NICHT" "$(docker_ | grep -c 'Die Abfrage brach ab, .*noch vom 2026-11-01')" 1; done
-GEHT_NICHT=info; DOCKER="podman version 5"; soll "Podman ist kein Docker" "$(docker_)" "||"; unset DOCKER GEHT_NICHT
+GEHT_NICHT=info; DOCKER="podman version 5"; soll "durch Podman ersetzt: alte Daten werden genannt" "$(docker_ | grep -c 'nicht mehr da oder hat keine Daten mehr, .*noch vom 2026-11-01')" 1
+DOCKER_AUS=1; soll "  außer abgewählt" "$(docker_)" "||"; unset DOCKER_AUS; rm "$T/dziel/docker-volumes.tar"; soll "Podman ohne alte Docker-Daten: keine Lücke" "$(docker_)" "||"; unset DOCKER GEHT_NICHT
+
+# Docker zurückholen: nur dorthin, wo Docker selbst seine Daten haben will
+dzurueck() { rm -rf "$T/dneu" "$T/volumes"; : > "$T/dstart"; ( S="$T/ds"; L="$T/lesen"; HOME="$T/lesen"; mkdir -p "$S"; command tar cf "$S/docker-volumes.tar" -C "$T/docker/volumes" .; echo "2026-11-01 03:45:00?" > "$S/docker-stand"
+  sudo() { "$@"; }; frage() { true; }; offen() { echo "OFFEN $*"; }; titel() { :; }; systemctl() { echo "$*" >> "$T/dstart"; }
+  docker() { case "$*" in --version) echo "$1$WER_" ;; *) [ "$GEHT" = ja ] || { [ "$GEHT" = spaet ] && grep -q "^start" "$T/dstart"; } || return 1; echo "$T/dneu" ;; esac; }
+  source <(sed -n '/^docker_ort()/,/^# --- 5 Home/p' "$PAKET/wiederherstellen.sh") ) 2>&1; echo "da:$(cat "$T/dneu/volumes/db/a" 2>/dev/null)"; }
+WER_=" Docker"; GEHT=ja; soll "Docker zurück, mit ungenauem Zeitpunkt" "$(dzurueck | grep -c '2026-11-01 03:45:00 oder von früher\|^da:x')" 2
+GEHT=spaet; soll "läuft noch nicht: wird gestartet" "$(dzurueck | tail -n 1)" "da:x"; GEHT=nein; soll "antwortet gar nicht: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker antwortet nicht\|^da:$') $(grep -c stop "$T/dstart")" "2 0"
+GEHT=ja; WER_=" podman"; soll "Podman statt Docker: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker-Daten: Docker installieren\|^da:$')" 2
 
 # Zurückholen von /usr/local, /opt und /srv: Fehlende Ordner sind kein Fehler, ein volles Laufwerk schon
 sudo() { "$@"; }; offen() { echo "OFFEN $1"; }; S="$T/s"; A="$T/a2"; mkdir -p "$S" "$A" "$T/neu"; tar cf "$S/dateien.tar" -C "$W" opt etc

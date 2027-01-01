@@ -128,9 +128,9 @@ fi
 schritt 3 "$(txt 'Einstellungen und eigene Programme')"
 grenze="${MAX_MB:-1000}"
 # eigene Ausnahmen aus system-ausnahmen.txt, ein Pfad pro Zeile, auch mit * (gilt dann über Ordner hinweg)
-EIGENE=()
+EIGENE=(); DOCKER_AUS=""      # /var/lib/docker in der Liste: Der Benutzer will die Docker-Daten ausdrücklich nicht gesichert haben
 while IFS= read -r z || [ -n "$z" ]; do
-  z="${z#/}"; z="${z%/}"
+  z="${z#/}"; z="${z%/}"; if [ "$z" = var/lib/docker ]; then DOCKER_AUS=1; fi
   if [ -n "$z" ] && [[ "$z" != \#* ]]; then EIGENE+=(-o -path "$z"); fi
 done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
 # Was es auf diesem Rechner nicht gibt, ist keine Lücke. Was es gibt und sich nicht lesen lässt, schon
@@ -198,18 +198,20 @@ rc=$?; [ $rc = 0 ] || { sag 'tar-Fehler %s:' "$rc"; tail -n 5 "$T/tar.log"; exit
 
 # --- Docker ----------------------------------------------------------------
 schritt 4 "$(txt 'Docker, falls vorhanden')"
-docker_luecke() {   # docker_luecke WAS: nennt auch, von wann die Daten sind, die stattdessen in der Sammlung bleiben
-  local von; von="$(cat "$ZIEL/docker-stand" 2>/dev/null || cat "$ZIEL/stand" 2>/dev/null)"
-  if [ -e "$ZIEL/docker-volumes.tar" ] && [ ! -e "$T/docker-volumes.tar" ]; then txt 'Docker: %s, die Daten der Programme darin sind noch vom %s' "$1" "$von"; else txt 'Docker: %s' "$1"; fi >> "$T/luecken"
-  echo >> "$T/luecken"
+docker_luecke() {   # docker_luecke GRUND: nennt auch, von wann die Daten sind, die stattdessen in der Sammlung bleiben
+  local von
+  if [ -e "$ZIEL/docker-volumes.tar" ] && [ ! -e "$T/docker-volumes.tar" ]; then
+    von="$(docker_stand)"; if [[ "$von" == *\? ]]; then von="$(txt '%s oder von früher' "${von%\?}")"; fi
+    txt 'Docker: %s, die Daten der Programme darin sind noch vom %s' "$1" "$von"
+  else txt 'Docker: %s' "$1"; fi >> "$T/luecken"
+  echo >> "$T/luecken"; DOCKER_GENANNT=1
 }
-docker_daten_da() {   # Gibt es Daten von Docker, die hier fehlen würden? Nur installiert, aber nie benutzt, ist keine Lücke
-  [ -e "$ZIEL/docker-volumes.tar" ] || [ -n "$(find "$W/var/lib/docker/volumes" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null)" ]
-}
+docker_stand() { cat "$ZIEL/docker-stand" 2>/dev/null || echo "$(cat "$ZIEL/stand" 2>/dev/null)?"; }      # Fragezeichen: aus der Zeit, als nur der ganze Systemteil ein Datum hatte
+DOCKER_GENANNT=""
 # podman gibt sich auf manchen Systemen als docker aus. Seine Daten liegen woanders und gehören nicht dazu (docs/offen.md)
-if hat docker && [[ "$(docker --version 2>/dev/null)" != *podman* ]]; then
-  if ! timeout 60 docker info >/dev/null 2>&1; then
-    if docker_daten_da; then docker_luecke "$(txt 'Es antwortet nicht')"; fi
+if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)" != *podman* ]]; then
+  # Ob es Daten gibt, weiß nur Docker selbst: Ihr Ordner lässt sich verlegen
+  if ! timeout 60 docker info >/dev/null 2>&1; then docker_luecke "$(txt 'Es antwortet nicht')"
   else
     if ! docker ps -aq > "$T/alle" || ! docker ps -q --filter status=running > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
         || ! docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images" || ! wo="$(docker info --format '{{.DockerRootDir}}')" || [ -z "$wo" ]; then
@@ -232,9 +234,13 @@ if hat docker && [[ "$(docker --version 2>/dev/null)" != *podman* ]]; then
         for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
         [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
         date '+%F %T' > "$T/docker-stand"
-      elif docker_daten_da; then docker_luecke "$(txt 'Der Ordner mit den Daten fehlt')"; fi
+      fi
     fi
   fi
+fi
+# Bleiben alte Daten in der Sammlung, wird das immer gesagt, egal warum
+if [ -z "${DOCKER_AUS:-}$DOCKER_GENANNT" ] && [ -e "$ZIEL/docker-volumes.tar" ] && [ ! -e "$T/docker-volumes.tar" ]; then
+  docker_luecke "$(txt 'Es ist nicht mehr da oder hat keine Daten mehr')"
 fi
 
 # --- Ablage (nur root und der Sicherungsdienst können sie lesen) -------------
@@ -246,12 +252,13 @@ tar --create --file "$T/listen.tar" -C "$L" --sort=name . || exit 1
 tar --create --file "$T/deb.tar" -C "$P" --sort=name . || exit 1
 NEU="$A/neu"; rm -rf "${NEU:?}"; mkdir "$NEU" || exit 1
 for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverändertes nicht neu schreiben, es bekommt nur einen zweiten Namen
+  if [ "$f" = docker-volumes.tar ] && [ -n "${DOCKER_AUS:-}" ]; then continue; fi      # in früheren Sicherungen bleiben sie
   if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
   elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
 # Übernommene Docker-Daten behalten ihren eigenen Zeitpunkt. Sonst sähen alte wie frische aus. Vor Testversion 35 gab es nur den der ganzen Sammlung
 if [ -e "$T/docker-stand" ]; then mv "$T/docker-stand" "$NEU/docker-stand" || exit 1
-elif [ -e "$NEU/docker-volumes.tar" ]; then cat "$ZIEL/docker-stand" 2>/dev/null > "$NEU/docker-stand" || cat "$ZIEL/stand" > "$NEU/docker-stand" || exit 1; fi
+elif [ -e "$NEU/docker-volumes.tar" ]; then docker_stand > "$NEU/docker-stand" || exit 1; fi
 for f in zu-gross luecken unstimmig; do      # nennt der Dienst
   if [ -s "$T/$f" ]; then sort -u "$T/$f" > "$NEU/$f" || exit 1; fi
 done

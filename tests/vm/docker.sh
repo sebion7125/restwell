@@ -11,7 +11,9 @@ else /usr/bin/zypper --non-interactive install docker; fi > /root/docker.log 2>&
 sammeln() { systemctl start sicherung-system.service; systemctl show -p Result --value sicherung-system; }
 letzter() { restic -r "$R" snapshots --no-lock --json --latest 1 --tag system | python3 -Ic 'import json,sys; s=max(json.load(sys.stdin), key=lambda s: s["time"]); print("halb" if "unvollstaendig" in s["tags"] else "ganz")'; }
 systemctl stop docker.socket docker.service 2>/dev/null; systemctl mask --runtime docker.socket docker.service > /dev/null 2>&1
-soll "installiert, aber nie benutzt: keine Lücke" "$(sammeln) $(cat $F/luecken 2>/dev/null)." "success ."
+soll "antwortet schon beim ersten Mal nicht: Lücke" "$(sammeln) $(cat $F/luecken 2>/dev/null)." "success Docker: Es antwortet nicht."
+cp /etc/sicherung/system-ausnahmen.txt /root/ausnahmen.alt; echo /var/lib/docker >> /etc/sicherung/system-ausnahmen.txt
+soll "ausdrücklich abgewählt: keine Lücke" "$(sammeln) $(cat $F/luecken 2>/dev/null)." "success ."; cp /root/ausnahmen.alt /etc/sicherung/system-ausnahmen.txt
 systemctl unmask --runtime docker.socket docker.service > /dev/null 2>&1; systemctl start docker.service; soll "Docker läuft" "$(docker info > /dev/null 2>&1 && echo ja)" ja
 # Ein Programm, das ständig in sein Volume schreibt. Ohne Netz gebaut, aus dem System der VM selbst
 { echo /bin/bash; ldd /bin/bash | grep -o '/[^ ]*'; } | sort -u | tar cf - -h -T - 2>/dev/null | docker import - probe > /dev/null 2>&1
@@ -26,5 +28,12 @@ soll "Lücke, mit dem Zeitpunkt der alten Daten" "$(sammeln) $(cat $F/luecken)" 
 soll "die alten Daten bleiben, mit ihrem Zeitpunkt" "$(tar xOf $F/docker-volumes.tar ./daten/_data/zahlen | sha256sum) $(cat $F/docker-stand)" "$zahl 2026-12-01 03:45:00"
 systemctl start sicherung-taeglich.service; soll "gesichert: unvollständig" "$(letzter)" halb
 systemctl unmask --runtime docker.socket docker.service > /dev/null 2>&1; systemctl start docker.service; docker rm -f schreiber > /dev/null 2>&1
+echo "--- Zurückholen aus dem Archiv"
+k="$(restic -r "$R" snapshots --no-lock --json --tag system | python3 -Ic 'import json,sys; print(max((s for s in json.load(sys.stdin) if "unvollstaendig" not in s["tags"]), key=lambda s: s["time"])["id"])')"
+rm -rf /root/hol; restic -r "$R" restore --no-lock "$k" --target /root/hol > /dev/null 2>&1; soll "im Archiv liegen genau die Daten von damals" "$(tar xOf /root/hol$F/docker-volumes.tar ./daten/_data/zahlen | sha256sum)" "$zahl"
+docker volume rm daten > /dev/null; soll "Daten gelöscht" "$([ -e "$wo" ] || echo weg)" weg; systemctl stop docker.socket docker.service
+a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck3; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
+soll "Skript läuft durch" "$a" "=== Fertig ==="; soll "Docker lief nicht, die Daten sind trotzdem wieder da" "$(sha256sum < "$wo")" "$zahl"
+soll "und Docker kennt sie" "$(docker run --rm -v daten:/daten --entrypoint /bin/bash probe -c 'read -r x < /daten/zahlen; echo "erste $x"' 2>&1)" "erste 1"
 soll "Docker ist wieder da: keine Lücke" "$(sammeln) $(cat $F/luecken 2>/dev/null)." "success ."
 echo "ENDE rc $rc"; exit "$rc"

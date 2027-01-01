@@ -4737,8 +4737,8 @@ msgid "⚠️ In dieser Sicherung fehlen die Systemeinstellungen und die Liste d
 msgstr "⚠️ This backup lacks the system settings and the list of your programs, because Restwell has never been able to collect them so far. Your files are backed up. Restart the computer, Restwell will then try again before the next backup. If this stays the same, this command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
-msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach"
-msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt. If Docker is listed there, start it, then the next nightly backup will catch up"
+msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein"
+msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt. If Docker is listed there, start it, then the next nightly backup will catch up. If you do not need the data of Docker, add /var/lib/docker there"
 
 #: dienst.sh
 msgid "⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst"
@@ -5781,6 +5781,10 @@ msgid "Docker, falls vorhanden"
 msgstr "Docker, if present"
 
 #: sammeln.sh
+msgid "%s oder von früher"
+msgstr "%s or earlier"
+
+#: sammeln.sh
 msgid "Docker: %s, die Daten der Programme darin sind noch vom %s"
 msgstr "Docker: %s, the data of the programs in it is still from %s"
 
@@ -5809,8 +5813,8 @@ msgid "Docker-Volumes: tar-Fehler %s"
 msgstr "Docker volumes: tar error %s"
 
 #: sammeln.sh
-msgid "Der Ordner mit den Daten fehlt"
-msgstr "The folder with the data is missing"
+msgid "Es ist nicht mehr da oder hat keine Daten mehr"
+msgstr "It is no longer there or has no data any more"
 
 #: sammeln.sh
 msgid "zusammenstellen und ablegen"
@@ -7001,12 +7005,28 @@ msgid "4/6 Docker-Daten"
 msgstr "4/6 Docker data"
 
 #: wiederherstellen.sh
-msgid "Die Docker-Daten wurden zuletzt erfasst am: %s"
-msgstr "The Docker data was last captured on: %s"
+msgid "In dieser Sicherung sind keine Docker-Daten."
+msgstr "There is no Docker data in this backup."
+
+#: wiederherstellen.sh
+msgid "Docker ist hier nicht installiert."
+msgstr "Docker is not installed here."
+
+#: wiederherstellen.sh
+msgid "Docker-Daten: Docker installieren und dieses Skript noch einmal starten. Sie liegen auch in %s"
+msgstr "Docker data: install Docker and run this script again. It is also in %s"
+
+#: wiederherstellen.sh
+msgid "Die Docker-Daten sind vom %s."
+msgstr "The Docker data is from %s."
 
 #: wiederherstellen.sh
 msgid "Docker-Volumes zurückspielen?"
 msgstr "Restore the Docker volumes?"
+
+#: wiederherstellen.sh
+msgid "Docker antwortet nicht, seine Daten wurden nicht zurückgeholt. Docker starten (sudo systemctl start docker) und dieses Skript noch einmal starten. Sie liegen auch in %s"
+msgstr "Docker does not respond, its data was not restored. Start Docker (sudo systemctl start docker) and run this script again. It is also in %s"
 
 #: wiederherstellen.sh
 msgid "Docker-Volumes prüfen"
@@ -7015,10 +7035,6 @@ msgstr "Check the Docker volumes"
 #: wiederherstellen.sh
 msgid "Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json"
 msgstr "Create the Docker containers again. The old start data is in ~/docker-container-alt.json"
-
-#: wiederherstellen.sh
-msgid "Keine Docker-Daten oder Docker nicht installiert."
-msgstr "No Docker data or Docker not installed."
 
 #: wiederherstellen.sh
 msgid "5/6 Home"

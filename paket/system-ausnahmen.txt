@@ -3,3 +3,5 @@
 # SSH-Host-Schlüssel mit üblichem Namen bleiben immer draußen. Beispiele:
 #   /etc/eigener-dienst/schluessel
 #   /srv/fernwartung
+# Die Daten von Docker kommen nicht mit, wenn hier diese Zeile ohne # steht:
+#   /var/lib/docker

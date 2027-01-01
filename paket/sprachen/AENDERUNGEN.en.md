@@ -15,7 +15,8 @@ This test version fixes errors found by an independent review. The point is that
   Restwell tries several times. If that does not help, the backup of the system settings counts as incomplete and the last flawless snapshot is kept. When restoring, Restwell also
   says which data you should check
 - Fixed: If Docker did not respond while being collected, Restwell silently kept the Docker data from last time, and it looked freshly backed up. Now the backup of the system
-  settings counts as incomplete in that case, and Restwell says how old the Docker data is
+  settings counts as incomplete in that case, and Restwell says how old the Docker data is. If you do not need it, add `/var/lib/docker` to the file
+  `/etc/sicherung/system-ausnahmen.txt`. If Docker does not respond when restoring, Restwell no longer unpacks the data to a wrong place
 - Fixed: If Restwell had never been able to collect the system settings, a backup without them still counted as complete. You can now restore your own files even if there are no
   system settings for them. Until now the restore script stopped before that
 - Fixed: Before undoing settings that were turned back, Restwell checks the kept copy with checksums. If these were missing, the copy still counted as fine. Now Restwell does not

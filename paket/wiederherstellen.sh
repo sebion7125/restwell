@@ -533,19 +533,33 @@ fi
 
 # --- 4 Docker ----------------------------------------------------------------
 titel "$(txt '4/6 Docker-Daten')"
-if [ -f "$S/docker-volumes.tar" ] && command -v docker >/dev/null; then
-  if [ -s "$S/docker-stand" ]; then sag 'Die Docker-Daten wurden zuletzt erfasst am: %s' "$(cat "$S/docker-stand")"; fi
-  if frage "$(txt 'Docker-Volumes zurückspielen?')"; then
-    wo="$(sudo docker info --format '{{.DockerRootDir}}')/volumes"
-    sudo systemctl stop docker.socket docker.service
-    sudo mkdir -p "$wo"
-    sudo tar xpf "$S/docker-volumes.tar" -C "$wo" --acls --xattrs --skip-old-files --exclude=./metadata.db \
-      || offen "$(txt 'Docker-Volumes prüfen')"
-    sudo systemctl start docker.service
-    cp "$L/docker-container.json" "$HOME/docker-container-alt.json" 2>/dev/null
-    offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json')"
+docker_ort() { sudo docker info --format '{{.DockerRootDir}}' 2>/dev/null | grep '^/'; }
+if [ ! -f "$S/docker-volumes.tar" ]; then sag 'In dieser Sicherung sind keine Docker-Daten.'
+elif ! command -v docker >/dev/null || [[ "$(docker --version 2>/dev/null)" == *podman* ]]; then
+  sag 'Docker ist hier nicht installiert.'
+  offen "$(txt 'Docker-Daten: Docker installieren und dieses Skript noch einmal starten. Sie liegen auch in %s' "$S/docker-volumes.tar")"
+else
+  if [ -s "$S/docker-stand" ]; then
+    z="$(cat "$S/docker-stand")"; if [[ "$z" == *\? ]]; then z="$(txt '%s oder von früher' "${z%\?}")"; fi
+    sag 'Die Docker-Daten sind vom %s.' "$z"
   fi
-else sag 'Keine Docker-Daten oder Docker nicht installiert.'; fi
+  if frage "$(txt 'Docker-Volumes zurückspielen?')"; then
+    # Ohne Antwort ist unbekannt, wohin. Nach einer frischen Installation läuft Docker oft noch nicht
+    if ! wo="$(docker_ort)"; then sudo systemctl start docker.service; wo="$(docker_ort)" || wo=""; fi
+    if [ -z "$wo" ]; then
+      offen "$(txt 'Docker antwortet nicht, seine Daten wurden nicht zurückgeholt. Docker starten (sudo systemctl start docker) und dieses Skript noch einmal starten. Sie liegen auch in %s' "$S/docker-volumes.tar")"
+    else
+      wo="$wo/volumes"
+      sudo systemctl stop docker.socket docker.service
+      sudo mkdir -p "$wo"
+      sudo tar xpf "$S/docker-volumes.tar" -C "$wo" --acls --xattrs --skip-old-files --exclude=./metadata.db \
+        || offen "$(txt 'Docker-Volumes prüfen')"
+      sudo systemctl start docker.service
+      cp "$L/docker-container.json" "$HOME/docker-container-alt.json" 2>/dev/null
+      offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json')"
+    fi
+  fi
+fi
 
 # --- 5 Home ------------------------------------------------------------------
 titel "$(txt '5/6 Home')"

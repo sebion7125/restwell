@@ -13,7 +13,8 @@ Diese Testversion behebt Fehler, die eine unabhängige Durchsicht gefunden hat. 
   mehr lesbar. Jetzt versucht Restwell es mehrmals. Hilft das nicht, gilt die Sicherung der Systemeinstellungen als unvollständig, und der letzte einwandfreie Sicherungsstand
   bleibt erhalten. Auch beim Zurückholen steht dabei, welche Daten du prüfen solltest
 - Behoben: Antwortete Docker beim Einsammeln nicht, übernahm Restwell stillschweigend die Docker-Daten vom letzten Mal, und sie sahen aus wie frisch gesichert. Jetzt gilt die
-  Sicherung der Systemeinstellungen dann als unvollständig, und Restwell sagt, von wann die Docker-Daten sind
+  Sicherung der Systemeinstellungen dann als unvollständig, und Restwell sagt, von wann die Docker-Daten sind. Brauchst du sie nicht, trage `/var/lib/docker` in die Datei
+  `/etc/sicherung/system-ausnahmen.txt` ein. Antwortet Docker beim Zurückholen nicht, entpackt Restwell die Daten nicht mehr an eine falsche Stelle
 - Behoben: Konnte Restwell die Systemeinstellungen noch nie einsammeln, galt eine Sicherung ohne sie trotzdem als vollständig. Deine eigenen Dateien kannst du jetzt auch dann
   zurückholen, wenn es keine Systemeinstellungen dazu gibt. Bisher brach das Skript zum Zurückholen vorher ab
 - Behoben: Vor dem Rückgängigmachen zurückgedrehter Einstellungen prüft Restwell die aufgehobene Kopie mit Prüfsummen. Fehlten diese, galt sie trotzdem als in Ordnung. Jetzt

@@ -710,7 +710,7 @@ systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesa
     z="$(zu_gross_nennen)"; if [ -n "$z" ]; then hinweis "$z"; fi
     if [ -s "$SYSTEMTEIL/luecken" ]; then
       LUECKE=system
-      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
+      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
     fi
     if [ -s "$SYSTEMTEIL/unstimmig" ]; then
       LUECKE=system
