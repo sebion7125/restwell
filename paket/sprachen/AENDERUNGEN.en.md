@@ -2,6 +2,16 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 37)
+This test version checks what happens when free space runs out while Restwell is working. That can happen at any time, for example because a large update is being downloaded.
+- Fixed: If Restwell could no longer store temporary files while preparing a backup, VeraCrypt containers and other files you had entered were missing. The reason given was that they do
+  not exist and that you should remove them from the list. Now Restwell says that space is missing, and makes up for the backup by itself as soon as there is space again
+- Fixed: Messages via Telegram did not arrive when no space was left, not even for a trojan alarm
+- Fixed: Restwell watches decoy files to notice trojans. If space ran out while it was recording them, some of them stayed unwatched permanently
+- Fixed: If entries in an archive are damaged, Restwell does not delete old snapshots there. Without free space, such damage might have gone unnoticed
+- New: If the drive with the archive is full, the message says so instead of only “restic error” and a number. It also says what you can do
+- Fixed: The time of the last backup is no longer lost if the new one cannot be saved
+
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.
 - Fixed: For the backup, Restwell briefly pauses programs in Docker so that their data fits together. If one of them could not be resumed afterwards, it stayed paused unnoticed. Now

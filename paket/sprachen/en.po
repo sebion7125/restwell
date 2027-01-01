@@ -4545,6 +4545,18 @@ msgid "⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Sys
 msgstr "⚠️ Restwell could not save its internal state. Is the system disk full? Old snapshots are therefore not deleted this time"
 
 #: dienst.sh
+msgid "Restwell kann gerade nicht arbeiten, weil es keine Zwischendateien mehr anlegen kann. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb."
+msgstr "Restwell cannot work at the moment because it can no longer create temporary files. Usually the system drive is full. Your existing backups are not affected. Free up space on the system drive, for example in the trash."
+
+#: dienst.sh
+msgid "Starte den Vorgang danach noch einmal."
+msgstr "After that, start it again."
+
+#: dienst.sh
+msgid "Die Sicherung holt Restwell danach von selbst nach."
+msgstr "Restwell will then make up for the backup by itself."
+
+#: dienst.sh
 msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
@@ -4585,6 +4597,10 @@ msgid "Die Verbindung zum Archiv ist abgebrochen."
 msgstr "The connection to the archive was lost."
 
 #: dienst.sh
+msgid "⚠️ Im Archiv ist ein Schaden, aber Restwell konnte sich das nicht merken, wahrscheinlich ist die Systemplatte voll. Schaffe dort gleich Platz und prüfe danach das ganze Archiv. Sonst löscht die nächste Sicherung vielleicht alte Stände, die du noch brauchst"
+msgstr "⚠️ The archive is damaged, but Restwell could not make a note of that, probably because the system drive is full. Free up space there right away and then check the whole archive. Otherwise the next backup may delete old snapshots that you still need"
+
+#: dienst.sh
 msgid "Passwortdatei fehlt, bitte install.sh ausführen."
 msgstr "Password file missing, please run install.sh."
 
@@ -4623,6 +4639,10 @@ msgstr "%s: A swap of settings was not completed properly. The new snapshot ther
 #: dienst.sh
 msgid "%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen"
 msgstr "%s: Snapshot is incomplete, some files could not be read or disappeared in the meantime"
+
+#: dienst.sh
+msgid "%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder nimm eine größere Platte"
+msgstr "%s: There is no space left on the drive with the archive. The new snapshot was not finished, the earlier ones are still there unchanged. Free up space there, or use a larger drive"
 
 #: dienst.sh
 msgid "%s: restic-Fehler %s"
@@ -4679,6 +4699,10 @@ msgstr "⚠️ %s: Comparing with the previous snapshot (ransomware alarm) was n
 #: dienst.sh
 msgid "Köder fehlt noch: %s"
 msgstr "Decoy file still missing: %s"
+
+#: dienst.sh
+msgid "⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder"
+msgstr "⚠️ Restwell could not record the decoy files it uses to notice trojans. Is the system drive full? The next backup tries again"
 
 #: dienst.sh
 msgid "Köderdatei verändert oder verschwunden:"
@@ -4787,6 +4811,10 @@ msgstr "There is not enough free space on the system drive to check the archive.
 #: dienst.sh
 msgid "%s FEHLGESCHLAGEN:"
 msgstr "%s FAILED:"
+
+#: dienst.sh
+msgid "⚠️ Die Sicherung ist gelaufen, aber Restwell konnte sich den Zeitpunkt nicht merken. In Übersicht und Bericht steht vielleicht noch der vorige. Meist ist die Systemplatte voll, schaffe dort bitte Platz"
+msgstr "⚠️ The backup has run, but Restwell could not save the time. The overview and the report may still show the previous one. Usually the system drive is full, please free up space there"
 
 #: dienst.sh
 msgid "%s fertig."

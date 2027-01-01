@@ -34,7 +34,7 @@ KOEDER_SUMMEN="$STATUS_DIR/koeder.sha256"
 AUFFAELLIG="$LIB/auffaellig.py"
 export RESTIC_PASSWORD_FILE="$PASSWORTDATEI" RESTIC_CACHE_DIR=/var/lib/sicherung/cache
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || TMP=/dev/null/fehlt      # dann scheitert jedes Schreiben dorthin, und vorbereiten sagt es
 PROBE=""; PROBE_ORT=/var/lib/sicherung/probe
 SCHON_GEPRUEFT=""
 VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
@@ -83,12 +83,12 @@ telegram() {   # Nachricht schicken; ohne Netz aufheben und beim nächsten Mal n
   # shellcheck source=/dev/null
   source "$TELEGRAM_KONF"
   [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT" ] || return 0
-  { if [ -s "$TELEGRAM_OFFEN" ]; then sag 'Nachgereicht:'; tail -c 1500 "$TELEGRAM_OFFEN" | iconv -c -f UTF-8 -t UTF-8; echo; fi
-    printf '%s\n' "$1"; } > "$TMP/telegram"
   local leise=false; if nachts; then leise=true; fi   # kommt an, klingelt aber nicht
-  if tg_aufruf sendMessage --data-urlencode "chat_id=$TELEGRAM_CHAT" \
+  # Ohne Zwischendatei: Gerade wenn kein Platz mehr frei ist, muss die Nachricht ankommen
+  if { if [ -s "$TELEGRAM_OFFEN" ]; then sag 'Nachgereicht:'; tail -c 1500 "$TELEGRAM_OFFEN" | iconv -c -f UTF-8 -t UTF-8; echo; fi
+      printf '%s\n' "$1"; } | tg_aufruf sendMessage --data-urlencode "chat_id=$TELEGRAM_CHAT" \
       --data-urlencode "disable_notification=$leise" \
-      --data-urlencode "text@$TMP/telegram" >/dev/null 2>"$TMP/telegram-fehler"; then
+      --data-urlencode "text@-" >/dev/null 2>&1; then
     rm -f "$TELEGRAM_OFFEN"; return 0
   fi
   log "$(txt 'Telegram nicht erreichbar, Nachricht wird später nachgereicht.')"
@@ -177,7 +177,7 @@ liste_lesen() {   # Datei ohne Kommentare und Leerzeilen, nur vorhandene Pfade
   local z
   while IFS= read -r z || [ -n "$z" ]; do
     [[ -z "$z" || "$z" == \#* ]] && continue
-    if [ -e "$z" ]; then printf '%s\n' "$z"
+    if [ -e "$z" ]; then printf '%s\n' "$z" || return 1
     else log "$(txt 'Hinweis: %s gibt es nicht (aus %s)' "$z" "$1")" >&2; fi
   done < "$KONF_DIR/$1"
 }
@@ -198,27 +198,48 @@ sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten
   log "${HINWEISE[-1]}"
 }
 
-merken() {   # merken DATEI TEXT: ganz oder gar nicht schreiben. Rückgabe 1: ging nicht, dann wird in diesem Lauf nichts gelöscht
+ablegen() {   # ablegen DATEI TEXT: ganz oder gar nicht schreiben, das Bisherige bleibt bei einem Fehler stehen
   # Cloud und Platten sichern gleichzeitig, deshalb jedes Mal eine eigene Zwischendatei. Sonst landete der Inhalt der einen in der anderen
   local neu
-  if neu="$(mktemp "$STATUS_DIR/.merken.XXXXXX" 2>/dev/null)"; then
-    if { printf '%s\n' "$2" > "$neu" && sync "$neu" && mv "$neu" "$1"; } 2>/dev/null; then return 0; fi
-    rm -f "$neu"
-  fi
+  neu="$(mktemp "$STATUS_DIR/.merken.XXXXXX" 2>/dev/null)" || return 1
+  if { printf '%s\n' "$2" > "$neu" && sync "$neu" && mv "$neu" "$1"; } 2>/dev/null; then return 0; fi
+  rm -f "$neu"; return 1
+}
+
+merken() {   # merken DATEI TEXT: Rückgabe 1: ging nicht, dann wird in diesem Lauf nichts gelöscht
+  if ablegen "$1" "$2"; then return 0; fi
   MERKEN_KAPUTT=1
   hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"
   return 1
 }
 
+arbeitsplatz_da() {   # Lässt sich im Arbeitsordner noch schreiben? Ein anderes Programm kann den Platz jederzeit belegen
+  { printf '%0100000d' 0 > "$TMP/platzprobe"; } 2>/dev/null || return 1
+  rm -f "$TMP/platzprobe"
+}
+
+platz_fehlt() {   # Ohne vollständige Arbeitslisten lieber gar nicht sichern als Lückenhaftes mit falschem Grund. Der Takt holt es nach, gemeldet wird einmal am Tag
+  local marke="$STATUS_DIR/wartet-platz" text
+  text="$(txt 'Restwell kann gerade nicht arbeiten, weil es keine Zwischendateien mehr anlegen kann. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb.')"
+  if [ -z "$OFFEN" ]; then melden fehler "$text $(txt 'Starte den Vorgang danach noch einmal.')"; exit 1; fi
+  text+=" $(txt 'Die Sicherung holt Restwell danach von selbst nach.')"
+  touch "$OFFEN" 2>/dev/null
+  if [ -n "$(find "$marke" -mmin -1440 2>/dev/null)" ]; then log "$text"; else touch "$marke" 2>/dev/null; melden fehler "$text"; fi
+  exit 1
+}
+
 staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = vollständig, 1 = nicht lesbar, 2 = einzelne Stände fehlen in der Liste
   # restic meldet beides nur als Text und endet trotzdem mit 0. Jede Entscheidung über Stände muss deshalb hier durch.
-  local rc=0 f="$TMP/staende-fehler" namen
+  # Was restic dazu schreibt, wird nicht erst in einer Datei abgelegt: Ohne freien Platz fehlte es dort, und eine lückenhafte Liste sähe vollständig aus
+  local rc=0 f="$TMP/staende-fehler" namen meldung=""
   # Bis 0.19 überspringt restic einen beschädigten Eintrag, ab 0.20 bricht es ab. Sind die Namen aller Einträge trotzdem lesbar, steht die
   # Verbindung, und es liegt an einzelnen. Dann kommt eine leere Liste mit Rückgabe 2, sonst hielte ein Schaden jede Cloudsicherung auf.
-  restic snapshots --json "$@" 2>"$f" || rc=1
+  { meldung="$(restic snapshots --json "$@" 2>&1 >&4)" || rc=1; } 4>&1
+  { printf '%s\n' "$meldung" > "$f"; } 2>/dev/null      # nur für die Fehlermeldung
+  meldung=$'\n'"$meldung"
   # Nur wenn restic auch die Namen ohne Fehler geliefert hat, eine abgerissene Verbindung kann mittendrin aufhören.
   if [ "$rc" = 1 ] && namen="$(restic list snapshots --no-lock 2>/dev/null)" && [ -n "$namen" ]; then echo '[]'; return 2; fi
-  if grep -q '^could not load snapshots' "$f"; then rc=1; elif [ "$rc" = 0 ] && grep -q '^Ignoring "' "$f"; then rc=2; fi
+  if [[ "$meldung" == *$'\n''could not load snapshots'* ]]; then rc=1; elif [ "$rc" = 0 ] && [[ "$meldung" == *$'\n''Ignoring "'* ]]; then rc=2; fi
   return "$rc"
 }
 
@@ -272,19 +293,22 @@ schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wir
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
   local rc marke; marke="$(schaden_marke)"; PRUEF_GRUND=""
-  restic check --retry-lock 10m "$@" 2>&1 | tee "$TMP/check"; rc="${PIPESTATUS[0]}"
+  { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
   if [ "$rc" = 0 ]; then
     # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
     if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke"; fi
     return 0
   fi
-  PRUEF_GRUND="$(grep -m 1 -E 'already locked by|^Fatal' "$TMP/check" | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
-  if grep -qE 'repository contains errors|LoadIndex returned errors|ciphertext verification failed|invalid data returned' "$TMP/check"; then
+  PRUEF_GRUND="$(printf '%s\n' "$PRUEF_TEXT" | sed -nE '/already locked by|^Fatal/p' | sed -n 1p | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
+  if [[ "$PRUEF_TEXT" =~ repository\ contains\ errors|LoadIndex\ returned\ errors|ciphertext\ verification\ failed|invalid\ data\ returned ]]; then
     # Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
     if ! restic cat config --no-lock >/dev/null 2>&1; then PRUEF_GRUND="$(txt 'Die Verbindung zum Archiv ist abgebrochen.')"; return 2; fi
-    if [[ "$RESTIC_REPOSITORY" != /* ]] && ! grep -qiE 'does not match|invalid data|ciphertext verification|does not exist|not found|missing' "$TMP/check"; then return 2; fi
+    if [[ "$RESTIC_REPOSITORY" != /* ]] && ! [[ "${PRUEF_TEXT,,}" =~ does\ not\ match|invalid\ data|ciphertext\ verification|does\ not\ exist|not\ found|missing ]]; then return 2; fi
     local neu=""; [ -e "$marke" ] || neu=1
-    date '+%F %H:%M' > "$marke"
+    if ! ablegen "$marke" "$(date '+%F %H:%M')" && ! { : >> "$marke"; } 2>/dev/null; then
+      MERKEN_KAPUTT=1
+      hinweis "$(txt '⚠️ Im Archiv ist ein Schaden, aber Restwell konnte sich das nicht merken, wahrscheinlich ist die Systemplatte voll. Schaffe dort gleich Platz und prüfe danach das ganze Archiv. Sonst löscht die nächste Sicherung vielleicht alte Stände, die du noch brauchst')"
+    fi
     # Sicherungsläufe melden den Schaden selbst als Fehler. Bericht und Prüfung von Hand tun das nicht, deshalb hier, je Schaden einmal
     if [ -n "$neu" ] && [ -z "$FERN" ]; then schaden_melden; fi
     return 1
@@ -353,8 +377,16 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
       fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
-    *) FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")") ;;
+    *) if ziel_voll; then
+        FEHLER+=("$(txt '%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder nimm eine größere Platte' "$name")")
+      else FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")"); fi ;;
   esac
+}
+
+ziel_voll() {   # Nur bei Platten. Scheitert restic daran, räumt es sein letztes Stück wieder weg, ganz auf null steht der freie Platz deshalb nicht
+  local frei; [[ "$RESTIC_REPOSITORY" == /* ]] || return 1
+  frei="$(df -k --output=avail "$RESTIC_REPOSITORY" 2>/dev/null | tail -n 1 | tr -dc 0-9)"
+  [ -n "$frei" ] && [ "$frei" -lt 200000 ]
 }
 
 listen_vermerken() {   # Mit welchen Ausschlusslisten dieser Stand entstand. Nur so weiß das Zurückdrehen später, ob eine Datei fehlte oder ausgelassen war
@@ -388,7 +420,7 @@ tag_aendern() {   # tag_aendern KENNUNG WEG [DAZU]: restic endet auch dann mit 0
 was, weg, dazu, ganz = sys.argv[1:]
 t = [s.get("tags") or [] for s in json.load(sys.stdin) or [] if was in (s["id"], s.get("original"))]
 gut = any(weg not in x and (not dazu or dazu in x) for x in t)
-sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:-}" "$rc" <<< "$da"      # gar nicht mehr da: von Hand gelöscht, erledigt
+sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:-}" "$rc" < <(printf '%s\n' "$da")      # gar nicht mehr da: von Hand gelöscht, erledigt
 }
 
 # Jeder neue Stand ist zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
@@ -453,7 +485,7 @@ vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
   if [ -e "$offen" ]; then merk="$(cat "$offen")"; elif [ -z "$merk" ]; then return 0; fi
   if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
   phase "$(txt 'Vergleiche mit der vorigen Sicherung: %s' "$name")"
-  if ! da="$(staende_lesen --retry-lock 10m)" || ! da="$(vergleichspaar "$merk" "$name" <<< "$da")"; then unverglichen "$name"; return 0; fi
+  if ! da="$(staende_lesen --retry-lock 10m)" || ! da="$(printf '%s\n' "$da" | vergleichspaar "$merk" "$name")"; then unverglichen "$name"; return 0; fi
   { read -r alt; read -r neu; } <<< "$da"
   if [ -z "$alt" ] || [ "$alt" = "$neu" ]; then rm -f "$offen"; return 0; fi      # kein früherer Stand da, oder seitdem kam nichts dazu
   if [ -z "$grenze" ]; then quelle_lesen "$name"; grenze="$Q_GRENZE"; fi
@@ -523,7 +555,10 @@ unverglichen() {
 koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
   local k neu; neu="$(mktemp "$KOEDER_SUMMEN.XXXXXX")" || return 0      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
   for k in "${KOEDER[@]}"; do
-    if [ -f "$k" ]; then sha256sum "$k" >> "$neu"; else log "$(txt 'Köder fehlt noch: %s' "$k")"; fi
+    if [ ! -f "$k" ]; then log "$(txt 'Köder fehlt noch: %s' "$k")"
+    elif ! sha256sum "$k" >> "$neu"; then      # Eine halbe Liste bliebe für immer so, und die übrigen Köder wären unbewacht
+      rm -f "$neu"; hinweis "$(txt '⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder')"; return 0
+    fi
   done
   mv "$neu" "$KOEDER_SUMMEN"
 }
@@ -585,7 +620,7 @@ zwischenstaende_weg() {   # zwischenstaende_weg NAME: Der vollständige Stand en
   local ids da
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
   da="$(staende_lesen --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0
-  mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null <<< "$da" | grep .)
+  mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
   if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
@@ -739,12 +774,13 @@ sonderfaelle() {
 
 liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem früheren vollständigen Stand noch dabei war, gilt der neue als unvollständig
   # und verdrängt den früheren nicht. liste_lesen lässt Fehlendes weg. Wer es absichtlich gelöscht hat, nimmt es aus der Liste
-  local da rc=0 namen vorlage WEG
+  local da rc=0 dabei=0 namen vorlage WEG
   fehlende_suchen "$2" "$TMP/$1"
   [ ${#WEG[@]} -gt 0 ] || return 0
   namen="$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')"
   da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
-  if [ "$rc" = 0 ] && ! zuletzt_dabei "$1" alle "${WEG[@]}" <<< "$da"; then
+  if [ "$rc" = 0 ]; then printf '%s\n' "$da" | zuletzt_dabei "$1" alle "${WEG[@]}" || dabei=$?; fi
+  if [ "$dabei" = 5 ]; then
     # Die mitgelieferte Vorlage nennt Ordner, die nicht jede Distribution hat. Alles andere hat der Benutzer selbst eingetragen, dann gilt es von Anfang an als Lücke
     vorlage="$LIB/paket/$2"; [ -e "$vorlage" ] || vorlage="$LIB/$2"
     if ! printf '%s\n' "${WEG[@]}" | grep -qvxFf <(grep '^/' "$vorlage" 2>/dev/null); then
@@ -768,13 +804,14 @@ fehlende_suchen() {   # fehlende_suchen LISTE GELESEN: setzt WEG auf alles aus d
 }
 
 zuletzt_dabei() {   # zuletzt_dabei TAG letzter|alle PFAD...: War einer davon im letzten oder in irgendeinem vollständigen Stand? Stände als JSON von stdin
+  # Rückgabe 5: nein. Alles andere heißt, dass es nicht festzustellen war, dann gilt es als Lücke
   python3 -Ic 'import json, sys
 tag, welche, *weg = sys.argv[1:]
 alle = json.load(sys.stdin) or []
 gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}
 voll = sorted((s for s in alle if tag in (t := s.get("tags") or []) and "unvollstaendig" not in t and ("unbestaetigt" not in t or s["id"] in gut)), key=lambda s: s["time"])
 wege = {p.rstrip("/") for s in (voll if welche == "alle" else voll[-1:]) for p in s["paths"]}
-sys.exit(0 if any(w.rstrip("/") in wege for w in weg) else 1)' "$@"
+sys.exit(0 if any(w.rstrip("/") in wege for w in weg) else 5)' "$@"
 }
 
 aufraeumen() {   # aufraeumen NAME AUFBEWAHRUNG...
@@ -813,7 +850,7 @@ gesichert_vermerken() {   # Steht im Archiv wirklich, was der Benutzer vor dem Z
   [ -n "$VORSICHERUNG" ] && [ -s "$TMP/gesichert" ] || return 0
   phase "$(txt 'Sehe im Archiv nach, ob deine jetzigen Einstellungen darin sind')"
   quelle_lesen home
-  da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" <<< "$da")" || return 0
+  da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
   mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
   [ ${#pfade[@]} -gt 0 ] && [ "${pfade[-1]}" = ganz ] || return 0
   unset "pfade[-1]"
@@ -846,9 +883,11 @@ abschluss() {   # abschluss NAME
     text="$(txt '%s FEHLGESCHLAGEN:' "$1")"$'\n'"$(printf '%s\n' "${FEHLER[@]}" "${HINWEISE[@]}")"
     melden fehler "$text"; return 1
   fi
-  date '+%F %T' > "$STATUS_DIR/zuletzt-$2"
+  # Zuerst, was fehlt, dann der Zeitpunkt: Bricht es dazwischen ab, sieht eine lückenhafte Sicherung nie wie eine vollständige aus
+  if ! { if [ -n "$UNVOLL" ]; then ablegen "$STATUS_DIR/teilweise-$2" "$UNVOLL"; else rm -f "$STATUS_DIR/teilweise-$2"; fi; } || ! ablegen "$STATUS_DIR/zuletzt-$2" "$(date '+%F %T')"; then
+    hinweis "$(txt '⚠️ Die Sicherung ist gelaufen, aber Restwell konnte sich den Zeitpunkt nicht merken. In Übersicht und Bericht steht vielleicht noch der vorige. Meist ist die Systemplatte voll, schaffe dort bitte Platz')"
+  fi
   gesichert_vermerken
-  if [ -n "$UNVOLL" ]; then echo "$UNVOLL" > "$STATUS_DIR/teilweise-$2"; else rm -f "$STATUS_DIR/teilweise-$2"; fi
   if [[ "$2" == extern-* ]]; then rm -f "$STATUS_DIR/erinnert"; fi
   text="$(txt '%s fertig.' "$1")"
   [ ${#HINWEISE[@]} -gt 0 ] && text+=$'\n'"$(printf '%s\n' "${HINWEISE[@]}")"
@@ -914,13 +953,14 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
 }
 
 vorbereiten() {
-  liste_lesen container.txt > "$TMP/container"
-  liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"
+  { liste_lesen container.txt > "$TMP/container" && liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"; } || platz_fehlt
   # Eine eigene Kopie: Wer die Liste während einer langen Sicherung ändert, ändert sonst auch, was für den Vermerk zu diesem Stand gilt
   if cat "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss-eigen"; then AUSSCHLUSS="$TMP/ausschluss-eigen"; fi
   # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer. Klappt das nicht, bleibt es bei der Liste selbst
   if python3 -I "$LIB/benutzer.py" ausschluss "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
   fremde_mounts
+  arbeitsplatz_da || platz_fehlt
+  touch -d @0 "$STATUS_DIR/wartet-platz"      # liegt so schon da, wenn einmal kein Platz mehr ist, und wird dann nur neu datiert
 }
 
 nach_innen() {   # die eingetragenen Quellen ins Archiv auf der internen Platte
@@ -1024,7 +1064,7 @@ archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
     2) sag '⚠️ Einzelne Stände ließen sich nicht lesen. Bitte das ganze Archiv prüfen' ;;
     *) sag '❌ Archiv lässt sich nicht lesen'; return ;;
   esac
-  zeiten="$(staende_zeiten <<< "$json")"
+  zeiten="$(printf '%s\n' "$json" | staende_zeiten)"
   for q in "$@"; do   # aus dem Archiv selbst gelesen, nicht aus eigenen Notizen
     { read -r z; read -r halb; read -r offen; } < <(python3 -Ic 'import json,sys
 d=json.loads(sys.argv[2])
@@ -1046,8 +1086,8 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
     case $? in
       0) if [ -e "$(schaden_marke)" ]; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen' "$menge" "$(cat "$(schaden_marke)")"
         else sag '✅ Prüfung bestanden (%s gelesen)' "$menge"; fi ;;
-      1) sag '❌ ARCHIV BESCHÄDIGT. Bitte nichts Altes löschen'; cat "$TMP/check" >&2 ;;
-      *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; cat "$TMP/check" >&2 ;;
+      1) sag '❌ ARCHIV BESCHÄDIGT. Bitte nichts Altes löschen'; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
+      *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
     esac
   fi
   exec 8>&-
@@ -1128,13 +1168,14 @@ cloud_wirt() {   # Name des Rechners, bei dem der Cloudspeicher liegt, ohne Zuga
 }
 
 lauf_bericht() {
+  local text
   ZIELNAME=bericht; FORT="$ANZEIGE/fortschritt-bericht.json"
   phase "$(txt 'Prüfe eine Stichprobe des Archivs und erstelle den Bericht')"
   vorbereiten
-  bericht_text > "$TMP/bericht"
-  cat "$TMP/bericht"
+  text="$(bericht_text)"
+  printf '%s\n' "$text"
   [ -r "$TELEGRAM_KONF" ] || { log "$(txt 'Telegram ist nicht eingerichtet: sicherung.sh telegram')"; return 0; }
-  telegram "$(cat "$TMP/bericht")" || return 0   # wird nachgereicht
+  telegram "$text" || return 0   # wird nachgereicht
 }
 
 lauf_vorab() {   # vor jeder externen Sicherung: Köder prüfen und, falls eingerichtet, frisch auf die interne Platte
@@ -1268,17 +1309,18 @@ cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie be
 cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lesen lässt sie weg.
   # Waren sie im letzten vollständigen Stand noch dabei, ist der neue nicht vollständig. Sonst gab es sie dort nie, dann reicht ein Hinweis.
   # Verglichen wird mit der Liste, die restic gleich bekommt. Ein zweiter Blick auf die Platte könnte inzwischen anders ausfallen.
-  local da rc=0 WEG
+  local da rc=0 dabei=0 WEG
   fehlende_suchen cloud.txt "$TMP/cloud"
   [ ${#WEG[@]} -gt 0 ] || return 0
   # Ohne diese Liste bliebe offen, ob etwas fehlt. Dann lieber gleich noch einmal versuchen als eine Lücke bestätigen.
   # Fehlen nur einzelne Stände in der Liste, kann das ein Schaden sein, der bleibt: weiter sichern, aber im Zweifel als unvollständig.
   da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
   [ "$rc" != 1 ] || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/staende-fehler")")"
+  printf '%s\n' "$da" | zuletzt_dabei cloud letzter "${WEG[@]}" || dabei=$?
   if [ "$rc" = 2 ]; then
     LUECKE=cloud
     hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner: %s. Ob sie zuletzt noch dabei waren, ist nicht feststellbar, weil sich einzelne Stände nicht lesen lassen. Der neue Stand gilt deshalb als unvollständig' "$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')")"
-  elif zuletzt_dabei cloud letzter "${WEG[@]}" <<< "$da"; then
+  elif [ "$dabei" != 5 ]; then
     LUECKE=cloud
     hinweis "$(txt '⚠️ In der Cloud fehlen diesmal Ordner, die zuletzt noch dabei waren: %s. Der neue Stand gilt deshalb als unvollständig. Gibt es sie absichtlich nicht mehr, nimm sie aus der Cloud-Auswahl' "$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')")"
   else
@@ -1296,7 +1338,7 @@ cloud_aufbewahren() {   # nur wenn ausdrücklich eingestellt, sonst wird in der 
 alle = json.load(sys.stdin) or []
 da = {s["id"] for s in alle}
 print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].startswith("vollstaendig-") and t[0][13:] not in da], sep="\n")' \
-    2>/dev/null <<< "$da" | grep .)
+    2>/dev/null < <(printf '%s\n' "$da") | grep .)
   if [ ${#ids[@]} -gt 0 ] && loeschen_erlaubt; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 
@@ -1329,7 +1371,7 @@ lauf_cloud() {
   koeder_pruefen
   if [ -e "$ALARM" ]; then abbruch "$(txt 'Offener Alarm, es wird nichts in die Cloud geladen.')"; fi
   vorsicherung_uebernehmen cloud
-  liste_lesen cloud.txt > "$TMP/cloud"
+  liste_lesen cloud.txt > "$TMP/cloud" || platz_fehlt
   [ -s "$TMP/cloud" ] || abbruch "$(txt 'cloud.txt enthält keine vorhandenen Pfade.')"
   # Solange diese Datei da ist, setzt der Takt (sicherung-cloud-takt) einen unterbrochenen Lauf fort
   if [ -e "$ANZEIGE/cloud-unfertig" ]; then neu=""; else touch "$STATUS_DIR/cloud-voran"; fi
@@ -1344,9 +1386,9 @@ lauf_cloud() {
     restic init || abbruch "$(txt 'Cloudarchiv konnte nicht angelegt werden.')"
   fi
   sperren_weg
-  cloud_kennung > "$STATUS_DIR/cloud-angelegt"
+  ablegen "$STATUS_DIR/cloud-angelegt" "$(cloud_kennung)" || true
   if [ -n "$neu" ]; then melden info "$(txt 'Sicherung in die Cloud läuft.')"; else log "$(txt 'Setze die Cloudsicherung fort.')"; fi
-  netz_mounts "$TMP/cloud" > "$TMP/netz"
+  netz_mounts "$TMP/cloud" > "$TMP/netz" || arbeitsplatz_da || platz_fehlt      # sonst gingen eingehängte Netzordner mit in die Cloud
   if [ -s "$TMP/netz" ]; then log "$(txt 'Nicht mit in die Cloud, weil selbst aus dem Netz: %s' "$(paste -sd ' ' "$TMP/netz")")"; fi
   CLOUD_OPT=(--exclude-caches --iexclude-file "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" --exclude-file "$TMP/container"
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
@@ -1429,6 +1471,7 @@ status() {   # status [cloud]
   cat "$STATUS_DIR/beschaedigt-$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)" > "$TMP/beschaedigt" 2>/dev/null
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
   awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" > "$TMP/zugang" 2>/dev/null
+  arbeitsplatz_da || return 1      # Fehlt oben etwas, hieße es sonst zum Beispiel „nicht erreichbar“. Dann bleibt lieber die vorige Übersicht stehen
   python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" "$STATUS_DIR" <<'PY'
 import json, os, sys
 t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen, merk = sys.argv[1:]

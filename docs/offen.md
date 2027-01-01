@@ -50,3 +50,16 @@
   (`LIESMICH.md`). Denkbar ist ein Knopf mit Passwort und Warnung
 - **Änderungen über eingeblendeten Speicher (mmap) in gewöhnlichen Sicherungen.** Ändert ein Programm so eine Datei, kurz nachdem restic sie gelesen hat, bleiben Größe und Zeiten
   manchmal gleich. restic liest sie dann erst wieder, wenn sie sich das nächste Mal ändert. Abhilfe wäre, ab und zu alles neu zu lesen (`--force`), das dauert bei großen Homes lange
+- **Kein Platz mehr, während etwas läuft** (Testversion 37, zusammen mit der Durchsicht der Aufrufe). Eine Platzprüfung am Anfang garantiert nichts: Ein anderes Programm kann
+  den Platz inzwischen belegen. Gemeint sind auch verbrauchte Inodes (keine neue Datei mehr möglich), Benutzerquoten, Platzmangel in der Fehlerbehandlung selbst und danach
+  Stromausfall. Regel: Was vor einem Schritt dauerhaft gespeichert ist, muss genügen, um ihn nach einem Abbruch zu erkennen und sicher weiterzubehandeln. Nie darf das davon
+  abhängen, dass sich nach dem Fehler noch etwas schreiben lässt.
+  - Geprüft ist: Zurückdrehen, Platte voll bei einzelnen Schreibschritten des Austauschs (`tests/austausch.py`). Merkdateien der Sicherung nicht schreibbar: gesichert wird,
+    gelöscht nichts (`tests/staende.sh`)
+  - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
+  - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
+    Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
+  - Zu prüfen: dauerhaft volle Platte beim Zurückdrehen und bei der Rückabwicklung, Inodes und Quoten, Einsammeln des Systems, `wiederherstellen.sh` samt halb installierten
+    Programmen, Installation und Update, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
+  - Tests: den Platz an jeder einzelnen Stelle ausgehen lassen, nicht nur mit voller Platte anfangen. Einmalig und dauerhaft. In der VM echte kleine Laufwerke, die ein
+    zweites Programm währenddessen füllt

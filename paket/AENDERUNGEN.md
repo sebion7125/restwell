@@ -1,5 +1,15 @@
 # Änderungen
 
+## Fassung 19 (Testversion 37)
+Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während Restwell arbeitet. Das kann jederzeit passieren, zum Beispiel weil gerade ein großes Update lädt.
+- Behoben: Konnte Restwell beim Vorbereiten einer Sicherung nichts mehr zwischenspeichern, fehlten VeraCrypt-Container und andere von dir eingetragene Dateien. Als Grund stand da, es
+  gebe sie nicht, und du solltest sie aus der Liste nehmen. Jetzt sagt Restwell, dass Platz fehlt, und holt die Sicherung von selbst nach, sobald wieder welcher da ist
+- Behoben: Nachrichten über Telegram kamen nicht an, wenn kein Platz mehr frei war, auch nicht bei einem Trojaner-Alarm
+- Behoben: Restwell überwacht Köderdateien, um Trojaner zu bemerken. Ging der Platz aus, während es sie sich merkte, blieb ein Teil davon dauerhaft unbewacht
+- Behoben: Sind Einträge in einem Archiv beschädigt, löscht Restwell dort keine alten Sicherungsstände. Ohne freien Platz fiel ein solcher Schaden vielleicht nicht auf
+- Neu: Ist die Platte mit dem Archiv voll, steht das so in der Meldung, statt nur „restic-Fehler“ und eine Zahl. Dabei steht auch, was du tun kannst
+- Behoben: Der Zeitpunkt der letzten Sicherung geht nicht mehr verloren, wenn sich der neue nicht speichern lässt
+
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.
 - Behoben: Für die Sicherung hält Restwell Programme in Docker kurz an, damit ihre Daten zusammenpassen. Ließ sich eines danach nicht fortsetzen, blieb es unbemerkt stehen. Jetzt

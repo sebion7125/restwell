@@ -8,7 +8,7 @@ printf '#!/bin/bash\necho "$*" >> "$T/restic"\n[ ! -e "$T/restic-haengt" ] || sl
 printf '#!/bin/bash\n[ ! -e "$T/ssh-haengt" ] || sleep 30\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
 # shellcheck source=/dev/null
-source <(funktion dienst.sh status status_ablegen staende_lesen cloud_vorbereiten cloud_wirt cloud_platz; funktion gemeinsam.sh restic_grund)
+source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da cloud_vorbereiten cloud_wirt cloud_platz; funktion gemeinsam.sh restic_grund)
 platz() { cat > /dev/null; echo platz; }; staende_zeiten() { echo '{"quellen": {}, "unvollstaendig": {}}'; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 # shellcheck disable=SC2034
 { TMP="$T/tmp"; KONF_DIR="$T/konf"; STATUS_DIR="$T"; QUELLEN=(); EXTERNE=(); ALARM="$T/alarm"; SYSTEMTEIL="$T"; TELEGRAM_KONF="$T/tg"; I_NAME=""; I_ART=""; I_WO=""; I_QUELLEN=""; RCLONE_ORT="$T/rclone"; }
@@ -36,6 +36,9 @@ source <(funktion dienst.sh status | sed 's/PLATZ_FRIST=30/PLATZ_FRIST=1/'); tou
 rm "$T/ssh-haengt"; touch "$T/restic-haengt"; SECONDS=0; export CLOUD_FRIST=1; fall "restic hängt" 0 '[]' "" "False verbindung - $W"; [ "$SECONDS" -lt 8 ] || { echo "FEHLER restic: $SECONDS s"; exit 1; }
 rm "$T/restic-haengt"; unset CLOUD_FRIST
 fall "danach wieder erreichbar" 0 '[]' "" "True - platz $W"
+# Kein Platz mehr für die Zwischendateien: lieber die vorige Übersicht als ein falsches „nicht erreichbar“
+( trap '' XFSZ; ulimit -f 0; status cloud 2>/dev/null; [ "$?" != 0 ] || echo "FEHLER gilt als gelungen" ) | grep . && { echo "FEHLER ohne Platz entsteht trotzdem eine Übersicht"; exit 1; }
+if ( arbeitsplatz_da() { return 1; }; status cloud > /dev/null ); then echo "FEHLER Platz nur kurz weg: Übersicht gilt als gelungen"; exit 1; fi
 grep -q 'ConnectTimeout=20 snapshots --json --no-lock' "$T/restic" || { echo "FEHLER ohne Zeitgrenze beim Verbinden: $(tail -n 1 "$T/restic")"; exit 1; }
 printf '[andere]\ntype = dropbox\n[meine]\nclient_secret = geheim\ntype = drive\n' > "$T/konf/rclone.conf"
 CLOUD_ARCHIV=rclone:meine:ordner; [ "$(cloud_wirt)" = www.googleapis.com ] || { echo "FEHLER Google Drive: $(cloud_wirt)"; exit 1; }

@@ -28,6 +28,7 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | `docker ps --filter status=running` | enthält Angehaltenes nicht, was der Benutzer selbst angehalten hat, bleibt also unberührt |
 | `id -nG` | Fehler schon dann, wenn eine Gruppe keinen Namen mehr hat. Deshalb `id -G` und jede Nummer einzeln mit `getent group`: 2 heißt ohne Namen, alles andere ist ein Fehler |
 | `pacman -Qqem` | 1 ohne jede Ausgabe, wenn es keine gibt. Nur Warnungen sind daneben erlaubt |
+| Umleitung und `<<<` | Brauchen freien Platz im Arbeitsordner, `<<<` bei langen Texten auch. Scheitert das, läuft der Befehl gar nicht oder die Datei ist leer. Was für eine Entscheidung zählt, geht deshalb über eine Variable oder Pipe |
 | `befehl > DATEI` | 1 auch dann, wenn sich die Datei nicht anlegen ließ und `befehl` nie lief |
 | `find` | Ein einziger unlesbarer Ordner genügt für 1. Fremde Laufwerke und gerade Gelöschtes zählen nicht |
 | `while ... done < <(befehl)` | Der Fehler von `befehl` geht verloren. Erst in eine Variable oder Datei lesen und prüfen |
