@@ -964,9 +964,13 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   if [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
   fi
-  neueste="$(cut -f2 "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"
+  neueste="$(awk -F'\t' '$3 == "angefragt" || $3 == "angehalten" {print $2}' "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"
   if [ -n "$neueste" ]; then
     HINWEISE+=("$(txt '⚠️ Diese Programme in Docker stehen vielleicht still: %s. Restwell hat sie für die Sicherung kurz angehalten und konnte sie danach nicht fortsetzen. Starte den Rechner neu, oder gib im Terminal ein: sudo docker unpause %s' "$neueste" "$neueste")")
+  fi
+  neueste="$(awk -F'\t' '$3 == "unklar" {print $2}' "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"
+  if [ -n "$neueste" ]; then
+    HINWEISE+=("$(txt '⚠️ Diese Programme in Docker sind angehalten: %s. Restwell weiß nicht sicher, ob es das bei einer Sicherung selbst war, und lässt sie deshalb stehen. Sollen sie laufen, gib im Terminal ein: sudo docker unpause %s. Hast du sie selbst angehalten, ist nichts zu tun' "$neueste" "$neueste")")
   fi
   [ ${#EXTERNE[@]} -gt 0 ] || return 0
   neueste="$(find "$STATUS_DIR" -name 'zuletzt-extern-*' -mtime -"${ERINNERN_TAGE:-14}" | head -n 1)"

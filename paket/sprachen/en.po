@@ -4849,6 +4849,10 @@ msgid "⚠️ Diese Programme in Docker stehen vielleicht still: %s. Restwell ha
 msgstr "⚠️ These programs in Docker may be at a standstill: %s. Restwell paused them briefly for the backup and could not resume them afterwards. Restart the computer, or enter in the terminal: sudo docker unpause %s"
 
 #: dienst.sh
+msgid "⚠️ Diese Programme in Docker sind angehalten: %s. Restwell weiß nicht sicher, ob es das bei einer Sicherung selbst war, und lässt sie deshalb stehen. Sollen sie laufen, gib im Terminal ein: sudo docker unpause %s. Hast du sie selbst angehalten, ist nichts zu tun"
+msgstr "⚠️ These programs in Docker are paused: %s. Restwell is not sure whether it did this itself during a backup, so it leaves them paused. If they should run, enter in the terminal: sudo docker unpause %s. If you paused them yourself, there is nothing to do"
+
+#: dienst.sh
 msgid "Seit über %s Tagen keine externe Sicherung. Bitte eine Platte anstecken."
 msgstr "No external backup for more than %s days. Please plug in a drive."
 
@@ -5793,6 +5797,14 @@ msgid "Liste der eingeschalteten Dienste"
 msgstr "List of enabled services"
 
 #: sammeln.sh
+msgid "Liste der Modelle (vielleicht nicht vollständig)"
+msgstr "List of models (perhaps not complete)"
+
+#: sammeln.sh
+msgid "Liste der Python-Umgebungen (vielleicht nicht vollständig)"
+msgstr "List of Python environments (perhaps not complete)"
+
+#: sammeln.sh
 msgid "von Hand installierte Pakete"
 msgstr "manually installed packages"
 
@@ -6673,6 +6685,10 @@ msgid "⚠️ Diese Liste ist nicht vollständig, sie ließ sich nicht speichern
 msgstr "⚠️ This list is not complete, it could not be saved. Look further up for all lines with OPEN."
 
 #: wiederherstellen.sh
+msgid "Diese Datei ließ sich nicht lesen. Was darin steht, wurde nicht zurückgeholt: %s"
+msgstr "This file could not be read. What is in it was not restored: %s"
+
+#: wiederherstellen.sh
 msgid "Die Sicherheitskennzeichen (SELinux) ließen sich nicht überall setzen, manches startet dann vielleicht nicht. Nachholen: sudo restorecon -R %s"
 msgstr "The security labels (SELinux) could not be set everywhere, so some things may not start. To do it again: sudo restorecon -R %s"
 
@@ -7051,6 +7067,10 @@ msgstr "The drive %s is not entered in /etc/fstab and will not be mounted at sta
 #: wiederherstellen.sh
 msgid "Der Ordner %s für ein Laufwerk fehlt: sudo mkdir -p %s"
 msgstr "The folder %s for a drive is missing: sudo mkdir -p %s"
+
+#: wiederherstellen.sh
+msgid "Deine Gruppen prüfen. Welche es waren, steht nicht in der Sicherung"
+msgstr "Check your groups. Which ones there were is not in the backup"
 
 #: wiederherstellen.sh
 msgid "Gruppe fehlt: %s"

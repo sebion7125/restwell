@@ -2,6 +2,7 @@
 """Weitere Benutzer dieses Rechners: erkennen und auf Wunsch mitsichern. Einer verwaltet die Sicherung, die anderen kommen als eigene Quelle dazu.
   benutzer.py liste               je Zeile, mit Tab getrennt: ANMELDENAME LAGE QUELLE HOME NUMMER SHELL VOLLER_NAME ZIELE
                                   LAGE: dabei, ziellos (Quelle angelegt, aber auf keinem Ziel), ohne (abgewählt) oder offen (noch nicht entschieden)
+  benutzer.py liste streng        dasselbe für sammeln.sh: Fehler, wenn sich die Einstellungen nicht lesen lassen, und auch Benutzer, deren Home gerade fehlt
   benutzer.py offen               nur die Namen der noch nicht entschiedenen
   benutzer.py heim NAME           Home-Ordner, Fehler bei jedem, der kein weiterer Benutzer ist
   benutzer.py ausschluss DATEI    ausschluss.txt, ergänzt um dieselben Ordner in den Homes der anderen
@@ -90,12 +91,16 @@ def ziele(zeilen, heim, quelle):
     return aus
 
 
-def liste(zeilen=None):
+def liste(zeilen=None, streng=False):
     """[{name, voll, heim, nummer, shell, lage, quelle, ziele}] ohne den, der die Sicherung verwaltet"""
     try:
         zeilen = zeilen or lesen()
     except OSError:
+        if streng:
+            raise
         zeilen = []
+    if streng and not wert(zeilen, "BENUTZER"):
+        sys.exit("sicherung.conf: BENUTZER=")
     ich = wert(zeilen, "BENUTZER") or pwd.getpwuid(os.getuid()).pw_name
     _, _, quellen = konfig.eintraege(list(zeilen), "QUELLEN")
     pfade = [(n, w.split("|")[0]) for n, (_, w) in quellen.items()]
@@ -105,7 +110,7 @@ def liste(zeilen=None):
     for k in konten():
         heim = os.path.realpath(k.pw_dir)
         if k.pw_name == ich or not von <= k.pw_uid <= bis or not LOGIN.fullmatch(k.pw_name) or heim.count("/") < 2 \
-                or os.path.basename(k.pw_shell) in ("nologin", "false") or not os.path.isdir(heim):
+                or os.path.basename(k.pw_shell) in ("nologin", "false") or not (streng or os.path.isdir(heim)):
             continue
         drin = max((q for q in pfade if (heim + "/").startswith(q[1].rstrip("/") + "/")), key=lambda q: len(q[1]), default=None)
         wohin = ziele(zeilen, heim, drin[0] if drin else "")
@@ -295,8 +300,8 @@ def hinweise():
 
 def main():
     was, rest = (sys.argv[1:] + [""])[0], sys.argv[2:]
-    if was == "liste" and not rest:
-        for b in liste():
+    if was == "liste" and rest in ([], ["streng"]):
+        for b in liste(streng=bool(rest)):
             print(b["name"], b["lage"], b["quelle"] or "-", b["heim"], b["nummer"], b["shell"] or "/bin/sh", b["voll"], " ".join(b["ziele"]) or "-", sep="\t")
     elif was == "offen" and not rest:
         print(*[b["name"] for b in liste() if b["lage"] == "offen"], sep="\n")

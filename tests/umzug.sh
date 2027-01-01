@@ -8,7 +8,7 @@ soll() { [ "$2" = "$3" ] || { echo "$1: \"$2\" statt \"$3\""; exit 1; }; }
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(sed -n "/^SYSTEMNAH=/p; /^ablage() /p; /^einzeln_oder_ganz() /,/^}/p; /^umzug_pakete() /,/^}/p" wiederherstellen.sh)
+source <(sed -n "/^SYSTEMNAH=/p; /^ablage() /p; /^inhalt() /,/^}/p; /^einzeln_oder_ganz() /,/^}/p; /^umzug_pakete() /,/^}/p" wiederherstellen.sh)
 HOME="$T/home"; A="$T/a"; L="$T/l"; liste="$L/apt-manuell"; art=dnf; mkdir -p "$HOME" "$A" "$L"
 printf '%s\n' vlc htop:amd64 build-essential kate linux-generic ubuntu-desktop intel-microcode libssl3 libreoffice signal-desktop git > "$liste"
 printf 'org.kde.kate.desktop\tkate\nvlc.desktop\tvlc\nsignal.desktop\tsignal-desktop\n' > "$L/programme"

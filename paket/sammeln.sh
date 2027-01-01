@@ -17,36 +17,47 @@ A="$W/var/lib/sicherung-system"
 ZIEL="$A/fertig"
 # Nur ohne RENAME_EXCHANGE (siehe unten): Der Rechner ging genau zwischen den beiden Umbenennungen aus
 if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || exit 1; fi
-mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
+mkdir -p "$ZIEL" && chmod 700 "$A" "$ZIEL" || exit 1; umask 077
 T="$(mktemp -d "$A/lauf.XXXXXX")" || exit 1
 : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"
 hat() { command -v "$1" >/dev/null 2>&1; }
-ANGEHALTEN="$A/docker-angehalten"      # Kennung und Name, schon vor dem Anhalten eingetragen. So weiß auch der nächste Lauf davon, falls dieser hart abbricht
-fortsetzen() {   # Was Restwell in Docker angehalten hat, läuft wieder. Es zählt der Zustand danach, nicht nur die Antwort von Docker
+# Was Restwell in Docker angehalten hat, mit Tab getrennt: KENNUNG NAME ZUSTAND START. Eingetragen wird vor dem Anhalten, damit auch ein hart abgebrochener Lauf
+# Spuren hinterlässt. Zustand: angefragt, angehalten (von Docker bestätigt), beobachten (Antwort blieb aus, läuft aber), unklar (vielleicht hat es jemand anderes angehalten).
+# START ist die Kennung des Rechnerstarts: Ein Neustart beendet jedes Anhalten, deshalb muss die Liste auch keinen Stromausfall überstehen
+ANGEHALTEN="$A/docker-angehalten"; START="$(cat /proc/sys/kernel/random/boot_id)"
+merkliste() { awk -F'\t' -v OFS='\t' "$@" "$ANGEHALTEN" > "$ANGEHALTEN.neu" && mv "$ANGEHALTEN.neu" "$ANGEHALTEN"; }
+fortsetzen() {   # Was Restwell angehalten hat, läuft wieder. Es zählt der Zustand danach. Lässt er sich nicht feststellen, bleibt alles eingetragen
   local v ids pausiert
-  if [ ! -s "$ANGEHALTEN" ] || ! hat docker; then rm -f "${ANGEHALTEN:?}"; return 0; fi
   for v in 1 2 3; do
+    if [ ! -s "$ANGEHALTEN" ]; then rm -f "${ANGEHALTEN:?}"; return 0; fi
     if [ "$v" != 1 ]; then sleep "${DOCKER_WARTEN:-3}"; fi
-    mapfile -t ids < <(cut -f1 "$ANGEHALTEN")
-    timeout -k 2 10 docker unpause "${ids[@]}" >/dev/null 2>&1 </dev/null      # läuft eines schon wieder, ist das hier ein Fehler
+    mapfile -t ids < <(awk -F'\t' '$3 == "angefragt" || $3 == "angehalten" {print $1}' "$ANGEHALTEN")
+    if [ ${#ids[@]} -gt 0 ]; then timeout -k 2 10 docker unpause "${ids[@]}" >/dev/null 2>&1 </dev/null; fi      # läuft eines schon wieder, ist das hier ein Fehler
     if pausiert="$(timeout -k 2 10 docker ps -q --filter status=paused 2>/dev/null)"; then
-      awk -F'\t' 'NR == FNR {noch[$1] = 1; next} $1 in noch' <(printf '%s\n' "$pausiert") "$ANGEHALTEN" > "$ANGEHALTEN.neu" && mv "$ANGEHALTEN.neu" "$ANGEHALTEN"
-      if [ ! -s "$ANGEHALTEN" ]; then rm -f "${ANGEHALTEN:?}"; return 0; fi
+      # Kam auf das Anhalten keine Antwort, könnte es noch nachträglich wirken. Solche bleiben bis zum nächsten Lauf in der Liste
+      merkliste -v p="${pausiert//$'\n'/ }" 'BEGIN {n = split(p, a, " "); for (i = 1; i <= n; i++) steht[a[i]] = 1}
+        $1 in steht {if ($3 == "beobachten") $3 = "unklar"; print; next}
+        $3 == "angefragt" {$3 = "beobachten"}
+        $3 == "beobachten"'
+      if [ -z "$(stehende)" ]; then [ -s "$ANGEHALTEN" ] || rm -f "${ANGEHALTEN:?}"; return 0; fi
     fi
   done
   return 1      # bleibt eingetragen: erinnern in dienst.sh nennt es, der nächste Lauf versucht es wieder
 }
+stehende() { awk -F'\t' '$3 != "beobachten" {print $2}' "$ANGEHALTEN" | paste -sd ' '; }
 ende() {
   local rc=$?
   trap '' INT TERM      # Ein zweites Abbrechen soll das Fortsetzen nicht verhindern
   # Der Sicherungsdienst liest das und weist täglich darauf hin (erinnern in dienst.sh)
   if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler"; else date '+%F %T' > "$A/fehler"; fi
-  if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(cut -f2 "$ANGEHALTEN" | paste -sd ' ')" >&2; fi
+  if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(stehende)" >&2; fi
   rm -rf "${T:?}"
 }
 trap ende EXIT
 trap 'exit 130' INT TERM
-fortsetzen      # falls der vorige Lauf es nicht geschafft hat
+# Falls der vorige Lauf es nicht geschafft hat. Bestätigtes setzt Restwell fort. Bei allem anderen kann inzwischen der Benutzer selbst angehalten haben, das entscheidet er
+if [ -s "$ANGEHALTEN" ]; then merkliste -v s="$START" 's == "" || $4 == "" || $4 == s {if ($3 != "angehalten") $3 = "unklar"; print}'; fi
+fortsetzen
 als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
 # Für die Anzeige beim Installieren (einrichten.sh)
 schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" >> "$A/schritt"; }      # einrichten.sh zeigt die Datei an
@@ -64,20 +75,32 @@ vorige_liste() {   # vorige_liste DATEI WAS: Die Abfrage scheiterte. Eine leere 
   echo >> "$T/luecken"
 }
 
+unlesbares() {   # unlesbares alle|eigenes DATEI: Pfade aus den Fehlern von find, zum Beispiel: find: ‘srv/x’: Permission denied
+  local z p
+  while IFS= read -r z; do
+    case "$z" in *": No such file or directory") continue ;; esac      # gerade gelöscht
+    z="${z#find: }"; p="${z%: *}"; p="${p#‘}"; p="/${p%’}"; p="${p/#\/\///}"
+    if [ "$1" = eigenes ] && grep -qF " $p " /proc/self/mountinfo; then continue; fi      # ein fremdes Laufwerk, das nur sein Besitzer lesen darf. Es gehört ohnehin nicht dazu
+    printf '%s\n' "$p"
+  done < "$2"
+}
+
 # --- Listen ----------------------------------------------------------------
 : > "$A/schritt"; schritt 1 "$(txt 'Listen der installierten Programme')"
-L="$T/listen"; mkdir -p "$L"
+L="$T/listen"; mkdir -p "$L" || exit 1
 cp /etc/os-release "$L/os-release" || exit 1
-printf '%s\n' "$WER" > "$L/benutzer"
+printf '%s\n' "$WER" > "$L/benutzer" || exit 1
 id -u "$WER" > "$L/uid" || exit 1
-# id meldet auch dann einen Fehler, wenn nur eine Gruppe keinen Namen mehr hat. Die übrigen stimmen trotzdem
-id -nG "$WER" | tr ' ' '\n' | grep -vxE '[0-9]+' > "$L/gruppen"
-if [ ! -s "$L/gruppen" ]; then vorige_liste gruppen "$(txt 'Liste deiner Gruppen')"; fi
+gruppen_lesen() {   # Jede Nummer einzeln: Eine Gruppe ohne Namen (getent: 2) ist erlaubt, jeder andere Fehler nicht
+  local nummern n g
+  nummern="$(id -G "$WER")" && [ -n "$nummern" ] || return 1
+  for n in $nummern; do g="$(getent group "$n")"; case $? in 0) echo "${g%%:*}" || return 1 ;; 2) ;; *) return 1 ;; esac; done
+}
+if ! gruppen_lesen > "$L/gruppen" || [ ! -s "$L/gruppen" ]; then vorige_liste gruppen "$(txt 'Liste deiner Gruppen')"; fi
 uname -n > "$L/rechnername"
 # Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
-# benutzer.py hält bei unlesbaren Einstellungen alle für noch nicht entschieden und meldet dabei Erfolg
-if ! { [ ! -e "$W/etc/sicherung/sicherung.conf" ] || cat "$W/etc/sicherung/sicherung.conf" > /dev/null; } \
-    || ! python3 -I "$HIER/benutzer.py" liste | awk -F'\t' 'NF < 7 {exit 1} ($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"; then
+# "streng": Fehlende oder unlesbare Einstellungen sind hier ein Fehler. Sammeln kommt erst nach ihnen dran (einrichten.sh), es muss sie also geben
+if ! python3 -I "$HIER/benutzer.py" liste streng | awk -F'\t' 'NF < 7 {exit 1} ($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"; then
   vorige_liste weitere-benutzer "$(txt 'Liste der weiteren Benutzer')"
 fi
 uname -a > "$L/kernel"
@@ -89,8 +112,9 @@ if hat apt-mark; then
 # Andere Paketverwaltungen: selbst gewählte Pakete, bei Arch getrennt nach Paketquellen und AUR (gibt es in keiner Quelle)
 elif hat pacman; then
   pacman -Qqen > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt pacman
-  # meldet auch dann einen Fehler, wenn es nur keine gibt. Dann schreibt pacman aber nichts dazu
-  pacman -Qqem > "$L/pakete-fremd" 2> "$T/pacman.log" || ! grep -q '^error:' "$T/pacman.log" || abfrage_kaputt pacman
+  # Gibt es keine, meldet pacman 1 und schreibt nichts dazu, höchstens eine Warnung. Alles andere ist ein Fehler
+  pacman -Qqem > "$L/pakete-fremd" 2> "$T/pacman.log"; rc=$?
+  if [ $rc != 0 ] && { [ $rc != 1 ] || [ -s "$L/pakete-fremd" ] || grep -qv '^warning:' "$T/pacman.log"; }; then abfrage_kaputt pacman; fi
 elif hat dnf; then      # ohne Netz: mit den zuletzt geladenen Paketquellen
   { dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null || dnf -q -C repoquery --userinstalled --queryformat '%{name}\n'; } \
     | sort -u > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt dnf
@@ -119,20 +143,23 @@ if hat flatpak; then
   als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null || rm -f "${L:?}/flatpak-benutzer"
 fi
 systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' > "$L/dienste-aktiv" || vorige_liste dienste-aktiv "$(txt 'Liste der eingeschalteten Dienste')"
+# Beides wird nicht gesichert. Die Listen sind das Einzige, was sagt, was fehlt
 find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \
   \( -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) -printf '%s\t%p\n' \
-  > "$L/modelle-neu-laden" 2>/dev/null
-
-# Python-Umgebungen werden nicht gesichert, aber ihre Paketlisten
-find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2>/dev/null | while read -r v; do
-  v="$(dirname "$v")"; echo "# $v ($(sed -n 's/^version[_info]* *= *//p' "$v/pyvenv.cfg" | head -n 1))"
+  > "$L/modelle-neu-laden" 2> "$T/modelle.log"; rc=$?
+if [ -n "$(unlesbares eigenes "$T/modelle.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/modelle.log" ]; }; then txt 'Liste der Modelle (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"; fi
+find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2> "$T/python.log" > "$T/umgebungen"; rc=$?
+if ! while IFS= read -r v; do
+  v="${v%/*}"; echo "# $v ($(sed -n 's/^version[_info]* *= *//p' "$v/pyvenv.cfg" | head -n 1))" || exit 1
   find "$v"/lib/python*/site-packages -maxdepth 1 -name '*.dist-info' -printf '%f\n' 2>/dev/null \
-    | sed -E 's/\.dist-info$//; s/-([^-]+)$/==\1/' | sort; echo
-done > "$L/python-umgebungen"
+    | sed -E 's/\.dist-info$//; s/-([^-]+)$/==\1/' | sort; echo || exit 1
+done < "$T/umgebungen" > "$L/python-umgebungen" || [ -n "$(unlesbares eigenes "$T/python.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/python.log" ]; }; then
+  txt 'Liste der Python-Umgebungen (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"
+fi
 
 # --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
 schritt 2 "$(txt 'von Hand installierte Pakete')"
-P="$A/deb"; mkdir -p "$P"
+P="$A/deb"; mkdir -p "$P" || exit 1
 if hat dpkg-repack && [ -e "$L/apt-ohne-quelle" ]; then
   : > "$T/deb-soll"
   while read -r p; do
@@ -175,13 +202,10 @@ teile=("${PIPESTATUS[@]}")
 if [ "${teile[1]}" != 0 ] || [ ! -s "$T/alle.liste" ] || { [ "${teile[0]}" != 0 ] && [ ! -s "$T/find.log" ]; }; then
   sag 'Die Liste der Systemdateien ließ sich nicht erstellen. Der vorige Systemteil bleibt.' >&2; tail -n 5 "$T/find.log" >&2; exit 1
 fi
-while IFS= read -r z; do      # find: ‘srv/x’: Permission denied
-  case "$z" in *": No such file or directory") continue ;; esac      # gerade gelöscht
-  z="${z#find: }"; p="${z%: *}"; p="${p#‘}"; p="/${p%’}"
-  echo "${p#/}" >> "$T/unlesbar"      # sonst bräche tar daran ab, und der ganze Systemteil bliebe der alte
-  if grep -qF " $p " /proc/self/mountinfo; then continue; fi      # ein fremdes Laufwerk, das nur sein Besitzer lesen darf. Es gehört ohnehin nicht dazu
-  echo "$p" >> "$T/luecken"
-done < "$T/find.log"
+while IFS= read -r p; do
+  echo "$p" >> "$T/unlesbar"      # sonst bräche tar daran ab, und der ganze Systemteil bliebe der alte
+done < <(unlesbares alle "$T/find.log" | sed 's,^/,,')
+unlesbares eigenes "$T/find.log" >> "$T/luecken"
 # Was in /opt und /usr aus einem Paket stammt, bringt das Paket wieder mit.
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
@@ -253,10 +277,11 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
         # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
         for z in "${laufend[@]}"; do
           c="${z%% *}"; rc=1
-          if printf '%s\t%s\n' "$c" "${z#* }" >> "$ANGEHALTEN"; then
-            timeout -k 2 60 docker pause "$c" >/dev/null 2>&1; rc=$?
-            # Abgelehnt: Dann hat Restwell es nicht angehalten und setzt es auch nicht fort. Nach der Zeitgrenze ist das offen, der Eintrag bleibt
-            if [ $rc != 0 ] && [ $rc != 124 ] && [ $rc != 137 ]; then sed -i '$d' "$ANGEHALTEN"; fi
+          if printf '%s\t%s\tangefragt\t%s\n' "$c" "${z#* }" "$START" >> "$ANGEHALTEN"; then
+            timeout -k 2 60 docker pause "$c" >/dev/null 2> "$T/pause.log"; rc=$?
+            if [ $rc = 0 ]; then merkliste -v c="$c" '$1 == c {$3 = "angehalten"} 1'
+            # Ausdrücklich abgelehnt: Dann hat es jemand anderes angehalten oder beendet, und Restwell setzt es nicht fort. Bei jedem anderen Fehler ist das offen, der Eintrag bleibt
+            elif grep -qiE 'already paused|not running|no such container' "$T/pause.log"; then merkliste -v c="$c" '$1 != c'; fi
           fi
           if [ $rc = 0 ]; then :
           elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter

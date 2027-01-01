@@ -27,6 +27,9 @@ PY
 b() { python3 benutzer.py "$@"; }
 einst
 soll "Erkannt, ohne Dienste, Gäste und Fehlende" "$(b liste | cut -f1-3 | tr '\t\n' ' ,')" "anna.m offen -,paul offen -,cloud offen -,karl dabei karl,"
+soll "Streng: auch mit fehlendem Home" "$(b liste streng | cut -f1 | paste -sd ,)" "anna.m,paul,cloud,weg,karl"
+mv "$T/konf/sicherung.conf" "$T/c"; b liste > /dev/null; soll "Keine Einstellungen: streng ist das ein Fehler" "$(b liste streng 2>/dev/null || echo Fehler)" Fehler
+grep -v '^BENUTZER=' "$T/c" > "$T/konf/sicherung.conf"; soll "Nur halb da: auch" "$(b liste streng 2>/dev/null || echo Fehler)" Fehler; mv "$T/c" "$T/konf/sicherung.conf"
 soll "Voller Name" "$(b liste | head -n 1 | cut -f7)" "Anna Muster"
 soll "Unentschieden" "$(b offen | paste -sd ' ')" "anna.m paul cloud"
 b ausschluss "$T/konf/ausschluss.txt" > "$T/vorher"; soll "Ohne Mitgesicherte bleibt die Liste gleich" "$(cmp "$T/vorher" "$T/konf/ausschluss.txt" && echo gleich)" gleich

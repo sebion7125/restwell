@@ -43,6 +43,9 @@ fertig() {
   sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
   if [ -z "$NOTIERT" ]; then sag '⚠️ Diese Liste ist nicht vollständig, sie ließ sich nicht speichern. Sieh weiter oben nach allen Zeilen mit OFFEN.'; fi
 }
+inhalt() {   # inhalt DATEI: setzt INHALT. Gibt es sie nicht, ist er leer. Lässt sie sich nicht lesen, steht das unter Offen
+  INHALT=""; if [ -e "$1" ] && ! INHALT="$(cat "$1")"; then INHALT=""; offen "$(txt 'Diese Datei ließ sich nicht lesen. Was darin steht, wurde nicht zurückgeholt: %s' "$1")"; fi
+}
 ablage() { if cp "$1" "$2"; then echo "$2"; else echo "$1"; fi; }      # ablage DATEI ZIEL: kopieren und sagen, wo sie jetzt wirklich liegt
 kennzeichnen() {   # SELinux (Fedora, openSUSE): kopierte Dateien brauchen die Kennzeichnung ihres neuen Ortes, sonst sperrt es Dienste aus
   command -v restorecon >/dev/null || return 0
@@ -369,11 +372,12 @@ umzug_pakete() {      # Gleiche Namen und gleiche Programme suchen, zeigen, warn
   esac && verfuegbar > "$A/verfuegbar" && [ -s "$A/verfuegbar" ] \
     || { offen "$(txt 'Es wurden keine Pakete installiert, weil die Paketquellen nicht erreichbar waren. Liste: %s' "$(ablage "$A/soll" "$rest")")"; return 0; }
   comm -12 "$A/gesucht" "$A/verfuegbar" | while read -r p; do printf '%s\t%s\n' "$p" "$p"; done > "$A/treffer"
+  inhalt "$L/programme"
   while IFS=$'\t' read -r s p; do      # was unter seinem Namen fehlt: über das Programm suchen
     if grep -qxF -- "$p" "$A/gesucht" && ! grep -qxF -- "$p" "$A/verfuegbar"; then
       n="$(programm_paket "$s" < /dev/null)"; if [ -n "$n" ]; then printf '%s\t%s\n' "$p" "$n"; fi
     fi
-  done < <(cat "$L/programme" 2>/dev/null) >> "$A/treffer"
+  done <<< "$INHALT" >> "$A/treffer"
   mapfile -t neu < <(cut -f2 "$A/treffer" | sort -u | while read -r p; do ist_da "$p" || echo "$p"; done)
   if [ ${#neu[@]} -gt 0 ]; then
     echo; sag 'Hier gibt es davon, noch nicht installiert: %s' "${#neu[@]}"
@@ -411,9 +415,10 @@ andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergebe
   verfuegbar > "$A/verfuegbar"
   mapfile -t pk < <(comm -12 "$A/soll" "$A/verfuegbar" | while read -r p; do ist_da "$p" || echo "$p"; done)
   einzeln_oder_ganz "${pk[@]}"
+  inhalt "$L/pakete-fremd"
   while read -r p; do
-    ist_da "$p" || offen "$(txt 'Paket nicht verfügbar: %s' "$p")"
-  done < <(cat "$A/soll" "$L/pakete-fremd" 2>/dev/null)
+    [ -z "$p" ] || ist_da "$p" || offen "$(txt 'Paket nicht verfügbar: %s' "$p")"
+  done < <(cat "$A/soll"; printf '%s\n' "$INHALT")
 }
 
 if [ -z "$gleich" ] && [ -n "$art" ] && [ -s "$liste" ]; then
@@ -453,23 +458,27 @@ fi
 titel "$(txt '2/6 Snap und Flatpak')"
 if frage "$(txt 'Snap- und Flatpak-Programme installieren?')"; then
   if [ -s "$L/snap" ] && command -v snap >/dev/null; then
+    inhalt "$L/snap"
     while IFS=$'\t' read -r name kanal notiz; do
+      [ -n "$name" ] || continue
       snap list "$name" >/dev/null 2>&1 && continue
       opt=(); [[ "$notiz" == *classic* ]] && opt=(--classic)
       sudo snap install "$name" --channel="${kanal//…/}" "${opt[@]}" </dev/null \
         || sudo snap install "$name" "${opt[@]}" </dev/null || offen "$(txt 'Snap: %s' "$name")"
-    done < "$L/snap"
+    done <<< "$INHALT"
   elif [ -s "$L/snap" ]; then
     offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' snap "$(ablage "$L/snap" "$HOME/snap-programme.txt")")"
   fi
   if command -v flatpak >/dev/null; then
+    inhalt "$L/flatpak-quellen"
     while IFS=$'\t' read -r name url; do
       [ -n "$name" ] && sudo flatpak remote-add --system --if-not-exists "$name" \
         "$([ "$name" = flathub ] && echo https://dl.flathub.org/repo/flathub.flatpakrepo || echo "$url")" </dev/null
-    done < <(cat "$L/flatpak-quellen" 2>/dev/null)
+    done <<< "$INHALT"
+    inhalt "$L/flatpak-system"
     while IFS=$'\t' read -r quelle app; do
       [ -n "$app" ] && { sudo flatpak install -y --system "$quelle" "$app" </dev/null || offen "$(txt 'Flatpak: %s' "$app")"; }
-    done < <(cat "$L/flatpak-system" 2>/dev/null)
+    done <<< "$INHALT"
     # Flatpaks des Benutzers liegen samt Programm im Home und kommen mit Schritt 5.
   elif [ -s "$L/flatpak-system" ]; then
     offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' flatpak "$(ablage "$L/flatpak-system" "$HOME/flatpak-programme.txt")")"
@@ -516,6 +525,11 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
     offen "$(txt 'Nicht alle eigenen Programme und Dateien aus /usr/local, /opt und /srv kamen zurück, oft weil der Platz nicht reicht. Schaffe Platz und starte dieses Skript noch einmal. Einzelheiten: %s' "$A/tar.log")"
   fi
   # fstab: nur eigene Laufwerke unter /mnt ergänzen, das neue System nicht anfassen
+  altes() {   # altes DATEI: setzt INHALT aus dem alten /etc. Was laut Sammlung da war, muss sich auch lesen lassen
+    INHALT=""; grep -qxF "etc/$1" "$A/inhalt.liste" || return 0
+    if ! INHALT="$(sudo cat "$T/$1")"; then INHALT=""; offen "$(txt 'Diese Datei ließ sich nicht lesen. Was darin steht, wurde nicht zurückgeholt: %s' "/etc/$1")"; fi
+  }
+  altes fstab
   while read -r zeile; do
     ort="$(awk '{print $2}' <<< "$zeile")"
     grep -qE "^[^#]*[[:space:]]${ort}[[:space:]]" "$W/etc/fstab" && continue
@@ -523,15 +537,19 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
     if sudo mkdir -p "$W$ort" && { [ -z "$(tail -c 1 "$W/etc/fstab")" ] || echo; printf '%s\n' "$zeile"; } | sudo tee -a "$W/etc/fstab" >/dev/null && grep -qxF -- "$zeile" "$W/etc/fstab"; then
       sag '  fstab ergänzt: %s' "$ort"
     else offen "$(txt 'Das Laufwerk %s ist nicht in /etc/fstab eingetragen und wird beim Start nicht eingehängt. Die Zeile dafür steht in %s' "$ort" "${T#"$W"}/fstab")"; fi
-  done < <(sudo awk '!/^[[:space:]]*#/ && $2 ~ /^\/mnt\//' "$T/fstab")
+  done < <(awk '!/^[[:space:]]*#/ && $2 ~ /^\/mnt\//' <<< "$INHALT")
   # Leere Einhängepunkte für die Laufwerke, die beim Anmelden geöffnet werden
+  altes sicherung/laufwerke
   while IFS='|' read -r _ ort _; do
     [[ "$ort" != /mnt/* ]] || sudo mkdir -p "$W$ort" || offen "$(txt 'Der Ordner %s für ein Laufwerk fehlt: sudo mkdir -p %s' "$ort" "$ort")"
-  done < <(sudo cat "$T/sicherung/laufwerke" 2>/dev/null)
+  done <<< "$INHALT"
+  inhalt "$L/gruppen"
+  if [ -z "$INHALT" ]; then offen "$(txt 'Deine Gruppen prüfen. Welche es waren, steht nicht in der Sicherung')"; fi
   while read -r g; do
+    [ -n "$g" ] || continue
     getent group "$g" >/dev/null || { [ "$g" = "$(id -un)" ] || offen "$(txt 'Gruppe fehlt: %s' "$g")"; continue; }
     sudo usermod -aG "$g" "$(id -un)" || offen "$(txt 'Du bist nicht in der Gruppe %s: sudo usermod -aG %s %s' "$g" "$g" "$(id -un)")"
-  done < <(cat "$L/gruppen" 2>/dev/null)
+  done <<< "$INHALT"
   if command -v update-grub >/dev/null; then grub='sudo update-grub'
   elif [ -d /boot/grub2 ]; then grub='sudo grub2-mkconfig -o /boot/grub2/grub.cfg'
   else grub='sudo grub-mkconfig -o /boot/grub/grub.cfg'; fi
@@ -616,10 +634,11 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
   kennzeichnen "$ziel"
 }
 if [ -s "$L/weitere-benutzer" ]; then
-  titel "$(txt 'Weitere Benutzer')"
+  titel "$(txt 'Weitere Benutzer')"; inhalt "$L/weitere-benutzer"
   while IFS=$'\t' read -r -u 8 b_name _ b_quelle b_heim b_nr b_schale b_voll; do
+    [ -n "$b_name" ] || continue
     benutzer_zurueck "$b_name" "$b_quelle" "$b_heim" "$b_nr" "$b_schale" "$b_voll"
-  done 8< "$L/weitere-benutzer"
+  done 8<<< "$INHALT"
 fi
 
 # --- 6 Abschluss -------------------------------------------------------------
@@ -630,10 +649,11 @@ offen "$(txt 'Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/insta
 titel "$(txt '6/6 Dienste')"
 if frage "$(txt 'Eigene Systemdienste wieder einschalten?')"; then
   # Auf jedem System sind welche eingeschaltet. Eine leere Liste heißt also, dass die Abfrage damals scheiterte
-  if [ ! -s "$L/dienste-aktiv" ]; then offen "$(txt 'Eigene Systemdienste selbst einschalten. Welche es waren, steht nicht in der Sicherung')"; fi
+  inhalt "$L/dienste-aktiv"
+  if [ -z "$INHALT" ]; then offen "$(txt 'Eigene Systemdienste selbst einschalten. Welche es waren, steht nicht in der Sicherung')"; fi
   while read -r d; do
-    [ -f "$W/etc/systemd/system/$d" ] && { sudo systemctl enable "$d" || offen "$(txt 'Dienst: %s' "$d")"; }
-  done < <(cat "$L/dienste-aktiv" 2>/dev/null)
+    [ -n "$d" ] && [ -f "$W/etc/systemd/system/$d" ] && { sudo systemctl enable "$d" || offen "$(txt 'Dienst: %s' "$d")"; }
+  done <<< "$INHALT"
 fi
 if [ -s "$L/zu-gross-oder-modell" ]; then cut -f 2- "$L/zu-gross-oder-modell" | sed 's,^,/,' > "$A/nicht-gesichert.txt"
   offen "$(txt 'Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: %s' "$(ablage "$A/nicht-gesichert.txt" "$HOME/nicht-gesichert.txt")")"; fi

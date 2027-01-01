@@ -6,12 +6,13 @@ The headings stay German, the updater reads them. They are translated when shown
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.
 - Fixed: For the backup, Restwell briefly pauses programs in Docker so that their data fits together. If one of them could not be resumed afterwards, it stayed paused unnoticed. Now
   Restwell checks that everything is really running again, tries several times and once more with the next backup. If that fails, the report says which program is affected and
-  what you can do. What you paused yourself stays paused
+  what you can do. What you paused yourself stays paused. If Restwell is not sure, it asks you instead of guessing
 - Fixed: If Restwell could not find out during the backup which other users the computer has or which services are turned on, the backup said “none”. After a reinstallation
   these users or services would have been missing without notice, but their files were backed up. Now the previous list is kept, the backup of the system settings counts as
-  incomplete, and Restwell says what is missing. The same applies to your groups and the lists of Snap and Flatpak programs
+  incomplete, and Restwell says what is missing. The same applies to your groups, the lists of Snap and Flatpak programs, and the
+  list of models and Python environments that Restwell does not back up
 - Fixed: When restoring, Restwell reported that a drive was set up to be mounted at startup even if that had failed. Now it checks, and otherwise lists it under
-  “Still open”. Groups, folders and copies of lists where something went wrong are listed there as well
+  “Still open”. Groups, folders and lists where something went wrong or that could not be read are listed there as well
 - Fixed: If Restwell did not find the folder with the data of Docker, it said nothing. Now this counts as a gap
 
 ## Fassung 19 (Testversion 35)

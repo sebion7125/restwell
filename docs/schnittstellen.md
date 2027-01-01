@@ -48,7 +48,8 @@ Neu seit Testversion 35: `sammeln.sh` legt neben den Systemteil `luecken` (ließ
 Versuch änderten, und Docker-Container, die sich nicht anhalten ließen). Dann gilt der Stand als unvollständig. `docker-stand` nennt, wann die Docker-Daten zuletzt wirklich erfasst wurden.
 `wiederherstellen.sh` zeigt alle drei.
 Neu seit Testversion 36: Scheitert eine Abfrage, bleibt die vorige Liste in `listen.tar`, oder die Datei fehlt ganz, und `luecken` nennt sie. Eine leere Liste heißt also „gibt es nicht“.
-`/var/lib/sicherung-system/docker-angehalten` nennt Kennung und Namen der Container, die Restwell angehalten hat und die noch nicht nachweislich wieder laufen. Bewertung aller
+`/var/lib/sicherung-system/docker-angehalten` nennt, mit Tab getrennt, Kennung, Namen, Zustand und Rechnerstart der Container, die Restwell angehalten hat und die noch nicht nachweislich
+wieder laufen. Zustände: `angefragt`, `angehalten`, `beobachten`, `unklar` (erklärt in `sammeln.sh`). Bewertung aller
 Aufrufe: `docs/aufrufe.md`.
 Neu seit Testversion 35: Jeder Stand nennt bei seinen Ausschlüssen (`excludes` in `restic snapshots --json`) den Lauf, aus dem er stammt: `/restwell-lauf-KENNUNG`. Das Muster trifft keine
 Datei. Ein Tag wäre falsch: `restic forget` gruppiert nach Rechner und Tags, jeder Stand stünde allein und würde nie aufgeräumt. `wiederherstellen.sh` nimmt Systemteil, Ausnahmen und
