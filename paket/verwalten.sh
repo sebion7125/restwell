@@ -11,6 +11,7 @@
 #   benutzer-neu NAME | benutzer-ohne NAME   anderen Benutzer dieses Rechners mitsichern bzw. nicht mehr daran erinnern
 #   benutzer-geben NAME          tar von stdin in einen neuen Ordner in dessen Home legen
 #   benutzer-holen NAME ZIEL STAND PFAD...   dasselbe direkt aus dem Archiv. STAND leer = der neueste
+#   rechner ZIEL                 alles zeigen, was sich zurückholen lässt, und in einen neuen Ordner holen. Aufträge von stdin (rechner.py)
 #   zurueckdrehen-liste ZIEL [STAND [SYSTEMSTAND]] | zurueckdrehen-holen ZIEL   Einstellungen aus einem früheren Stand, Plan von stdin
 #   zurueckdrehen-wechseln NR [GESEHEN] | zurueckdrehen-verwerfen | zurueckdrehen-nochmal | zurueckdrehen-reparatur [kopie] | zurueckdrehen-inordnung GELESEN |
 #   zurueckdrehen-entfernen NR [GESEHEN] | zurueckdrehen-herausholen NR   (zurueckdrehen.py)
@@ -360,6 +361,13 @@ case "$was" in
   benutzer-neu) python3 -I "$LIB/benutzer.py" dazu "${1:-}" ;;
   benutzer-ohne) python3 -I "$LIB/benutzer.py" ohne "${1:-}" ;;
   benutzer-geben) empfangen "${1:-}" melden ;;      # "bereit", sobald das Passwort stimmt
+  rechner)
+    ziel="${1:-$(standard_ziel)}"; ziel_da "$ziel"
+    # Wo das Archiv wirklich liegt, damit nie etwas hineingeschrieben wird
+    if [ "$ziel" = cloud ]; then case "${CLOUD_ARCHIV:-}" in /*) archiv="$CLOUD_ARCHIV" ;; local:*) archiv="${CLOUD_ARCHIV#local:}" ;; *) archiv="" ;; esac
+    elif ist_intern "$ziel"; then env -u SUDO_UID "$HELFER" bereit abfrage; archiv="$RUN/h"
+    else archiv="$RUN/extern/$ARCHIV_NAME"; fi
+    exec python3 -I "$LIB/rechner.py" verwalter "$ziel" "$archiv" "$BENUTZER" ;;
   benutzer-holen)
     [ $# -ge 4 ] || fehler "NAME ZIEL STAND PFAD..."
     heim="$(python3 -I "$LIB/benutzer.py" heim "$1")" || exit 1
@@ -411,5 +419,5 @@ case "$was" in
     helfer_intern intern-loesen || fehler "$(txt 'Das Archiv wird noch benutzt')"
     sag 'Die interne Platte kann jetzt ausgehängt werden. Beim nächsten Einhängen ist das Archiv wieder geschützt.' ;;
   deinstallieren) exec "$LIB/deinstallieren.sh" "$@" ;;
-  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

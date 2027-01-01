@@ -64,6 +64,20 @@ eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 Stände im Dienst nur über `staende_lesen` lesen und Tags nur über `tag_aendern` ändern: restic meldet manche Fehler nur als Text und
 endet trotzdem mit 0, ab 0.20 bricht es dafür bei einem einzigen beschädigten Eintrag die ganze Liste ab.
 
+## Ganzen Rechner zurückholen
+`rechner.py` besteht aus drei Teilen, die sich je eine JSON-Zeile schicken: Anzeige (Oberfläche oder Terminal, als du) → `verwalter` (root, nach Linux-Passwort)
+→ `arbeiten` (abgeschotteter Dienst `sicherung-abfrage`).
+- Fragen: `{"was":"liste","stand"}`, `{"was":"ziel","wohin"}`, `{"was":"holen","wohin","name","teile":[{"stand","pfade","ordner","text"}]}`. Antworten: `liste`, `ziel`,
+  beliebig viele `fortschritt`, dann `fertig`, oder `fehler`. Immer nur eine Frage zugleich.
+- Nur beim Holen bekommt der Dienst zusätzliche Rechte (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_DAC_OVERRIDE`): Ohne sie gehörte alles dem Dienst, und restic meldet
+  trotzdem Erfolg. Schreiben kann er nur in den neuen Ordner (unter `/run/restwell-ziel`), ins Archiv (Sperre) und in Restwells eigenen Ordner `/var/lib/sicherung`.
+  Die Härtung der Sicherung selbst (`haertung.conf`) bleibt, wie sie ist.
+- Pfade des Benutzers bekommt systemd nie zu sehen, nur `/run/restwell-ziel-ort` und `-archiv`: Anführungszeichen in Pfaden verträgt es nicht.
+- Beim Abbrechen wartet `arbeiten`, bis restic seine Sperre entfernt hat. Ein zweites Signal würde restic hart beenden.
+- Der Ordner heißt `… (unfertig)`, bis jede Datei mit dem Archiv verglichen ist (Art, Größe, Rechte, Eigentümer, Zeit; den Inhalt prüft restic mit `--verify`), danach ohne
+  Zusatz oder `… (unvollständig)`. Zugriffslisten und erweiterte Attribute lassen sich nicht vollständig vergleichen, `restic ls` nennt sie nicht.
+- Auf externen Platten liegen `rechner.py`, `staendewahl.py` und `dateien.py` mit in `restwell-sprache/`. Ohne diesen Ordner startet `wiederherstellen.sh` nicht.
+
 ## Wiederherstellung
 Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` sichert `sammeln.sh` nicht,
 zum Beispiel Module unter `/usr/lib/dracut`. `wiederherstellen.sh` spielt nur eine feste Auswahl aus `/etc` zurück,

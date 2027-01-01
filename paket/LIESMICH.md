@@ -375,11 +375,21 @@ Abgelegt wird es in `/var/lib/sicherung-system`, für normale Programme nicht le
    Wählst du einen älteren Stand des Home, kommen Systemteil und Ausnahmen (`trotzdem-sichern.txt`) aus derselben Zeit.
    Gibt es keinen passenden, warnt das Skript. Fehlt der Systemteil ganz, kannst du trotzdem deine Dateien zurückholen.
    Nach einem Trojaner holst du dir so keine verschlüsselten Dateien zurück.
+   Ordner von anderen Laufwerken bietet das Skript am Ende an. Sie kommen in einen neuen Ordner, von dort verschiebst du sie selbst.
 4. Jeder Schritt fragt nach und lässt sich wiederholen. Danach neu starten und
    `~/wiederherstellung-offen.txt` abarbeiten.
 
 Nicht automatisch zurück kommen: Modelle und Python-Umgebungen (Listen liegen dann im Home),
 Docker-Container (nur ihre Daten und Startwerte), NVIDIA-Treiber von Hand, Kernel-Parameter.
+
+### Alles ansehen und in einen neuen Ordner holen
+
+Unter „Zurückholen“, „Ganzen Rechner zurückholen ...“ oder mit `sicherung.sh rechner-zurueckholen` zeigt Restwell alles, was zu einem Sicherungsstand gehört, auch Ordner
+von anderen Laufwerken. Du wählst aus und gibst ein Ziel an. Dort entsteht ein neuer Ordner, **an deinen jetzigen Dateien ändert sich nichts**. Programme werden nur
+abgelegt, nicht installiert.
+- **Ziel:** ein Laufwerk mit ext4, Btrfs oder XFS. NTFS, exFAT und FAT32 lehnt Restwell ab, dort gingen Eigentümer und Rechte verloren.
+- **Ergebnis:** Jede Datei wird mit der Sicherung verglichen. Fehlt etwas, heißt der Ordner „(unvollständig)“, und in „Was hier liegt.txt“ steht, was.
+- **Abgebrochen:** Der Ordner bleibt als „(unfertig)“ liegen. Löschen kannst du ihn nur im Terminal mit `sudo rm -r`, den genauen Befehl nennt Restwell.
 
 ### Auf eine andere Distribution umziehen
 

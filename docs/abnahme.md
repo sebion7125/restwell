@@ -96,6 +96,13 @@ Testversion 34, gegenüber Testversion 33 nur die Anzeige, ob die Cloud erreichb
 - Nur nachgestellt: der Takt in der Oberfläche, hängende Abfragen, mehrere Abfragen zugleich, unlesbare Sicherungsstände (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Nicht getestet: eine echte Storage Box, Google Drive, eine echte Unterbrechung der Internetverbindung, VPN
 
+Ganzen Rechner zurückholen, Schritt 1 (nur in neue, leere Ordner), noch keiner Testversion zugeordnet und ohne Review:
+- Mit echtem restic 0.16.4, 0.17.3 und 0.18.1, `tests/rechner.py`: Auswahl der Stände, Inhalte, Rechte, Eigentümer nach Namen, Hardlinks, Abbruch, volle Platte
+- Mit echtem systemd 255, aber nur in einem Container mit Ubuntu 24.04 statt in einer VM, `tests/vm/rechner.sh`: Dienst, Abschottung, Abbruch, `rechner.py` wie auf einem
+  frischen Rechner. Dabei gefunden und behoben: Anführungszeichen im Zielpfad, eine übrige restic-Sperre nach dem Abbrechen
+- Nur nachgestellt: Fenster und Bedienung im Terminal
+- Nicht getestet: echte VM, Ablehnung von FAT32, exFAT und NTFS (nur mit einer Attrappe), Passwortfenster, externe und verschlüsselte Platten, Cloud, SELinux, ganzer Ablauf von `wiederherstellen.sh` mit dem neuen Schritt, große Datenmengen
+
 Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einmal von Grund auf neu gebaut (`docs/zurueckdrehen.md`):
 - In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: Installation, weitere Benutzer, Stände öffnen,
   Wiederherstellung, harter Abbruch und Stromausfall ohne Fehler

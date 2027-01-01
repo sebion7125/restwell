@@ -15,9 +15,11 @@ PATH="$PATH:/usr/sbin:/sbin"      # restorecon und update-grub, bei Debian und o
 txt() { local t="$1"; shift; printf -- "$t" "$@"; }
 sag() { txt "$@"; echo; }
 ja_sagen() { local a; read -rp "$1 [j/N] " a; [[ "$a" == [jJ]* ]]; }
-for f in "$(dirname "$(readlink -f "$0")")"/{texte.sh,restwell-sprache/texte.sh}; do
+NEBEN=""
+for f in "$(dirname "$(readlink -f "$0")")"{,/restwell-sprache}; do
   # shellcheck source=texte.sh
-  if [ -r "$f" ]; then source "$f"; break; fi
+  if [ -r "$f/texte.sh" ]; then source "$f/texte.sh"; fi
+  if [ -r "$f/staendewahl.py" ]; then NEBEN="$f"; break; fi
 done
 W="${WURZEL:-}"            # nur für Tests
 [ $# -ge 1 ] || { sag 'Stellt Linux nach einer Neuinstallation wieder her.
@@ -30,6 +32,9 @@ Archiv erreichbar machen (Platte einhängen). Dann:
 Den Schritt "Home" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.
 Jeder Schritt fragt nach und lässt sich wiederholen.'; exit 2; }
 [ "$(id -u)" -ne 0 ] || { sag 'Bitte ohne sudo starten.'; exit 1; }
+if [ -z "$NEBEN" ]; then
+  sag 'Neben diesem Skript fehlt der Ordner "restwell-sprache". Er liegt auf jeder externen Sicherungsplatte neben dem Skript. Kopiere beides zusammen, oder nimm das vollständige Paket von Restwell.' >&2; exit 1
+fi
 export RESTIC_REPOSITORY="$1"
 OFFEN="$HOME/wiederherstellung-offen.txt"
 # Liste vom vorigen Durchlauf aufheben, aber nicht mit der neuen vermischen
@@ -122,53 +127,7 @@ sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollstä
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
-AUSWAHL='import datetime,json,re,sys
-wahl, quelle, *dazu = sys.argv[1:]
-alle = json.load(sys.stdin) or []
-for s in alle:
-    s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
-    s["z"] = (s["t"], (re.findall(r"\.(\d+)", s["time"]) or ["0"])[0].ljust(9, "0"))      # dazu die Bruchteile der Sekunde
-    von_bis = [datetime.datetime.fromisoformat((s.get("summary") or {}).get(k, "2000-01-01")[:19]) for k in ("backup_start", "backup_end")]
-    s["e"] = s["t"] + max(von_bis[1] - von_bis[0], datetime.timedelta())      # time ist nur der Anfang, ein erster Lauf dauert Stunden
-alle.sort(key=lambda s: s["z"])
-gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
-halb = lambda s: "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in gut or quelle + "-teil" in s["tags"]
-von = lambda tag: [s for s in alle if tag in (s.get("tags") or [])]
-treffer = [s for s in von(quelle) + von(quelle + "-teil") if s["id"].startswith(wahl)] if wahl \
-    else [s for s in von(quelle) if not halb(s)][-1:]
-if not wahl and not treffer:
-    sys.exit(3)
-if len(treffer) != 1:
-    sys.exit(4)
-s = treffer[0]
-zeit = lambda x: x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
-print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if halb(s) else "")
-if not wahl and von(quelle) and von(quelle)[-1] is not s:
-    print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
-print("ende", int(s["e"].timestamp()), int(s["t"].timestamp()))
-# Was im selben Lauf entstand, trägt seit Testversion 35 dieselbe Kennung. Bei älteren Ständen ist das nicht sicher: Dann steht hier "vielleicht", und das Skript
-# sieht nach oder fragt. Etwas sicher Neueres wird nie von selbst gewählt: Nach einem Trojaner wäre es womöglich verschlüsselt.
-# Ausgabe: Quelle, Stand, Zeit, Rechner, Zugehörigkeit, ob vollständig, und ein Ersatz mit Zeit
-lauf = lambda x: next((e for e in x.get("excludes") or [] if e.startswith("/restwell-lauf-")), None)
-ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
-for tag in dazu:
-    t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
-    gleich = [x for x in t if lauf(s) and lauf(x) == lauf(s)]
-    davor, danach = [x for x in t if x["z"] < s["z"] and x not in gleich], [x for x in t if x["z"] >= s["z"] and x not in gleich]
-    davor = [x for x in davor if not halb(x)] or davor
-    offen = [x for x in danach if not lauf(s) and not lauf(x) and (not ende or x["z"] < ende[0])]
-    if gleich:
-        x, art = ([y for y in gleich if not halb(y)] or gleich)[-1], "gleich"
-    elif offen:
-        x, art = ([y for y in offen if not halb(y)] or offen)[0], "vielleicht"
-    elif davor:
-        x, art = davor.pop(), "davor"
-    elif danach:
-        x, art = ([y for y in danach if not halb(y)] or danach)[0], "neuer"
-    else:
-        continue
-    ersatz = [davor[-1]["id"], zeit(davor[-1]), "halb" if halb(davor[-1]) else "ganz"] if davor else ["-", "-", "-"]
-    print(tag, x["id"], zeit(x), x["hostname"], art, "halb" if halb(x) else "ganz", *ersatz)'
+AUSWAHL="$(cat "${NEBEN:-.}/staendewahl.py")"      # dieselbe Auswahl wie in rechner.py
 gesammelt() {   # gesammelt STAND: Wann die Systemeinstellungen darin wirklich eingesammelt wurden, als Sekunden. Der Stand selbst kann viel jünger sein
   restic ls --json "$1" 2>/dev/null | python3 -Ic 'import datetime, json, re, sys
 for z in sys.stdin:
@@ -256,6 +215,14 @@ home_zurueck() {
   fi
 }
 
+uebriges() {   # Ordner von anderen Laufwerken und VeraCrypt-Container. Sie kommen in einen neuen Ordner und ersetzen nichts
+  titel "$(txt 'Ordner von anderen Laufwerken')"
+  sag 'Gibt es in der Sicherung noch mehr, kannst du es jetzt in einen neuen Ordner holen.'
+  if ! command -v systemd-run >/dev/null || ! python3 -I "$NEBEN/rechner.py" frisch "$RESTIC_REPOSITORY" "$STAND" "$QUELLE"; then
+    offen "$(txt 'Ordner von anderen Laufwerken sind nicht oder nicht vollständig zurückgeholt. Starte dieses Skript noch einmal, es fragt am Ende wieder danach')"
+  fi
+}
+
 ohne_system() {   # ohne_system GRUND: Programme und Einstellungen sind nicht zu bekommen. Die eigenen Dateien gibt es trotzdem
   sag '%s Programme und Systemeinstellungen kann Restwell aus diesem Stand deshalb nicht zurückholen, deine Dateien schon.' "$1"
   if ! python3 -Ic 'import json, sys
@@ -266,6 +233,7 @@ sys.exit(not any((p + "/").startswith(heim + "/") or (heim + "/").startswith(p.r
   fi
   L="$A/listen"; mkdir -p "$L"
   titel "$(txt 'Nur deine Dateien')"; home_zurueck
+  uebriges
   offen "$(txt 'Programme neu installieren und Systemeinstellungen neu vornehmen')"
   fertig
   exit 0
@@ -642,9 +610,7 @@ if [ -s "$L/weitere-benutzer" ]; then
 fi
 
 # --- 6 Abschluss -------------------------------------------------------------
-if [ "$QUELLE" = cloud ]; then
-  offen "$(txt 'Daten von weiteren Laufwerken aus der Cloud holen: restic -r %s restore %s --target / --include /mnt' "$RESTIC_REPOSITORY" "$STAND")"
-fi
+uebriges
 offen "$(txt 'Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/install.sh')"
 titel "$(txt '6/6 Dienste')"
 if frage "$(txt 'Eigene Systemdienste wieder einschalten?')"; then

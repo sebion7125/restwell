@@ -3,7 +3,7 @@
 # einer Sandbox (haertung.conf) mit genau einem Sonderrecht: alle Dateien lesen.
 # Wird nur von systemd gestartet. Für dich gedacht ist der Befehl sicherung.sh.
 #   taeglich | vorab | extern NAME | cloud | bericht | status [cloud]
-#   liste | pruefen | probe | schluessel | schluessel-neu | schluessel-weg | entwarnung | zugriff
+#   liste | pruefen | probe | schluessel | schluessel-neu | schluessel-weg | entwarnung | zugriff | rechner
 set -uo pipefail
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -1584,6 +1584,10 @@ case "${1:-}" in
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     if [ "${3:-}" = schluessel ]; then zusatz=(--schluessel "${zusatz[@]}"); fi
     python3 -I "$LIB/sitzung.py" "${zusatz[@]}" ;;
+  rechner)   # rechner ZIEL: Auftrag von stdin, siehe rechner.py. Zusätzliche Rechte und der Zielordner kommen nur beim Holen dazu, vom Verwalter
+    ziel "${2:-}" >&2
+    zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
+    python3 -I "$LIB/rechner.py" arbeiten -- "${zusatz[@]}" ;;
   ausgeben)  # ausgeben ZIEL QUELLE STAND PFAD...: als tar auf die Standardausgabe, für benutzer-holen in verwalten.sh
     ziel "${2:-}" >&2; stand="${4:-}"
     if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi

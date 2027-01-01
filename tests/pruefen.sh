@@ -48,6 +48,7 @@ for n in 0 1 2 3; do pruefe "Zurückdrehen, Austausch: Abbruch an jeder Stelle, 
 for n in 0 1; do pruefe "Zurückdrehen, Austausch: Programme schreiben dazwischen, Teil $((n + 1)) von 2" python3 tests/austausch.py dazwischen "$n/2"; done
 for n in 0 1 2 3 4; do pruefe "Zurückdrehen, Austausch: Die erste geschützte Kopie bleibt, Teil $((n + 1)) von 5" python3 tests/austausch.py erste_kopie "$n/5"; done
 pruefe "Zurückdrehen, Austausch: Sonderfälle" python3 tests/austausch.py einzelnes
+pruefe "Ganzen Rechner zurückholen" python3 tests/rechner.py
 pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh

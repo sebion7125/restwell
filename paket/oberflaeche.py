@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QRadioButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTabWidget, QTimeEdit, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 import benutzer as weitere_benutzer
+import rechner
 import schritte
 import zurueckdrehen
 from einrichtung import LEER_WARNUNG, Assistent, InternNeu, RcloneZugang, SftpDialog, blatt_drucken
@@ -1776,6 +1777,232 @@ class Zurueckdrehen(Dialog):
             super().reject()
 
 
+class GanzerRechner(Dialog):
+    """Alles zeigen, was zu einem Stand gehört, auswählen und in einen neuen Ordner holen. Das eigentliche macht rechner.py als root, hier wird nur gefragt"""
+    BREITE = 820
+
+    def __init__(self, eltern, ziel):
+        super().__init__(eltern)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(txt("Ganzen Rechner zurückholen"))
+        self.liste, self.wahl, self.wohin, self.rest, self.danach, self.holt, self.zu, self.passt = None, [], "", "", None, False, False, False
+        v = QVBoxLayout(self)
+        z = QHBoxLayout()
+        self.stand = QComboBox()
+        self.stand.activated.connect(self.anderer_stand)
+        z.addWidget(QLabel(txt("Stand vom:")))
+        z.addWidget(self.stand, 1)
+        v.addLayout(z)
+        self.kopf = QLabel(txt("Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt."))
+        self.kopf.setTextFormat(Qt.TextFormat.PlainText)
+        self.kopf.setWordWrap(True)
+        v.addWidget(self.kopf)
+        self.baum = QTreeWidget()
+        self.baum.setRootIsDecorated(False)
+        self.baum.setHeaderLabels([txt("Was"), txt("Größe"), txt("Stand vom")])
+        self.baum.setMinimumHeight(260)
+        self.baum.header().setStretchLastSection(False)
+        self.baum.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for i in 1, 2:
+            self.baum.header().setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        self.baum.itemChanged.connect(self.rechnen)
+        v.addWidget(self.baum, 1)
+        z = QHBoxLayout()
+        self.ort = QLabel(txt("Noch kein Ziel gewählt."))
+        self.ort.setTextFormat(Qt.TextFormat.PlainText)
+        self.ort.setWordWrap(True)
+        self.waehlen = QPushButton(txt("Ziel wählen ..."))
+        self.waehlen.clicked.connect(self.ziel_waehlen)
+        z.addWidget(self.ort, 1)
+        z.addWidget(self.waehlen)
+        v.addLayout(z)
+        self.balken = QProgressBar()
+        self.balken.setRange(0, 0)
+        v.addWidget(self.balken)
+        h = QLabel(txt("Restwell legt am Ziel einen neuen Ordner an. An deinen jetzigen Dateien ändert sich nichts. Programme werden dabei nicht installiert."))
+        h.setWordWrap(True)
+        v.addWidget(h)
+        z = QHBoxLayout()
+        z.addStretch()
+        self.los = QPushButton(txt("Zurückholen"))
+        self.los.clicked.connect(self.holen)
+        self.ende = QPushButton(txt("Abbrechen"))
+        self.ende.clicked.connect(self.close)
+        z.addWidget(self.los)
+        z.addWidget(self.ende)
+        v.addLayout(z)
+        self.b = skript(self, "rechner-sitzung", ziel)
+        self.b.zeile.connect(self._zeile)
+        self.b.fertig.connect(self._weg)
+        self.fragen({"was": "liste"}, self.zeigen)
+
+    # --- Gespräch mit rechner.py, immer nur eine Frage zugleich
+    def fragen(self, auftrag, danach):
+        self.danach = danach
+        self.b.p.write(json.dumps(auftrag).encode() + b"\n")
+        self.balken.setRange(0, 0)
+        self.balken.show()
+        self.sperren()
+
+    def sperren(self):
+        frei = self.danach is None and not self.zu
+        for w in (self.stand, self.baum, self.waehlen):
+            w.setEnabled(frei and self.liste is not None)
+        self.los.setEnabled(frei and self.passt and bool(self.gewaehlt()))
+
+    def _zeile(self, text):
+        self.rest += text
+        *ganze, self.rest = self.rest.split("\n")
+        for z in ganze:
+            try:
+                d = json.loads(z)
+            except ValueError:
+                continue
+            if "fortschritt" in d:
+                self.fortschritt(d)
+                continue
+            danach, self.danach = self.danach, None
+            self.balken.hide()
+            if "fehler" in d:
+                self.gescheitert(d["fehler"])
+            elif danach:
+                danach(next(iter(d.values())))
+            self.sperren()
+
+    def _weg(self, rc, _, fehler):
+        """Das Gespräch ist zu Ende: Passwort abgebrochen, Platte nicht da, Vorgang beendet"""
+        war_offen, self.danach, self.zu, self.holt = self.danach is not None, None, True, False
+        self.balken.hide()
+        if war_offen:
+            self.kopf.setText(fehler.strip()[-600:] or txt("Abgebrochen."))
+        self.ende.setText(txt("Schließen"))
+        self.sperren()
+
+    def gescheitert(self, text):
+        self.holt = False
+        self.ende.setText(txt("Schließen"))
+        QMessageBox.warning(self, txt("Nicht möglich"), text[-3000:])
+        if self.liste:
+            self.stand.setCurrentIndex(self.stand.findData(self.liste["stand"]))
+            self.kopf.setText("\n".join(rechner.kopf(self.liste)))
+        else:
+            self.kopf.setText(text[-600:])
+
+    # --- Auswahl
+    def zeigen(self, liste):
+        self.liste = liste
+        if not self.stand.count():
+            for s in liste["staende"]:
+                self.stand.addItem(f"{rechner.wann(s['zeit'])}, {s['rechner']}" + (" " + txt("(unvollständig)") if s["halb"] else ""), s["id"])
+        self.stand.setCurrentIndex(self.stand.findData(liste["stand"]))
+        self.kopf.setText("\n".join(rechner.kopf(liste)))
+        self.baum.blockSignals(True)
+        self.baum.clear()
+        for t in liste["teile"]:
+            k = QTreeWidgetItem([rechner.titel(t, liste["cloud"]), rechner.groesse(t["bytes"]), rechner.wann(t["zeit"])])
+            k.setToolTip(0, "\n".join(t["pfade"][:20]))
+            k.setCheckState(0, Qt.CheckState.Checked if t["gewaehlt"] else Qt.CheckState.Unchecked)
+            self.baum.addTopLevelItem(k)
+            for h in rechner.hinweise(t, liste["zeit"]):      # als eigene Zeile darunter, in einer Spalte wäre die Warnung abgeschnitten
+                u = QTreeWidgetItem(k, [h])
+                u.setToolTip(0, h)
+                u.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                u.setFirstColumnSpanned(True)
+            k.setExpanded(True)
+        for f in liste["fehlt"]:
+            k = QTreeWidgetItem([rechner.fehlt_text(f)])
+            k.setDisabled(True)
+            self.baum.addTopLevelItem(k)
+            k.setFirstColumnSpanned(True)
+        self.baum.blockSignals(False)
+        self.rechnen()
+
+    def anderer_stand(self):
+        if self.stand.currentData() != self.liste["stand"]:
+            self.kopf.setText(txt("Restwell sieht nach, was sich zurückholen lässt. Bei großen Archiven dauert das einige Minuten ..."))
+            self.fragen({"was": "liste", "stand": self.stand.currentData()}, self.zeigen)
+
+    def gewaehlt(self):
+        return [t for i, t in enumerate(self.liste["teile"]) if self.baum.topLevelItem(i).checkState(0) == Qt.CheckState.Checked] if self.liste else []
+
+    def rechnen(self, *_):
+        brauche = sum(rechner.bedarf(t["bytes"], t["dateien"]) for t in self.gewaehlt())
+        text, self.passt = [txt("Nötig: {0}").format(rechner.groesse(brauche))], False
+        if self.wohin:
+            self.passt = brauche + self.platz["reserve"] <= self.platz["frei"]
+            text = [txt("Wohin: {0}").format(self.wohin), txt("Platz: {0} nötig, {1} frei").format(rechner.groesse(brauche), rechner.groesse(self.platz["frei"]))]
+            if not self.passt:
+                text.append(txt("Das reicht nicht. Wähle ein anderes Ziel, schaffe Platz oder hole weniger zurück."))
+            elif self.platz["gleich"]:
+                text.append(txt("⚠️ Das Archiv liegt auf demselben Laufwerk. Fällt es aus, sind beide weg."))
+        self.ort.setText("\n".join(text))
+        self.sperren()
+
+    def ziel_waehlen(self):
+        da = rechner.orte()
+        basis = rechner.ort_vorbereiten(da[0][0]) if da else HEIM
+        wohin = QFileDialog.getExistingDirectory(self, txt("Wohin soll es zurückgeholt werden?"), basis)
+        if wohin:
+            wohin = os.path.realpath(wohin)
+
+            def geprueft(z):
+                self.wohin, self.platz = wohin, z
+                self.rechnen()
+            self.fragen({"was": "ziel", "wohin": wohin}, geprueft)
+
+    # --- Holen
+    def holen(self):
+        self.wahl, self.holt = self.gewaehlt(), True
+        self.fragen(rechner.auftrag_bauen(self.liste, self.wahl, self.wohin), self.fertig)
+        self.ende.setText(txt("Abbrechen"))
+        self.kopf.setText(txt("Hole zurück ... Du kannst nebenher weiterarbeiten."))
+
+    def fortschritt(self, d):
+        t = rechner.titel(self.wahl[d["teil"]], self.liste["cloud"])
+        self.balken.setRange(0, 0 if d["pruefen"] else 100)
+        self.balken.setValue(d["fortschritt"])
+        self.kopf.setText((txt("Prüfe ({0} von {1}): {2}") if d["pruefen"] else txt("Hole zurück ({0} von {1}): {2}")).format(d["teil"] + 1, len(self.wahl), t))
+
+    def fertig(self, erg):
+        self.holt = False
+        self.ende.setText(txt("Schließen"))
+        self.passt, self.wohin = False, ""      # Ein zweiter Klick soll nicht alles noch einmal holen
+        text = (txt("Fertig. Alles ist da und wurde mit der Sicherung verglichen: {0}") if erg["ganz"] else txt("⚠️ Nicht alles ist angekommen. Was da ist, liegt in {0}")).format(erg["ort"])
+        self.kopf.setText(text)
+        self.ort.setText(txt("Einzelheiten stehen dort in der Datei „{0}“.").format(txt("Was hier liegt") + ".txt"))
+        offen = [f"{e['ordner']}:\n" + "\n".join(a) for e in erg["teile"] if (a := rechner.maengel_text(e))]
+        if offen:
+            k = Liste(self, txt("Ganzen Rechner zurückholen"))
+            k.absatz(text)
+            f = QPlainTextEdit("\n\n".join(offen), readOnly=True)
+            f.setMinimumHeight(260)
+            k.v.insertWidget(k.v.count() - 1, f, 1)
+            k.knopf(txt("Schließen"), "", vorgabe=True)
+            k.exec()
+        if erg["ganz"]:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(erg["ort"]))
+
+    def closeEvent(self, e):
+        if not self.zu:
+            if self.holt and QMessageBox.question(self, txt("Abbrechen?"), txt("Das Zurückholen abbrechen? Was schon ankam, bleibt als „unfertig“ liegen.")) != QMessageBox.StandardButton.Yes:
+                e.ignore()
+                return
+            if self.danach:
+                skript(self.parent(), "abbrechen", "abfrage")
+                if self.holt:      # Wo etwas liegen blieb, steht in der letzten Antwort
+                    self.holt = False
+                    e.ignore()
+                    return
+            self.b.p.closeWriteChannel()
+            self.b.setParent(self.parent())      # läuft noch zu Ende: Platte abgeben
+            self.b.zeile.disconnect()
+            self.b.fertig.disconnect()
+        e.accept()
+
+    def reject(self):      # Esc
+        self.close()
+
+
 class Zurueckholen(QWidget):
     """Stand auswählen, Ordner durchsehen, Dateien in einen neuen Ordner zurückholen."""
     PFAD = Qt.ItemDataRole.UserRole
@@ -1849,6 +2076,10 @@ class Zurueckholen(QWidget):
         self.nochmal.clicked.connect(self.nochmal_versuchen)
         u.addWidget(self.nochmal)
         u.addWidget(self.zurueck_weg)
+        self.ganz = QPushButton(txt("Ganzen Rechner zurückholen ..."))
+        self.ganz.setToolTip(txt("Zeigt alles, was eine Sicherung enthält, auch von anderen Laufwerken, und holt es in einen neuen Ordner."))
+        self.ganz.clicked.connect(lambda: GanzerRechner(self, self.ziel.currentData()).exec())
+        u.addWidget(self.ganz)
         self.ablage = QPushButton(txt("Ablage ..."))
         self.ablage.clicked.connect(lambda: (Ablage(self).exec(), self.lage_zeigen()))
         u.addWidget(self.ablage)
@@ -1870,6 +2101,7 @@ class Zurueckholen(QWidget):
             self.ziel.addItem(t, d)
         if jetzt:
             self.ziel.setCurrentIndex(max(0, self.ziel.findData(jetzt)))
+        self.knoepfe()
 
     def knoepfe(self):
         for w in (self.quelle, self.stand):
@@ -1877,6 +2109,7 @@ class Zurueckholen(QWidget):
         self.baum.setEnabled(not self.holt)
         self.oeffnen.setEnabled(not self.holt)
         self.ziel.setEnabled(not self.halter)
+        self.ganz.setEnabled(not self.halter and self.ziel.count() > 0)      # Es läuft immer nur eine Abfrage
         self.oeffnen.setText(txt("Schließen") if self.halter else txt("Öffnen"))
         self.holen.setEnabled(bool(self.offen and self.baum.selectedItems()) and not self.holt)
         self.drehen.setEnabled(bool(self.offen and self.stand.currentData()) and self.quelle.currentData() in ("home", "cloud") and not self.holt)

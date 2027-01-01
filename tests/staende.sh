@@ -438,12 +438,14 @@ soll "nur ein unvollständiger Systemteil: mit Warnung" "$(waehle "") $(text "" 
 liste="[$(stand e9h 5T10:00:00 eins home; stand e8h 5T10:00:00 eins home | sed 's/123456789/12/')"
 soll "gleiche Sekunde: der spätere" "$(waehle "" | cut -d' ' -f1)" e9h; liste="$alles"
 # Kein Systemteil zu bekommen: Die eigenen Dateien kommen trotzdem zurück
-nur_home() { ( A="$T/nur"; mkdir -p "$A"; HOME=/heim/ich; MIT_SUDO=""; OFFEN="$T/nur-offen"; STAND=e1h; AUSNAHMEN_ID=""; ZIEL_HOME="$T/hin"; LISTE="[{\"id\":\"e1h\",\"paths\":[\"$2\"]}]"; SYSTEM_ID="$1"; W=""
+nur_home() { ( A="$T/nur"; mkdir -p "$A"; HOME=/heim/ich; MIT_SUDO=""; OFFEN="$T/nur-offen"; STAND=e1h; AUSNAHMEN_ID=""; ZIEL_HOME="$T/hin"; LISTE="[{\"id\":\"e1h\",\"paths\":[\"$2\"]}]"; SYSTEM_ID="$1"; W=""; NEBEN=/neben; RESTIC_REPOSITORY=/archiv; QUELLE=home
+  systemd-run() { :; }; python3() { if [[ "$*" == *rechner.py* ]]; then echo "$*" >> "$T/nur-restic"; else command python3 "$@"; fi; }
   frage() { return 0; }; titel() { echo "= $*"; }; offen() { echo "$*" >> "$OFFEN"; }; restorecon() { :; }
   restic() { echo "restic $*" >> "$T/nur-restic"; if [[ "$*" == *auszug* ]] && [ -n "$KAPUTT" ]; then return 1; fi; }
   : > "$T/nur-restic"; NOTIERT=1; source <(funktion wiederherstellen.sh fertig); source <(funktion wiederherstellen.sh kennzeichnen); source <(sed -n '/^home_zurueck()/,/^if \[ -e "\$S\/deb.tar"/{/^if \[ -e/d;p}' "$PAKET/wiederherstellen.sh"); echo "lief weiter" ) 2>&1; }
 for KAPUTT in "" ja; do
   soll "ohne Systemteil ($KAPUTT): das Home kommt trotzdem" "$(nur_home "${KAPUTT:+e1s}" /heim/ich | grep -c 'deine Dateien schon\|^= Fertig\|lief weiter') $(grep -c -- "restore e1h --target $T/hin --include /heim/ich" "$T/nur-restic")" "2 1"
+  soll "  und danach werden die übrigen Ordner angeboten" "$(grep -c -- "/neben/rechner.py frisch /archiv e1h home" "$T/nur-restic")" 1
 done
 soll "Stand von jemand anderem: nichts holen, sondern sagen" "$(nur_home "" /heim/du | grep -c 'demselben Benutzernamen') $(grep -c -- "$T/hin" "$T/nur-restic")" "1 0"
 # Weitere Benutzer: Zugriffsrechte und Zusatzangaben kommen mit
@@ -816,7 +818,7 @@ fi
 
 if [ "$1" = platte ]; then      # Verknüpfungen auf der externen Platte: root schreibt nie an deren Ziel
 source <(funktion helfer.sh beilegen); EXT="$T/ext"; mkdir "$EXT" "$T/fremd" "$T/fremd2"; echo Original > "$T/fremd/texte.sh"
-beilegen; soll "Anleitung und Sprache liegen bei" "$(ls "$EXT" | paste -sd ' ') $(ls "$EXT/restwell-sprache" | paste -sd ' ')" "LIESMICH.md restwell-sprache wiederherstellen.sh sprache.py sprachen texte.sh"
+beilegen; soll "Anleitung und Sprache liegen bei" "$(ls "$EXT" | paste -sd ' ') $(ls "$EXT/restwell-sprache" | paste -sd ' ')" "LIESMICH.md restwell-sprache wiederherstellen.sh dateien.py rechner.py sprache.py sprachen staendewahl.py texte.sh"
 rm -rf "$EXT/restwell-sprache" "$EXT/LIESMICH.md"; ln -s "$T/fremd" "$EXT/restwell-sprache"; ln -s "$T/fremd2" "$EXT/LIESMICH.md"
 beilegen; soll "Verknüpfungen: an ihrem Ziel ändert sich nichts" "$(cat "$T/fremd/texte.sh") $(find "$T/fremd" "$T/fremd2" -type f | wc -l)" "Original 1"
 soll "sie sind ersetzt" "$([ -L "$EXT/restwell-sprache" ] || [ -L "$EXT/LIESMICH.md" ] || cmp "$EXT/LIESMICH.md" "$PAKET/LIESMICH.md" && echo ja) $(ls -A "$EXT" | wc -l)" "ja 3"

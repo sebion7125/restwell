@@ -98,6 +98,13 @@ Test version 34, compared to test version 33 only the display of whether the clo
 - Only simulated: the timing in the window, hanging queries, several queries at once, unreadable snapshots (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Not tested: a real storage box, Google Drive, a real interruption of the internet connection, VPN
 
+Restoring the whole computer, step 1 (only into new, empty folders), not assigned to a test version yet and without a review:
+- With real restic 0.16.4, 0.17.3 and 0.18.1, `tests/rechner.py`: choice of snapshots, contents, permissions, owners by name, hard links, cancelling, full disk
+- With real systemd 255, but only in a container with Ubuntu 24.04 instead of a VM, `tests/vm/rechner.sh`: service, isolation, cancelling, `rechner.py` as on a fresh
+  computer. Found and fixed: quotation marks in the destination path, a restic lock left behind after cancelling
+- Only simulated: the window and its use in the terminal
+- Not tested: a real VM, rejecting FAT32, exFAT and NTFS (only with a mock), the password window, external and encrypted drives, cloud, SELinux, the full run of `wiederherstellen.sh` with the new step, large amounts of data
+
 Test version 33, interim state. After two reviews, turning back settings was rebuilt from scratch once more (`docs/zurueckdrehen.md`):
 - In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch: installation, other users, opening snapshots,
   restore, hard abort and power cut without errors
