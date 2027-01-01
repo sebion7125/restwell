@@ -30,6 +30,7 @@ Ohne Passwort:
   sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud
   sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter
   sicherung.sh cloud-weiter    Upload fortsetzen
+  sicherung.sh cloud-nachsehen sehen, ob Internet und Cloudspeicher gerade erreichbar sind
   sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen
   sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)
   sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist
@@ -302,6 +303,25 @@ sitzung() {   # sitzung ZIEL: für die Oberfläche, Protokoll siehe sitzung.py
 }
 
 frisch() { [ -n "$(find "$1" -mmin -"$2" 2>/dev/null)" ]; }
+
+cloud_nachsehen() {   # Rückgabe: 0 = erreichbar, 3 = kein Internet, 1 = der Speicher antwortet nicht oder lässt sich nicht lesen
+  local d="$ANZEIGE/status-cloud.json" wirt grund
+  [ -n "${CLOUD_ARCHIV:-}" ] || { sag 'Es ist kein Cloudspeicher eingerichtet.' >&2; return 1; }
+  wirt="$(python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1])).get("wirt") or "")' "$d" 2>/dev/null)"
+  # Erst nur das Internet prüfen, siehe netz.py. Das geht schnell, und ohne Internet muss niemand auf restic warten
+  if [[ "$wirt" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z][A-Za-z0-9-]*$ ]] && ! timeout 20 python3 -I "$LIB/netz.py" "$wirt"; then
+    sag 'Gerade keine Internetverbindung.'; return 3
+  fi
+  touch "$EIGENES/gefragtcloud"; helfer starten status-cloud >&2
+  grund="$(python3 -Ic 'import json,sys; s=json.load(open(sys.argv[1])); print("" if s["erreichbar"] else s.get("grund") or "verbindung")' "$d" 2>/dev/null || echo verbindung)"
+  case "$grund" in
+    "") sag 'Der Cloudspeicher ist erreichbar.'; return 0 ;;
+    passwort) sag 'Der Cloudspeicher antwortet, aber das Archiv dort hat ein anderes Passwort.' ;;
+    liste) sag 'Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen.' ;;
+    *) sag 'Der Cloudspeicher antwortet nicht.' ;;
+  esac
+  return 1
+}
 
 status() {   # status [cloud]: JSON für die Oberfläche. Liest nur, was der Dienst abgelegt hat.
   local d="$ANZEIGE/status${1:+-$1}.json" minuten=60 e
@@ -860,6 +880,7 @@ case "${1:-}" in
   melder)     melder ;;
   zurueckdrehen-melden) zurueckdrehen_melden ;;      # von systemd nach der Anmeldung
   status)     status "${2:-}" ;;
+  cloud-nachsehen) cloud_nachsehen ;;
   cloud-groesse) cloud_groesse ;;
   *) hilfe ;;
 esac

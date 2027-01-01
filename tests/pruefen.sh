@@ -35,6 +35,8 @@ pruefe "Update behält eigene Einstellungen" bash tests/vorgaben.sh
 pruefe "Übernahme aus Fassung 18" bash tests/uebernahme.sh
 pruefe "Trojaner-Alarm" bash tests/alarm.sh
 pruefe "Freier Platz der internen Platte" bash tests/platz.sh
+pruefe "Cloud erreichbar oder warum nicht" bash tests/wolke.sh
+pruefe "Internetverbindung erkennen" python3 tests/netz.py
 pruefe "Nachholen der täglichen Sicherung" bash tests/nachholen.sh
 pruefe "Weitere Benutzer mitsichern und zurückholen" bash tests/benutzer.sh
 pruefe "Einstellungen zurückdrehen, ganzer Ablauf" python3 tests/zurueckdrehen.py ablauf

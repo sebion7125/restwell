@@ -528,6 +528,45 @@ os.utime(T + "/anzeige/status-cloud.json", (1, 1))
 f.ueber.neuer_zustand()
 f.ueber.neuer_zustand()
 pruefe(f"neuer Cloud-Zustand nicht gelesen: {gelesen}", gelesen == ["cloud"])
+# Cloud nicht erreichbar: von selbst wieder nachsehen, dreimal nach 10, dann alle 30 Sekunden, und sagen, wann
+u_, uhr, rufe = f.ueber, [1000.0], []
+echt_skript, echte_uhr = oberflaeche.skript, oberflaeche.time.monotonic
+oberflaeche.time.monotonic = lambda: uhr[0]
+
+
+def nachsehen_mit(rc):
+    def ruf(eltern, *a, **k):
+        rufe.append((a[0], uhr[0]))
+        return type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda g: g(rc, "", ""))})})
+    return ruf
+
+
+weg = {"erreichbar": False, "eingerichtet": True, "grund": "verbindung", "quellen": {}, "platz": ""}
+oberflaeche.skript = nachsehen_mit(3)
+u_._cloud_geladen(0, json.dumps(weg), "")
+pruefe(f"Cloud weg, nächste Prüfung: {u_.cloud.text.text()}", "antwortet nicht" in u_.cloud.text.text() and "Nächste Prüfung in 10 Sekunden, um " in u_.cloud.text.text())
+for _ in range(125):
+    uhr[0] += 1
+    u_.cloud_warten()
+abstand = [round(b - a) for a, b in zip([1000.0] + [t for _, t in rufe], [t for _, t in rufe])]
+pruefe(f"Takt beim Nachsehen: {rufe} {abstand}", abstand == [10, 10, 10, 30, 30, 30] and {a for a, _ in rufe} == {"cloud-nachsehen"})
+pruefe(f"Kein Internet wird gesagt: {u_.cloud.text.text()}", "keine Internetverbindung" in u_.cloud.text.text())
+u_._cloud_geladen(0, json.dumps({**weg, "erreichbar": True, "quellen": {"cloud": "2026-12-31T05:00:00"}}), "")
+rufe.clear()
+uhr[0] += 100
+u_.cloud_warten()
+pruefe(f"Wieder erreichbar: kein Nachsehen mehr {rufe}", not rufe and u_.cloud.urteil.text() != "Nicht erreichbar" and u_.cloud_versuche == 0)
+u_._cloud_geladen(0, json.dumps({**weg, "grund": "passwort"}), "")
+uhr[0] += 60
+u_.cloud_warten()
+pruefe(f"Falsches Passwort: nicht dauernd nachsehen {rufe}", not rufe and "anderes Passwort" in u_.cloud.text.text() and "14 Minuten" in u_.cloud.text.text())
+oberflaeche.skript = lambda *a, **k: type("S", (), {"fertig": type("F", (), {"connect": staticmethod(lambda g: None)})})
+uhr[0] += 900
+u_.cloud_warten()
+u_.cloud_warten()
+pruefe(f"Während des Nachsehens: {u_.cloud.text.text()}", "sieht gerade nach" in u_.cloud.text.text())
+u_.cloud_prueft = False
+oberflaeche.skript, oberflaeche.time.monotonic = echt_skript, echte_uhr
 # Wird die interne Platte ein- oder ausgehängt, wird der Zustand sofort neu gelesen
 gelesen.clear()
 merk, f.ueber.intern = f.ueber.intern, {"name": "h", "art": "ort", "wo": "/", "quellen": ["home"]}

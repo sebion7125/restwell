@@ -713,6 +713,7 @@ class Uebersicht(QWidget):
         self.f = fenster
         self.externe = {}
         self.h_status, self.cloud_status = None, None
+        self.cloud_wieder, self.cloud_versuche, self.cloud_prueft, self.cloud_rc = None, 0, False, 1      # siehe cloud_warten
         self.stand = {}      # wann der Dienst den Zustand zuletzt abgelegt hat
         self.intern, self.gefragt = None, False
         self.fort = {}
@@ -924,7 +925,8 @@ class Uebersicht(QWidget):
         if not s["eingerichtet"]:
             self.cloud.setze(GRAU, txt("Nicht eingerichtet"), txt("Einrichten unter „Einstellungen“, „Cloud“: Speicher auswählen und speichern."))
         elif not s["erreichbar"]:
-            self.cloud.setze(GELB, txt("Nicht erreichbar"), txt("Keine Verbindung zum Speicher. Testen unter „Einstellungen“, „Cloud“."))
+            self.cloud.setze(GELB, txt("Nicht erreichbar"), "")
+            self.cloud_warten()
         else:
             if not s["quellen"].get("cloud") and os.path.exists(STATUS + "/cloud-unfertig"):
                 self.cloud.setze(GELB, txt("Erster Upload"), txt("Noch nicht vollständig.") + (f"\n{s['platz']}" if s["platz"] else ""))
@@ -932,6 +934,41 @@ class Uebersicht(QWidget):
                 return
             self._stand(self.cloud, s, [x for x in ("cloud", "system", "container") if x == "cloud" or x in self._gesichert(s)], 3)
         self.f.ampel()
+
+    def cloud_warten(self):
+        """Ist die Cloud nicht erreichbar, von selbst wieder nachsehen: dreimal nach 10, dann alle 30 Sekunden. Meist fehlt nur kurz das Netz. Läuft jede Sekunde"""
+        s = self.cloud_status
+        if not s or not s["eingerichtet"] or s["erreichbar"]:
+            self.cloud_wieder, self.cloud_versuche, self.cloud_rc = None, 0, 1
+            return
+        grund = s.get("grund")
+        if self.cloud_prueft:
+            self.cloud.text.setText(txt("Restwell sieht gerade nach, ob der Cloudspeicher wieder erreichbar ist. Das dauert höchstens etwa drei Minuten, meist nur Sekunden."))
+            return
+        if self.cloud_wieder is None:
+            self._cloud_naechstes()
+        rest = self.cloud_wieder - time.monotonic()
+        if rest <= 0:
+            self.cloud_prueft = True
+            skript(self, "cloud-nachsehen").fertig.connect(self._cloud_nachgesehen)
+            return
+        warum = (txt("Gerade keine Internetverbindung. Deine bisherigen Sicherungen sind davon nicht betroffen.") if self.cloud_rc == 3
+                 else txt("Der Cloudspeicher antwortet, aber das Archiv dort hat ein anderes Passwort. Genaueres zeigt der Test unter „Einstellungen“, „Cloud“.") if grund == "passwort"
+                 else txt("Der Cloudspeicher antwortet, aber die Liste der Sicherungsstände ließ sich nicht ganz lesen. Bleibt das so, prüfe das Archiv: bei der Cloud auf „Mehr“, „Stichprobe prüfen“.")
+                 if grund == "liste" else txt("Der Cloudspeicher antwortet nicht. Oft liegt es nur an einer kurzen Unterbrechung. Testen kannst du ihn unter „Einstellungen“, „Cloud“."))
+        self.cloud.text.setText(warum + "\n" + txt("Nächste Prüfung in {0}, um {1:%H:%M:%S} Uhr.").format(
+            txt("{0} Sekunden").format(round(rest + .5)) if rest < 90 else dauer(rest), dt.datetime.now() + dt.timedelta(seconds=rest)))
+
+    def _cloud_naechstes(self):
+        # Steht die Verbindung, hilft häufiges Nachsehen nicht
+        anders = self.cloud_rc != 3 and (self.cloud_status or {}).get("grund") in ("passwort", "liste")
+        self.cloud_wieder = time.monotonic() + (900 if anders else 10 if self.cloud_versuche < 3 else 30)
+
+    def _cloud_nachgesehen(self, rc, aus, fehler):
+        self.cloud_prueft, self.cloud_rc = False, rc
+        self.cloud_versuche += 1
+        self._cloud_naechstes()
+        self.cloud_laden()
 
     @staticmethod
     def _gesichert(s):
@@ -1056,6 +1093,7 @@ class Uebersicht(QWidget):
         self.neuer_zustand()
         self.laeufe_zeigen()
         self.lagen()
+        self.cloud_warten()
 
     def neuer_zustand(self):
         """Der Dienst legt den Zustand erst einige Sekunden nach einem Lauf ab, bei der Cloud auch später. Dann neu lesen.

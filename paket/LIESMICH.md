@@ -213,6 +213,7 @@ Im Terminal:
     sicherung.sh rclone-uebernehmen NAME [ORDNER]           einen davon benutzen
     sicherung.sh rclone-neu                                 neu bei Google anmelden
     sicherung.sh cloud-test                                 Verbindung prüfen
+    sicherung.sh cloud-nachsehen                            ob Internet und Cloudspeicher gerade erreichbar sind (ohne Passwort)
 
 **Eigene Client-ID** (empfohlen, einmalig etwa zehn Minuten). Sonst teilst du dir Googles Grenzen mit allen anderen, die
 rclone ohne eigene ID benutzen, und der Upload kann stocken.

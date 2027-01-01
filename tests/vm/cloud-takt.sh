@@ -60,4 +60,16 @@ b="$(journalctl -u sicherung-cloud -u sicherung-taeglich --since "$a" -o cat)"
 soll "Cloud fertig" "$b" "Cloudsicherung fertig"; soll "Platte fertig" "$b" "Tägliche Sicherung fertig"; ohne "keine Warnung" "$b" "⚠️"
 soll "nichts bleibt offen" "offen:$(find "$Z/status" -name 'vergleich-offen-*' -o -name '*-unbestaetigt' -o -name '.merken*')." "offen:."
 echo "--- Auszug, ausführlich"; printf '%s\n' "$seit" | cut -c1-150
+echo "--- Nachsehen, ob die Cloud erreichbar ist"
+sed -i 's/HostName 127.0.0.1/HostName wolke.example.org\n  HostKeyAlias 127.0.0.1/' "$K/ssh/config"; S=$Z/anzeige/status-cloud.json
+systemctl start sicherung-status-cloud; soll "Zustand nennt den Rechner" "$(cat "$S")" '"erreichbar": true, "grund": "", "wirt": "wolke.example.org"'
+soll "erreichbar, mit echter DNS-Frage" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'ist erreichbar.\nrc 0'
+mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; soll "Speicher lehnt ab" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'antwortet nicht.\nrc 1'; soll "Grund im Zustand" "$(cat "$S")" '"erreichbar": false, "grund": "verbindung"'
+mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "gleich danach wieder erreichbar" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
+cp -P /etc/resolv.conf /root/resolv.alt; rm /etc/resolv.conf; echo 'nameserver 192.0.2.1' > /etc/resolv.conf; vor="$(stat -c %Y "$S")"
+soll "kein Internet" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'keine Internetverbindung.\nrc 3'; soll "Speicher dann gar nicht gefragt" "$(stat -c %Y "$S")" "$vor"
+rm /etc/resolv.conf; cp -P /root/resolv.alt /etc/resolv.conf; soll "Internet wieder da" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
+# Ein gelungener Test in den Einstellungen frischt den angezeigten Zustand auf
+mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; systemctl start sicherung-status-cloud; mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "abgelegt: weg" "$(cat "$S")" '"erreichbar": false'
+/usr/local/sbin/sicherung-verwalten abfrage cloud-test >/dev/null 2>&1; soll "nach dem Test: wieder da" "$(cat "$S")" '"erreichbar": true'
 echo "ENDE rc $rc"; exit "$rc"

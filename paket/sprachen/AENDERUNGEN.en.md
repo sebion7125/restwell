@@ -2,6 +2,13 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 34)
+- Fixed: If the connection to the cloud storage was lost only briefly, the overview still said “Not reachable” for up to six hours, even though the cloud had long been working
+  again. Now Restwell checks again by itself: three times after 10 seconds, then every 30 seconds. This applies as long as the program is running
+- New: Restwell first checks whether there is an internet connection at all. To do so, it asks a DNS server, the address book of the internet. The overview says what the problem is and when Restwell will check again
+- New: A successful connection test under “Settings”, “Cloud” also updates the overview
+- New: In the terminal, `sicherung.sh cloud-nachsehen` shows whether the internet and the cloud storage can be reached right now
+
 ## Fassung 19 (Testversion 33)
 In this test version you can turn back settings again, which means returning the desktop and programs to the state of an earlier day. The feature was
 locked in test version 32 and has been rebuilt from scratch. **It is still experimental. Only use it if you also have a

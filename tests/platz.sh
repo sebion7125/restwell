@@ -47,3 +47,24 @@ pruefe "vom Helfer eingehängt, einsehbar" "h|11-22|home" True "$neu"
 echo /mnt/platte > "$T/eingehaengt"
 : > "$T/df-kaputt"; pruefe "df scheitert" "h|/mnt/platte|home" True "$alt"
 rm "$T/df-kaputt"; attrappe df 'echo Unsinn'; pruefe "df liefert Unsinn" "h|/mnt/platte|home" True "$alt"
+
+# "sicherung.sh cloud-nachsehen": erst das Internet, dann den Speicher. Ohne Internet wird er gar nicht erst gefragt
+attrappe sudo 'echo "$*" >> "$T/sudo"; [ ! -e "$T/danach" ] || cp "$T/danach" "$T/anzeige/status-cloud.json"'
+printf 'import os, sys\nopen(os.environ["T"] + "/netz", "a").write(sys.argv[1] + "\\n")\nsys.exit(os.path.exists(os.environ["T"] + "/offline"))\n' > "$T/lib/netz.py"
+printf 'QUELLEN=()\nEXTERNE=()\nINTERN=""\nCLOUD_ARCHIV="sftp:storagebox:x"\n' > "$T/konf/sicherung.conf"
+nachsehen() {   # nachsehen WAS WIRT DANACH RÜCKGABE TEXT INTERNET_GEPRÜFT SPEICHER_GEFRAGT
+  local rc=0 aus; rm -f "$T/sudo" "$T/netz"
+  printf '{"erreichbar": false, "wirt": "%s", "externe": []}' "$2" > "$T/anzeige/status-cloud.json"; printf '%s' "$3" > "$T/danach"
+  aus="$(bash "$T/sicherung.sh" cloud-nachsehen)" || rc=$?
+  aus="$rc|$(grep -c "$5" <<< "$aus" || true)|$(cat "$T/netz" 2>/dev/null)|$(grep -c 'starten status-cloud$' "$T/sudo" 2>/dev/null || true)"
+  [ "$aus" = "$4|1|$6|$7" ] || { echo "$1: erwartet \"$4|1|$6|$7\", bekommen \"$aus\""; exit 1; }
+}
+W=box.example.org
+nachsehen "wieder da" $W '{"erreichbar": true}' 0 'ist erreichbar' $W 1
+nachsehen "antwortet nicht" $W '{"erreichbar": false, "grund": "verbindung"}' 1 'antwortet nicht' $W 1
+nachsehen "anderes Passwort" $W '{"erreichbar": false, "grund": "passwort"}' 1 'anderes Passwort' $W 1
+nachsehen "Liste unlesbar" $W '{"erreichbar": false, "grund": "liste"}' 1 'Liste der Sicherungsstände' $W 1
+nachsehen "Adresse unbekannt: gleich fragen" "" '{"erreichbar": true}' 0 'ist erreichbar' "" 1
+nachsehen "Zahlenadresse: gleich fragen" 192.0.2.7 '{"erreichbar": true}' 0 'ist erreichbar' "" 1
+nachsehen "Auffrischen misslungen" $W 'kaputt' 1 'antwortet nicht' $W 1
+touch "$T/offline"; nachsehen "kein Internet" $W '{"erreichbar": true}' 3 'keine Internetverbindung' $W ""

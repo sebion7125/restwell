@@ -1081,6 +1081,16 @@ print("x %.0fG %.0fG %.0fG %d%% x" % (g/2**30, (g-f)/2**30, f/2**30, (g-f)*100//
   fi
 }
 
+cloud_wirt() {   # Name des Rechners, bei dem der Cloudspeicher liegt, ohne Zugangsdaten. Daran prüft sicherung.sh, ob das Internet geht. Leer = unbekannt
+  local art="" name
+  case "$CLOUD_ARCHIV" in
+    sftp:*) awk '$1=="HostName"{print $2; exit}' "$KONF_DIR/ssh/config" 2>/dev/null ;;
+    rclone:*) name="${CLOUD_ARCHIV#rclone:}"; name="${name%%:*}"
+      art="$(awk -v n="[$name]" '/^\[/{an=($0==n)} an && $1=="type"{print $3; exit}' "$KONF_DIR/rclone.conf" 2>/dev/null)"
+      case "$art" in drive) echo www.googleapis.com ;; dropbox) echo api.dropboxapi.com ;; onedrive) echo graph.microsoft.com ;; esac ;;
+  esac
+}
+
 lauf_bericht() {
   ZIELNAME=bericht; FORT="$ANZEIGE/fortschritt-bericht.json"
   phase "$(txt 'Prüfe eine Stichprobe des Archivs und erstelle den Bericht')"
@@ -1341,10 +1351,20 @@ status() {   # status [cloud]
   echo '[]' > "$TMP/snap"; : > "$TMP/platz"
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
-      ( cloud_vorbereiten; rc=0; restic snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>"$TMP/snap-fehler" || rc=$?
-        if grep -q '^could not load snapshots' "$TMP/snap-fehler"; then rc=1; fi
-        case "$(restic_grund "$rc" "$TMP/snap-fehler")" in 0) ;; 10) echo '[]' > "$TMP/snap" ;; *) echo null > "$TMP/snap" ;; esac )   # 10: noch kein Archiv
-      ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
+      # Mit Zeitgrenze: restic selbst versucht es ohne Netz eine Viertelstunde lang, und so lange stünde in der Übersicht ein alter Zustand
+      ( cloud_vorbereiten; rc=0; opt=("${CLOUD_VERBINDUNG[@]}")
+        if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
+        # shellcheck disable=SC2033
+        timeout 180 restic "${opt[@]}" snapshots --json --no-lock --host "$(uname -n)" > "$TMP/snap" 2>"$TMP/snap-fehler" || rc=$?
+        # Warum es nicht ging, in der Übersicht steht dazu Verständliches. Meldet restic einzelne Stände, steht die Verbindung
+        grund=verbindung
+        if grep -q '^could not load snapshots' "$TMP/snap-fehler"; then rc=1; grund=liste; fi
+        case "$(restic_grund "$rc" "$TMP/snap-fehler")" in
+          0) exit ;; 10) echo '[]' > "$TMP/snap"; exit ;;      # 10: noch kein Archiv
+          12) grund=passwort ;; esac
+        echo null > "$TMP/snap"; echo "$grund" > "$TMP/grund" )
+      [ -s "$TMP/grund" ] || ( cloud_vorbereiten; cloud_platz > "$TMP/platz" )
+      cloud_wirt > "$TMP/wirt"
     else echo '"aus"' > "$TMP/snap"; fi
   elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
   elif innen_da; then
@@ -1380,7 +1400,7 @@ for z in lies(t + "/externe").splitlines():
     ext.append({"name": name, "partuuid": uuid, "quellen": q.split(), "angesteckt": bool(da), "zuletzt": zuletzt,
                 "unvollstaendig": halb.split(), "beschaedigt": kaputt, "ausstehend": bool(offen), "nicht_dabei": fehlt("extern-" + name, q.split()),
                 "platz": [int(x) for x in platz.split()] if platz.strip() else None})
-json.dump({"erreichbar": snap is not None, "eingerichtet": snap != "aus", **zeiten,
+json.dump({"erreichbar": snap is not None, "grund": lies(t + "/grund").strip(), "wirt": lies(t + "/wirt").strip(), "eingerichtet": snap != "aus", **zeiten,
            "platz": lies(t + "/platz").strip(), "beschaedigt": lies(t + "/beschaedigt").strip(), "externe": ext, "erinnern_tage": int(tage),
            "moeglich": [z.split("|")[:2] for z in lies(t + "/quellen").splitlines() if "|" in z],
            "intern": {"name": i_name, "art": i_art, "wo": i_wo, "quellen": i_quellen.split(), "nicht_dabei": fehlt("taeglich", i_quellen.split())} if i_name else None,
@@ -1504,7 +1524,8 @@ case "${1:-}" in
   schluessel)     ziel "${2:-}"; restic key list ;;
   schluessel-neu) ziel "${2:-}"; restic key add ;;
   schluessel-weg) ziel "${2:-}"; restic key remove --retry-lock 1m "${3:-}" ;;
-  cloud-test) cloud_test ;;
+  cloud-test) cloud_test; rc=$?
+    if [ "$rc" = 0 ]; then status_ablegen cloud; fi; exit "$rc" ;;      # sonst stünde in der Übersicht weiter „Nicht erreichbar“
   entwarnung) entwarnung; status_ablegen ;;
   zugriff)  zugriff ;;
   sitzung)  ziel "${2:-}" >&2
