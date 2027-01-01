@@ -3725,6 +3725,10 @@ msgid ", Stand {0}"
 msgstr ", as of {0}"
 
 #: update.py
+msgid "Auf diesem Rechner ist kein Platz für den Download. Lösche etwas oder leere den Papierkorb und versuche es noch einmal. Es wurde nichts geändert."
+msgstr "There is no space for the download on this computer. Delete something or empty the trash and try again. Nothing was changed."
+
+#: update.py
 msgid "Die installierte Fassung ist nicht zu erkennen."
 msgstr "The installed version cannot be determined."
 
@@ -3771,6 +3775,10 @@ msgstr "The update address answers with error {0}. Please try again later."
 #: update.py
 msgid "Keine Verbindung zur Adresse für Updates ({0})."
 msgstr "No connection to the update address ({0})."
+
+#: update.py
+msgid "Der Ordner für Zwischendateien ist nicht benutzbar ({0})."
+msgstr "The folder for temporary files cannot be used ({0})."
 
 #: update.py
 msgid "Neu:         {0}"
@@ -5361,12 +5369,12 @@ msgid "umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fass
 msgstr "converted: sicherung.conf (the old file is kept as sicherung.conf.fassung-18.bak)"
 
 #: einrichten.sh
-msgid "übernommen: sicherung.conf"
-msgstr "carried over: sicherung.conf"
-
-#: einrichten.sh
 msgid "übernommen: %s"
 msgstr "carried over: %s"
+
+#: einrichten.sh
+msgid "übernommen: sicherung.conf"
+msgstr "carried over: sicherung.conf"
 
 #: einrichten.sh
 msgid "angelegt: %s"
@@ -5423,6 +5431,10 @@ msgstr "Settings you turned back earlier could not be taken over. They stay wher
 #: einrichten.sh
 msgid "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."
 msgstr "The schedule could not be set up completely, see above."
+
+#: einrichten.sh
+msgid "Die Dienste von Restwell ließen sich nicht einrichten, es gelten noch die bisherigen. Deine Einstellungen und Archive sind unversehrt."
+msgstr "The services of Restwell could not be set up, the previous ones still apply. Your settings and archives are intact."
 
 #: einrichten.sh
 msgid "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
@@ -6559,6 +6571,10 @@ msgstr "[y/N]"
 #: texte.sh
 msgid "%s ist zu alt: Vorhanden ist %s, nötig ist mindestens %s."
 msgstr "%s is too old: found %s, at least %s is needed."
+
+#: texte.sh
+msgid "Auf dem Laufwerk mit dem Ordner %s ist zu wenig Platz, oder es liegen dort zu viele Dateien. Restwell braucht mindestens %s MB. Lösche dort etwas oder leere den Papierkorb und starte dann noch einmal."
+msgstr "The drive with the folder %s has too little space, or there are too many files on it. Restwell needs at least %s MB. Delete something there or empty the trash, then start again."
 
 #: verwalten.sh
 msgid "Abgebrochen: %s"

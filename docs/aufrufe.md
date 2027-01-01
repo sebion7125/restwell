@@ -16,6 +16,7 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Vergleich vormerken (Trojaner-Alarm) | Es entsteht kein neuer Stand |
 | Sperre vor der Archivprüfung | Es wird nicht geprüft und auf externen Platten nicht gelöscht |
 | Schaden im Archiv, oder die Prüfung endet ohne Ergebnis | Die Sperre von vor der Prüfung bleibt liegen, bis dieselben Daten ohne Fehler geprüft sind |
+| Programme, Dienste und Einstellungen beim Installieren | Alles Bisherige gilt weiter. Die Fassung kommt zuletzt, sonst fände die Suche nach Updates nichts mehr |
 | Austausch der Sammlung festschreiben | Beide Sammlungen bleiben, nichts wird gelöscht |
 | Neuer Stand, zum Beispiel weil die Platte mit dem Archiv voll ist | Auf diesem Ziel wird nichts gelöscht |
 | Zurückgeholte Datei | Das Original bleibt |

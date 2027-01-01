@@ -17,6 +17,15 @@ mindestens() {   # mindestens PROGRAMM FASSUNG NÖTIG: sagt Bescheid und gibt 1 
   if [ -z "$2" ] || [ "$(printf '%s\n' "$3" "$2" | sort -V | head -n 1)" = "$3" ]; then return 0; fi
   sag '%s ist zu alt: Vorhanden ist %s, nötig ist mindestens %s.' "$1" "$2" "$3"; return 1
 }
+platz_da() {   # platz_da MEGABYTE ORDNER...: Sind dort überall so viel Platz und 1000 weitere Dateien frei? Sagt sonst Bescheid. Unbekanntes geht durch
+  local mb="$1" o frei alle dateien; shift
+  for o; do
+    read -r frei alle dateien < <(df -k --output=avail,itotal,iavail "$o" 2>/dev/null | tail -n 1) || continue
+    if { [[ "$frei" =~ ^[0-9]+$ ]] && [ "$frei" -lt $((mb * 1024)) ]; } || { [[ "$alle $dateien" =~ ^[1-9][0-9]*\ [0-9]+$ ]] && [ "$dateien" -lt 1000 ]; }; then
+      sag 'Auf dem Laufwerk mit dem Ordner %s ist zu wenig Platz, oder es liegen dort zu viele Dateien. Restwell braucht mindestens %s MB. Lösche dort etwas oder leere den Papierkorb und starte dann noch einmal.' "$o" "$mb"; return 1
+    fi
+  done
+}
 texte_laden() {
   local k="${RESTWELL_SPRACHE:-}" aus
   if [ -z "$k" ] && [ -r /etc/sicherung/sprache ]; then read -r k < /etc/sicherung/sprache; fi

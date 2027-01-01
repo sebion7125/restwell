@@ -59,11 +59,14 @@
   - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
   - Erledigt in Testversion 37, `sammeln.sh`: Lücken vermerken, Platz vorher prüfen, Reste nach einem Stromausfall, halbe Pakete (`tests/staende.sh sammelplatz`, nachgestellt: Das ganze
     Skript läuft mit 19 verschiedenen Grenzen)
+  - Erledigt in Testversion 37, Installation und Update: erst alles danebenlegen, dann umbenennen, die Fassung zuletzt (`tests/einrichten.sh`, nachgestellt: Der Platz geht an jeder Stelle
+    dauerhaft aus, danach ein zweiter Anlauf). Nicht geprüft: Platzmangel in der Paketverwaltung selbst, davor schützt nur der Blick auf den freien Platz vorher
+  - Bekannt: Beim Umbenennen der Programme kann der Strom ausfallen. Dann sind alte und neue gemischt, bis das Update noch einmal läuft. Angeboten wird es wieder
   - Bekannt: Wird die Prüfung des **ganzen** Archivs unterbrochen, löscht Restwell dort keine alten Stände mehr, bis sie einmal ganz durchläuft. Eine unterbrochene Stichprobe wiederholt es
     dagegen von selbst
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
     Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
   - Zu prüfen: dauerhaft volle Platte beim Zurückdrehen und bei der Rückabwicklung, Inodes und Quoten, `wiederherstellen.sh` samt halb installierten
-    Programmen, Installation und Update, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
+    Programmen, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
   - Tests: den Platz an jeder einzelnen Stelle ausgehen lassen, nicht nur mit voller Platte anfangen. Einmalig und dauerhaft. In der VM echte kleine Laufwerke, die ein
     zweites Programm währenddessen füllt

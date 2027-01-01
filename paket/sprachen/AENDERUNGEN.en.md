@@ -25,6 +25,12 @@ This test version checks what happens when free space runs out while Restwell is
   cloud from about 130 GB, this downloads more than before, for example 4 GB instead of 500 MB per week for 1 TB
 - Fixed: Restwell keeps programs that are in no package source as a package. If that failed for one of them, you were not told. Now the backup counts as incomplete in that case and
   names the package. If you do not need it, enter exactly this line in /etc/sicherung/system-ausnahmen.txt, for example: Package myprogram
+- New: Before installing or updating, Restwell checks whether there is enough free space: 50 MB, or 500 MB if other programs are needed as well. If not, it changes nothing and says where
+  space is missing
+- Fixed: If the space ran out in the middle of an update, old and new parts of Restwell could be mixed, and the search for updates then found nothing newer. Now the new version only takes
+  effect once all of it is on the disk. If an update does not finish, Restwell offers it again
+- Fixed: If the space ran out during the first setup, a list could be left half written, for example the one with the folders for the cloud. Restwell then took it for your own and no longer
+  completed it
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

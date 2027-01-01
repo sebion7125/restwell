@@ -42,6 +42,15 @@ head -c 300 "$T/neu.tar.gz" > "$T/halb"; mv "$T/halb" "$T/neu.tar.gz"
 soll "halber Download" "$(u suchen)" "beschädigt"
 rm "$P/install.sh"; packen "Fassung 20"; soll "unvollständig" "$(u suchen)" "kein vollständiges Paket"
 soll "nicht erreichbar" "$(UPDATE_QUELLE="file://$T/fehlt" u suchen)" "Keine Verbindung"
+# Kein Platz auf diesem Rechner: Das sagt es auch so, statt den Download für kaputt zu erklären
+echo echo > "$P/install.sh"; packen "Fassung 21"
+ohne_platz() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import update as u
+def voll(*a, **k): raise OSError(28, "voll")
+if sys.argv[2] == "Ordner": u.tempfile.TemporaryDirectory = voll
+else: u.tarfile.TarFile.extractall = voll
+try: u.main(["suchen"])
+except u.Fehler as f: print(f)' "$T/lib" "$1" 2>/dev/null; }
+soll "kein Platz für den Ordner" "$(ohne_platz Ordner)" "kein Platz für den Download"; soll "Platz geht beim Entpacken aus" "$(ohne_platz entpacken)" "kein Platz für den Download"
 # Geladen wird der Commit, den GitHub als neuesten nennt. main kann dort noch das vorige Paket sein
 N="$(printf 'a%.0s' {1..40})"; mkdir -p "$T/gh/refs/heads"; echo alt > "$T/gh/refs/heads/main"; echo neu > "$T/gh/$N"
 geladen() { env -u UPDATE_QUELLE python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import update as u

@@ -8,6 +8,7 @@
 Geladen wird das öffentliche Repo über HTTPS. Installiert wird genau das, was angezeigt wurde. Das Linux-Passwort fragt
 erst install.sh ab. UPDATE_QUELLE nennt eine andere Adresse, zum Beispiel zum Testen.
 """
+import errno
 import io
 import json
 import os
@@ -33,6 +34,15 @@ MARKE = "» "       # so beginnen Meldungen zum Ablauf, die die Oberfläche von 
 
 class Fehler(Exception):
     pass
+
+
+def kein_platz(e):
+    """Liegt es am vollen Laufwerk? Findet Python keinen Ordner für Zwischendateien, sagt es das ohne genauen Grund"""
+    return e.errno in (errno.ENOSPC, errno.EDQUOT) or isinstance(e, FileNotFoundError)
+
+
+def platz_fehler():
+    return Fehler(txt("Auf diesem Rechner ist kein Platz für den Download. Lösche etwas oder leere den Papierkorb und versuche es noch einmal. Es wurde nichts geändert."))
 
 
 def nummer(text):
@@ -117,6 +127,8 @@ def auspacken(daten, ordner):
         with tarfile.open(fileobj=io.BytesIO(daten), mode="r:gz") as t:
             t.extractall(ordner, [m for m in t.getmembers() if re.match(r"[^/]+/paket(/|$)", m.name)], filter="data")
     except (tarfile.TarError, EOFError, OSError) as e:
+        if isinstance(e, OSError) and kein_platz(e):
+            raise platz_fehler() from e
         raise Fehler(txt("Der Download ist beschädigt. Bitte noch einmal versuchen.")) from e
     for o in os.listdir(ordner):
         p = os.path.join(ordner, o, "paket")
@@ -143,7 +155,13 @@ def main(args):
     if args not in ([], ["suchen"]):
         print(__doc__)
         return 2
-    with tempfile.TemporaryDirectory(prefix="sicherung-update-") as ordner:
+    try:
+        ablage = tempfile.TemporaryDirectory(prefix="sicherung-update-")
+    except OSError as e:
+        if kein_platz(e):
+            raise platz_fehler() from e
+        raise Fehler(txt("Der Ordner für Zwischendateien ist nicht benutzbar ({0}).").format(e.strerror)) from e
+    with ablage as ordner:
         d, p = suchen(ordner)
         if args:
             print(json.dumps({k: name(w) if isinstance(w, str) else w for k, w in d.items()}, ensure_ascii=False))

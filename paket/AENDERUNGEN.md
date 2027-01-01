@@ -23,6 +23,12 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   der Cloud ab etwa 130 GB wird dafür mehr heruntergeladen als bisher, bei 1 TB zum Beispiel 4 GB statt 500 MB pro Woche
 - Behoben: Programme, die es in keiner Paketquelle gibt, hebt Restwell als Paket auf. Klappte das bei einem nicht, erfuhrst du es nicht. Jetzt gilt die Sicherung dann als unvollständig und
   nennt das Paket. Brauchst du es nicht, trage genau diese Zeile in /etc/sicherung/system-ausnahmen.txt ein, zum Beispiel: Paket meinprogramm
+- Neu: Vor dem Installieren oder Aktualisieren prüft Restwell, ob genug Platz frei ist: 50 MB, oder 500 MB, wenn noch andere Programme dazu müssen. Wenn nicht, ändert es nichts und sagt,
+  wo Platz fehlt
+- Behoben: Ging der Platz mitten in einem Update aus, konnten alte und neue Teile von Restwell gemischt sein, und die Suche nach Updates fand danach nichts Neueres. Jetzt gilt das Neue erst,
+  wenn alles vollständig auf der Platte liegt. Wird ein Update nicht fertig, bietet Restwell es wieder an
+- Behoben: Ging der Platz beim ersten Einrichten aus, konnte eine Liste halb angelegt sein, zum Beispiel die der Ordner für die Cloud. Restwell hielt sie danach für deine eigene und
+  ergänzte sie nicht mehr
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

@@ -82,6 +82,9 @@ findmnt util-linux
 fusermount $fuse
 sfdisk $fdisk
 mkfs.ext4 e2fsprogs"
+# Vorher nachsehen: Geht der Platz mitten in der Paketverwaltung aus, ist danach vielleicht mehr kaputt als Restwell
+if [ ${#pakete[@]} -gt 0 ]; then brauche=500; else brauche=50; fi
+{ platz_da "$brauche" /usr /var && platz_da 50 /etc /usr/local "${TMPDIR:-/tmp}"; } || { sag 'Es wurde nichts geändert.'; exit 1; }
 if [ ${#pakete[@]} -gt 0 ]; then
   case "$art" in
     apt)
@@ -190,13 +193,17 @@ printf '%s\n' "$NEUES_PASSWORT" | sudo bash -p ./einrichten.sh "$(id -un)" "$WEC
 unset NEUES_PASSWORT
 
 # --- Eigener Teil -------------------------------------------------------------
+ersetzen() {   # ersetzen DATEI NEU: ganz oder gar nicht. Die erste Kopie des Originals wird nie überschrieben, auch nicht bei einem zweiten Anlauf
+  local d; d="$(readlink -f "$1")"
+  if [ ! -e "$1.vor-sicherung-17" ]; then cp -p "$d" "$1.vor-sicherung-17.neu"; sync "$1.vor-sicherung-17.neu"; mv -f "$1.vor-sicherung-17.neu" "$1.vor-sicherung-17"; fi
+  if cp -p "$d" "$d.neu" && cat "$2" > "$d.neu" && sync "$d.neu" && mv -f "$d.neu" "$d"; then return 0; fi
+  rm -f "$d.neu"; return 1
+}
 if [ "$UMSTELLEN" = ja ]; then
-  cp -p "$MOUNT" "$MOUNT.vor-sicherung-17"
-  cat "$neu" > "$MOUNT"
+  ersetzen "$MOUNT" "$neu"
   sag 'umgestellt: mount-platten.sh'
   if [ -n "$neu_ab" ]; then
-    cp -p "$UNMOUNT" "$UNMOUNT.vor-sicherung-17"
-    cat "$neu_ab" > "$UNMOUNT"; sag 'umgestellt: unmount-platten.sh'
+    ersetzen "$UNMOUNT" "$neu_ab"; sag 'umgestellt: unmount-platten.sh'
   fi
 fi
 # Zeitgeber und Skripte früherer Fassungen, sie liefen unter deinem Benutzer
@@ -217,9 +224,11 @@ if [ -d "$ALT" ]; then   # Geheimnisse liegen jetzt geschützt in /etc/sicherung
   mv "$ALT" "$ziel"; sag 'Alte Einstellungen (ohne Passwörter) liegen in %s und können weg.' "$ziel"
 fi
 # Der Systemteil liegt jetzt in /var/lib/sicherung-system
-for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do
-  rm -f "$HOME/.local/share/sicherung-system/$f"
-done
+if [ -d "$HOME/.local/share/sicherung-system" ] && sudo test -s /var/lib/sicherung-system/fertig/stand; then      # erst wenn es dort wirklich einen gibt
+  for f in listen.tar deb.tar dateien.tar docker-volumes.tar stand; do
+    rm -f "$HOME/.local/share/sicherung-system/$f"
+  done
+fi
 rmdir "$HOME/.local/share/sicherung-system" 2>/dev/null || true
 
 /usr/local/bin/sicherung.sh koeder

@@ -1,7 +1,7 @@
 #!/bin/bash -p
 # Schreibt die systemd-Dienste und Zeitgeber der Sicherung nach /etc/sicherung/zeitplan und
 # schaltet sie ein oder aus. Läuft als root, gestartet von einrichten.sh und einstellen.py.
-# Aufruf: dienste.sh BENUTZER
+# Aufruf: dienste.sh BENUTZER. Rückgabe 3: Im Zeitplan stimmt etwas nicht, oder etwas startet nicht. Alles andere: nicht fertig geworden
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
@@ -9,16 +9,18 @@ WER="$1"; KONF=/etc/sicherung; LIB=/usr/local/lib/sicherung; UNITS=/etc/systemd/
 wert() { sed -n "s/^$1=\([A-Za-z0-9:]*\)$/\1/p" "$KONF/zeitplan"; }
 # shellcheck source=texte.sh
 source "$LIB/texte.sh"
-uhr() { [[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { sag 'zeitplan: %s ist keine Uhrzeit' "$1" >&2; exit 1; }; }
+uhr() { [[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { sag 'zeitplan: %s ist keine Uhrzeit' "$1" >&2; exit 3; }; }
 TAEGLICH="$(wert TAEGLICH)"; ZEIT="$(wert ZEIT)"; WECKEN="$(wert WECKEN)"; CLOUD="$(wert CLOUD)"; CLOUDZEIT="$(wert CLOUDZEIT)"
 BERICHT="$(wert BERICHT)"; BERICHTSTAG="$(wert BERICHTSTAG)"; BERICHTSZEIT="$(wert BERICHTSZEIT)"
 uhr ZEIT "$ZEIT"; uhr CLOUDZEIT "$CLOUDZEIT"; uhr BERICHTSZEIT "$BERICHTSZEIT"
-[[ "$BERICHTSTAG" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$ ]] || { sag 'zeitplan: BERICHTSTAG ungültig' >&2; exit 1; }
+[[ "$BERICHTSTAG" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$ ]] || { sag 'zeitplan: BERICHTSTAG ungültig' >&2; exit 3; }
 # Eine Viertelstunde vor der Sicherung aufwachen und die Systemeinstellungen einsammeln
 minuten=$(( (10#${ZEIT%:*} * 60 + 10#${ZEIT#*:} + 1425) % 1440 ))
 WECKZEIT="$(printf '%02d:%02d' $((minuten / 60)) $((minuten % 60)))"
 
 HELFER=/usr/local/sbin/sicherung-helfer
+# Erst alles hier hinein, dann umbenennen. Einem halben Dienst könnte die Härtung fehlen. Ordner mit Punkt beachtet systemd nicht
+FERTIG="$(mktemp -d "$UNITS/.restwell.XXXXXX")"; trap 'rm -rf "${FERTIG:?}"' EXIT
 # Jede Sicherung wartet, bis ein Austausch von Einstellungen beim Start fertig ist. Sonst sicherte eine nachgeholte einen halben Zustand
 dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
   { printf '[Unit]\nDescription=Restwell: %s\nAfter=datensicherung-zurueckdrehen.service\n%s\n[Service]\nType=oneshot\n' "$2" "$3"
@@ -26,11 +28,11 @@ dienst() {   # dienst NAME BESCHREIBUNG ZUSATZ_UNIT ZUSATZ_SERVICE AUFTRAG...
     # Das Pluszeichen heißt: nur dieser Handgriff läuft als root
     printf 'ExecStartPre=+-%s bereit %s\nExecStart=%s/dienst.sh %s\nTimeoutStopSec=5min\n%s\n' \
       "$HELFER" "${*:5}" "$LIB" "${*:5}" "$4"
-  } > "$UNITS/sicherung-$1.service"
+  } > "$FERTIG/sicherung-$1.service"
 }
 zeitgeber() {   # zeitgeber NAME BESCHREIBUNG ZEIT [ZUSATZ]
   printf '[Unit]\nDescription=Restwell: %s\n\n[Timer]\nOnCalendar=%s\nPersistent=true\n%s\n\n[Install]\nWantedBy=timers.target\n' \
-    "$2" "$3" "${4:-}" > "$UNITS/sicherung-$1.timer"
+    "$2" "$3" "${4:-}" > "$FERTIG/sicherung-$1.timer"
 }
 schlaf() { if [ "$WECKEN" = ja ]; then echo "ExecStopPost=+-$HELFER schlafen $1"; fi; }
 dienst taeglich "$(txt 'Tägliche Sicherung')" "" "$(schlaf taeglich)" taeglich
@@ -49,7 +51,7 @@ if [ "$WECKEN" = ja ]; then zusatz+=$'\n'"WakeSystem=true"; fi
 zeitgeber system "$(txt 'Systemeinstellungen für die Sicherung einsammeln')" "*-*-* $WECKZEIT:00" "$zusatz"
 # Muss root sein (fremde Einstellungen, Docker), darf aber nur in seinen eigenen Ordner schreiben
 install -d -o root -g root -m 700 /var/lib/sicherung-system
-cat > "$UNITS/sicherung-system.service" <<U
+cat > "$FERTIG/sicherung-system.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Systemeinstellungen für die Sicherung einsammeln')
 After=docker.service datensicherung-zurueckdrehen.service
@@ -70,7 +72,7 @@ ProtectKernelModules=yes
 ProtectClock=yes
 RestrictRealtime=yes
 U
-cat > "$UNITS/sicherung-aufgewacht.service" <<U
+cat > "$FERTIG/sicherung-aufgewacht.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Merkt sich nach dem Wecken zur Sicherung, ob jemand am Rechner ist')
 After=suspend.target
@@ -87,7 +89,7 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
 [Install]
 WantedBy=suspend.target
 U
-cat > "$UNITS/sicherung-cloud-takt.service" <<U
+cat > "$FERTIG/sicherung-cloud-takt.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Unterbrochene Sicherungen nachholen, Pause und Upload-Limit der Cloud beachten')
 After=datensicherung-zurueckdrehen.service
@@ -103,11 +105,11 @@ LogLevelMax=notice
 SyslogLevel=notice
 U
 printf '[Unit]\nDescription=Restwell: %s\n\n[Timer]\nOnCalendar=*:0/5\nAccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n' \
-  "$(txt 'Takt für unterbrochene Sicherungen')" > "$UNITS/sicherung-cloud-takt.timer"
+  "$(txt 'Takt für unterbrochene Sicherungen')" > "$FERTIG/sicherung-cloud-takt.timer"
 # Tauscht vorgemerkte Einstellungen aus, bevor sich jemand anmelden kann (zurueckdrehen.py). Nichts hängt von seinem Erfolg ab, und er hat
 # eine Zeitgrenze: Die Anmeldung kommt also in jedem Fall. Ohne Vormerkung läuft er gar nicht.
 STARTBILD="$(txt 'Restwell tauscht Einstellungen aus. Die Anmeldung kommt gleich, spätestens in 5 Minuten')"
-cat > "$UNITS/datensicherung-zurueckdrehen.service" <<U
+cat > "$FERTIG/datensicherung-zurueckdrehen.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Tauscht vorgemerkte Einstellungen vor der Anmeldung aus')
 ConditionPathExists=|/etc/sicherung-ablage/wartet
@@ -143,7 +145,7 @@ MITCLOUD=nein; if grep -qE '^CLOUD_ARCHIV="[^"]' "$KONF/sicherung.conf"; then MI
 # Befehle per Telegram: Der Bot hat einen eigenen Benutzer ohne jedes Recht und sieht weder
 # Archiv noch Passwort. Er legt nur eine leere Datei an, gestartet wird von systemd (auftrag@).
 # Der Name beginnt absichtlich nicht mit "sicherung-", er läuft ständig und zählt nicht als Auftrag.
-cat > "$UNITS/datensicherung-telegram.service" <<U
+cat > "$FERTIG/datensicherung-telegram.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an')
 ConditionPathExists=/etc/sicherung/telegram.env
@@ -187,7 +189,7 @@ Nice=10
 [Install]
 WantedBy=multi-user.target
 U
-cat > "$UNITS/datensicherung-auftrag@.path" <<U
+cat > "$FERTIG/datensicherung-auftrag@.path" <<U
 [Unit]
 Description=Restwell: $(txt 'Wartet auf den Auftrag %%i per Telegram')
 
@@ -197,7 +199,7 @@ PathExists=/run/datensicherung-bot/%i
 [Install]
 WantedBy=multi-user.target
 U
-cat > "$UNITS/datensicherung-auftrag@.service" <<U
+cat > "$FERTIG/datensicherung-auftrag@.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Startet den Auftrag %%i nach einem Befehl per Telegram')
 After=datensicherung-zurueckdrehen.service
@@ -207,10 +209,11 @@ Type=oneshot
 ExecStart=/usr/bin/rm -f /run/datensicherung-bot/%i
 ExecStart=/usr/bin/systemctl start --no-block --job-mode=ignore-dependencies sicherung-%i.service
 U
+sync -f "$FERTIG"; mv -f "$FERTIG"/* "$UNITS/"
 systemctl daemon-reload
 rc=0
 schalten() {   # schalten NAME ja|nein; neu starten, damit eine geänderte Uhrzeit gilt
-  if [ "$2" = ja ]; then systemctl enable --quiet "sicherung-$1.timer"; systemctl restart "sicherung-$1.timer" || { sag 'Zeitgeber sicherung-%s startet nicht' "$1" >&2; rc=1; }
+  if [ "$2" = ja ]; then systemctl enable --quiet "sicherung-$1.timer"; systemctl restart "sicherung-$1.timer" || { sag 'Zeitgeber sicherung-%s startet nicht' "$1" >&2; rc=3; }
   else systemctl disable --quiet --now "sicherung-$1.timer"; fi
 }
 schalten system "$TAEGLICH"; schalten taeglich "$TAEGLICH"; schalten bericht "$BERICHT"
@@ -225,6 +228,6 @@ else systemctl disable --quiet --now sicherung-aufgewacht.service; fi
 BOT=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 if [ "$(wert BOT)" = ja ] && [ -s "$KONF/telegram.env" ]; then
   systemctl enable --quiet "${BOT[@]}"
-  systemctl restart "${BOT[@]}" || { sag 'Der Empfang per Telegram startet nicht' >&2; rc=1; }
+  systemctl restart "${BOT[@]}" || { sag 'Der Empfang per Telegram startet nicht' >&2; rc=3; }
 else systemctl disable --quiet --now "${BOT[@]}"; fi
 exit "$rc"
