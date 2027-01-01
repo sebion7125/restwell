@@ -66,6 +66,14 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
+Testversion 34, gegenüber Testversion 33 nur die Anzeige, ob die Cloud erreichbar ist:
+- Installation und Cloudsicherung in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch, ohne Fehler. Dabei mit
+  `tests/vm/cloud-takt.sh`: Der Speicher lehnt ab und ist danach wieder da, DNS fällt aus, der Verbindungstest frischt die Übersicht auf. Den Cloudspeicher spielte ein
+  zweiter Benutzer derselben VM
+- Im ersten Anlauf schlugen dort drei Prüfungen fehl, alle wegen Fehlern im Test selbst. Der Cloudteil wurde danach auf allen sechs Systemen wiederholt
+- Nur nachgestellt: der Takt in der Oberfläche, hängende Abfragen, mehrere Abfragen zugleich, unlesbare Sicherungsstände (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
+- Nicht getestet: eine echte Storage Box, Google Drive, eine echte Unterbrechung der Internetverbindung, VPN
+
 Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einmal von Grund auf neu gebaut (`docs/zurueckdrehen.md`):
 - In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: Installation, weitere Benutzer, Stände öffnen,
   Wiederherstellung, harter Abbruch und Stromausfall ohne Fehler

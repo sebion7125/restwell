@@ -3,8 +3,8 @@
 # gemerkt ist noch das Tempolimit des vorigen Laufs. Dazu eine alte Sperre und das Protokoll, kurz und ausführlich.
 set -uo pipefail
 [ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
-rc=0; soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2: -600}"; rc=1; fi; }
-ohne() { if [[ "$2" != *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: \"$3\" steht da: ${2: -600}"; rc=1; fi; }
+rc=0; soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: $(tail -c 600 <<< "$2")"; rc=1; fi; }
+ohne() { if [[ "$2" != *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: \"$3\" steht da: $(tail -c 600 <<< "$2")"; rc=1; fi; }
 du() { runuser -l test -c "export RESTWELL_SPRACHE=de; $1" </dev/null 2>&1; }
 K=/etc/sicherung; Z=/var/lib/sicherung
 id wolke >/dev/null 2>&1 || useradd -m -s /bin/bash wolke
@@ -31,7 +31,7 @@ runuser -u wolke -- sh -c 'true > ~/leer'      # nur damit der Benutzer sicher s
 env RESTIC_PASSWORD=geheim-nur-test restic -r ~wolke/restic-archiv backup -q --stdin --stdin-filename x < <(sleep 30) & sleep 4; pkill -9 -x restic; wait 2>/dev/null
 chown -R wolke: ~wolke/restic-archiv; soll "alte Sperre liegt da" "$(find ~wolke/restic-archiv/locks -type f | wc -l)" 1
 echo 0 > "$Z/status/cloud-limit"; a="$(date '+%F %T')"; systemctl start --no-block sicherung-cloud
-for _ in {1..60}; do [ -e "$Z/anzeige/cloud-unfertig" ] && [ -e "$Z/anzeige/fortschritt-cloud.json" ] && break; sleep 0.2; done
+for _ in {1..60}; do [ -e "$Z/anzeige/cloud-unfertig" ] && grep -q Verbinde "$Z/anzeige/fortschritt-cloud.json" 2>/dev/null && break; sleep 0.2; done
 soll "Übersicht nennt den Schritt" "$(cat "$Z/anzeige/fortschritt-cloud.json")" "Verbinde mit dem Cloudspeicher"
 erster="$(systemctl show -p InvocationID --value sicherung-cloud)"; systemctl start sicherung-cloud-takt
 sleep 1; soll "Lauf nicht neu gestartet" "$(systemctl show -p InvocationID --value sicherung-cloud)" "$erster"
@@ -66,11 +66,12 @@ systemctl start sicherung-status-cloud; soll "Zustand nennt den Rechner" "$(cat 
 soll "erreichbar, mit echter DNS-Frage" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'ist erreichbar.\nrc 0'
 mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; soll "Speicher lehnt ab" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" $'antwortet nicht.\nrc 1'; soll "Grund im Zustand" "$(cat "$S")" '"erreichbar": false, "grund": "verbindung"'
 mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "gleich danach wieder erreichbar" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
-cp -P /etc/resolv.conf /root/resolv.alt; rm /etc/resolv.conf; echo 'nameserver 192.0.2.1' > /etc/resolv.conf; vor="$(stat -c %Y "$S")"
+cp -P /etc/resolv.conf /root/resolv.alt; rm /etc/resolv.conf; echo 'nameserver 127.0.0.9' > /etc/resolv.conf      # dort hört niemand. Eine Adresse im Netz genügt nicht, manche Router beantworten jede DNS-Frage selbst
+ vor="$(stat -c %Y "$S")"
 soll "DNS geht nicht, der Speicher schon" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"; vor="$(stat -c %Y "$S")"
 soll "kein Internet, kurz" "$(du 'sicherung.sh cloud-nachsehen kurz; echo "rc $?"')" $'ließ sich nicht bestätigen.\nrc 3'; soll "Speicher dann gar nicht gefragt" "$(stat -c %Y "$S")" "$vor"
 rm /etc/resolv.conf; cp -P /root/resolv.alt /etc/resolv.conf; soll "Internet wieder da" "$(du 'sicherung.sh cloud-nachsehen; echo "rc $?"')" "rc 0"
 # Ein gelungener Test in den Einstellungen frischt den angezeigten Zustand auf
 mv ~wolke/.ssh/authorized_keys ~wolke/.ssh/weg; systemctl start sicherung-status-cloud; mv ~wolke/.ssh/weg ~wolke/.ssh/authorized_keys; soll "abgelegt: weg" "$(cat "$S")" '"erreichbar": false'
-/usr/local/sbin/sicherung-verwalten abfrage cloud-test >/dev/null 2>&1; soll "nach dem Test: wieder da" "$(cat "$S")" '"erreichbar": true'
+/usr/local/sbin/sicherung-verwalten abfrage cloud-test </dev/null >/dev/null 2>&1; soll "nach dem Test: wieder da" "$(cat "$S")" '"erreichbar": true'
 echo "ENDE rc $rc"; exit "$rc"

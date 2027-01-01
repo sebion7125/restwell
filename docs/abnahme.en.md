@@ -68,6 +68,14 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
+Test version 34, compared to test version 33 only the display of whether the cloud can be reached:
+- Installation and cloud backup in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch, without errors. Included with
+  `tests/vm/cloud-takt.sh`: the storage refuses and then comes back, DNS fails, the connection test updates the overview. A second user of the same VM acted as the
+  cloud storage
+- In the first attempt three checks failed there, all because of mistakes in the test itself. The cloud part was then repeated on all six systems
+- Only simulated: the timing in the window, hanging queries, several queries at once, unreadable snapshots (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
+- Not tested: a real storage box, Google Drive, a real interruption of the internet connection, VPN
+
 Test version 33, interim state. After two reviews, turning back settings was rebuilt from scratch once more (`docs/zurueckdrehen.md`):
 - In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch: installation, other users, opening snapshots,
   restore, hard abort and power cut without errors
