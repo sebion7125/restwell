@@ -1174,17 +1174,22 @@ def herausholen(nr):
     alle = [e for e in reversed(eintraege(s)) if "home" in e["arten"]]
     if not alle:
         raise Problem(txt("Dieser Eintrag enthält nur WLAN-, VPN- oder Druckereinstellungen. Sie lassen sich nur im Ganzen wieder anwenden.") + system_ort(s))
-    ziel, geholt = "", 0
+    ziel, geholt, ganz = "", 0, True
     for i, e in enumerate(alle):
         tag = "" if not i else os.path.join(txt("Ältere Zustände"), f"{len(alle) - i} ({datetime.fromtimestamp(e['zeit']).strftime('%Y-%m-%d %H.%M')})")
         p = im_ort(s["benutzer"], "home", e["id"], "kopieren", e.get("ordner", "alt") if e.get("frueher") else "sicher", ziel, tag, frueher=e.get("frueher", False), stdout=subprocess.PIPE)
         if p.returncode:
             sys.exit(1)
         ziel, da = p.stdout.rsplit("\n", 2)[0], p.stdout.rsplit("\n", 2)[1]
-        geholt += int(da)
+        geholt += int(da.split()[0])
+        ganz = ganz and da.split()[1] == "ganz"
+    if not geholt and not ganz:
+        raise Problem(txt("⚠️ Die Kopie in der Ablage ist beschädigt oder fehlt, es ließ sich nichts herausholen. In deinen Sicherungen ist der Zustand von damals vielleicht noch: Restwell, „Zurückholen“."))
     if not geholt:
         raise Problem(txt("Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."))
     print(ziel)
+    if not ganz:      # zweite Zeile, die Oberfläche zeigt sie als Warnung
+        print(txt("⚠️ Das ist vielleicht nicht alles: Die Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Herausgeholt wurde, was noch da ist. Vergleiche es mit einer Sicherung, bevor du dich darauf verlässt: Restwell, „Zurückholen“."))
 
 
 def system_ort(s):
@@ -1200,7 +1205,8 @@ def ohne_punkte(rel):
 
 def heraus_kopieren(ordner, ziel, tag):
     """Im Eintrag: Der geschützte Zustand kommt nach ziel/tag. Was am Original später geändert wurde und was währenddessen entstand, liegt getrennt
-    daneben. Gibt den Zielordner aus und in der nächsten Zeile, wie viel es war"""
+    daneben. Gibt den Zielordner aus und in der nächsten Zeile, wie viel es war und ob die geschützte Kopie noch ganz ist"""
+    ganz = True
     if not ziel:
         oben = os.path.realpath(os.path.join(os.path.expanduser("~"), txt("Wiederhergestellt")))
         name, i = os.path.join(oben, time.strftime("%Y-%m-%d %H.%M")), 2
@@ -1212,6 +1218,11 @@ def heraus_kopieren(ordner, ziel, tag):
         pfade = [p["pfad"] for p in json.load(f)["punkte"]]
     paare = [(f"{ordner}/{p}", os.path.join(hin, ohne_punkte(p))) for p in pfade if dateien.kennung(f"{ordner}/{p}")]
     if ordner == "sicher":
+        if any(os.path.lexists(x) for x in ("sicher", "sicher.json", "kopie.json", "inhalt.json", "eingesetzt")):      # sonst entstand noch gar keine
+            try:
+                austausch.Teil(".").sicher_pruefen()
+            except (Problem, OSError, ValueError):
+                ganz = False
         t, schon, wohin = austausch.Teil("."), [], {"geändert": txt("Später geändert"), "verworfen": txt("Nicht übernommen")}
         for p, was in t.einmalig():
             if was in wohin and not any(was == a and (p + "/").startswith(o + "/") for a, o in schon):      # ein Ordner kommt mit allem darin
@@ -1235,7 +1246,7 @@ def heraus_kopieren(ordner, ziel, tag):
             frei_name, i = f"{nach} ({i})", i + 1
         k.kopieren(von, frei_name)
     print(ziel)
-    print(len(paare))
+    print(len(paare), "ganz" if ganz else "beschaedigt")
 
 
 # --- Von Testversion 31 und 32 ------------------------------------------------------------------------

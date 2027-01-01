@@ -1485,8 +1485,11 @@ class Ablage(Dialog):
             self.setEnabled(False)
 
     def herausholen(self):
-        self.rufen("zurueckdrehen-herausholen", str(self.gewaehlt()["nr"]), danach=lambda ort: QMessageBox.information(
-            self, txt("Ablage"), txt("Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst.").format(ort)))
+        def fertig(aus):
+            ort, _, warnung = aus.partition("\n")
+            (QMessageBox.warning if warnung else QMessageBox.information)(self, txt("Ablage"), (warnung + "\n\n" if warnung else "") + txt(
+                "Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst.").format(ort))
+        self.rufen("zurueckdrehen-herausholen", str(self.gewaehlt()["nr"]), danach=fertig)
 
     def loeschen(self):
         e = self.gewaehlt()
@@ -2010,14 +2013,22 @@ class Zurueckholen(QWidget):
     def staende_zeigen(self):
         self.stand.blockSignals(True)
         self.stand.clear()
+        ganz = -1      # der neueste vollständige
         for s in self.staende:
             tags, q = s.get("tags") or [], self.quelle.currentData()
             if q in tags or f"{q}-teil" in tags:
                 halb = "unvollstaendig" in tags or "unbestaetigt" in tags and s["id"] not in self.gut
                 teil = txt(" (unvollständig)") if halb else "" if q in tags else txt(" (abgebrochen, unvollständig)")
                 self.stand.addItem(zeit(s["time"]).strftime(txt("%d.%m.%Y, %H:%M Uhr")) + teil, s)
+                if not teil and ganz < 0:
+                    ganz = self.stand.count() - 1
+        self.stand.setPlaceholderText(txt("Bitte wählen"))
+        self.stand.setCurrentIndex(ganz)      # Einen unvollständigen wählt nur der Benutzer selbst
         self.stand.blockSignals(False)
         self.baum_zeigen()
+        if self.stand.count() and ganz:
+            self.hinweis.setText(txt("⚠️ Hier gibt es nur unvollständige Sicherungen, darin können Dateien fehlen. Wähle oben selbst eine aus.") if ganz < 0 else
+                                 txt("Gewählt ist die neueste vollständige Sicherung. Es gibt neuere, aber darin können Dateien fehlen. Du findest sie oben in der Liste."))
         self.knoepfe()
 
     def baum_zeigen(self):

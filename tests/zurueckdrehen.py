@@ -278,6 +278,19 @@ def ablauf():
     gleich("Beides kommt heraus", (da["config/katerc"], da["Später geändert/config/katerc"]), ("heute", "woanders geändert"))
     gleich("Bestätigt gelöscht", (still(z.entfernen, "1", aus.splitlines()[0])[1], z.register(), lies(HOME + "/Dokumente/zweiter")), (0, [], "woanders geändert"))
 
+    # Ist die Kopie in der Ablage nicht mehr ganz, kommt heraus, was noch da ist, und das steht dabei
+    neu_anfangen()
+    holen()
+    neustart()
+    gleich("Ganze Kopie: keine Warnung", len(still(z.herausholen, "1")[0].splitlines()), 1)
+    sicher = f"{HOME}/.local/state/sicherung/ablage/{z.register()[0]['wechsel'][0]['id']}/sicher"
+    os.unlink(sicher + "/.config/kate/x")
+    aus, rc = still(z.herausholen, "1")
+    da = bild(aus.splitlines()[0])
+    gleich("Eine Datei fehlt: der Rest mit Warnung", (rc, da.get("config/katerc"), "config/kate/x" in da, "vielleicht nicht alles" in aus), (0, "heute", False, True))
+    shutil.rmtree(sicher)
+    gleich("Die ganze Kopie fehlt: auch", "ist beschädigt" in str(still(z.herausholen, "1")), True)
+
     # Zweimal zurückgedreht, das Letzte rückgängig: Der erste Schritt nennt nur, was sich wirklich geändert hat
     for zwischendurch in False, True:
         neu_anfangen()

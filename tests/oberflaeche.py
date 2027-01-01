@@ -644,6 +644,10 @@ z = f.zurueck
 z.offen, z.baum_zeigen = "h", lambda: None
 z._staende(0, json.dumps([{"time": f"2026-12-0{n}T10:00:00+01:00", "id": str(n), "tags": t, "paths": ["/x"]} for n, t in
                           enumerate((["home"], ["home", "unvollstaendig"], ["home-teil"], ["cloud-teil"]), 1)]), "")
+pruefe("Vorgewählt ist die neueste vollständige Sicherung", z.stand.currentData()["id"] == "1" and "neueste vollständige" in z.hinweis.text())
+z.quelle.setCurrentIndex(z.quelle.findData("cloud"))
+pruefe("Nur unvollständige: Der Benutzer wählt selbst", z.stand.currentIndex() == -1 and "nur unvollständige" in z.hinweis.text())
+z.quelle.setCurrentIndex(z.quelle.findData("home"))
 soll = {"home": ["(abgebrochen, unvollständig)", "(unvollständig)", "Uhr"], "cloud": ["(abgebrochen, unvollständig)"]}
 ist = {}
 for n in range(z.quelle.count()):

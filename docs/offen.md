@@ -34,6 +34,8 @@
   - Tests: Verknüpfung auf Datei und Ordner, absolut und relativ, ungültig, im Kreis, Wechsel zwischen Ordner und Verknüpfung, im
     übergeordneten Pfad, nach außerhalb, mit Schrägstrich am Ende, Austausch zwischen Prüfen und Schreiben, Stromausfall, mehrfaches
     Zurückdrehen und Rückgängigmachen mit wechselnden Zielen. Jedes Mal auch prüfen, dass das Ziel außerhalb unverändert blieb
+- **Hardlinks im Home weiterer Benutzer.** `wiederherstellen.sh` holt es mit `restic dump` und schreibt als dieser Benutzer, damit ein Verweis darin root nicht umlenken
+  kann. Dabei wird aus jedem Namen einer Datei eine eigene Datei. Das Skript sagt es. Besser wäre `restic restore` in einen Zwischenordner, das braucht doppelt Platz.
 - **Hardlinks beim Zurückdrehen wieder verbinden** (zweite Ausbaustufe, Regeln in `docs/zurueckdrehen.md`, Abschnitt 5). Beim Rückgängigmachen kommt heute
   immer eine unabhängige Kopie zurück, auch wenn das Original unverändert ist
 - **Hardlinks beim Zurückdrehen auflösen statt nur trennen.** Heute warnt Restwell, nennt die betroffenen Dateien und trennt sie. Geplant: Knopf

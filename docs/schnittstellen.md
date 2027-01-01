@@ -44,6 +44,10 @@ Stand nachträglich verändert. Auf Platten und mit Aufbewahrung wird das Tag en
 Auch diese beiden sind keine Quellen.
 Neu seit Testversion 33: Ist beim Zurückdrehen von Einstellungen eine Reparatur nötig, tragen neue Stände von `home`, `cloud` und `system` zusätzlich
 `unvollstaendig` und `zurueckdrehen-unfertig`. Auch das ist keine Quelle.
+Neu seit Testversion 35: `sammeln.sh` legt neben den Systemteil `luecken` (Pfade, die sich nicht richtig lesen ließen, der Stand gilt dann als unvollständig) und `geaendert`
+(änderte sich beim Lesen dreimal hintereinander, nur ein Hinweis, damit eine ständig beschriebene Datei nicht jeden Stand unvollständig macht).
+Eine gemeinsame Kennung je Lauf gibt es bewusst nicht: `restic forget` gruppiert nach Rechner und Tags, mit einer Kennung je Lauf stünde jeder Stand allein und würde nie
+aufgeräumt. `wiederherstellen.sh` nimmt deshalb den zeitlich nächsten Systemteil und warnt ab 12 Stunden Abstand.
 Neu seit Testversion 33: Stände, die der Benutzer mit „Zuerst sichern“ vor einem Zurückdrehen angelegt hat, tragen zusätzlich `vor-zurueckdrehen`. Restwell löscht
 sie nie von selbst, auch nicht, wenn der Eintrag in der Ablage weg ist. Auch das ist keine Quelle.
 Aufgeräumt werden auf jedem Ziel nur Stände des eigenen Rechners (`uname -n`).

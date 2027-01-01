@@ -633,6 +633,13 @@ ausgelassen_text() {
   txt 'ℹ️ Nicht mitgesichert: %s. Das ist ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk), und so etwas sichert Restwell nur, wenn du es auswählst. Soll es mit, klicke in Restwell bei deiner Platte unter „Mehr“ auf „Was wird gesichert? ...“ und dort auf „Eigenen Ordner hinzufügen ...“ (im Terminal: sicherung.sh ordner-neu NAME PFAD, danach sicherung.sh platte-quellen). Soll es nicht mit, trage es in den Einstellungen in die Liste ein, was nicht gesichert wird. Dann verschwindet dieser Hinweis' "$1"
 }
 
+orte_nennen() {   # orte_nennen DATEI: die ersten fünf Zeilen als Aufzählung
+  local z n; n="$(wc -l < "$1")"
+  z="$(head -n 5 "$1" | sed 's/$/, /' | tr -d '\n')"; z="${z%, }"
+  if [ "$n" -gt 5 ]; then z+="$(txt ' und %s weitere' "$((n - 5))")"; fi
+  echo "$z"
+}
+
 zu_gross_nennen() {   # Was sammeln.sh ausließ und der Benutzer auch nicht selbst eingetragen hat
   local z orte=() n=0
   while IFS= read -r z; do
@@ -690,11 +697,21 @@ quelle_sichern() {   # quelle_sichern NAME: eine eingetragene Quelle ins gewähl
 }
 
 systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesammelt von sammeln.sh. BEFEHL ist sichern oder cloud_sichern
-  [ -e "$SYSTEMTEIL/stand" ] || return 0
+  if [ ! -e "$SYSTEMTEIL/stand" ]; then
+    hinweis "$(txt '⚠️ In dieser Sicherung fehlen die Systemeinstellungen und die Liste deiner Programme, weil Restwell sie noch nie einsammeln konnte. Deine Dateien sind gesichert. Starte den Rechner neu, Restwell versucht es dann vor der nächsten Sicherung wieder. Bleibt das so, zeigt dieser Befehl im Terminal den Grund: journalctl -u sicherung-system')"
+    UNVOLL+=" system "; return 0
+  fi
   # Unveränderte Dateien bekommen bei jedem Einsammeln nur einen neuen Namen. Ohne --ignore-ctime läse restic sie jedes Mal ganz neu ein
   local z
   if system_festhalten; then
     z="$(zu_gross_nennen)"; if [ -n "$z" ]; then hinweis "$z"; fi
+    if [ -s "$SYSTEMTEIL/luecken" ]; then
+      LUECKE=system
+      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
+    fi
+    if [ -s "$SYSTEMTEIL/geaendert" ]; then
+      hinweis "$(txt 'ℹ️ Diese Dateien änderten sich, während Restwell sie las: %s. Sie sind gesichert, ihr Inhalt passt aber vielleicht nicht ganz zusammen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis' "$(orte_nennen "$SYSTEMTEIL/geaendert")")"
+    fi
     "$1" system --ignore-ctime "$SYSTEMTEIL"
   else
     HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu')")
@@ -930,8 +947,8 @@ lauf_taeglich() {
 
 erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   local neueste stand="$SYSTEMTEIL/stand"
-  if [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then
-    HINWEISE+=("$(txt 'Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-system')")
+  if [ -e "$stand" ] && [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then      # Fehlt er ganz, sagt das schon systemteil
+    HINWEISE+=("$(txt 'Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system')")
   fi
   if [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
@@ -1332,6 +1349,7 @@ lauf_cloud() {
     if [ ${#FEHLER[@]} -eq 0 ]; then cloud_vergleichen "$vorher"; fi
   fi
   if [ ${#FEHLER[@]} -eq 0 ]; then systemteil cloud_sichern; fi
+  if [ ${#FEHLER[@]} -eq 0 ] && [ "$CLOUD_CONTAINER" = ja ]; then liste_luecken container container.txt; fi
   if [ ${#FEHLER[@]} -eq 0 ] && [ "$CLOUD_CONTAINER" = ja ] && [ -s "$TMP/container" ]; then
     cloud_sichern container --force --files-from-verbatim "$TMP/container"
   fi

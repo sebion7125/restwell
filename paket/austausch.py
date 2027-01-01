@@ -169,8 +169,8 @@ class Teil:
     def _sichern(self, frist):
         """sicher/ neu aufbauen. Was sich seit dem letzten Mal nicht geändert hat, wird von dort übernommen statt neu kopiert, aber nur, wenn auch
         die Kopie selbst noch unberührt ist"""
-        alt, kopie, summen = d.lesen(self.in_("sicher.json")) or {}, d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"))
-        if alt and (kopie is None or summen is None or kopie != self._kopie()):
+        alt, kopie, summen = d.lesen(self.in_("sicher.json")) or {}, *self._verzeichnisse()
+        if alt and (not self._summen_ganz(kopie, summen) or kopie != self._kopie()):
             alt = {}
         for _ in range(3):
             heute = self._pruefen()
@@ -225,9 +225,22 @@ class Teil:
     def sicher_pruefen(self):
         """Vor jeder Verwendung: Ist die geschützte Kopie noch genau so da, wie sie geschrieben wurde? Sonst sähe Verschwundenes so aus, als hätte es das
         nie gegeben. Die ctime darin kann kein Programm zurückstellen, bei mmap kommt sie aber verspätet. Die Prüfsummen bemerken auch, was am Kernel vorbei geschieht, etwa eine defekte Platte"""
-        kopie, summen = d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"), {})
-        if not kopie or kopie != self._kopie() or any(self._summe(p, x) != w for p in summen for x, w in summen[p].items()):
+        kopie, summen = self._verzeichnisse()
+        if not self._summen_ganz(kopie, summen) or kopie != self._kopie() or any(self._summe(p, x) != w for p in summen for x, w in summen[p].items()):
             raise Problem(txt("Die geschützte Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Restwell setzt sie deshalb nicht ein. Mit „Herausholen“ bekommst du, was noch da ist."))
+
+    def _verzeichnisse(self):
+        try:
+            return d.lesen(self.in_("kopie.json")), d.lesen(self.in_("inhalt.json"))
+        except ValueError:      # kein lesbares JSON mehr
+            return None, None
+
+    def _summen_ganz(self, kopie, summen):
+        """Gibt es zu jeder Datei der geschützten Kopie eine Prüfsumme? Was keine hat, ließe sich nicht prüfen und gälte sonst stillschweigend als gut"""
+        if not isinstance(kopie, dict) or not isinstance(summen, dict) or not set(self.pfade) == kopie.keys() == summen.keys():
+            return False
+        return all(isinstance(summen[p], dict) and {x for x, w in kopie[p].items() if w[0] == "d"} == summen[p].keys() and
+                   all(isinstance(w, str) and w for w in summen[p].values()) for p in kopie)
 
     def _summe(self, p, x):
         try:

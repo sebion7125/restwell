@@ -133,12 +133,26 @@ while IFS= read -r z || [ -n "$z" ]; do
   z="${z#/}"; z="${z%/}"
   if [ -n "$z" ] && [[ "$z" != \#* ]]; then EIGENE+=(-o -path "$z"); fi
 done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
-( cd "${W:-/}" && find etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes \
+# Was es auf diesem Rechner nicht gibt, ist keine Lücke. Was es gibt und sich nicht lesen lässt, schon
+orte=(); for p in etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes; do if [ -e "${W:-}/$p" ]; then orte+=("$p"); fi; done
+: > "$T/luecken"; : > "$T/geaendert"; : > "$T/unlesbar"
+( cd "${W:-/}" && find "${orte[@]}" \
     -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
       -o -path 'etc/gshadow-' -o -path etc/machine-id -o -path 'etc/sicherung/zurueck*' -o -path etc/sicherung-ablage -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
     -o \( -type f -a \( -size +"${grenze}M" -o -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) \
       -fprintf "$L/zu-gross-oder-modell" '%s\t%p\n' \) \
-    -o \( -type f -o -type l -o -type d \) -print0 ) 2>/dev/null | sort -z > "$T/alle.liste"
+    -o \( -type f -o -type l -o -type d \) -print0 ) 2>"$T/find.log" | sort -z > "$T/alle.liste"
+teile=("${PIPESTATUS[@]}")
+if [ "${teile[1]}" != 0 ] || [ ! -s "$T/alle.liste" ] || { [ "${teile[0]}" != 0 ] && [ ! -s "$T/find.log" ]; }; then
+  sag 'Die Liste der Systemdateien ließ sich nicht erstellen. Der vorige Systemteil bleibt.' >&2; tail -n 5 "$T/find.log" >&2; exit 1
+fi
+while IFS= read -r z; do      # find: ‘srv/x’: Permission denied
+  case "$z" in *": No such file or directory") continue ;; esac      # gerade gelöscht
+  z="${z#find: }"; p="${z%: *}"; p="${p#‘}"; p="/${p%’}"
+  echo "${p#/}" >> "$T/unlesbar"      # sonst bräche tar daran ab, und der ganze Systemteil bliebe der alte
+  if grep -qF " $p " /proc/self/mountinfo; then continue; fi      # ein fremdes Laufwerk, das nur sein Besitzer lesen darf. Es gehört ohnehin nicht dazu
+  echo "$p" >> "$T/luecken"
+done < "$T/find.log"
 # Was in /opt und /usr aus einem Paket stammt, bringt das Paket wieder mit.
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
@@ -147,9 +161,10 @@ python3 - "$T" "$L/zu-gross-oder-modell" <<'PY'
 import sys
 t = sys.argv[1]
 pakete = set(open(t + "/aus-paketen", "rb").read().splitlines())
+ohne = pakete | set(open(t + "/unlesbar", "rb").read().splitlines())
 alle = open(t + "/alle.liste", "rb").read().split(b"\0")
 with open(t + "/dateien.liste", "wb") as f:
-    f.write(b"".join(p + b"\0" for p in alle if p and p not in pakete))
+    f.write(b"".join(p + b"\0" for p in alle if p and p not in ohne))
 # Was zu groß war: Auch hier bringt das Paket seine Dateien selbst wieder mit
 name = sys.argv[2]
 gross = [z for z in open(name, "rb").read().splitlines() if z.partition(b"\t")[2] not in pakete]
@@ -158,9 +173,25 @@ with open(name, "wb") as f:
 with open(t + "/zu-gross", "wb") as f:
     f.write(b"".join(b"/" + z.partition(b"\t")[2] + b"\n" for z in gross))
 PY
-tar --create --file "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs \
-  --files-from "$T/dateien.liste" 2>"$T/tar.log"
-rc=$?; [ $rc -le 1 ] || { sag 'tar-Fehler %s:' "$rc"; tail -n 5 "$T/tar.log"; exit 1; }
+[ -s "$T/dateien.liste" ] || exit 1
+einpacken() {   # einpacken VERSUCHE ORT ARCHIV [tar-Optionen]: Rückgabe 1 von tar heißt, dass sich etwas währenddessen änderte. Dann noch einmal
+  local v z rc=0
+  for ((v = 0; v < $1; v++)); do
+    tar --create --file "$3" "${@:4}" 2>"$T/tar.log"; rc=$?
+    [ $rc = 1 ] || return $rc
+  done
+  while IFS= read -r z; do
+    z="${z#tar: }"
+    case "$z" in
+      "Exiting with failure status"*|"Removing leading"*|*": socket ignored") ;;
+      *": file changed as we read it") z="${z%: *}"; echo "$2/${z#./}" >> "$T/geaendert" ;;
+      *) z="${z%%: *}"; echo "$2/${z#./}" >> "$T/luecken" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
+    esac
+  done < "$T/tar.log"
+  return 0
+}
+einpacken 3 "" "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs --files-from "$T/dateien.liste"
+rc=$?; [ $rc = 0 ] || { sag 'tar-Fehler %s:' "$rc"; tail -n 5 "$T/tar.log"; exit 1; }
 
 # --- Docker ----------------------------------------------------------------
 schritt 4 "$(txt 'Docker, falls vorhanden')"
@@ -175,11 +206,11 @@ if hat docker && docker info >/dev/null 2>&1; then
     # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
     mapfile -t laufend < <(docker ps -q --filter status=running)
     for c in "${laufend[@]}"; do docker pause "$c" >/dev/null 2>&1 && PAUSIERT+=("$c"); done
-    tar --create --file "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
-      --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' . 2>>"$T/tar.log"
+    einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
+      --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
     rc=$?
     for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
-    [ $rc -le 1 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
+    [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
   fi
 fi
 
@@ -195,7 +226,9 @@ for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverände
   if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
   elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
-if [ -s "$T/zu-gross" ]; then cp "$T/zu-gross" "$NEU/zu-gross" || exit 1; fi      # nennt der Dienst
+for f in zu-gross luecken geaendert; do      # nennt der Dienst
+  if [ -s "$T/$f" ]; then sort -u "$T/$f" > "$NEU/$f" || exit 1; fi
+done
 if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi
 date '+%F %T' > "$NEU/stand" || exit 1
 sync -f "$NEU" || exit 1

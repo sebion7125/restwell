@@ -618,6 +618,28 @@ def einzelnes():
         pass
     f.weg()
 
+    # Ohne vollständige Prüfsummen gilt die Kopie nicht als geprüft
+    for name, aendern in (("fehlt", lambda s: None), ("leer", lambda s: {}), ("ein Ordner fehlt", lambda s: {p: w for p, w in s.items() if p != ".config/a"}),
+                          ("eine Datei fehlt", lambda s: {**s, ".config/a": {x: w for x, w in s[".config/a"].items() if x != "x"}}),
+                          ("ohne Wert", lambda s: {**s, ".config/a": {**s[".config/a"], "x": ""}}), ("keine Liste", lambda s: []), ("unlesbar", lambda s: "{")):
+        f = Fall()
+        f.laufen()
+        t = a.Teil(f.ort["home"])
+        t.sicher_pruefen()
+        neu = aendern(d.lesen(t.in_("inhalt.json")))
+        os.unlink(t.in_("inhalt.json"))
+        if neu == "{":
+            with open(t.in_("inhalt.json"), "w", encoding="utf-8") as g:
+                g.write(neu)
+        elif neu is not None:
+            d.schreiben(t.in_("inhalt.json"), neu)
+        try:
+            t.sicher_pruefen()
+            sys.exit(f"Prüfsummen, {name}: nicht bemerkt")
+        except a.Problem:
+            pass
+        f.weg()
+
     # Dasselbe Kennzeichen, aber anderer Inhalt, zum Beispiel von einer defekten Platte
     f = Fall()
     f.laufen()

@@ -1921,6 +1921,10 @@ msgid "Lade die Liste der Stände ..."
 msgstr "Loading the list of snapshots ..."
 
 #: oberflaeche.py
+msgid "Bitte wählen"
+msgstr "Please choose"
+
+#: oberflaeche.py
 msgid "Dateien oder Ordner markieren, mehrere mit gedrückter Strg-Taste."
 msgstr "Select files or folders, several with the Ctrl key held down."
 
@@ -3061,6 +3065,14 @@ msgid " (unvollständig)"
 msgstr " (incomplete)"
 
 #: oberflaeche.py
+msgid "⚠️ Hier gibt es nur unvollständige Sicherungen, darin können Dateien fehlen. Wähle oben selbst eine aus."
+msgstr "⚠️ There are only incomplete backups here, files may be missing from them. Please choose one yourself above."
+
+#: oberflaeche.py
+msgid "Gewählt ist die neueste vollständige Sicherung. Es gibt neuere, aber darin können Dateien fehlen. Du findest sie oben in der Liste."
+msgstr "The newest complete backup is selected. There are newer ones, but files may be missing from them. You will find them in the list above."
+
+#: oberflaeche.py
 msgid "Wem sollen die Dateien gehören?"
 msgstr "Who should own the files?"
 
@@ -3405,6 +3417,10 @@ msgid "Vollprüfung: {0}"
 msgstr "Full check: {0}"
 
 #: oberflaeche.py
+msgid "Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst."
+msgstr "A copy is now in {0}. The dots at the start of the folder names are left out there so that you can see them."
+
+#: oberflaeche.py
 msgid "Dieser Zustand lässt sich danach nicht mehr zurückholen. Was gerade gilt, bleibt."
 msgstr "This state cannot be brought back afterwards. What is currently in use stays."
 
@@ -3511,10 +3527,6 @@ msgstr "Release internal drive"
 #: oberflaeche.py
 msgid "Test-Wiederherstellung: {0}"
 msgstr "Test restore: {0}"
-
-#: oberflaeche.py
-msgid "Eine Kopie liegt jetzt in {0}. Punkte am Anfang der Ordnernamen fehlen dort, damit du sie siehst."
-msgstr "A copy is now in {0}. The dots at the start of the folder names are left out there so that you can see them."
 
 #: oberflaeche.py
 msgid "Nicht lesbar: "
@@ -3977,8 +3989,16 @@ msgid "Es gibt nichts zu reparieren."
 msgstr "There is nothing to repair."
 
 #: zurueckdrehen.py
+msgid "⚠️ Die Kopie in der Ablage ist beschädigt oder fehlt, es ließ sich nichts herausholen. In deinen Sicherungen ist der Zustand von damals vielleicht noch: Restwell, „Zurückholen“."
+msgstr "⚠️ The copy in the storage area is damaged or missing, nothing could be taken out. The state from back then may still be in your backups: Restwell, “Restore”."
+
+#: zurueckdrehen.py
 msgid "Darin liegt nichts, was sich herausholen lässt: Diese Einstellungen gab es damals nicht."
 msgstr "There is nothing in it to take out: these settings did not exist back then."
+
+#: zurueckdrehen.py
+msgid "⚠️ Das ist vielleicht nicht alles: Die Kopie in der Ablage ist beschädigt, unvollständig oder verändert. Herausgeholt wurde, was noch da ist. Vergleiche es mit einer Sicherung, bevor du dich darauf verlässt: Restwell, „Zurückholen“."
+msgstr "⚠️ This may not be everything: The copy in the storage area is damaged, incomplete or changed. What is still there has been taken out. Compare it with a backup before you rely on it: Restwell, “Restore”."
 
 #: zurueckdrehen.py
 msgid "Im Home ist dafür nicht genug Platz frei."
@@ -4713,6 +4733,18 @@ msgid "%s: %s gibt es nicht"
 msgstr "%s: %s does not exist"
 
 #: dienst.sh
+msgid "⚠️ In dieser Sicherung fehlen die Systemeinstellungen und die Liste deiner Programme, weil Restwell sie noch nie einsammeln konnte. Deine Dateien sind gesichert. Starte den Rechner neu, Restwell versucht es dann vor der nächsten Sicherung wieder. Bleibt das so, zeigt dieser Befehl im Terminal den Grund: journalctl -u sicherung-system"
+msgstr "⚠️ This backup lacks the system settings and the list of your programs, because Restwell has never been able to collect them so far. Your files are backed up. Restart the computer, Restwell will then try again before the next backup. If this stays the same, this command in the terminal shows the reason: journalctl -u sicherung-system"
+
+#: dienst.sh
+msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein"
+msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt"
+
+#: dienst.sh
+msgid "ℹ️ Diese Dateien änderten sich, während Restwell sie las: %s. Sie sind gesichert, ihr Inhalt passt aber vielleicht nicht ganz zusammen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis"
+msgstr "ℹ️ These files changed while Restwell was reading them: %s. They are backed up, but their content may not be fully consistent. If you do not need them, add them to /etc/sicherung/system-ausnahmen.txt. Then this note disappears"
+
+#: dienst.sh
 msgid "⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu"
 msgstr "⚠️ The system settings were not backed up this time, because Restwell was just collecting them again and did not finish. The next backup will catch up. If this keeps happening, restart the computer"
 
@@ -4801,8 +4833,8 @@ msgid "Tägliche Sicherung auf die interne Platte läuft."
 msgstr "Daily backup to the internal drive is running."
 
 #: dienst.sh
-msgid "Der Systemteil ist älter als 7 Tage oder fehlt: journalctl -u sicherung-system"
-msgstr "The system part is older than 7 days or missing: journalctl -u sicherung-system"
+msgid "Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system"
+msgstr "The backed-up system settings are older than 7 days, because Restwell has not been able to collect them again since then. This command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
 msgid "Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system"
@@ -5733,6 +5765,10 @@ msgid "Einstellungen und eigene Programme"
 msgstr "settings and your own programs"
 
 #: sammeln.sh
+msgid "Die Liste der Systemdateien ließ sich nicht erstellen. Der vorige Systemteil bleibt."
+msgstr "The list of system files could not be created. The previous system part is kept."
+
+#: sammeln.sh
 msgid "tar-Fehler %s:"
 msgstr "tar error %s:"
 
@@ -6605,8 +6641,8 @@ msgid "  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür n
 msgstr "  There is a newer but incomplete snapshot: %s from %s. To use it, start again and enter its ID."
 
 #: wiederherstellen.sh
-msgid "  Der neuere vom %s ist unvollständig und wird nicht benutzt."
-msgstr "  The newer one from %s is incomplete and will not be used."
+msgid "  Der vom %s würde besser passen, ist aber unvollständig und wird nicht benutzt."
+msgstr "  The one from %s would fit better, but it is incomplete and is not used."
 
 #: wiederherstellen.sh
 msgid "Systemteil: %s"
@@ -6625,24 +6661,72 @@ msgid "  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach de
 msgstr "  WARNING: There is no older one, this one was made after the chosen snapshot."
 
 #: wiederherstellen.sh
+msgid "  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden, deine Dateien und Einstellungen passen vielleicht nicht zusammen."
+msgstr "  WARNING: There is none closer to the chosen snapshot. They are more than 12 hours apart, so your files and settings may not match."
+
+#: wiederherstellen.sh
 msgid "In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt."
 msgstr "There are still files from an earlier run in %s. They are not used."
+
+#: wiederherstellen.sh
+msgid "Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben."
+msgstr "Replaces files with the same name in %s with the backed up version. New files are kept."
+
+#: wiederherstellen.sh
+msgid "ACHTUNG: Du bist grafisch angemeldet, Plasma würde Einstellungen wieder überschreiben."
+msgstr "WARNING: You are logged in graphically, Plasma would overwrite settings again."
+
+#: wiederherstellen.sh
+msgid "Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten."
+msgstr "Better: log out, press Ctrl+Alt+F3, log in there and start this script again."
+
+#: wiederherstellen.sh
+msgid "Home jetzt zurückspielen?"
+msgstr "Restore the home folder now?"
+
+#: wiederherstellen.sh
+msgid "Beim Zurückspielen des Home gab es Fehler"
+msgstr "There were errors while restoring the home folder"
+
+#: wiederherstellen.sh
+msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
+msgstr "Check the exceptions (trotzdem-sichern.txt)"
+
+#: wiederherstellen.sh
+msgid "%s Programme und Systemeinstellungen kann Restwell aus diesem Stand deshalb nicht zurückholen, deine Dateien schon."
+msgstr "%s Restwell therefore cannot restore programs and system settings from this snapshot, but it can restore your files."
+
+#: wiederherstellen.sh
+msgid "In diesem Stand liegt aber nichts aus %s. Melde dich mit demselben Benutzernamen an wie auf dem alten Rechner."
+msgstr "However, this snapshot contains nothing from %s. Log in with the same user name as on the old computer."
+
+#: wiederherstellen.sh
+msgid "Nur deine Dateien"
+msgstr "Your files only"
+
+#: wiederherstellen.sh
+msgid "Programme neu installieren und Systemeinstellungen neu vornehmen"
+msgstr "Reinstall programs and set up the system settings again"
+
+#: wiederherstellen.sh
+msgid "Bitte neu starten. Noch offen:"
+msgstr "Please restart now. Still open:"
 
 #: wiederherstellen.sh
 msgid "Systemteil holen"
 msgstr "Getting the system part"
 
 #: wiederherstellen.sh
-msgid "Fehlgeschlagen."
-msgstr "Failed."
+msgid "Der Systemteil ließ sich nicht holen."
+msgstr "The system part could not be fetched."
 
 #: wiederherstellen.sh
-msgid "Der Stand enthält keinen Systemteil."
-msgstr "The snapshot contains no system part."
+msgid "Zu diesem Stand gehört kein Systemteil."
+msgstr "This snapshot has no system part."
 
 #: wiederherstellen.sh
-msgid "Die Listen der Programme und Einstellungen lassen sich nicht entpacken. Bitte einen anderen Stand wählen."
-msgstr "The lists of programs and settings cannot be unpacked. Please choose another snapshot."
+msgid "Die Listen der Programme und Einstellungen lassen sich nicht entpacken. In einem anderen Stand sind sie vielleicht in Ordnung."
+msgstr "The lists of programs and settings cannot be unpacked. They may be fine in another snapshot."
 
 #: wiederherstellen.sh
 msgid "Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s"
@@ -6861,32 +6945,12 @@ msgid "5/6 Home"
 msgstr "5/6 Home"
 
 #: wiederherstellen.sh
-msgid "Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben."
-msgstr "Replaces files with the same name in %s with the backed up version. New files are kept."
-
-#: wiederherstellen.sh
-msgid "ACHTUNG: Du bist grafisch angemeldet, Plasma würde Einstellungen wieder überschreiben."
-msgstr "WARNING: You are logged in graphically, Plasma would overwrite settings again."
-
-#: wiederherstellen.sh
-msgid "Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten."
-msgstr "Better: log out, press Ctrl+Alt+F3, log in there and start this script again."
-
-#: wiederherstellen.sh
-msgid "Home jetzt zurückspielen?"
-msgstr "Restore the home folder now?"
-
-#: wiederherstellen.sh
-msgid "Beim Zurückspielen des Home gab es Fehler"
-msgstr "There were errors while restoring the home folder"
-
-#: wiederherstellen.sh
-msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
-msgstr "Check the exceptions (trotzdem-sichern.txt)"
-
-#: wiederherstellen.sh
 msgid "%s: Stand vom %s"
 msgstr "%s: snapshot from %s"
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden."
+msgstr "  WARNING: There is none closer to the chosen snapshot. They are more than 12 hours apart."
 
 #: wiederherstellen.sh
 msgid "Von %s gibt es in diesem Archiv keinen Stand"
@@ -6929,6 +6993,10 @@ msgid "Fertig: %s"
 msgstr "Done: %s"
 
 #: wiederherstellen.sh
+msgid "  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich, es braucht nur mehr Platz."
+msgstr "  If a file there had several names (hard links), each name is now a separate file. The content is the same, it just needs more space."
+
+#: wiederherstellen.sh
 msgid "Beim Zurückholen des Homes von %s gab es Fehler"
 msgstr "There were errors while restoring the home of %s"
 
@@ -6963,10 +7031,6 @@ msgstr "Download the models again, list: ~/modelle-neu-laden.txt"
 #: wiederherstellen.sh
 msgid "Python-Umgebungen (.venv) neu anlegen, Paketlisten: ~/python-umgebungen.txt"
 msgstr "Create the Python environments (.venv) again, package lists: ~/python-umgebungen.txt"
-
-#: wiederherstellen.sh
-msgid "Bitte neu starten. Noch offen:"
-msgstr "Please restart now. Still open:"
 
 #: wiederherstellen.sh
 msgid "Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel)."

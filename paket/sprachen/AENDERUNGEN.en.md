@@ -2,6 +2,21 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 35)
+This test version fixes errors found by an independent review. The point is that a backup only counts as complete if it really is.
+- Fixed: When you restore a whole computer, the system settings and the list of programs belong to your files. If a backup of them had failed in between, Restwell could use
+  settings that were days newer than the chosen files. Now it uses the ones closest in time and warns if they are more than 12 hours apart
+- Fixed: If encrypted container files (for example from VeraCrypt) are also selected for the cloud and one of them was missing, the cloud backup still counted as complete. Now
+  Restwell reports this, and the earlier snapshot with the file is kept. On drives this was already the case
+- Fixed: If a folder could not be read while collecting the system settings, this went unnoticed. Now the backup counts as incomplete and the folder is named
+- Fixed: If Restwell had never been able to collect the system settings, a backup without them still counted as complete. You can now restore your own files even if there are no
+  system settings for them. Until now the restore script stopped before that
+- Fixed: Before undoing settings that were turned back, Restwell checks the kept copy with checksums. If these were missing, the copy still counted as fine. Now Restwell does not
+  put it in place in that case
+- Fixed: If you take something out of the storage area and the copy there is damaged, Restwell now says that something may be missing. Until now it simply reported success
+- New: Under “Restore” the newest complete backup is now preselected. Until now it was the newest one, even if files were missing from it
+- Fixed: When restoring the files of other users, special access rights and additional file attributes were lost. They are now restored too
+
 ## Fassung 19 (Testversion 34)
 - Fixed: If the connection to the cloud storage was lost only briefly, the overview still said “Not reachable” for up to six hours, even though the cloud had long been working
   again. Now Restwell checks again by itself: three times after 10 seconds, then every 30 seconds. This applies as long as the program is running

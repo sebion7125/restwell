@@ -1,5 +1,20 @@
 # Änderungen
 
+## Fassung 19 (Testversion 35)
+Diese Testversion behebt Fehler, die eine unabhängige Durchsicht gefunden hat. Es geht darum, dass eine Sicherung nur dann als vollständig gilt, wenn sie es ist.
+- Behoben: Holst du einen ganzen Rechner zurück, gehören zu deinen Dateien auch die Systemeinstellungen und die Liste der Programme. War eine Sicherung davon zwischendurch
+  gescheitert, konnte Restwell Einstellungen nehmen, die Tage neuer waren als die gewählten Dateien. Jetzt nimmt es die zeitlich nächsten und warnt ab 12 Stunden Abstand
+- Behoben: Sind für die Cloud auch verschlüsselte Container-Dateien (zum Beispiel von VeraCrypt) ausgewählt und fehlte eine davon gerade, galt die Cloudsicherung trotzdem als
+  vollständig. Jetzt meldet Restwell das, und der frühere Sicherungsstand mit der Datei bleibt erhalten. Auf den Platten war das schon so
+- Behoben: Ließ sich beim Einsammeln der Systemeinstellungen ein Ordner nicht lesen, fiel das nicht auf. Jetzt gilt die Sicherung als unvollständig, und der Ordner wird genannt
+- Behoben: Konnte Restwell die Systemeinstellungen noch nie einsammeln, galt eine Sicherung ohne sie trotzdem als vollständig. Deine eigenen Dateien kannst du jetzt auch dann
+  zurückholen, wenn es keine Systemeinstellungen dazu gibt. Bisher brach das Skript zum Zurückholen vorher ab
+- Behoben: Vor dem Rückgängigmachen zurückgedrehter Einstellungen prüft Restwell die aufgehobene Kopie mit Prüfsummen. Fehlten diese, galt sie trotzdem als in Ordnung. Jetzt
+  setzt Restwell sie dann nicht ein
+- Behoben: Holst du etwas aus der Ablage heraus und die Kopie dort ist beschädigt, sagt Restwell jetzt, dass vielleicht etwas fehlt. Bisher meldete es einfach Erfolg
+- Neu: Unter „Zurückholen“ ist jetzt die neueste vollständige Sicherung vorgewählt. Bisher war es die neueste, auch wenn darin Dateien fehlten
+- Behoben: Beim Zurückholen der Dateien weiterer Benutzer gingen besondere Zugriffsrechte und Zusatzangaben der Dateien verloren. Sie kommen jetzt mit
+
 ## Fassung 19 (Testversion 34)
 - Behoben: Fiel die Verbindung zum Cloudspeicher nur kurz aus, stand in der Übersicht danach noch bis zu sechs Stunden „Nicht erreichbar“, auch wenn die Cloud längst
   wieder ging. Jetzt sieht Restwell von selbst nach: dreimal nach 10 Sekunden, dann alle 30 Sekunden. Das gilt, solange das Programm läuft

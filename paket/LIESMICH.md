@@ -372,6 +372,7 @@ Abgelegt wird es in `/var/lib/sicherung-system`, für normale Programme nicht le
        bash /PFAD/DER/PLATTE/wiederherstellen.sh /PFAD/DER/PLATTE/restic-archiv
 
    Wählst du einen älteren Stand des Home, kommen Systemteil und Ausnahmen (`trotzdem-sichern.txt`) aus derselben Zeit.
+   Gibt es keinen passenden, warnt das Skript. Fehlt der Systemteil ganz, kannst du trotzdem deine Dateien zurückholen.
    Nach einem Trojaner holst du dir so keine verschlüsselten Dateien zurück.
 4. Jeder Schritt fragt nach und lässt sich wiederholen. Danach neu starten und
    `~/wiederherstellung-offen.txt` abarbeiten.

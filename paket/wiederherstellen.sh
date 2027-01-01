@@ -114,6 +114,8 @@ alle = json.load(sys.stdin) or []
 for s in alle:
     s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
     s["z"] = (s["t"], (re.findall(r"\.(\d+)", s["time"]) or ["0"])[0].ljust(9, "0"))      # dazu die Bruchteile der Sekunde
+    von_bis = [datetime.datetime.fromisoformat((s.get("summary") or {}).get(k, "2000-01-01")[:19]) for k in ("backup_start", "backup_end")]
+    s["e"] = s["t"] + max(von_bis[1] - von_bis[0], datetime.timedelta())      # time ist nur der Anfang, ein erster Lauf dauert Stunden
 alle.sort(key=lambda s: s["z"])
 gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
 halb = lambda s: "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in gut or quelle + "-teil" in s["tags"]
@@ -129,17 +131,21 @@ zeit = lambda x: x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
 print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if halb(s) else "")
 if not wahl and von(quelle) and von(quelle)[-1] is not s:
     print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
-# Zum selben Lauf gehört alles bis zum nächsten Stand derselben Quelle auf demselben Rechner
+# Im selben Lauf kommen Systemteil und Ausnahmen kurz nach dem Home. Scheiterte dort etwas, liegt der nächste vielleicht Tage entfernt. Deshalb gilt der
+# zeitlich nächste, vor dem nächsten Stand derselben Quelle auf demselben Rechner, und eine größere Lücke wird gesagt
 ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
+abstand = lambda x: max(x["t"] - s["e"] if x["z"] >= s["z"] else s["t"] - x["e"], datetime.timedelta())
+naechster = lambda l: min(l, key=lambda x: (abstand(x), x["z"] < s["z"], x["z"]))
 for tag in dazu:
     t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
     vor = [x for x in t if not ende or x["z"] < ende[0]]
     if t:
         # Auch hier geht ein vollständiger vor, sonst mit Warnung
-        x = ([y for y in vor if not halb(y)] or vor)[-1] if vor else ([y for y in t if not halb(y)] or t)[0]
-        print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + ("" if vor else "spaeter"))
-        if vor and vor[-1] is not x:
-            print("uebergangen", vor[-1]["id"][:8], zeit(vor[-1]), x["hostname"])'
+        x = naechster([y for y in vor if not halb(y)] or vor or [y for y in t if not halb(y)] or t)
+        weit = "weit" if abstand(x) > datetime.timedelta(hours=12) else ""
+        print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + (weit if vor else "spaeter"))
+        if vor and naechster(vor) is not x:
+            print("uebergangen", naechster(vor)["id"][:8], zeit(naechster(vor)), x["hostname"])'
 passend="$(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" system ausnahmen <<< "$LISTE")"
 case $? in
   0) ;;
@@ -152,30 +158,67 @@ while read -r was id zeit rechner zusatz; do
   case "$was" in
     home) STAND="$id"; sag 'Home:       %s von %s' "${zeit/_/ }" "$rechner" ;;
     neuer) sag '  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben.' "$id" "${zeit/_/ }" ;;
-    uebergangen) sag '  Der neuere vom %s ist unvollständig und wird nicht benutzt.' "${zeit/_/ }" ;;
+    uebergangen) sag '  Der vom %s würde besser passen, ist aber unvollständig und wird nicht benutzt.' "${zeit/_/ }" ;;
     system) SYSTEM_ID="$id"; sag 'Systemteil: %s' "${zeit/_/ }" ;;
     ausnahmen) AUSNAHMEN_ID="$id"; sag 'Ausnahmen:  %s' "${zeit/_/ }" ;;
   esac
   [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
   [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
+  [[ "$zusatz" != *weit* ]] || sag '  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden, deine Dateien und Einstellungen passen vielleicht nicht zusammen.'
 done <<< "$passend"
 
 # Jeder Durchlauf bekommt einen eigenen Ordner. Sonst blieben Dateien und .deb-Pakete aus einem anderen Stand liegen und kämen mit.
 A="${ARBEIT:-$HOME/wiederherstellung}"; mkdir -p "$A"; chmod 700 "$A"
 if [ -n "$(ls -A "$A")" ]; then sag 'In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt.' "$A"; fi
 A="$(mktemp -d "$A/$(date +%F_%H%M)-XXXX")"
+home_zurueck() {
+  sag 'Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben.' "$HOME"
+  if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+    sag 'ACHTUNG: Du bist grafisch angemeldet, Plasma würde Einstellungen wieder überschreiben.'
+    sag 'Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten.'
+  fi
+  if frage "$(txt 'Home jetzt zurückspielen?')"; then
+    # Gleiche Dateien überspringen kann restic erst ab 0.17. Ältere (Ubuntu 24.04) kennen die Option nicht und ersetzen immer alles
+    ueber=(); if grep -q -- --overwrite <<< "$(restic restore --help 2>&1)"; then ueber=(--overwrite if-changed); fi
+    restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" "${ueber[@]}" \
+      || offen "$(txt 'Beim Zurückspielen des Home gab es Fehler')"
+    if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid" 2>/dev/null)" != "$(id -u)" ]; then sudo chown -R "$(id -u):$(id -g)" "$HOME"; fi
+    if command -v restorecon >/dev/null; then sudo restorecon -R "$HOME" 2>/dev/null; fi
+    if [ -n "$AUSNAHMEN_ID" ]; then
+      restic restore "$AUSNAHMEN_ID" --target "${ZIEL_HOME:-/}" --include "$HOME" \
+        || offen "$(txt 'Ausnahmen (trotzdem-sichern.txt) prüfen')"
+    fi
+  fi
+}
+
+ohne_system() {   # ohne_system GRUND: Programme und Einstellungen sind nicht zu bekommen. Die eigenen Dateien gibt es trotzdem
+  sag '%s Programme und Systemeinstellungen kann Restwell aus diesem Stand deshalb nicht zurückholen, deine Dateien schon.' "$1"
+  if ! python3 -Ic 'import json, sys
+heim, stand = sys.argv[1:]
+sys.exit(not any((p + "/").startswith(heim + "/") or (heim + "/").startswith(p.rstrip("/") + "/") for s in json.load(sys.stdin) if s["id"] == stand for p in s["paths"]))' \
+      "$HOME" "$STAND" <<< "$LISTE"; then
+    sag 'In diesem Stand liegt aber nichts aus %s. Melde dich mit demselben Benutzernamen an wie auf dem alten Rechner.' "$HOME" >&2; exit 1
+  fi
+  L="$A/listen"; mkdir -p "$L"
+  titel "$(txt 'Nur deine Dateien')"; home_zurueck
+  offen "$(txt 'Programme neu installieren und Systemeinstellungen neu vornehmen')"
+  titel "$(txt 'Fertig')"
+  sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
+  exit 0
+}
+
 titel "$(txt 'Systemteil holen')"
 if [ -n "$SYSTEM_ID" ]; then
   auszug=("$SYSTEM_ID")
 else   # Archive aus Fassungen vor 17: der Systemteil liegt im Home
   auszug=("$STAND" --include '**/.local/share/sicherung-system')
 fi
-if ! restic restore "${auszug[@]}" --target "$A/auszug"; then sag 'Fehlgeschlagen.'; exit 1; fi
+if ! restic restore "${auszug[@]}" --target "$A/auszug"; then ohne_system "$(txt 'Der Systemteil ließ sich nicht holen.')"; fi
 [ -z "$MIT_SUDO" ] || sudo chown -R "$(id -u):$(id -g)" "$A/auszug"
 S="$(dirname "$(find "$A/auszug" -name listen.tar | head -n 1)")"
-[ -f "$S/listen.tar" ] || { sag 'Der Stand enthält keinen Systemteil.'; exit 1; }
+[ -f "$S/listen.tar" ] || ohne_system "$(txt 'Zu diesem Stand gehört kein Systemteil.')"
 L="$A/listen"; mkdir -p "$L" "$A/deb"
-tar xf "$S/listen.tar" -C "$L" || { sag 'Die Listen der Programme und Einstellungen lassen sich nicht entpacken. Bitte einen anderen Stand wählen.' >&2; exit 1; }
+tar xf "$S/listen.tar" -C "$L" || ohne_system "$(txt 'Die Listen der Programme und Einstellungen lassen sich nicht entpacken. In einem anderen Stand sind sie vielleicht in Ordnung.')"
 if [ -e "$S/deb.tar" ] && ! tar xf "$S/deb.tar" -C "$A/deb"; then
   rm -rf "${A:?}/deb"; mkdir "$A/deb"; offen "$(txt 'Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s' "$S/deb.tar")"
 fi
@@ -446,23 +489,7 @@ else sag 'Keine Docker-Daten oder Docker nicht installiert.'; fi
 
 # --- 5 Home ------------------------------------------------------------------
 titel "$(txt '5/6 Home')"
-sag 'Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben.' "$HOME"
-if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-  sag 'ACHTUNG: Du bist grafisch angemeldet, Plasma würde Einstellungen wieder überschreiben.'
-  sag 'Besser: abmelden, Strg+Alt+F3, dort anmelden und dieses Skript noch einmal starten.'
-fi
-if frage "$(txt 'Home jetzt zurückspielen?')"; then
-  # Gleiche Dateien überspringen kann restic erst ab 0.17. Ältere (Ubuntu 24.04) kennen die Option nicht und ersetzen immer alles
-  ueber=(); if grep -q -- --overwrite <<< "$(restic restore --help 2>&1)"; then ueber=(--overwrite if-changed); fi
-  restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" "${ueber[@]}" \
-    || offen "$(txt 'Beim Zurückspielen des Home gab es Fehler')"
-  if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid")" != "$(id -u)" ]; then sudo chown -R "$(id -u):$(id -g)" "$HOME"; fi
-  if command -v restorecon >/dev/null; then sudo restorecon -R "$HOME" 2>/dev/null; fi
-  if [ -n "$AUSNAHMEN_ID" ]; then
-    restic restore "$AUSNAHMEN_ID" --target "${ZIEL_HOME:-/}" --include "$HOME" \
-      || offen "$(txt 'Ausnahmen (trotzdem-sichern.txt) prüfen')"
-  fi
-fi
+home_zurueck
 
 # --- Weitere Benutzer: Konto anlegen, wenn es fehlt, und das Home zurückholen
 benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLER_NAME
@@ -475,6 +502,7 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
       stand="$id"; sag '%s: Stand vom %s' "$name" "${zeit/_/ }"
       [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
       [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
+      [[ "$zusatz" != *weit* ]] || sag '  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden.'
     done < <(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" "$quelle" <<< "$LISTE")
   fi
   if [ -z "$stand" ]; then offen "$(txt 'Von %s gibt es in diesem Archiv keinen Stand' "$name")"; return 0; fi
@@ -494,8 +522,9 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
   if ! sudo test -d "$ziel"; then offen "$(txt 'Das Home von %s fehlt: %s' "$name" "$ziel")"; return 0; fi
   # Geschrieben wird als dieser Benutzer, nie als root. Sonst könnte ein Verweis in seinem Home root woandershin schreiben lassen
   opt=(--strip-components="$(tr -cd / <<< "$heim" | wc -c)")
-  if restic dump --archive tar "$stand" "$heim" | sudo -u "$name" -- tar -x -p -C "$ziel" --no-same-owner --delay-directory-restore "${opt[@]}"; then
+  if restic dump --archive tar "$stand" "$heim" | sudo -u "$name" -- tar -x -p --acls --xattrs -C "$ziel" --no-same-owner --delay-directory-restore "${opt[@]}"; then
     sag 'Fertig: %s' "$ziel"
+    sag '  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich, es braucht nur mehr Platz.'
   else offen "$(txt 'Beim Zurückholen des Homes von %s gab es Fehler' "$name")"; fi
   if command -v restorecon >/dev/null; then sudo restorecon -R "$ziel" 2>/dev/null; fi
 }
