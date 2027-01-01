@@ -46,6 +46,17 @@ def huelle(f, name):
 for n_, f_ in echt.items():
     setattr(os, n_, huelle(f_, n_))
 d.umbenennen = huelle(umbenennen, "umbenennen")
+geoeffnet = os.open
+
+
+def oeffnen(pfad, flags, *x, **k):
+    if flags & os.O_CREAT:
+        stelle("anlegen")
+    return geoeffnet(pfad, flags, *x, **k)
+
+
+os.open = oeffnen
+BRAUCHT_PLATZ = {"anlegen", "write", "mkdir", "link", "symlink"}
 
 
 def gleich(was, ist, soll):
@@ -175,6 +186,16 @@ def bei(k, was):
     return lambda: n
 
 
+def platte_voll(k, strom):
+    """Ab der k-ten Stelle scheitert alles, was Platz braucht. strom: Beim nächsten Umbenennen danach ist ganz Schluss"""
+    def was(diff, name):
+        if diff >= 0 and name in BRAUCHT_PLATZ:
+            raise OSError(errno.ENOSPC, "voll")
+        if diff >= 0 and strom and name == "umbenennen":
+            raise Strom
+    bei(k, was)
+
+
 def anteil(stellen):
     """Mit "NR/VON" als zweitem Argument nur jede VON-te Stelle. Alle Teile zusammen prüfen alles, nebeneinander geht es schneller"""
     nr, von = map(int, (sys.argv[2:] + ["0/1"])[0].split("/"))
@@ -235,6 +256,24 @@ def abbrueche():
             else:
                 f.ist_vorher(f"Fehler {art} an Stelle {k}")
             f.weg()
+        # Platte voll: Ab hier lässt sich nichts mehr schreiben, umbenennen und löschen aber schon. Auch mehrere Anläufe ändern daran nichts, und dazwischen geht vielleicht der Strom weg
+        for dazu in False, True:
+            f = Fall()
+            for versuch in range(3):
+                platte_voll(k if not versuch else 1, dazu and versuch == 1)
+                try:
+                    p = f.laufen()
+                    gleich(f"Platte voll ab Stelle {k}: Was gemeldet wird, steht auch auf der Platte", [d.lesen(f.datei).get(x) for x in ("zustand", "ergebnis")], [p.get(x) for x in ("zustand", "ergebnis")])
+                except (Strom, OSError):
+                    pass
+                ruhe()
+                gleich(f"Platte voll ab Stelle {k}: nichts verloren", {"a heute", "y heute", "b heute", "z heute", "gab es damals nicht"} <= texte(f.basis["home"], f.ort["home"]), True)
+            p = f.laufen()
+            if p["zustand"] == a.REPARATUR:
+                p = f.vorgang().reparieren()
+            gleich(f"Platte voll ab Stelle {k}: kommt mit wieder freiem Platz zu einem Ende", p["zustand"], a.FERTIG)
+            (f.ist_damals if p["ergebnis"] == a.GELUNGEN else f.ist_vorher)(f"Platte voll ab Stelle {k}")
+            f.weg()
     # Auch der Rückweg selbst darf überall abbrechen
     def stoeren(f, mal=1):
         offen = [mal]
@@ -256,10 +295,13 @@ def abbrueche():
     gleich("Bearbeitetes ist aufgehoben", "a damals und bearbeitet" in texte(os.path.join(f.ort["home"], "zusatz")), True)
     f.weg()
     for k in anteil(range(gesamt - 20, zaehler() + 1)):
-        for was in strom, immer:
+        for was in strom, immer, None:
             f = Fall()
             stoeren(f)
-            bei(k, was)
+            if was:
+                bei(k, was)
+            else:
+                platte_voll(k, False)
             try:
                 f.laufen()
             except (Strom, OSError):

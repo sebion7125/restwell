@@ -1343,12 +1343,21 @@ def lage():
     return w
 
 
+def kaum_platz():
+    """Weniger als 50 MB auf der Platte, auf der sich Restwell den Austausch merkt"""
+    with contextlib.suppress(OSError):
+        s = os.statvfs(ABLAGE)
+        return s.f_bavail * s.f_frsize < 50_000_000 or 0 < s.f_files and s.f_favail < 1000
+    return False
+
+
 def lage_text(w):
     if not w or w["lage"] == "verworfen":
         return ""
     was = ", ".join(w["namen"])
     if w["lage"] == "wartet" and os.path.exists(datei("unfertig")):
-        return txt("⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})").format(was, w["stand"])
+        return txt("⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})").format(was, w["stand"]) + (
+            "\n" + txt("Auf der Systemplatte ist fast kein Platz mehr frei. Lösche zuerst etwas oder leere den Papierkorb, sonst gelingt es auch nach dem Neustart nicht.") if kaum_platz() else "")
     if w["lage"] == "uebernommen" and w.get("fehlt"):
         return txt("⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen vielleicht nicht ganz fertig. Restwell findet nicht alles, was dabei beiseitegelegt wurde. "
                    "Deine früheren Einstellungen lassen sich deshalb vielleicht nicht über die Ablage herausholen. Bitte sieh nach, ob deine Einstellungen stimmen. Fehlt etwas, hole es unter „Zurückholen“ aus einer älteren Sicherung. "

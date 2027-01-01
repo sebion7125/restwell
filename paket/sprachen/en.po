@@ -4149,10 +4149,6 @@ msgid "Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt unverän
 msgstr "What was turned back earlier could not be taken over. It stays where it is, unchanged."
 
 #: zurueckdrehen.py
-msgid "⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})"
-msgstr "⚠️ The swap was interrupted, perhaps only a part was swapped. Please restart so that Restwell can complete it. Until then, Restwell does not delete any old snapshots: {0} (snapshot of {1})"
-
-#: zurueckdrehen.py
 msgid "⚠️ Mit einer älteren Fassung von Restwell wurde ein Austausch von Einstellungen vielleicht nicht ganz fertig. Restwell findet nicht alles, was dabei beiseitegelegt wurde. Deine früheren Einstellungen lassen sich deshalb vielleicht nicht über die Ablage herausholen. Bitte sieh nach, ob deine Einstellungen stimmen. Fehlt etwas, hole es unter „Zurückholen“ aus einer älteren Sicherung. Klicke danach auf „Einstellungen sind in Ordnung“ (im Terminal: sicherung.sh zurueckdrehen-bestaetigen). Bis dahin gelten neue Sicherungen als unvollständig, Restwell löscht keine alten Sicherungsstände und sieht bei jedem Neustart wieder nach."
 msgstr "⚠️ An older version of Restwell may not have completely finished swapping settings. Restwell cannot find everything that was put aside. You may therefore not be able to take your previous settings out of the storage area. Please check whether your settings are right. If something is missing, restore it from an older backup under “Restore”. Then click “Settings are in order” (in the terminal: sicherung.sh zurueckdrehen-bestaetigen). Until then, new backups count as incomplete, and Restwell does not delete any old snapshots and looks again at every restart."
 
@@ -4263,6 +4259,14 @@ msgstr "Before an earlier attempt"
 #: zurueckdrehen.py
 msgid "Währenddessen entstanden"
 msgstr "Created in the meantime"
+
+#: zurueckdrehen.py
+msgid "⚠️ Der Austausch wurde unterbrochen, vielleicht ist nur ein Teil ausgetauscht. Bitte starte neu, damit Restwell ihn abschließt. Bis dahin löscht Restwell keine alten Sicherungsstände: {0} (Stand vom {1})"
+msgstr "⚠️ The swap was interrupted, perhaps only a part was swapped. Please restart so that Restwell can complete it. Until then, Restwell does not delete any old snapshots: {0} (snapshot of {1})"
+
+#: zurueckdrehen.py
+msgid "Auf der Systemplatte ist fast kein Platz mehr frei. Lösche zuerst etwas oder leere den Papierkorb, sonst gelingt es auch nach dem Neustart nicht."
+msgstr "There is almost no free space left on the system disk. Delete something or empty the trash first, otherwise it will not work after the restart either."
 
 #: zurueckdrehen.py
 msgid "Nicht gefunden oder nicht lesbar: {0}"

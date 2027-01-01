@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Zurückdrehen von Einstellungen: der ganze Ablauf vom Archiv über Vormerken, Start, Rückgängig, Reparatur und Löschen, ohne root nachgestellt.
 Den Austausch selbst prüft austausch.py, die Reihenfolge schritte.py, echte Neustarts tests/vm/zurueckdrehen.sh.  Aufruf: zurueckdrehen.py [ablauf | strom | auswahl | garantien NR/VON]"""
+import errno
 import contextlib
 import io
 import json
@@ -782,18 +783,22 @@ def ablauf():
                                                                   for a in (f"8>&{f.fileno()}", "")], [0, 1])
 
 
-def mit_stopp(tun, k):
-    """Beim k-ten Mal ist Schluss. Gibt zurück, wie oft es war"""
+def mit_stopp(tun, k, voll=""):
+    """Beim k-ten Mal ist Schluss. Gibt zurück, wie oft es war. voll: Stattdessen scheitert dann das Schreiben, "einmal" oder von da an "immer" """
     global vor_arbeit
     n = [0]
 
     def stopp(*_):
         n[0] += 1
-        if n[0] == k:
+        if n[0] == k and not voll:
             raise Strom
 
     def schreiben(pfad, daten):
         stopp()
+        if voll and (n[0] == k or voll == "immer" and n[0] > k):
+            raise OSError(errno.ENOSPC, "voll")
+        if pfad == z.datei("wartet") and daten["zustand"] != "vorbereitet":
+            gleich("Ein begonnener Austausch wird nie ohne die Marke vermerkt, die alte Stände schützt", os.path.exists(z.datei("unfertig")), True)
         echt["schreiben"](pfad, daten)
     vor_arbeit = stopp
     z.dateien.schreiben = schreiben
@@ -802,6 +807,9 @@ def mit_stopp(tun, k):
         tun()
     except Strom:
         pass
+    except OSError as x:      # So endet auch das echte Programm
+        if x.errno != errno.ENOSPC or not voll:
+            raise
     finally:
         z.dateien.schreiben, z.weg = echt["schreiben"], weg
         vor_arbeit = lambda art, was: None      # noqa: E731
@@ -830,6 +838,32 @@ def strom():
             still(z.entfernen, "1", "")
         gleich(f"Gelöscht, Strom weg bei {k}", (z.buch()["liste"], orte(), aktiv()), ([], 0, (VORHER, "drucker heute")))
         zahl += 3
+        # Platte voll statt Strom weg: Danach gilt das Neue oder das Alte ganz, und Liste, Anzeige und Ablage sagen dasselbe
+        for voll in "einmal", "immer":
+            neu_anfangen()
+            holen()
+            mit_stopp(z.start, k, voll)
+            neustart()
+            gelungen = z.lage()["lage"] == "eingespielt"
+            gleich(f"Start, Platte voll bei {k}, {voll}", (aktiv(), lagen(), lies(HOME + "/.config/katerc")),
+                   ((ZURUECK, "drucker damals"), ([(1, "angewendet")], "eingespielt", False), "damals") if gelungen else ((VORHER, "drucker heute"), ([], "gescheitert", False), "heute"))
+            if not gelungen:
+                continue
+            still(z.wechseln, "1", still(z.wechseln, "1", "")[0].split("\n")[0])
+            mit_stopp(z.start, k, voll)
+            neustart()
+            gelungen = z.lage()["lage"] == "zurueck"
+            gleich(f"Rückgängig, Platte voll bei {k}, {voll}", (aktiv(), lagen()),
+                   ((VORHER, "drucker heute"), ([(1, "rueckgaengig")], "zurueck", False)) if gelungen else ((ZURUECK, "drucker damals"), ([(1, "angewendet")], "gescheitert", False)))
+            zahl += 2
+    # Hängt es am Platz, hilft Neustarten allein nicht. Das steht dabei
+    leg(z.datei("unfertig"), "1")
+    platz = os.statvfs
+    for frei, soll in (10, True), (10**6, False):
+        os.statvfs = lambda p, frei=frei: type("S", (), {"f_bavail": frei, "f_frsize": 4096, "f_files": 0, "f_favail": 0})
+        leg(z.datei("wartet"), "{}")
+        gleich(f"Unterbrochen, {frei} Blöcke frei", "fast kein Platz" in z.lage_text({"lage": "wartet", "namen": ["Kate"], "stand": "gestern", "richtung": "vor", "grund": ""}), soll)
+    os.statvfs = platz
     # Dreimal hintereinander aus: Es wird aufgegeben, ohne etwas zu beschönigen
     laeuft = 0
     for k in range(1, ganz + 1):      # ab wann steht im Protokoll, dass der Austausch läuft?
@@ -979,10 +1013,10 @@ class Welt:
                 self.offen.remove(x)
 
     # --- Unterbrechen an jeder Stelle, an der etwas auf die Platte kommt oder verschwindet
-    def laufen(self, tun, klemmt=(), strom=0, ab="", reden=0.0):
-        """klemmt: Aufgaben, die scheitern. strom: beim wievielten Mal Schluss ist, gezählt erst ab der Funktion ab. reden: wie oft Programme dazwischenkommen"""
+    def laufen(self, tun, klemmt=(), strom=0, ab="", reden=0.0, voll=0, einmal=False):
+        """voll: Ab dem wievielten Mal sich nichts mehr schreiben lässt, umbenennen und löschen aber schon. einmal: Gleich danach ist wieder Platz. klemmt: Aufgaben, die scheitern. strom: beim wievielten Mal Schluss ist, gezählt erst ab der Funktion ab. reden: wie oft Programme dazwischenkommen"""
         global vor_arbeit
-        n, zaehlt = [0], [not ab]
+        n, zaehlt, gescheitert = [0], [not ab], []
         alt = {(m, k): getattr(m, k) for m, k in ((z.dateien, "schreiben"), (z.dateien, "umbenennen"), (z.dateien, "loeschen"), (z.dateien, "loeschen_in"), (z, "weg"), (z, "verbuchen"))}
 
         def punkt():
@@ -996,12 +1030,15 @@ class Welt:
             def neu(*a, **k):
                 zaehlt[0] = zaehlt[0] or name == ab
                 punkt()
+                if voll and n[0] >= voll and name == "schreiben" and not (einmal and gescheitert):
+                    gescheitert.append(1)
+                    raise OSError(errno.ENOSPC, "voll")
                 return f(*a, **k)
             return neu
 
         def arbeit(art, was):
             punkt()
-            if was in klemmt:
+            if was in klemmt or voll and not einmal and n[0] >= voll and was == "vorbereiten":      # Nur das kopiert
                 raise z.Problem("klemmt")
         for (m, k), f in alt.items():
             setattr(m, k, huelle(f, k))
@@ -1010,6 +1047,10 @@ class Welt:
             tun()
             return True
         except Strom:
+            return False
+        except OSError as x:      # So endet auch das echte Programm
+            if x.errno != errno.ENOSPC or not voll:
+                raise
             return False
         finally:
             for (m, k), f in alt.items():
@@ -1023,6 +1064,9 @@ class Welt:
             art = self.w.choice(["", "klemmt", "klemmt", "strom", "verbuchen"])
         else:
             art = self.w.choice(["", "", "klemmt", "strom", "verbuchen", "reden", "reden"])
+        if self.w.random() < 0.15:
+            ab = self.w.choice(["", "verbuchen", "umbenennen"])      # gezielt auch beim Eintragen des Ergebnisses und rund um den ersten Austausch
+            return {"voll": self.w.randrange(1, 10 if ab else 60), "ab": ab, "einmal": self.w.random() < 0.7, "klemmt": self.w.choice([(), (), {"vergleichen"}]), "reden": self.w.choice([0, 0.1])}
         fest = {"vergleichen", "zuruecktauschen"}
         if art == "klemmt":
             alle = ["vorbereiten", "tauschen", "vergleichen", "ansehen", "zuruecktauschen", "aufheben_was", "aufheben", "abschliessen"]
@@ -1043,7 +1087,8 @@ class Welt:
             self.op = {**self.kaputt, "was": "reparieren"} if not w.get("davor") else {"id": w["id"], "was": "teilreparatur", "pfade": w["pfade"], "davor": war, "daneben": {}, "ziel": {}}
         elif not w:
             self.op = None
-        self.wartend = {}
+        if not w or w["zustand"] == "vorbereitet":      # Sonst geht ein unterbrochener Austausch weiter, und was Programme dabei schrieben, ist noch da
+            self.wartend = {}
         self.geschichte.append(f"start {wie}")
 
         self.angezeigt = z.lage()
@@ -1217,7 +1262,7 @@ class Welt:
         """Auch ein Befehl kann mittendrin enden, wenn der Rechner ausgeht"""
         if self.w.random() < 0.15:
             aus = []
-            if not self.laufen(lambda: aus.append(still(f, *a)), strom=self.w.randrange(1, 12)):
+            if not self.laufen(lambda: aus.append(still(f, *a)), **{self.w.choice(["strom", "voll"]): self.w.randrange(1, 12)}, einmal=self.w.random() < 0.5):
                 self.schliessen()
                 return "", "Strom"
             return aus[0]

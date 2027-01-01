@@ -29,6 +29,8 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   wenn alles vollständig auf der Platte liegt. Wird ein Update nicht fertig, bietet Restwell es wieder an
 - Behoben: Ging der Platz beim ersten Einrichten aus, konnte eine Liste halb angelegt sein, zum Beispiel die der Ordner für die Cloud. Restwell hielt sie danach für deine eigene und
   ergänzte sie nicht mehr
+- Neu: Mit „Zurückdrehen“ bringst du Einstellungen auf einen früheren Stand, ausgetauscht werden sie beim Neustart. Bleibt das stecken, weil die Platte voll ist, sagt Restwell jetzt, dass du
+  zuerst Platz schaffen musst. Bisher stand dort nur, du sollst neu starten
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

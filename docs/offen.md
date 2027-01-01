@@ -66,7 +66,9 @@
     dagegen von selbst
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
     Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
-  - Zu prüfen: dauerhaft volle Platte beim Zurückdrehen und bei der Rückabwicklung, Inodes und Quoten, `wiederherstellen.sh` samt halb installierten
+  - Erledigt in Testversion 37, Zurückdrehen und Rückabwicklung: Platte an jeder Stelle einmalig oder dauerhaft voll, auch über mehrere Neustarts und mit Stromausfall danach
+    (`tests/austausch.py abbrueche`, `tests/zurueckdrehen.py strom` und `garantien`, nachgestellt). Nicht geprüft: Platzmangel in `tar` beim Holen aus dem Archiv
+  - Zu prüfen: Inodes und Quoten, `wiederherstellen.sh` samt halb installierten
     Programmen, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
   - Tests: den Platz an jeder einzelnen Stelle ausgehen lassen, nicht nur mit voller Platte anfangen. Einmalig und dauerhaft. In der VM echte kleine Laufwerke, die ein
     zweites Programm währenddessen füllt
