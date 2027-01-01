@@ -25,6 +25,13 @@ This test version checks what happens when free space runs out while Restwell is
   cloud from about 130 GB, this downloads more than before, for example 4 GB instead of 500 MB per week for 1 TB
 - Fixed: Restwell keeps programs that are in no package source as a package. If that failed for one of them, you were not told. Now the backup counts as incomplete in that case and
   names the package. If you do not need it, enter exactly this line in /etc/sicherung/system-ausnahmen.txt, for example: Package myprogram
+- New: Restwell shows you everything that can be restored from the backup and restores it if you want: your home, folders from other drives, VeraCrypt containers and the
+  system settings. You find this under “Restore” with the button “Restore the whole computer ...”, or in the terminal with: sicherung.sh rechner-zurueckholen
+  Afterwards Restwell compares everything with the backup and says whether anything is missing. If it is interrupted, the name of the folder contains “(unfinished)”
+- Good to know: Everything goes into a new folder. You choose where it is created. Nothing existing is replaced, so you need enough free space and move the files yourself afterwards.
+  Programs are not installed and settings are not applied, they are only put there for you. Folders on Windows drives (NTFS, exFAT, FAT32) cannot be chosen, because
+  access rights would be lost there. So far this has only been tried with test data
+- New: If Restwell could not keep a program as a package during the backup, you are told when restoring that you have to download it from its maker yourself
 - New: Before installing or updating, Restwell checks whether there is enough free space: 50 MB, or 500 MB if other programs are needed as well. If not, it changes nothing and says where
   space is missing
 - Fixed: If the space ran out in the middle of an update, old and new parts of Restwell could be mixed, and the search for updates then found nothing newer. Now the new version only takes

@@ -1873,6 +1873,42 @@ msgid "Hole die Einstellungen aus dem Archiv. Vorher wirst du nach deinem Linux-
 msgstr "Getting the settings from the archive. You will be asked for your Linux password first."
 
 #: oberflaeche.py
+msgid "Ganzen Rechner zurückholen"
+msgstr "Restore the whole computer"
+
+#: oberflaeche.py
+msgid "Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt."
+msgstr "One moment. You will be asked for your Linux password."
+
+#: oberflaeche.py
+msgid "Noch kein Ziel gewählt."
+msgstr "No destination chosen yet."
+
+#: oberflaeche.py
+msgid "Ziel wählen ..."
+msgstr "Choose destination ..."
+
+#: oberflaeche.py
+msgid "Restwell legt am Ziel einen neuen Ordner an. An deinen jetzigen Dateien ändert sich nichts. Programme werden dabei nicht installiert."
+msgstr "Restwell creates a new folder at the destination. Your current files are not changed. No programs are installed."
+
+#: oberflaeche.py
+msgid "Zurückholen"
+msgstr "Restore"
+
+#: oberflaeche.py
+msgid "Nicht möglich"
+msgstr "Not possible"
+
+#: oberflaeche.py
+msgid "Wohin soll es zurückgeholt werden?"
+msgstr "Where should it be restored to?"
+
+#: oberflaeche.py
+msgid "Hole zurück ... Du kannst nebenher weiterarbeiten."
+msgstr "Restoring ... You can keep working meanwhile."
+
+#: oberflaeche.py
 msgid "Öffnen"
 msgstr "Open"
 
@@ -1883,6 +1919,14 @@ msgstr "Choose the backup you want to restore from and click Open."
 #: oberflaeche.py
 msgid "Ausgewähltes zurückholen ..."
 msgstr "Restore selected ..."
+
+#: oberflaeche.py
+msgid "Ganzen Rechner zurückholen ..."
+msgstr "Restore the whole computer ..."
+
+#: oberflaeche.py
+msgid "Zeigt alles, was eine Sicherung enthält, auch von anderen Laufwerken, und holt es in einen neuen Ordner."
+msgstr "Shows everything a backup contains, including other drives, and restores it into a new folder."
 
 #: oberflaeche.py
 msgid "Ablage ..."
@@ -1913,10 +1957,6 @@ msgid "Sehe nach, welche Einstellungen in diesem Stand sind ..."
 msgstr "Checking which settings this snapshot contains ..."
 
 #: oberflaeche.py
-msgid "Einen Moment. Gleich wirst du nach deinem Linux-Passwort gefragt."
-msgstr "One moment. You will be asked for your Linux password."
-
-#: oberflaeche.py
 msgid "Lade die Liste der Stände ..."
 msgstr "Loading the list of snapshots ..."
 
@@ -1931,10 +1971,6 @@ msgstr "Select files or folders, several with the Ctrl key held down."
 #: oberflaeche.py
 msgid "Wiederhergestellt"
 msgstr "Restored"
-
-#: oberflaeche.py
-msgid "Wohin soll es zurückgeholt werden?"
-msgstr "Where should it be restored to?"
 
 #: oberflaeche.py
 msgid "Einen Moment. Gleich wirst du noch einmal nach deinem Linux-Passwort gefragt."
@@ -2493,10 +2529,6 @@ msgid "Seitdem"
 msgstr "Since then"
 
 #: oberflaeche.py
-msgid "Nicht möglich"
-msgstr "Not possible"
-
-#: oberflaeche.py
 msgid "Vorgemerkt"
 msgstr "Scheduled"
 
@@ -2561,16 +2593,24 @@ msgid "Ohne Sicherung weiter"
 msgstr "Continue without backup"
 
 #: oberflaeche.py
+msgid "Stand vom:"
+msgstr "Snapshot from:"
+
+#: oberflaeche.py
+msgid "Stand vom"
+msgstr "Snapshot from"
+
+#: oberflaeche.py
+msgid "Restwell sieht nach, was sich zurückholen lässt. Bei großen Archiven dauert das einige Minuten ..."
+msgstr "Restwell is checking what can be restored. With large archives this takes a few minutes ..."
+
+#: oberflaeche.py
 msgid "Aus:"
 msgstr "From:"
 
 #: oberflaeche.py
 msgid "Was:"
 msgstr "What:"
-
-#: oberflaeche.py
-msgid "Stand vom:"
-msgstr "Snapshot from:"
 
 #: oberflaeche.py
 msgid "Geändert"
@@ -2841,10 +2881,6 @@ msgid "Übersicht"
 msgstr "Overview"
 
 #: oberflaeche.py
-msgid "Zurückholen"
-msgstr "Restore"
-
-#: oberflaeche.py
 msgid "Protokoll"
 msgstr "Log"
 
@@ -3051,6 +3087,18 @@ msgstr "Your external drive is currently open for viewing. To back up, cancel he
 #: oberflaeche.py
 msgid "Nicht alles hat geklappt"
 msgstr "Not everything worked"
+
+#: oberflaeche.py
+msgid "Das reicht nicht. Wähle ein anderes Ziel, schaffe Platz oder hole weniger zurück."
+msgstr "That is not enough. Choose another destination, free up space or restore less."
+
+#: oberflaeche.py
+msgid "Einzelheiten stehen dort in der Datei „{0}“."
+msgstr "Details are in the file “{0}” there."
+
+#: oberflaeche.py
+msgid "Was hier liegt"
+msgstr "What is in here"
 
 #: oberflaeche.py
 msgid "Einstellungen sind in Ordnung ..."
@@ -3281,6 +3329,34 @@ msgid "⚠️ Bei {0} geht alles auf den {1} zurück. Was seitdem dazukam, liegt
 msgstr "⚠️ For {0}, everything goes back to {1}. What was added since will then only be in the storage area."
 
 #: oberflaeche.py
+msgid "Nötig: {0}"
+msgstr "Needed: {0}"
+
+#: oberflaeche.py
+msgid "Wohin: {0}"
+msgstr "Destination: {0}"
+
+#: oberflaeche.py
+msgid "Platz: {0} nötig, {1} frei"
+msgstr "Space: {0} needed, {1} free"
+
+#: oberflaeche.py
+msgid "⚠️ Das Archiv liegt auf demselben Laufwerk. Fällt es aus, sind beide weg."
+msgstr "⚠️ The archive is on the same drive. If it fails, both are gone."
+
+#: oberflaeche.py
+msgid "Prüfe ({0} von {1}): {2}"
+msgstr "Checking ({0} of {1}): {2}"
+
+#: oberflaeche.py
+msgid "Hole zurück ({0} von {1}): {2}"
+msgstr "Restoring ({0} of {1}): {2}"
+
+#: oberflaeche.py
+msgid "Das Zurückholen abbrechen? Was schon ankam, bleibt als „unfertig“ liegen."
+msgstr "Cancel restoring? What has already arrived stays there, marked “unfinished”."
+
+#: oberflaeche.py
 msgid "In diesem Stand sind keine Einstellungen enthalten."
 msgstr "This snapshot does not contain any settings."
 
@@ -3445,10 +3521,6 @@ msgid "Fertig: Die Dateien liegen im Home von {0} im Ordner „{1}“."
 msgstr "Done: The files are in the home of {0} in the folder “{1}”."
 
 #: oberflaeche.py
-msgid "Hole zurück ({0} von {1}): {2}"
-msgstr "Restoring ({0} of {1}): {2}"
-
-#: oberflaeche.py
 msgid "Fertig: {0} in {1}"
 msgstr "Done: {0} in {1}"
 
@@ -3527,6 +3599,10 @@ msgstr "Release internal drive"
 #: oberflaeche.py
 msgid "Test-Wiederherstellung: {0}"
 msgstr "Test restore: {0}"
+
+#: oberflaeche.py
+msgid "(unvollständig)"
+msgstr "(incomplete)"
 
 #: oberflaeche.py
 msgid "Nicht lesbar: "
@@ -3715,6 +3791,402 @@ msgstr "Emergency sheet sent to the printer. "
 #: passwort.py
 msgid "noch nicht eingetragen: ______________________________"
 msgstr "not entered yet: ______________________________"
+
+#: rechner.py
+msgid "Auf welchem Laufwerk dieser Ordner liegt, lässt sich nicht sicher feststellen. Bitte wähle einen anderen."
+msgstr "Restwell cannot tell for certain which drive this folder is on. Please choose another one."
+
+#: rechner.py
+msgid "Für dieses Laufwerk ist eine Obergrenze je Benutzer eingestellt, und deine ist erreicht. Wähle ein anderes Ziel, oder bitte den Verwalter des Rechners, sie zu erhöhen."
+msgstr "This drive has a limit per user, and you have reached yours. Choose another destination, or ask the administrator of this computer to raise it."
+
+#: rechner.py
+msgid "Nicht übernommene Zugriffsrechte"
+msgstr "Access rights not restored"
+
+#: rechner.py
+msgid "Davon ist in diesem Sicherungsstand nichts enthalten."
+msgstr "This snapshot contains nothing of it."
+
+#: rechner.py
+msgid "Dieser Zettel gilt nur, wenn im Namen des Ordners nicht „(unfertig)“ steht."
+msgstr "This note is only valid if the name of the folder does not contain “(unfinished)”."
+
+#: rechner.py
+msgid "Der Sicherungsstand ließ sich nicht ganz lesen."
+msgstr "The snapshot could not be read completely."
+
+#: rechner.py
+msgid "In diesem Archiv ist noch keine Sicherung von Restwell."
+msgstr "This archive does not contain a Restwell backup yet."
+
+#: rechner.py
+msgid "Dieser Ordner liegt nur im Arbeitsspeicher und wäre nach dem Ausschalten leer. Bitte wähle einen Ordner auf einer Platte."
+msgstr "This folder exists only in memory and would be empty after switching off. Please choose a folder on a disk."
+
+#: rechner.py
+msgid "Bitte den ganzen Pfad eines vorhandenen Ordners angeben, er beginnt mit einem Schrägstrich."
+msgstr "Please enter the full path of an existing folder, it starts with a slash."
+
+#: rechner.py
+msgid "Auf der Platte lassen sich keine weiteren Dateien anlegen, auch wenn noch Platz frei ist: Sie fasst nur eine bestimmte Anzahl. Lösche dort welche, oder wähle ein anderes Ziel."
+msgstr "No more files can be created on this disk, even if there is still free space: it only holds a certain number. Delete some there, or choose another destination."
+
+#: rechner.py
+msgid "(unfertig)"
+msgstr "(unfinished)"
+
+#: rechner.py
+msgid "Was schon ankam, gilt nicht als geprüft. Es liegt in {0} und ist vielleicht nur für den Verwalter des Rechners lesbar. Löschen kannst du es im Terminal mit:\nsudo rm -r -- {1}"
+msgstr "What has already arrived does not count as checked. It is in {0} and may only be readable by the administrator of this computer. You can delete it in the terminal with:\nsudo rm -r -- {1}"
+
+#: rechner.py
+msgid "Nicht alles ist angekommen. Was fehlt, steht beim jeweiligen Ordner."
+msgstr "Not everything arrived. What is missing is listed under each folder."
+
+#: rechner.py
+msgid "Alles, was in der Sicherung war, ist da und wurde verglichen. Sie war aber selbst schon unvollständig: Einzelne Dateien fehlten darin von Anfang an."
+msgstr "Everything that was in the backup is here and was compared. But the backup itself was already incomplete: some files were missing from it from the start."
+
+#: rechner.py
+msgid "Alle Dateien sind da und wurden mit der Sicherung verglichen. Einzelne Zugriffsrechte ließen sich aber nicht übernehmen."
+msgstr "All files are here and were compared with the backup. But some access rights could not be restored."
+
+#: rechner.py
+msgid "Alles ist da und wurde mit der Sicherung verglichen."
+msgstr "Everything is there and was compared with the backup."
+
+#: rechner.py
+msgid "Nicht prüfbar: Ob zusätzliche Angaben an Dateien fehlen, zum Beispiel Markierungen oder Zugriffsrechte für einzelne Benutzer. Das Programm restic, mit dem Restwell Sicherungen liest, meldet das vor Version 0.18 nicht, und hier ist eine ältere installiert."
+msgstr "Cannot be checked: whether extra information on files is missing, for example labels or access rights for individual users. The program restic, which Restwell uses to read backups, does not report this before version 0.18, and an older one is installed here."
+
+#: rechner.py
+msgid "Die Platte hat aber nicht bestätigt, dass der Abschluss dauerhaft gespeichert ist. Fällt jetzt der Strom aus, kann der Ordner danach wieder „(unfertig)“ heißen. Schaffe Platz auf der Platte und starte den Rechner normal neu. Heißt der Ordner danach noch genauso, ist alles gut. Sonst hole alles noch einmal zurück."
+msgstr "However, the disk has not confirmed that the final step is stored permanently. If the power fails now, the folder may be called “(unfinished)” again afterwards. Free some space on the disk and restart the computer normally. If the folder still has the same name afterwards, all is well. Otherwise restore everything once more."
+
+#: rechner.py
+msgid "Diese Sicherung war schon selbst unvollständig: Einzelne Dateien fehlten darin von Anfang an. Vielleicht stehen sie in einem anderen Sicherungsstand."
+msgstr "This backup was already incomplete itself: some files were missing from it from the start. They may be in a different backup."
+
+#: rechner.py
+msgid "Das ließ sich schon beim Einsammeln nicht richtig lesen oder aufheben ({0}):"
+msgstr "This could not be read or kept properly even when it was collected ({0}):"
+
+#: rechner.py
+msgid "Das änderte sich, während Restwell es las. Der Inhalt passt vielleicht nicht zusammen ({0}):"
+msgstr "This changed while Restwell was reading it. The contents may not match each other ({0}):"
+
+#: rechner.py
+msgid "Dein Home (Auswahl für die Cloud)"
+msgstr "Your home (cloud selection)"
+
+#: rechner.py
+msgid "Dein Home"
+msgstr "Your home"
+
+#: rechner.py
+msgid "Programme und Einstellungen"
+msgstr "Programs and settings"
+
+#: rechner.py
+msgid "Trotz Ausschluss gesicherte Dateien"
+msgstr "Files backed up despite exclusion"
+
+#: rechner.py
+msgid "Diese Sicherung wurde nie fertig. Es gibt nur den Anfang davon."
+msgstr "This backup was never finished. Only the beginning of it exists."
+
+#: rechner.py
+msgid "Entstand nach dem gewählten Stand. Ob beides zusammengehört, ist bei älteren Sicherungen nicht vermerkt."
+msgstr "Created after the chosen snapshot. Older backups do not record whether the two belong together."
+
+#: rechner.py
+msgid "Wird nur abgelegt, nicht installiert."
+msgstr "Will only be placed there, not installed."
+
+#: rechner.py
+msgid "⚠️ Dieser Sicherungsstand ist unvollständig, einzelne Dateien fehlen darin."
+msgstr "⚠️ This snapshot is incomplete, some files are missing from it."
+
+#: rechner.py
+msgid "⚠️ Einzelne Sicherungsstände ließen sich nicht lesen. Womöglich gibt es einen neueren, der hier fehlt."
+msgstr "⚠️ Some snapshots could not be read. There may be a newer one that is missing here."
+
+#: rechner.py
+msgid "nur ein Teil davon ist in diesem Archiv"
+msgstr "only part of it is in this archive"
+
+#: rechner.py
+msgid "nicht in diesem Archiv"
+msgstr "not in this archive"
+
+#: rechner.py
+msgid "Wohin? Restwell legt dort einen neuen Ordner an. An deinen jetzigen Dateien ändert sich nichts."
+msgstr "Where to? Restwell creates a new folder there. Your current files are not changed."
+
+#: rechner.py
+msgid "Nummer oder ganzer Pfad eines vorhandenen Ordners, leer = abbrechen:"
+msgstr "Number or full path of an existing folder, empty = cancel:"
+
+#: rechner.py
+msgid "Nummern wählen an oder ab, leer = weiter, q = abbrechen:"
+msgstr "Numbers select or deselect, empty = continue, q = cancel:"
+
+#: rechner.py
+msgid "Nummern wählen an oder ab, s = anderer Sicherungsstand, leer = weiter, q = abbrechen:"
+msgstr "Numbers select or deselect, s = other snapshot, empty = continue, q = cancel:"
+
+#: rechner.py
+msgid "prüfe"
+msgstr "checking"
+
+#: rechner.py
+msgid "nur als root"
+msgstr "only as root"
+
+#: rechner.py
+msgid "Dieser Ordner liegt im Archiv deiner Sicherung. Dorthin schreibt Restwell nichts anderes. Bitte wähle einen anderen."
+msgstr "This folder is inside your backup archive. Restwell writes nothing else there. Please choose another one."
+
+#: rechner.py
+msgid "Wem die Dateien gehörten, ließ sich nicht vollständig lesen. Davon wurde deshalb nichts zurückgeholt. Versuche es noch einmal. Bleibt es dabei, prüfe das Archiv."
+msgstr "It was not possible to read completely who the files belonged to. That is why none of this was restored. Try again. If it keeps happening, check the archive."
+
+#: rechner.py
+msgid "ist etwas anderes als in der Sicherung"
+msgstr "is something different from what is in the backup"
+
+#: rechner.py
+msgid "hat eine andere Größe"
+msgstr "has a different size"
+
+#: rechner.py
+msgid "zeigt woandershin als in der Sicherung"
+msgstr "points somewhere else than in the backup"
+
+#: rechner.py
+msgid "gehört nicht dem richtigen Benutzer"
+msgstr "does not belong to the right user"
+
+#: rechner.py
+msgid "hat andere Zugriffsrechte"
+msgstr "has different permissions"
+
+#: rechner.py
+msgid "hat ein anderes Änderungsdatum"
+msgstr "has a different modification date"
+
+#: rechner.py
+msgid "restic konnte nicht alles zurückholen oder prüfen."
+msgstr "restic could not restore or check everything."
+
+#: rechner.py
+msgid "Der neue Ordner ist nicht der, den Restwell angelegt hat. Es wurde nichts zurückgeholt."
+msgstr "The new folder is not the one Restwell created. Nothing was restored."
+
+#: rechner.py
+msgid "Den Sicherungsstand gibt es im Archiv nicht mehr. Es wurde nichts zurückgeholt."
+msgstr "This backup no longer exists in the archive. Nothing was restored."
+
+#: rechner.py
+msgid "Gerade läuft schon eine andere Abfrage des Archivs. Bitte versuche es gleich noch einmal."
+msgstr "The archive is already being read for something else. Please try again in a moment."
+
+#: rechner.py
+msgid "Der Auftrag wurde abgebrochen, oder Restwell konnte das Archiv nicht öffnen."
+msgstr "The task was cancelled, or Restwell could not open the archive."
+
+#: rechner.py
+msgid "Der Auftrag ist unlesbar."
+msgstr "The task cannot be read."
+
+#: rechner.py
+msgid "Gerätedateien wurden nicht angelegt, das System macht das selbst:"
+msgstr "Device files were not created, the system does that itself:"
+
+#: rechner.py
+msgid "Zurückgeholt von Restwell am {0}"
+msgstr "Restored by Restwell on {0}"
+
+#: rechner.py
+msgid "Dieser Sicherungsstand ist unvollständig, einzelne Dateien fehlen darin."
+msgstr "This snapshot is incomplete, some files are missing from it."
+
+#: rechner.py
+msgid "Hiervon gibt es nur einen neueren Stand. Nach einem Trojaner sind die Dateien darin vielleicht schon verschlüsselt."
+msgstr "Only a newer snapshot of this exists. After ransomware, its files may already be encrypted."
+
+#: rechner.py
+msgid "Sicherung vom {0}, Rechner „{1}“"
+msgstr "Backup from {0}, computer “{1}”"
+
+#: rechner.py
+msgid "Nummer, leer = beim bisherigen bleiben:"
+msgstr "Number, empty = keep the current one:"
+
+#: rechner.py
+msgid "Es ist nichts ausgewählt."
+msgstr "Nothing is selected."
+
+#: rechner.py
+msgid "Diesen Sicherungsstand gibt es nicht."
+msgstr "This snapshot does not exist."
+
+#: rechner.py
+msgid "Dieser Ordner liegt in einem Archiv von restic. Dorthin schreibt Restwell nichts anderes. Bitte wähle einen anderen."
+msgstr "This folder is inside a restic archive. Restwell writes nothing else there. Please choose another one."
+
+#: rechner.py
+msgid "ist anders mit anderen Dateien verbunden als in der Sicherung (Hardlink)"
+msgstr "is linked to other files differently than in the backup (hard link)"
+
+#: rechner.py
+msgid "Gruppe {0}"
+msgstr "Group {0}"
+
+#: rechner.py
+msgid "fehlt"
+msgstr "missing"
+
+#: rechner.py
+msgid "Der Platz reicht nicht: Nötig sind {0}, frei sind {1}. Wähle ein anderes Ziel, schaffe Platz oder hole weniger zurück."
+msgstr "Not enough space: {0} needed, {1} free. Choose another destination, free up space or restore less."
+
+#: rechner.py
+msgid "Auf die Platte passen nur noch {0} Dateien und Ordner, nötig sind {1}. Das ist eine feste Grenze dieses Laufwerks, auch wenn noch Platz frei ist. Wähle ein anderes Ziel oder hole weniger zurück."
+msgstr "Only {0} more files and folders fit on this disk, {1} are needed. This is a fixed limit of this drive, even if there is still free space. Choose another destination or restore less."
+
+#: rechner.py
+msgid "Abfrage des Archivs"
+msgstr "Reading the archive"
+
+#: rechner.py
+msgid "Es liegt in {0}"
+msgstr "It is in {0}"
+
+#: rechner.py
+msgid "\n  ... und weitere"
+msgstr "\n  ... and more"
+
+#: rechner.py
+msgid "Einzelheiten für die Fehlersuche:"
+msgstr "Details for troubleshooting:"
+
+#: rechner.py
+msgid "Home von {0}"
+msgstr "Home of {0}"
+
+#: rechner.py
+msgid "Stammt aus einer früheren Sicherung als der gewählte Stand."
+msgstr "Comes from an earlier backup than the chosen snapshot."
+
+#: rechner.py
+msgid "Lag unter: {0}"
+msgstr "Was located at: {0}"
+
+#: rechner.py
+msgid "Sicherung vom {0}"
+msgstr "Backup from {0}"
+
+#: rechner.py
+msgid "Es gibt einen neueren vom {0}, er ist aber unvollständig."
+msgstr "There is a newer one from {0}, but it is incomplete."
+
+#: rechner.py
+msgid "In diesem Sicherungsstand ist nichts enthalten."
+msgstr "This snapshot contains nothing."
+
+#: rechner.py
+msgid "Die Liste der Sicherungsstände ließ sich nicht lesen. Prüfe die Platte oder die Verbindung und versuche es noch einmal."
+msgstr "The list of snapshots could not be read. Check the disk or the connection and try again."
+
+#: rechner.py
+msgid "Den Ordner {0} gibt es nicht."
+msgstr "The folder {0} does not exist."
+
+#: rechner.py
+msgid "{0} ist kein Ordner, oder eine Verknüpfung führt woandershin. Bitte wähle den Ordner selbst."
+msgstr "{0} is not a folder, or a link leads elsewhere. Please choose the folder itself."
+
+#: rechner.py
+msgid "Auf dem Laufwerk von {0} gingen Eigentümer, Zugriffsrechte oder Namen von Dateien verloren. Das ist bei Windows-Dateisystemen so (NTFS, exFAT, FAT32). Bitte wähle einen Ordner auf einem Laufwerk mit ext4, Btrfs oder XFS."
+msgstr "On the drive of {0}, file owners, permissions or names would be lost. That is the case with Windows file systems (NTFS, exFAT, FAT32). Please choose a folder on a drive with ext4, Btrfs or XFS."
+
+#: rechner.py
+msgid "Diese zusätzlichen Zugriffsrechte galten in der Sicherung für Benutzer oder Gruppen, die Restwell auf diesem Rechner nicht zuordnen kann.\nSie wurden nicht übernommen. r: lesen, w: ändern, x: ausführen oder Ordner öffnen."
+msgstr "In the backup, these additional access rights were meant for users or groups that Restwell cannot match on this computer.\nThey were not restored. r: read, w: change, x: run or open a folder."
+
+#: rechner.py
+msgid "Dieser Ordner ist deshalb nicht zu Ende geprüft. Hole ihn noch einmal zurück."
+msgstr "This folder has therefore not been fully checked. Restore it once more."
+
+#: rechner.py
+msgid "Dieser Ordner ist deshalb nicht zu Ende geprüft und nur für den Verwalter des Rechners lesbar. Hole ihn noch einmal zurück."
+msgstr "This folder has therefore not been fully checked and can only be read by the administrator of this computer. Restore it once more."
+
+#: rechner.py
+msgid "Den Benutzer „{0}“ gibt es auf diesem Rechner nicht. Seine Dateien gehören jetzt dir ({1})."
+msgstr "The user “{0}” does not exist on this computer. Their files now belong to you ({1})."
+
+#: rechner.py
+msgid "Die Gruppe „{0}“ gibt es auf diesem Rechner nicht. Ihre Dateien haben jetzt deine Gruppe ({1})."
+msgstr "The group “{0}” does not exist on this computer. Its files now have your group ({1})."
+
+#: rechner.py
+msgid "{0} zusätzliche Zugriffsrechte galten für Benutzer oder Gruppen, die Restwell auf diesem Rechner nicht zuordnen kann. Sie wurden weggelassen, damit niemand Falsches Zugriff bekommt. Alle stehen in der Datei „{1}“."
+msgstr "{0} additional access rights were meant for users or groups that Restwell cannot match on this computer. They were left out so that nobody gets access by mistake. All of them are listed in the file “{1}”."
+
+#: rechner.py
+msgid "Mindestens {0} zusätzliche Zugriffsrechte galten für Benutzer oder Gruppen, die Restwell auf diesem Rechner nicht zuordnen kann. Die Liste davon ist unvollständig: In der Datei „{1}“ fehlen Einträge, oder es gibt sie gar nicht."
+msgstr "At least {0} additional access rights were meant for users or groups that Restwell cannot match on this computer. The list of them is incomplete: entries are missing in the file “{1}”, or the file does not exist at all."
+
+#: rechner.py
+msgid "Diese Programme liefen mit den Rechten eines anderen Benutzers, oft des Verwalters. Dieses Sonderrecht hat Restwell zur Sicherheit entfernt ({0}):"
+msgstr "These programs ran with the rights of another user, often the administrator. Restwell removed this special right for safety ({0}):"
+
+#: rechner.py
+msgid "Eingesammelt wurde das schon am {0}."
+msgstr "This was already collected on {0}."
+
+#: rechner.py
+msgid "Was nicht zu Ende geprüft ist, ließ sich nicht einzeln sperren. Deshalb bleibt der ganze neue Ordner für andere verschlossen."
+msgstr "What has not been fully checked could not be locked separately. That is why the whole new folder stays closed to others."
+
+#: rechner.py
+msgid "Steht dort ein Paket, ist das ein Programm, das es in keiner Paketquelle gab. Lade es beim Hersteller herunter. Vielleicht liegt in deb.tar noch eine ältere Fassung."
+msgstr "If a package is listed there, it is a program that was in no package source. Download it from its maker. deb.tar may still contain an older version."
+
+#: rechner.py
+msgid "Das stimmt nicht mit der Sicherung überein ({0}):"
+msgstr "This does not match the backup ({0}):"
+
+#: rechner.py
+msgid "({0} frei)"
+msgstr "({0} free)"
+
+#: rechner.py
+msgid "Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es später noch einmal."
+msgstr "The archive could not be protected from being cleaned up. Maybe another computer is cleaning it up right now. Nothing was restored, try again later."
+
+#: rechner.py
+msgid "für alles, was neu in diesen Ordner kommt"
+msgstr "for everything new in this folder"
+
+#: rechner.py
+msgid "„{0}“ passt hier nicht. Gib Nummern aus der Liste ein, zum Beispiel: 1 3. Oder drücke nur die Eingabetaste, um weiterzumachen."
+msgstr "“{0}” does not fit here. Enter numbers from the list, for example: 1 3. Or just press Enter to continue."
+
+#: rechner.py
+msgid "[j/N]"
+msgstr "[y/N]"
+
+#: rechner.py
+msgid "Auf der Platte mit dem Archiv ist kein Platz mehr frei, nicht einmal für eine kleine Sperrdatei. Ohne sie könnte ein anderer Rechner während des Zurückholens aufräumen. Es wurde nichts zurückgeholt. Schaffe dort etwas Platz und versuche es noch einmal."
+msgstr "The disk with the archive has no space left, not even for a small lock file. Without it, another computer could clean up the archive during the restore. Nothing was restored. Free some space there and try again."
+
+#: rechner.py
+msgid "Jetzt zurückholen?"
+msgstr "Restore now?"
 
 #: sprache.py
 msgid "(Testversion {0})"
@@ -4427,10 +4899,6 @@ msgstr "Snapshot of {0}"
 #: zurueckdrehen.py
 msgid "Es ist nichts zurückgedreht oder vorgemerkt."
 msgstr "Nothing has been turned back or scheduled."
-
-#: deinstallieren.sh
-msgid "nur als root"
-msgstr "only as root"
 
 #: deinstallieren.sh
 msgid "%s. Es wurde nichts entfernt."
@@ -6021,8 +6489,8 @@ msgid "Noch nicht eingerichtet: install.sh starten"
 msgstr "Not set up yet: run install.sh"
 
 #: sicherung.sh
-msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh cloud-nachsehen sehen, ob Internet und Cloudspeicher gerade erreichbar sind\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)\n  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern\n  sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben\n  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen\n                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus \"liste\"\n  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen (experimentell)\n  sicherung.sh zurueckdrehen-rueckgaengig [NUMMER]     rückgängig machen oder wieder anwenden, ohne NUMMER das letzte Zurückdrehen\n  sicherung.sh zurueckdrehen-ablage           was beim Zurückdrehen beiseitegelegt wurde, mit NUMMER (ohne Passwort)\n  sicherung.sh zurueckdrehen-herausholen NUMMER        Beiseitegelegtes zum Nachsehen in einen neuen Ordner kopieren\n  sicherung.sh zurueckdrehen-loeschen NUMMER           Beiseitegelegtes endgültig löschen\n  sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde\n  sicherung.sh zurueckdrehen-nochmal          nach einem gescheiterten Austausch beim nächsten Neustart noch einmal versuchen\n  sicherung.sh zurueckdrehen-reparieren       wenn Restwell „Reparatur nötig“ meldet\n  sicherung.sh zurueckdrehen-bestaetigen      deine Einstellungen sind in Ordnung, wenn Restwell danach fragt\n  sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
-msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh cloud-nachsehen see whether the internet and the cloud storage can be reached right now\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh benutzer        other users of this computer and whether they are backed up (without password)\n  sicherung.sh benutzer-neu NAME              back up this user's home as well\n  sicherung.sh benutzer-ohne NAME             do not or no longer back them up, nor to the cloud. Existing snapshots stay\n  sicherung.sh benutzer-holen NAME TARGET PATH [SNAPSHOT]   restore their files into a new folder in their home\n                               PATH: inside their home, a dot means everything. SNAPSHOT: ID from \"liste\"\n  sicherung.sh zurueckdrehen [TARGET]         return program and desktop settings to an earlier snapshot (experimental)\n  sicherung.sh zurueckdrehen-rueckgaengig [NUMBER]     undo or apply again, without NUMBER the most recent time settings were turned back\n  sicherung.sh zurueckdrehen-ablage           what was put aside when turning back settings, with NUMBER (no password)\n  sicherung.sh zurueckdrehen-herausholen NUMBER        copy what was put aside into a new folder to look at\n  sicherung.sh zurueckdrehen-loeschen NUMBER           delete what was put aside for good\n  sicherung.sh zurueckdrehen-verwerfen        changed your mind, as long as the computer has not been restarted\n  sicherung.sh zurueckdrehen-nochmal          after a failed swap, try once more at the next restart\n  sicherung.sh zurueckdrehen-reparieren       if Restwell reports “Repair needed”\n  sicherung.sh zurueckdrehen-bestaetigen      your settings are in order, when Restwell asks for it\n  sicherung.sh zurueckdrehen-lage             what is scheduled or turned back (no password)\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
+msgid "Datensicherung mit restic: Bedienung. Läuft ohne besondere Rechte. Gesichert wird vom\nDienst \"sicherung\" (dienst.sh), dieses Skript gibt ihm nur Aufträge.\n\nOhne Passwort:\n  sicherung.sh einrichten      Assistent: was, wohin, Passwort (auch in der Oberfläche)\n  sicherung.sh taeglich        auf die interne Platte, falls eine eingerichtet ist\n  sicherung.sh extern [NAME]   auf eine externe Platte (ohne NAME: die angesteckte)\n  sicherung.sh cloud           Auswahl aus cloud.txt in die Cloud\n  sicherung.sh cloud-pause [MINUTEN]   Upload anhalten, ohne Angabe bis cloud-weiter\n  sicherung.sh cloud-weiter    Upload fortsetzen\n  sicherung.sh cloud-nachsehen sehen, ob Internet und Cloudspeicher gerade erreichbar sind\n  sicherung.sh abbrechen ZIEL  laufende Sicherung abbrechen\n  sicherung.sh bericht         Wochenbericht jetzt erstellen (und per Telegram schicken)\n  sicherung.sh cloud-groesse   zeigt, wie groß die Auswahl für die Cloud ist\n  sicherung.sh suchen          abgeschaltete, noch steckende Platte wieder anmelden\n  sicherung.sh alarm           offenen Alarm anzeigen\n  sicherung.sh platten         Platten und mögliche Quellen zeigen\n  sicherung.sh schutz          prüfen, ob Dienst, Skripte und Passwort geschützt sind\n  sicherung.sh protokoll [AUFTRAG] [ausfuehrlich]   was die Dienste gemeldet haben, auf Wunsch mit jedem Schritt\n                               AUFTRAG: taeglich, extern, cloud, bericht oder alle\n  sicherung.sh fassung         installierte Fassung zeigen\nMit deinem Linux-Passwort:\n  sicherung.sh liste   [ZIEL]  vorhandene Stände zeigen\n  sicherung.sh oeffnen [ZIEL]  Stände als Ordner einhängen und durchsehen\n  sicherung.sh probe   [ZIEL [ORDNER]]  Test-Wiederherstellung mit Vergleich\n  sicherung.sh pruefen [ZIEL [alles]]   Archiv prüfen, einen Teil davon (oder alles) einlesen\n  sicherung.sh schluessel [ZIEL]        Passwörter des Archivs auflisten (nur Kennungen)\n  sicherung.sh schluessel-neu [ZIEL]    ein weiteres Passwort für das Archiv festlegen\n  sicherung.sh schluessel-weg ZIEL KENNUNG   ein Passwort aus dem Archiv entfernen\n  sicherung.sh entwarnung      Alarm nach eigener Prüfung aufheben\n  sicherung.sh notfallblatt    Notfallblatt mit deinem Passwort drucken\n  sicherung.sh sprache [KÜRZEL]         Sprachen zeigen oder umstellen, z. B. de oder en\n  sicherung.sh telegram        Telegram-Bot einrichten\n  sicherung.sh update          neue Fassung suchen, Änderungen zeigen und auf Wunsch installieren\n  sicherung.sh deinstallieren  Restwell entfernen. Archive bleiben immer liegen\n  sicherung.sh platte-neu NAME SERIENNUMMER QUELLE...    formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh platte-aufnehmen NAME PARTUUID QUELLE...  unverändert eintragen\n  sicherung.sh platte-quellen NAME QUELLE...  ändern, was auf die Platte kommt\n  sicherung.sh platte-entfernen NAME          nur den Eintrag entfernen\n  sicherung.sh ordner-neu NAME PFAD           eigenen Ordner als Quelle anlegen\n  sicherung.sh ordner-weg NAME                Quelle wieder austragen\n  sicherung.sh benutzer        andere Benutzer dieses Rechners und ob sie mitgesichert werden (ohne Passwort)\n  sicherung.sh benutzer-neu NAME              das Home dieses Benutzers mitsichern\n  sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben\n  sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen\n                               PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus \"liste\"\n  sicherung.sh rechner-zurueckholen [ZIEL]    alles zeigen, was eine Sicherung enthält, auch von anderen Laufwerken, und es in einen neuen Ordner holen\n  sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen (experimentell)\n  sicherung.sh zurueckdrehen-rueckgaengig [NUMMER]     rückgängig machen oder wieder anwenden, ohne NUMMER das letzte Zurückdrehen\n  sicherung.sh zurueckdrehen-ablage           was beim Zurückdrehen beiseitegelegt wurde, mit NUMMER (ohne Passwort)\n  sicherung.sh zurueckdrehen-herausholen NUMMER        Beiseitegelegtes zum Nachsehen in einen neuen Ordner kopieren\n  sicherung.sh zurueckdrehen-loeschen NUMMER           Beiseitegelegtes endgültig löschen\n  sicherung.sh zurueckdrehen-verwerfen        doch nicht, solange noch nicht neu gestartet wurde\n  sicherung.sh zurueckdrehen-nochmal          nach einem gescheiterten Austausch beim nächsten Neustart noch einmal versuchen\n  sicherung.sh zurueckdrehen-reparieren       wenn Restwell „Reparatur nötig“ meldet\n  sicherung.sh zurueckdrehen-bestaetigen      deine Einstellungen sind in Ordnung, wenn Restwell danach fragt\n  sicherung.sh zurueckdrehen-lage             was vorgemerkt oder zurückgedreht ist (ohne Passwort)\n  sicherung.sh intern-setzen NAME WO QUELLE...  interne Platte eintragen oder ändern\n                               WO: PARTUUID, Einhängepunkt oder das Wort system (Systemplatte)\n  sicherung.sh intern-neu NAME SERIENNUMMER QUELLE...    interne Platte formatieren (LÖSCHT ALLES) und eintragen\n  sicherung.sh intern-weg      interne Platte austragen, das Archiv bleibt liegen\n  sicherung.sh intern-loesen   Archiv freigeben, um die interne Platte auszuhängen\n  sicherung.sh rclone-liste    vorhandene rclone-Zugänge, z. B. für Google Drive\n  sicherung.sh rclone-uebernehmen NAME [ORDNER]   einen davon für die Cloudsicherung benutzen\n  sicherung.sh rclone-neu      neuer Zugang zu Google Drive, der nur eigene Dateien sieht\n  sicherung.sh sftp-neu        Zugang zu einer Hetzner Storage Box oder einem eigenen Server (SFTP)\n  ZIEL: cloud oder der Name einer Platte. Ohne Angabe: interne Platte, sonst die erste externe"
+msgstr "Backups with restic: how to use it. Runs without special permissions. The backup itself is made\nby the service \"sicherung\" (dienst.sh), this script only gives it jobs.\n\nWithout a password:\n  sicherung.sh einrichten      assistant: what, where to, password (also in the app)\n  sicherung.sh taeglich        to the internal drive, if one is set up\n  sicherung.sh extern [NAME]   to an external drive (without NAME: the one plugged in)\n  sicherung.sh cloud           selection from cloud.txt to the cloud\n  sicherung.sh cloud-pause [MINUTES]   stop the upload, without a value until cloud-weiter\n  sicherung.sh cloud-weiter    continue the upload\n  sicherung.sh cloud-nachsehen see whether the internet and the cloud storage can be reached right now\n  sicherung.sh abbrechen DEST  cancel a running backup\n  sicherung.sh bericht         create the weekly report now (and send it via Telegram)\n  sicherung.sh cloud-groesse   shows how big the selection for the cloud is\n  sicherung.sh suchen          reconnect a drive that is switched off but still plugged in\n  sicherung.sh alarm           show an open alarm\n  sicherung.sh platten         show drives and possible sources\n  sicherung.sh schutz          check whether service, scripts and password are protected\n  sicherung.sh protokoll [JOB] [ausfuehrlich]   what the services reported, with every single step if you add ausfuehrlich\n                               JOB: taeglich, extern, cloud, bericht or alle\n  sicherung.sh fassung         show the installed version\nWith your Linux password:\n  sicherung.sh liste   [DEST]  show existing snapshots\n  sicherung.sh oeffnen [DEST]  mount snapshots as folders and browse them\n  sicherung.sh probe   [DEST [FOLDER]]  test restore with comparison\n  sicherung.sh pruefen [DEST [alles]]   check the archive, read part of it (or everything: alles)\n  sicherung.sh schluessel [DEST]        list the passwords of the archive (IDs only)\n  sicherung.sh schluessel-neu [DEST]    set an additional password for the archive\n  sicherung.sh schluessel-weg DEST ID   remove a password from the archive\n  sicherung.sh entwarnung      clear an alarm after checking it yourself\n  sicherung.sh notfallblatt    print an emergency sheet with your password\n  sicherung.sh sprache [CODE]           show or change the language, e.g. de or en\n  sicherung.sh telegram        set up the Telegram bot\n  sicherung.sh update          look for a new version, show the changes and install it if you like\n  sicherung.sh deinstallieren  remove Restwell. Archives always stay\n  sicherung.sh platte-neu NAME SERIAL SOURCE...          format (DELETES EVERYTHING) and register\n  sicherung.sh platte-aufnehmen NAME PARTUUID SOURCE...  register as it is\n  sicherung.sh platte-quellen NAME SOURCE...  change what goes to the drive\n  sicherung.sh platte-entfernen NAME          only remove the entry\n  sicherung.sh ordner-neu NAME PATH           add your own folder as a source\n  sicherung.sh ordner-weg NAME                remove the source again\n  sicherung.sh benutzer        other users of this computer and whether they are backed up (without password)\n  sicherung.sh benutzer-neu NAME              back up this user's home as well\n  sicherung.sh benutzer-ohne NAME             do not or no longer back them up, nor to the cloud. Existing snapshots stay\n  sicherung.sh benutzer-holen NAME TARGET PATH [SNAPSHOT]   restore their files into a new folder in their home\n                               PATH: inside their home, a dot means everything. SNAPSHOT: ID from \"liste\"\n  sicherung.sh rechner-zurueckholen [ZIEL]    show everything a backup contains, including other drives, and restore it into a new folder\n  sicherung.sh zurueckdrehen [TARGET]         return program and desktop settings to an earlier snapshot (experimental)\n  sicherung.sh zurueckdrehen-rueckgaengig [NUMBER]     undo or apply again, without NUMBER the most recent time settings were turned back\n  sicherung.sh zurueckdrehen-ablage           what was put aside when turning back settings, with NUMBER (no password)\n  sicherung.sh zurueckdrehen-herausholen NUMBER        copy what was put aside into a new folder to look at\n  sicherung.sh zurueckdrehen-loeschen NUMBER           delete what was put aside for good\n  sicherung.sh zurueckdrehen-verwerfen        changed your mind, as long as the computer has not been restarted\n  sicherung.sh zurueckdrehen-nochmal          after a failed swap, try once more at the next restart\n  sicherung.sh zurueckdrehen-reparieren       if Restwell reports “Repair needed”\n  sicherung.sh zurueckdrehen-bestaetigen      your settings are in order, when Restwell asks for it\n  sicherung.sh zurueckdrehen-lage             what is scheduled or turned back (no password)\n  sicherung.sh intern-setzen NAME WHERE SOURCE...  register or change the internal drive\n                               WHERE: PARTUUID, mount point or the word system (system drive)\n  sicherung.sh intern-neu NAME SERIAL SOURCE...          format the internal drive (DELETES EVERYTHING) and register it\n  sicherung.sh intern-weg      remove the internal drive, the archive stays on it\n  sicherung.sh intern-loesen   release the archive so the internal drive can be unmounted\n  sicherung.sh rclone-liste    existing rclone remotes, e.g. for Google Drive\n  sicherung.sh rclone-uebernehmen NAME [FOLDER]   use one of them for the cloud backup\n  sicherung.sh rclone-neu      new access to Google Drive that only sees its own files\n  sicherung.sh sftp-neu        access to a Hetzner Storage Box or your own server (SFTP)\n  DEST: cloud or the name of a drive. Without it: internal drive, otherwise the first external one"
 
 #: sicherung.sh
 msgid "✅ %s: wird mitgesichert, Quelle \"%s\" (%s). Ziele: %s"
@@ -6569,10 +7037,6 @@ msgid "Fertig. Eingabetaste schließt das Fenster. "
 msgstr "Done. Press Enter to close the window. "
 
 #: texte.sh
-msgid "[j/N]"
-msgstr "[y/N]"
-
-#: texte.sh
 msgid "%s ist zu alt: Vorhanden ist %s, nötig ist mindestens %s."
 msgstr "%s is too old: found %s, at least %s is needed."
 
@@ -6587,10 +7051,6 @@ msgstr "Cancelled: %s"
 #: verwalten.sh
 msgid "Es läuft schon eine andere Abfrage"
 msgstr "Another query is already running"
-
-#: verwalten.sh
-msgid "Abfrage des Archivs"
-msgstr "Reading the archive"
 
 #: verwalten.sh
 msgid "%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert"
@@ -6813,6 +7273,10 @@ msgid "Stellt Linux nach einer Neuinstallation wieder her.\n\nVorher: dieselbe D
 msgstr "Restores Linux after a fresh installation.\n\nBefore that: install the same version of the same distribution, create the same user name,\nmake the archive accessible (mount the drive). Then:\n  ./wiederherstellen.sh /PATH/restic-archiv\n  ./wiederherstellen.sh sftp:storagebox:restic-archiv\n  ./wiederherstellen.sh rclone:google:restic-archiv     (first: rclone config, create the remote \"google\")\nRun the step \"Home\" in a text console (Ctrl+Alt+F3), not in Plasma.\nEvery step asks first and can be repeated."
 
 #: wiederherstellen.sh
+msgid "Hinweis: Neben diesem Skript fehlt der Ordner \"restwell-sprache\", oder er ist unvollständig. Dein Home, Programme und Einstellungen lassen sich trotzdem zurückholen. Nur Ordner von anderen Laufwerken und VeraCrypt-Container holt das Skript so nicht."
+msgstr "Note: The folder \"restwell-sprache\" is missing next to this script, or it is incomplete. Your home, programs and settings can still be restored. Only folders from other drives and VeraCrypt containers are not restored by the script this way."
+
+#: wiederherstellen.sh
 msgid "  OFFEN: %s"
 msgstr "  OPEN: %s"
 
@@ -6977,6 +7441,26 @@ msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
 msgstr "Check the exceptions (trotzdem-sichern.txt)"
 
 #: wiederherstellen.sh
+msgid "Ordner von anderen Laufwerken"
+msgstr "Folders from other drives"
+
+#: wiederherstellen.sh
+msgid "Ordner von anderen Laufwerken und VeraCrypt-Container wurden nicht zurückgeholt, falls es in der Sicherung welche gibt. Dafür fehlt neben diesem Skript der Ordner \"restwell-sprache\". Er liegt auf jeder externen Sicherungsplatte: Kopiere ihn neben das Skript und starte es noch einmal. Oder richte Restwell wieder ein und wähle dort unter „Zurückholen“ den Knopf „Ganzen Rechner zurückholen ...“"
+msgstr "Folders from other drives and VeraCrypt containers were not restored, in case the backup contains any. The folder \"restwell-sprache\" is missing next to this script. It is on every external backup disk: copy it next to the script and run it again. Or set up Restwell again and choose the button “Restore the whole computer ...” under “Restore”"
+
+#: wiederherstellen.sh
+msgid "Gibt es in der Sicherung noch mehr, kannst du es jetzt in einen neuen Ordner holen."
+msgstr "If the backup contains more, you can now restore it into a new folder."
+
+#: wiederherstellen.sh
+msgid "Ordner von anderen Laufwerken sind nicht oder nicht vollständig zurückgeholt. Starte dieses Skript noch einmal, es fragt am Ende wieder danach"
+msgstr "Folders from other drives were not restored, or not completely. Run this script again, it will ask about them at the end"
+
+#: wiederherstellen.sh
+msgid "Ordner von anderen Laufwerken sind zurückgeholt, aber es gibt etwas zu beachten. Was, steht im neuen Ordner in der Datei „Was hier liegt.txt“"
+msgstr "Folders from other drives were restored, but there is something to note. It is described in the new folder, in the file “What is in here.txt”"
+
+#: wiederherstellen.sh
 msgid "%s Programme und Systemeinstellungen kann Restwell aus diesem Stand deshalb nicht zurückholen, deine Dateien schon."
 msgstr "%s Restwell therefore cannot restore programs and system settings from this snapshot, but it can restore your files."
 
@@ -7017,8 +7501,16 @@ msgid "Gesammelt am: %s"
 msgstr "Collected on: %s"
 
 #: wiederherstellen.sh
-msgid "⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht lesen:"
-msgstr "⚠️ This is missing from the system part or only partly there, it could not be read back then:"
+msgid "Diese Programme gab es in keiner Paketquelle, und sie fehlen in der Sicherung. Lade sie beim Hersteller herunter und installiere sie: %s"
+msgstr "These programs were in no package source, and they are missing from the backup. Download them from their maker and install them: %s"
+
+#: wiederherstellen.sh
+msgid "Von diesen Programmen enthält die Sicherung nur eine ältere Fassung. Lade die neue beim Hersteller herunter: %s"
+msgstr "The backup only contains an older version of these programs. Download the new one from their maker: %s"
+
+#: wiederherstellen.sh
+msgid "⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht richtig lesen oder aufheben:"
+msgstr "⚠️ This is missing from the system part or only partly there, it could not be read or kept properly at the time:"
 
 #: wiederherstellen.sh
 msgid "⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:"
@@ -7331,10 +7823,6 @@ msgstr "  If a file there had several names (hard links), each name is now a sep
 #: wiederherstellen.sh
 msgid "Beim Zurückholen des Homes von %s gab es Fehler"
 msgstr "There were errors while restoring the home of %s"
-
-#: wiederherstellen.sh
-msgid "Daten von weiteren Laufwerken aus der Cloud holen: restic -r %s restore %s --target / --include /mnt"
-msgstr "Get data of other drives from the cloud: restic -r %s restore %s --target / --include /mnt"
 
 #: wiederherstellen.sh
 msgid "Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/install.sh"

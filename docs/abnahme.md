@@ -96,6 +96,23 @@ Testversion 34, gegenüber Testversion 33 nur die Anzeige, ob die Cloud erreichb
 - Nur nachgestellt: der Takt in der Oberfläche, hängende Abfragen, mehrere Abfragen zugleich, unlesbare Sicherungsstände (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Nicht getestet: eine echte Storage Box, Google Drive, eine echte Unterbrechung der Internetverbindung, VPN
 
+Ganzen Rechner zurückholen, Schritt 1 (nur in neue, leere Ordner), seit Testversion 37 dabei. Zwei Reviews fanden elf Punkte. Die Korrekturen aus dem zweiten und den
+zusammengeführten Stand hat noch niemand von außen durchgesehen:
+- Mit echtem restic 0.16.4, 0.17.3 und 0.18.1, `tests/rechner.py`: Auswahl der Stände, Inhalte, Rechte, Eigentümer nach Namen, Hardlinks, Abbruch, volle Platte,
+  unvollständige Sicherungen bis zum Ergebnis, lückenhafte Liste der Eigentümer, Zugriffsrechte für Unbekannte, Sperre gegen Aufräumen. Einzeln gemessen: Die Sperre erneuert sich nach 5 Minuten
+- Mit echtem systemd 255, aber nur in einem Container mit Ubuntu 24.04 statt in einer VM, `tests/vm/rechner.sh`: Dienst, Abschottung, Abbruch, `rechner.py` wie auf einem
+  frischen Rechner. Dabei gefunden und behoben: Anführungszeichen im Zielpfad, eine übrige restic-Sperre nach dem Abbrechen,
+  und dass der Dienst trotz Härtung das ganze Archiv beschreiben konnte. Geprüft werden jetzt die wirklichen Rechte des laufenden Dienstes und Schreibversuche daneben
+- Abbruch in jedem Augenblick, `tests/rechner.py abbruchstellen`: an jeder Programmzeile des Zurückholens und der Abfrage einmal, auch mitten im Start von restic. restic und systemd sind dabei nur
+  nachgestellt. Gefunden und behoben: Kam der Abbruch genau beim Start, konnte Restwell hängen bleiben, die Sperre im Archiv liegen bleiben oder die Abfrage im Hintergrund weiterlaufen
+- Platz geht unterwegs aus, `tests/rechner.py platzmangel`: auf echten kleinen ext4-Laufwerken mit echtem restic, Platz und Inodes, je an vier Stellen, auch beim zweiten von drei Ordnern. Dazu jeder einzelne Schreibschritt des
+  Ablaufs, einmalig und dauerhaft, mit Blick auf die Platte wie nach einem Stromausfall, dabei ist restic nur nachgestellt. Quoten nur nachgestellt, dem Kernel hier fehlen sie. Gefunden und
+  behoben: ein leerer Rest ohne Hinweis, ein falscher Ordnername in der Meldung, ein verlorenes Ergebnis, Inodes blieben bei der Prüfung am Anfang unbeachtet
+- Im selben Container: `wiederherstellen.sh` ganz allein, ohne `restwell-sprache`, holt Programm, Systemeinstellung und Home zurück (`tests/vm/distribution-zurueck.sh cowsay allein`),
+  ebenso mit dem Ordner. Dabei gefunden und behoben: Endete die Eingabe bei der Auswahl, hing das Skript. Die übrigen Ordner wirklich zu holen, prüft dort nur `tests/vm/rechner.sh`
+- Nur nachgestellt: Fenster und Bedienung im Terminal
+- Nicht getestet: echte VM, Ablehnung von FAT32, exFAT und NTFS (nur mit einer Attrappe), Passwortfenster, externe und verschlüsselte Platten, Cloud, SELinux, große Datenmengen
+
 Testversion 33, Zwischenstand. Das Zurückdrehen ist nach zwei Reviews noch einmal von Grund auf neu gebaut (`docs/zurueckdrehen.md`):
 - In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed und Arch: Installation, weitere Benutzer, Stände öffnen,
   Wiederherstellung, harter Abbruch und Stromausfall ohne Fehler

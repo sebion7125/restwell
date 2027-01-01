@@ -64,6 +64,39 @@ eigenes Tag, damit `latest --tag home` nie einen Zwischenstand liefert.
 Stände im Dienst nur über `staende_lesen` lesen und Tags nur über `tag_aendern` ändern: restic meldet manche Fehler nur als Text und
 endet trotzdem mit 0, ab 0.20 bricht es dafür bei einem einzigen beschädigten Eintrag die ganze Liste ab.
 
+## Ganzen Rechner zurückholen
+`rechner.py` besteht aus drei Teilen, die sich je eine JSON-Zeile schicken: Anzeige (Oberfläche oder Terminal, als du) → `verwalter` (root, nach Linux-Passwort)
+→ `arbeiten` (abgeschotteter Dienst `sicherung-abfrage`).
+- Fragen: `{"was":"liste","stand"}`, `{"was":"ziel","wohin"}`, `{"was":"holen","wohin","name","teile":[{"stand","pfade","ordner","text"}]}`. Antworten: `liste`, `ziel`,
+  beliebig viele `fortschritt`, dann `fertig`, oder `fehler`. Immer nur eine Frage zugleich.
+- `fertig` trennt drei Fragen (`urteil` in `rechner.py`): `teil` (nicht alles kam an), `halb` (alles kam an, aber die Sicherung selbst war unvollständig), `rechte` (alles da, aber
+  Zugriffsrechte ließen sich nicht zuordnen), `ganz`. Nur `ganz` heißt „Fertig“. Ob ein Stand vollständig war, liest der Dienst selbst aus dem Archiv, es kommt nicht aus der Anzeige.
+- Nur beim Holen bekommt der Dienst zusätzliche Rechte (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_DAC_OVERRIDE`): Ohne sie gehörte alles dem Dienst, und restic meldet
+  trotzdem Erfolg. Schreiben kann er nur, und jedes Mal mit Grund: in den neuen Ordner (`/run/restwell-ziel`), in `locks` des Archivs (Sperre, der Rest des Archivs ist nur lesbar),
+  in `/var/lib/sicherung/cache` (sonst holt restic aus der Cloud alles mehrmals) und `rclone` (der Zugang wird unterwegs erneuert), in die Datei `anzeige/meldungen` und in ein eigenes
+  `/tmp`. `tests/vm/rechner.sh` prüft das am laufenden Dienst, nicht an den Einstellungen.
+  Die Härtung der Sicherung selbst (`haertung.conf`) bleibt, wie sie ist.
+- Pfade des Benutzers bekommt systemd nie zu sehen, nur `/run/restwell-ziel-ort` und `-archiv`: Anführungszeichen in Pfaden verträgt es nicht.
+- Das Archiv ist vom Zählen bis zum letzten Vergleich gesperrt (`Restic.gesperrt`), gegen Aufräumen durch andere Rechner. Die Liste davor läuft ohne Sperre, denn der Benutzer kann
+  beliebig lange auswählen. Fehlt ein Stand danach, gibt es einen Fehler.
+- `restic find` nennt als einziger Befehl Namen von Eigentümern, Ziele von Verknüpfungen und Hardlinks, verschweigt aber beschädigte Ordner. Deshalb muss seine Anzahl zu `restic ls` passen.
+- Beim Abbrechen wartet `arbeiten`, bis restic seine Sperre entfernt hat. Ein zweites Signal würde restic hart beenden.
+- Jeder Start eines länger laufenden Programms in `rechner.py` steht unter `Aufschub`: Kommt der Abbruch zwischen dem Start und dem `try`, das wieder aufräumt, wird er nur vorgemerkt und
+  dort mit `frei()` nachgeholt. Nicht mit `pthread_sigmask` sperren, das erbt das gestartete Programm. Ausnahme ist die Sperre mit `snapshots`, sie soll den Abbruch gerade nicht bekommen.
+- Der Ordner heißt `… (unfertig)`, bis jede Datei mit dem Archiv verglichen ist (Art, Größe, Rechte, Eigentümer, Zeit, Ziel von Verknüpfungen, Hardlinks; den Inhalt prüft restic mit `--verify`), danach
+  ohne Zusatz oder `… (unvollständig)`. Zugriffslisten und erweiterte Attribute lassen sich nicht vollständig vergleichen, restic nennt sie in keiner Liste (`docs/offen.md`).
+- Beim Systemteil nennt das Ergebnis unter `vorher`, was in `luecken` und `unstimmig` steht, auch `Paket NAME`. `wiederherstellen.sh` trennt Pakete ab und sagt, dass man das Programm selbst
+  beschaffen muss oder nur eine ältere Fassung da ist.
+- „(unfertig)“ steht im Namen, bevor etwas geholt wird, und verschwindet im letzten Schritt. Der Zettel „Was hier liegt.txt“ entsteht davor und gilt nur ohne diesen Zusatz. Scheitert nur der
+  Abschluss, bleibt der Name, und `fertig` nennt unter `dazu` den Grund. Kein Schritt nach einem Fehler muss gelingen (`tests/rechner.py platzmangel`).
+- `gespeichert: false` in `fertig`: Der Ordner heißt schon endgültig, aber die Platte hat das nicht bestätigt. Restwell versucht es einmal mit `syncfs`, das
+  auch Fehler seit dem Öffnen des Ordners meldet. Ein zweites `fsync` bewiese nichts. Nach einem Schreibfehler der Platte versucht es nichts mehr. Nur `rechner.fertig()` entscheidet, ob es „Fertig.“ heißt. Der Rückgabewert ist dann 3.
+- `liste_ganz: false` bei einem Teil: Die Liste der nicht übernommenen Zugriffsrechte ist unvollständig. `offen: true`: Ungeprüftes ließ sich nicht einzeln sperren, dann bleibt der ganze neue
+  Ordner root vorbehalten und „(unfertig)“.
+- Einträge in Zugriffslisten, deren Benutzer oder Gruppe unbekannt ist, werden nicht wirksam. Sie stehen in „Nicht übernommene Zugriffsrechte.txt“ neben den Ordnern.
+- Auf externen Platten liegen `rechner.py`, `staendewahl.py`, `dateien.py` und `haertung.conf` mit in `restwell-sprache/`. Ohne diesen Ordner holt `wiederherstellen.sh` Home, Programme und
+  Einstellungen trotzdem zurück, nur die übrigen Ordner nicht. Die Auswahl der Stände steckt deshalb als Kopie im Skript. Gepflegt wird nur `staendewahl.py`, danach `tests/auswahl.py eintragen`.
+
 ## Wiederherstellung
 Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` sichert `sammeln.sh` nicht,
 zum Beispiel Module unter `/usr/lib/dracut`. `wiederherstellen.sh` spielt nur eine feste Auswahl aus `/etc` zurück,

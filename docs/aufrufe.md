@@ -21,6 +21,8 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Neuer Stand, zum Beispiel weil die Platte mit dem Archiv voll ist | Auf diesem Ziel wird nichts gelöscht |
 | Zurückgeholte Datei | Das Original bleibt |
 | Zurückholen abschließen | Der Vorgang gilt als nicht abgeschlossen |
+| Abschluss von `rechner.py` heißt schon fertig, die Platte hat es aber nicht bestätigt | Es heißt nicht „Fertig“, sondern ausdrücklich: nicht bestätigt |
+| Liste der nicht übernommenen Zugriffsrechte | Der Ordner gilt als nicht geprüft und bleibt verschlossen |
 | Neuer Cloud-Zugang | Die Cloud wird nicht benutzt, bis er übernommen ist |
 | Was beim Einsammeln des Systems fehlt | Die neue Sammlung wird verworfen, die vorige bleibt |
 | Übersicht, Zeitpunkt der letzten Sicherung | Das Vorige bleibt ganz stehen |
@@ -42,6 +44,7 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | `tar x --wildcards MUSTER` | Fehler auch dann, wenn es zu einem Muster nichts gibt |
 | `restic check --read-data-subset=n/t` | Dieselben Zahlen treffen immer dieselben Pakete, auch nach neuen Sicherungen. Bei einer Größe oder Prozentangabe ist die Auswahl jedes Mal zufällig |
 | `umbenennen` in `dateien.py` | Ein Fehler kann auch erst nach dem Umbenennen auftreten. Was gilt, zeigt nur ein Blick auf die Ordner |
+| `fsync` | Linux meldet einen Schreibfehler über dieselbe geöffnete Datei nur einmal. Ein zweites `fsync` gelingt dann, ohne etwas zu beweisen. `syncfs` meldet, was seit dem Öffnen schiefging (Linux ab 5.8) |
 | `grep` | 1: kein Treffer, 2: Fehler |
 | `systemctl is-active A B` | Erfolg, sobald einer läuft. Deshalb einzeln fragen |
 | `docker pause`, `unpause` | Nach einer Zeitüberschreitung ist das Ergebnis offen. `unpause` meldet einen Fehler, wenn schon alles läuft. Es zählt `docker ps --filter status=paused` |

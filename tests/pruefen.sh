@@ -13,6 +13,8 @@ if [ -z "$aus" ]; then ok "Syntax der Shell-Skripte"; else schlecht "Syntax"; ec
 if aus="$(printf '%s\0' bauen.sh tests/*.sh tests/vm/*.sh paket/*.sh | xargs -0 -n 3 -P 6 shellcheck -S warning 2>&1)"; then ok "shellcheck"; else schlecht "shellcheck (geprüft wird mit 0.11.0, hier ist $(shellcheck --version | sed -n 's/^version: //p'))"; echo "$aus"; fi
 if aus="$(python3 -m pyflakes paket/*.py tests/*.py 2>&1)"; then ok "pyflakes"; else schlecht "pyflakes"; echo "$aus"; fi
 
+if aus="$(python3 tests/auswahl.py)"; then ok "Auswahl der Stände in wiederherstellen.sh wie in staendewahl.py"; else schlecht "$aus"; fi
+
 # Keine Geheimnisse und nichts Persönliches. Geprüft wird alles, was git kennt oder aufnehmen würde.
 mapfile -d '' -t dateien < <(git ls-files -z --cached --others --exclude-standard)
 muster='[0-9]{8,}:[A-Za-z0-9_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY|GOCSPX-|ya29\.|"refresh_token"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/home/[a-z]'
@@ -48,6 +50,7 @@ for n in 0 1 2 3; do pruefe "Zurückdrehen, Austausch: Abbruch an jeder Stelle, 
 for n in 0 1; do pruefe "Zurückdrehen, Austausch: Programme schreiben dazwischen, Teil $((n + 1)) von 2" python3 tests/austausch.py dazwischen "$n/2"; done
 for n in 0 1 2 3 4; do pruefe "Zurückdrehen, Austausch: Die erste geschützte Kopie bleibt, Teil $((n + 1)) von 5" python3 tests/austausch.py erste_kopie "$n/5"; done
 pruefe "Zurückdrehen, Austausch: Sonderfälle" python3 tests/austausch.py einzelnes
+pruefe "Ganzen Rechner zurückholen" python3 tests/rechner.py
 pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh

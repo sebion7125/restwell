@@ -149,6 +149,10 @@ f="$(find "$T/kaputt/data" -type f -size +500k | head -n 1)"; chmod u+w "$f"; pr
 pruefen platte alles >/dev/null; soll "neuer Schaden nach der Entwarnung wird wieder gemeldet" "$(gemeldet 'Externe Platte (platte)')" 2
 
 elif [ "$1" = lokal ]; then
+# Archiv wählen: Zum Lesen genügt ein schreibgeschütztes. Ein Cloud-Zugang, der sich nicht übernehmen ließ, wird nicht benutzt
+ziel_() { ( source <(funktion dienst.sh ziel); ist_intern() { [ "$1" = intern ]; }; innen_pruefen() { [ "${1:-}" = lesen ] || abbruch gesperrt; }; cloud_vorbereiten() { return "${CLOUD_GEHT:-0}"; }
+  abbruch() { echo "ABBRUCH ${1%% *}"; exit 1; }; INNEN="$T/innen"; mkdir -p "$INNEN"; touch "$INNEN/config"; ziel "$@"; echo weiter ); }
+soll "Archiv wählen: nur lesen, schreiben, Cloud, Cloud mit altem Zugang" "$(ziel_ intern lesen) $(ziel_ intern) $(ziel_ cloud lesen) $(CLOUD_GEHT=1 ziel_ cloud lesen)" "weiter ABBRUCH gesperrt weiter ABBRUCH Der"
 # Harter Ausfall auf einer Platte, genau zwischen Stand und Vermerk: Der Stand gilt nicht als vollständig
 TMP="$T"; EXTERN_NAME=platte; ZIELNAME=platte
 neu ausfall; sichern home "$Q"; gut="$(letzter_stand home)"; soll "vollständig: kein Kennzeichen übrig" "$(zahl --tag home,unbestaetigt) $(zahl)" "0 1"
@@ -477,14 +481,27 @@ liste="[$(stand e6h 5T10:00:00 eins home; stand e6s 5T10:02:00 eins 'system","un
 soll "nur ein unvollständiger Systemteil: mit Warnung" "$(waehle "") $(text "" | grep -c 'Dieser Stand ist unvollständig')" "e6h e6s  1"; liste="$alles"
 liste="[$(stand e9h 5T10:00:00 eins home; stand e8h 5T10:00:00 eins home | sed 's/123456789/12/')"
 soll "gleiche Sekunde: der spätere" "$(waehle "" | cut -d' ' -f1)" e9h; liste="$alles"
+# Nur das Skript, ohne etwas daneben, von Anfang bis Ende mit echtem restic. Programme und Einstellungen prüft tests/vm/distribution-zurueck.sh PROGRAMM allein
+( mkdir -p "$T/allein/bin" "$T/heim allein/Dokumente"; cp "$PAKET/wiederherstellen.sh" "$T/allein/"; export HOME="$T/heim allein" RESTIC_REPOSITORY="$T/allein/archiv" RESTIC_PASSWORD=test
+  printf '#!/bin/sh\nif [ "$*" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$T/allein/bin/id"; chmod +x "$T/allein/bin/id"      # auch als root
+  command restic init -q; echo alt > "$HOME/Dokumente/brief"; command restic backup -q --tag home "$HOME"; rm -r "$HOME/Dokumente"
+  printf '\nj\n' | PATH="$T/allein/bin:$PATH" DISPLAY="" WAYLAND_DISPLAY="" bash "$T/allein/wiederherstellen.sh" "$RESTIC_REPOSITORY" > "$T/allein/aus" 2>&1; echo "$?" > "$T/allein/rc" )
+soll "allein, ohne restwell-sprache: das Home kommt zurück" "$(cat "$T/allein/rc" "$T/heim allein/Dokumente/brief" 2>&1 | paste -sd ' ')" "0 alt"
+soll "  gleich am Anfang und unter Offen steht, was wegfällt" "$(grep -c '^Hinweis: .*Ordner von anderen Laufwerken' "$T/allein/aus") $(grep -c 'anderen Laufwerken.*restwell-sprache.*Ganzen Rechner' "$T/heim allein/wiederherstellung-offen.txt")" "1 1"
+soll "  und nichts Kaputtes erscheint" "$(grep -c 'No such file\|unbound\|command not found\|Traceback' "$T/allein/aus")" 0
 # Kein Systemteil zu bekommen: Die eigenen Dateien kommen trotzdem zurück
-nur_home() { ( A="$T/nur"; mkdir -p "$A"; HOME=/heim/ich; MIT_SUDO=""; OFFEN="$T/nur-offen"; STAND=e1h; AUSNAHMEN_ID=""; ZIEL_HOME="$T/hin"; LISTE="[{\"id\":\"e1h\",\"paths\":[\"$2\"]}]"; SYSTEM_ID="$1"; W=""
+nur_home() { ( A="$T/nur"; mkdir -p "$A"; HOME=/heim/ich; MIT_SUDO=""; OFFEN="$T/nur-offen"; STAND=e1h; AUSNAHMEN_ID=""; ZIEL_HOME="$T/hin"; LISTE="[{\"id\":\"e1h\",\"paths\":[\"$2\"]}]"; SYSTEM_ID="$1"; W=""; NEBEN=/neben; RESTIC_REPOSITORY=/archiv; QUELLE=home
+  systemd-run() { :; }; python3() { if [[ "$*" == *rechner.py* ]]; then echo "$*" >> "$T/nur-restic"; return "${ERGEBNIS:-0}"; else command python3 "$@"; fi; }
   frage() { return 0; }; titel() { echo "= $*"; }; offen() { echo "$*" >> "$OFFEN"; }; restorecon() { :; }
   restic() { echo "restic $*" >> "$T/nur-restic"; if [[ "$*" == *auszug* ]] && [ -n "$KAPUTT" ]; then return 1; fi; }
   : > "$T/nur-restic"; NOTIERT=1; source <(funktion wiederherstellen.sh fertig); source <(funktion wiederherstellen.sh kennzeichnen); source <(sed -n '/^home_zurueck()/,/^if \[ -e "\$S\/deb.tar"/{/^if \[ -e/d;p}' "$PAKET/wiederherstellen.sh"); echo "lief weiter" ) 2>&1; }
 for KAPUTT in "" ja; do
   soll "ohne Systemteil ($KAPUTT): das Home kommt trotzdem" "$(nur_home "${KAPUTT:+e1s}" /heim/ich | grep -c 'deine Dateien schon\|^= Fertig\|lief weiter') $(grep -c -- "restore e1h --target $T/hin --include /heim/ich" "$T/nur-restic")" "2 1"
+  soll "  und danach werden die übrigen Ordner angeboten" "$(grep -c -- "/neben/rechner.py frisch /archiv e1h home" "$T/nur-restic")" 1
 done
+KAPUTT=""
+for ERGEBNIS in 0 1 3; do rm -f "$T/nur-offen"; nur_home "" /heim/ich > /dev/null; echo "$ERGEBNIS $(grep -c 'nicht vollständig zurückgeholt' "$T/nur-offen") $(grep -c 'etwas zu beachten' "$T/nur-offen")"; done > "$T/drei" 2>/dev/null; ERGEBNIS=0
+soll "übrige Ordner: gelungen, gescheitert und mit Vorbehalt sind dreierlei" "$(paste -sd '|' "$T/drei")" "0 0 0|1 1 0|3 0 1"
 soll "Stand von jemand anderem: nichts holen, sondern sagen" "$(nur_home "" /heim/du | grep -c 'demselben Benutzernamen') $(grep -c -- "$T/hin" "$T/nur-restic")" "1 0"
 # Weitere Benutzer: Zugriffsrechte und Zusatzangaben kommen mit
 unset -f restic; neu leute; mkdir -p "$T/leute/gast" "$T/da"; echo a > "$T/leute/gast/x"; python3 -c 'import os,sys; os.setxattr(sys.argv[1], "user.farbe", b"rot")' "$T/leute/gast/x"; setfacl -m u:1:r "$T/leute/gast/x"
@@ -586,6 +603,13 @@ rm "$SYSTEMTEIL/luecken"; LUECKE=""
 echo /srv/db > "$SYSTEMTEIL/unstimmig"; UNVOLL=""; HINWEISE=(); LUECKE=""; sleep 1.1; sonderfaelle; soll "Daten passen vielleicht nicht zusammen: unvollständig" "$(marken) $UNVOLL $(grep -c 'nicht zusammen' <<< "${HINWEISE[*]}")" "system unvollstaendig  system  1"
 warnt() { ( S="$SYSTEMTEIL"; offen() { echo "OFFEN"; }; source <(sed -n '/^for f in luecken unstimmig/,/^done/p' "$PAKET/wiederherstellen.sh") ) | paste -sd ' '; }
 soll "beim Zurückholen wird gewarnt" "$(warnt | grep -c 'nach dem Zurückholen:   /srv/db OFFEN')" 1; rm "$SYSTEMTEIL/unstimmig"; LUECKE=""; UNVOLL=""; soll "sonst nicht" "$(warnt)" ""
+# Pakete ohne Paketquelle: Das Wort davor steht in der Sprache von damals. Ein Pfad mit demselben Namen ist keines
+pwarnt() { ( S="$T/ps"; L="$T/pl"; A="$T/pa"; rm -rf "$S" "$L" "$A"; mkdir -p "$S" "$L" "$A/deb"; printf '%s\n' neu alt > "$L/apt-ohne-quelle"; : > "$A/deb/alt_1_all.deb"; printf '%s\n' "$@" > "$S/luecken"
+  offen() { echo "OFFEN $*;"; }; source <(sed -n '/^for f in luecken unstimmig/,/^done/p' "$PAKET/wiederherstellen.sh") ) | paste -sd ' '; }
+e="$(pwarnt 'Package neu' 'Paket alt' '/srv/mein neu')"
+soll "Paket fehlt: selbst herunterladen. Von einem gibt es eine ältere Fassung, der Pfad bleibt ein Pfad" \
+  "$(grep -c 'OFFEN Diese Programme gab es in keiner Paketquelle[^;]*: neu; OFFEN Von diesen Programmen[^;]*: alt; ⚠️ Das fehlt im Systemteil[^;]*aufheben:   /srv/mein neu OFFEN' <<< "$e")" 1
+soll "  nur Pakete: keine leere Aufzählung" "$(grep -c 'Das fehlt im Systemteil' <<< "$(pwarnt 'Paket neu')")" 0
 soll "jeder Stand nennt seinen Lauf" "$(command restic snapshots --json --latest 1 --tag system | grep -c '"/restwell-lauf-probe"')" 1
 vor="$(zahl)"; exec 6>> "$A/sperre"; flock 6; SPERRE_WARTEN=1; HINWEISE=(); sonderfaelle; exec 6>&-
 soll "Sperre nicht bekommen: nichts sichern, sondern sagen" "$(($(zahl) - vor)) $UNVOLL ${#HINWEISE[@]}" "0  system  1"
@@ -856,11 +880,13 @@ fi
 
 if [ "$1" = platte ]; then      # Verknüpfungen auf der externen Platte: root schreibt nie an deren Ziel
 source <(funktion helfer.sh beilegen); EXT="$T/ext"; mkdir "$EXT" "$T/fremd" "$T/fremd2"; echo Original > "$T/fremd/texte.sh"
-beilegen; soll "Anleitung und Sprache liegen bei" "$(ls "$EXT" | paste -sd ' ') $(ls "$EXT/restwell-sprache" | paste -sd ' ')" "LIESMICH.md restwell-sprache wiederherstellen.sh sprache.py sprachen texte.sh"
+beilegen; soll "Anleitung und Sprache liegen bei" "$(ls "$EXT" | paste -sd ' ') $(ls "$EXT/restwell-sprache" | paste -sd ' ')" "LIESMICH.md restwell-sprache wiederherstellen.sh dateien.py haertung.conf rechner.py sprache.py sprachen staendewahl.py texte.sh"
 rm -rf "$EXT/restwell-sprache" "$EXT/LIESMICH.md"; ln -s "$T/fremd" "$EXT/restwell-sprache"; ln -s "$T/fremd2" "$EXT/LIESMICH.md"
 beilegen; soll "Verknüpfungen: an ihrem Ziel ändert sich nichts" "$(cat "$T/fremd/texte.sh") $(find "$T/fremd" "$T/fremd2" -type f | wc -l)" "Original 1"
 soll "sie sind ersetzt" "$([ -L "$EXT/restwell-sprache" ] || [ -L "$EXT/LIESMICH.md" ] || cmp "$EXT/LIESMICH.md" "$PAKET/LIESMICH.md" && echo ja) $(ls -A "$EXT" | wc -l)" "ja 3"
 rm -rf "$EXT/restwell-sprache/sprachen"; ln -s "$T/fremd" "$EXT/restwell-sprache/sprachen"; beilegen; soll "auch eine Ebene tiefer" "$(ls "$T/fremd") $(find "$EXT" -type l | wc -l)" "texte.sh 0"
+rm -rf "$EXT"; mkdir "$EXT"; mktemp() { [ "$1" != -d ] && command mktemp "$@"; }; beilegen > "$T/aus"; unset -f mktemp
+soll "Ordner lässt sich nicht kopieren: das Skript kommt trotzdem mit" "$(ls "$EXT" | paste -sd ' ') $(grep -c restwell-sprache "$T/aus")" "LIESMICH.md wiederherstellen.sh 1"
 fi
 
 if [ "$1" = zurueckliste ]; then      # Zurückdrehen: lieber keine Antwort als eine lückenhafte, sonst sähe alles Fehlende neu aus

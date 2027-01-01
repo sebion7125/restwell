@@ -205,18 +205,25 @@ extern_einhaengen() {
 
 beilegen() {   # Die Platte kann an einem fremden Rechner gewesen sein. Liegt dort statt einer Datei oder eines Ordners eine Verknüpfung, schriebe root sonst
   # an deren Ziel. Deshalb entsteht alles neu daneben (mktemp folgt keiner Verknüpfung) und wird an seinen Platz umbenannt (-T: nie in etwas hinein)
+  # Das Skript kommt auch dann auf die Platte, wenn der Ordner nicht klappt: Home, Programme und Einstellungen holt es allein zurück
   local f neu="" alt=""
+  if { neu="$(mktemp -d "$EXT/.restwell.XXXXXX")" && chmod 755 "$neu" && mkdir "$neu/sprachen" && cp "$LIB"/{texte.sh,sprache.py,staendewahl.py,rechner.py,dateien.py,haertung.conf} "$neu/" \
+      && cp "$LIB"/sprachen/*.po "$neu/sprachen/"; } 2>/dev/null; then
+    if [ -e "$EXT/restwell-sprache" ] || [ -L "$EXT/restwell-sprache" ]; then
+      alt="$(mktemp -d "$EXT/.restwell.XXXXXX")" && mv -T "$EXT/restwell-sprache" "$alt/alt"
+    fi 2>/dev/null
+    if ! mv -T "$neu" "$EXT/restwell-sprache" 2>/dev/null; then
+      rm -rf --one-file-system "$neu"; neu=""
+      if [ -n "$alt" ]; then mv -T "$alt/alt" "$EXT/restwell-sprache" 2>/dev/null; fi
+    fi
+    if [ -n "$alt" ]; then rm -rf --one-file-system "$alt"; fi
+  else [ -z "$neu" ] || rm -rf --one-file-system "$neu"; neu=""; fi
+  if [ -z "$neu" ]; then sag 'Hinweis: %s nicht kopiert' "restwell-sprache"; fi
   for f in wiederherstellen.sh LIESMICH.md; do
+    neu=""
     { neu="$(mktemp "$EXT/.restwell.XXXXXX")" && cp -T "$LIB/$f" "$neu" && chmod --reference="$LIB/$f" "$neu" && mv -fT "$neu" "$EXT/$f"; } 2>/dev/null \
       || { [ -z "$neu" ] || rm -f "$neu"; sag 'Hinweis: %s nicht kopiert' "$f"; }
   done
-  { neu="$(mktemp -d "$EXT/.restwell.XXXXXX")" && chmod 755 "$neu" && mkdir "$neu/sprachen" && cp "$LIB"/{texte.sh,sprache.py} "$neu/" && cp "$LIB"/sprachen/*.po "$neu/sprachen/"; } 2>/dev/null \
-    || { [ -z "$neu" ] || rm -rf --one-file-system "$neu"; return 0; }      # sonst bleibt sie deutsch
-  if [ -e "$EXT/restwell-sprache" ] || [ -L "$EXT/restwell-sprache" ]; then
-    alt="$(mktemp -d "$EXT/.restwell.XXXXXX")" && mv -T "$EXT/restwell-sprache" "$alt/alt"
-  fi 2>/dev/null
-  mv -T "$neu" "$EXT/restwell-sprache" 2>/dev/null || rm -rf --one-file-system "$neu"
-  if [ -n "$alt" ]; then rm -rf --one-file-system "$alt"; fi
 }
 
 stilllegen() {   # Platte anhalten und abmelden, danach darf sie heraus

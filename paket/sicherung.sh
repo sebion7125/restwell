@@ -66,6 +66,7 @@ Mit deinem Linux-Passwort:
   sicherung.sh benutzer-ohne NAME             nicht oder nicht mehr mitsichern, auch nicht in die Cloud. Vorhandene Stände bleiben
   sicherung.sh benutzer-holen NAME ZIEL PFAD [STAND]   seine Dateien in einen neuen Ordner in seinem Home zurückholen
                                PFAD: innerhalb seines Homes, ein Punkt steht für alles. STAND: Kennung aus "liste"
+  sicherung.sh rechner-zurueckholen [ZIEL]    alles zeigen, was eine Sicherung enthält, auch von anderen Laufwerken, und es in einen neuen Ordner holen
   sicherung.sh zurueckdrehen [ZIEL]           Einstellungen von Programmen und Desktop auf einen früheren Stand bringen (experimentell)
   sicherung.sh zurueckdrehen-rueckgaengig [NUMMER]     rückgängig machen oder wieder anwenden, ohne NUMMER das letzte Zurückdrehen
   sicherung.sh zurueckdrehen-ablage           was beim Zurückdrehen beiseitegelegt wurde, mit NUMMER (ohne Passwort)
@@ -857,6 +858,8 @@ case "${1:-}" in
     mit_passwort "$@" && helfer starten status ;;
   benutzer-ohne) [ $# -eq 2 ] || hilfe; mit_passwort "$@" ;;
   benutzer-geben) mit_passwort "$@" ;;      # für die Oberfläche, tar auf stdin
+  rechner-zurueckholen) z="${2:-$(standard_ziel)}"; mit_ziel "$z" python3 -I "$LIB/rechner.py" terminal sudo "$VERWALTEN" rechner "$z" ;;
+  rechner-sitzung) [ $# -eq 2 ] || hilfe; mit_ziel "$2" mit_passwort rechner "$2" ;;      # für die Oberfläche
   benutzer-holen) [ $# -ge 4 ] || hilfe; mit_ziel "$3" mit_passwort benutzer-holen "$2" "$3" "${5:-}" "$4" ;;
   intern-neu|intern-setzen) [ $# -ge 4 ] || hilfe; intern_eintragen "$@" ;;
   intern-weg) mit_passwort intern-weg && neu_lesen && sag 'Die interne Platte ist ausgetragen. Das Archiv darauf bleibt erhalten.' ;;

@@ -67,6 +67,8 @@ Kryptisch ist nur die Verschlüsselung.
 | `verwalten.sh`, `konfig.py`, `einstellen.py` | root mit Passwort | Einstellungen, Platten, Abfragen |
 | `benutzer.py` | alle / root mit Passwort | weitere Benutzer des Rechners erkennen und als Quelle eintragen |
 | `zurueckdrehen.py`, `austausch.py`, `schritte.py`, `dateien.py` | du / root | Einstellungen auf einen früheren Stand bringen, Austausch vor der Anmeldung. Aufteilung: `docs/zurueckdrehen.md` |
+| `rechner.py` | du / root / `sicherung` | ganzen Rechner zurückholen, bisher nur in neue, leere Ordner (`docs/konzept-wiederherstellung.md`) |
+| `staendewahl.py` | alle | welche Stände zusammengehören, für `rechner.py` und `wiederherstellen.sh` |
 | `dienste.sh` | root | schreibt systemd-Dienste und Zeitgeber |
 | `sammeln.sh`, `wiederherstellen.sh` | root / du | System einsammeln und zurückholen |
 | `deinstallieren.sh` | root mit Passwort | Restwell entfernen. Archive löscht es nie |

@@ -10,14 +10,16 @@
 # Jeder Schritt fragt nach und lässt sich wiederholen.
 set -uo pipefail
 PATH="$PATH:/usr/sbin:/sbin"      # restorecon und update-grub, bei Debian und openSUSE sonst nicht zu finden
-# Liegt neben dem Archiv auf der externen Platte. Fehlt es, ist die Anleitung eben deutsch.
+# Auf der externen Platte liegt daneben der Ordner restwell-sprache. Fehlt er, läuft alles auf Deutsch, und nur die Ordner von anderen Laufwerken fallen weg
 # shellcheck disable=SC2059
 txt() { local t="$1"; shift; printf -- "$t" "$@"; }
 sag() { txt "$@"; echo; }
 ja_sagen() { local a; read -rp "$1 [j/N] " a; [[ "$a" == [jJ]* ]]; }
-for f in "$(dirname "$(readlink -f "$0")")"/{texte.sh,restwell-sprache/texte.sh}; do
+NEBEN=""
+for f in "$(dirname "$(readlink -f "$0")")"{,/restwell-sprache}; do
   # shellcheck source=texte.sh
-  if [ -r "$f" ]; then source "$f"; break; fi
+  if [ -r "$f/texte.sh" ]; then source "$f/texte.sh"; fi
+  if [ -r "$f/rechner.py" ] && [ -r "$f/staendewahl.py" ] && [ -r "$f/dateien.py" ] && [ -r "$f/haertung.conf" ] && [ -r "$f/sprache.py" ]; then NEBEN="$f"; break; fi
 done
 W="${WURZEL:-}"            # nur für Tests
 [ $# -ge 1 ] || { sag 'Stellt Linux nach einer Neuinstallation wieder her.
@@ -30,6 +32,9 @@ Archiv erreichbar machen (Platte einhängen). Dann:
 Den Schritt "Home" in einer Textkonsole (Strg+Alt+F3) ausführen, nicht in Plasma.
 Jeder Schritt fragt nach und lässt sich wiederholen.'; exit 2; }
 [ "$(id -u)" -ne 0 ] || { sag 'Bitte ohne sudo starten.'; exit 1; }
+if [ -z "$NEBEN" ]; then
+  sag 'Hinweis: Neben diesem Skript fehlt der Ordner "restwell-sprache", oder er ist unvollständig. Dein Home, Programme und Einstellungen lassen sich trotzdem zurückholen. Nur Ordner von anderen Laufwerken und VeraCrypt-Container holt das Skript so nicht.'
+fi
 export RESTIC_REPOSITORY="$1"
 OFFEN="$HOME/wiederherstellung-offen.txt"
 # Liste vom vorigen Durchlauf aufheben, aber nicht mit der neuen vermischen
@@ -122,53 +127,111 @@ sag '"%s-teil" sind Zwischenstände abgebrochener Läufe: neuer, aber unvollstä
 read -rp "$(txt 'Kennung (ID) des Home-Standes, leer = neuester vollständiger: ')" STAND
 # Systemteil und Ausnahmen müssen zum gewählten Stand passen. Wer nach einem Trojaner bewusst einen alten Stand
 # nimmt, bekäme sonst die neuesten und damit womöglich verschlüsselten Dateien dazu.
-AUSWAHL='import datetime,json,re,sys
-wahl, quelle, *dazu = sys.argv[1:]
-alle = json.load(sys.stdin) or []
-for s in alle:
-    s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
-    s["z"] = (s["t"], (re.findall(r"\.(\d+)", s["time"]) or ["0"])[0].ljust(9, "0"))      # dazu die Bruchteile der Sekunde
-    von_bis = [datetime.datetime.fromisoformat((s.get("summary") or {}).get(k, "2000-01-01")[:19]) for k in ("backup_start", "backup_end")]
-    s["e"] = s["t"] + max(von_bis[1] - von_bis[0], datetime.timedelta())      # time ist nur der Anfang, ein erster Lauf dauert Stunden
-alle.sort(key=lambda s: s["z"])
-gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
-halb = lambda s: "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in gut or quelle + "-teil" in s["tags"]
-von = lambda tag: [s for s in alle if tag in (s.get("tags") or [])]
-treffer = [s for s in von(quelle) + von(quelle + "-teil") if s["id"].startswith(wahl)] if wahl \
-    else [s for s in von(quelle) if not halb(s)][-1:]
-if not wahl and not treffer:
-    sys.exit(3)
-if len(treffer) != 1:
-    sys.exit(4)
-s = treffer[0]
-zeit = lambda x: x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
-print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if halb(s) else "")
-if not wahl and von(quelle) and von(quelle)[-1] is not s:
-    print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
-print("ende", int(s["e"].timestamp()), int(s["t"].timestamp()))
-# Was im selben Lauf entstand, trägt seit Testversion 35 dieselbe Kennung. Bei älteren Ständen ist das nicht sicher: Dann steht hier "vielleicht", und das Skript
-# sieht nach oder fragt. Etwas sicher Neueres wird nie von selbst gewählt: Nach einem Trojaner wäre es womöglich verschlüsselt.
-# Ausgabe: Quelle, Stand, Zeit, Rechner, Zugehörigkeit, ob vollständig, und ein Ersatz mit Zeit
-lauf = lambda x: next((e for e in x.get("excludes") or [] if e.startswith("/restwell-lauf-")), None)
-ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
-for tag in dazu:
-    t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
-    gleich = [x for x in t if lauf(s) and lauf(x) == lauf(s)]
-    davor, danach = [x for x in t if x["z"] < s["z"] and x not in gleich], [x for x in t if x["z"] >= s["z"] and x not in gleich]
-    davor = [x for x in davor if not halb(x)] or davor
-    offen = [x for x in danach if not lauf(s) and not lauf(x) and (not ende or x["z"] < ende[0])]
-    if gleich:
-        x, art = ([y for y in gleich if not halb(y)] or gleich)[-1], "gleich"
-    elif offen:
-        x, art = ([y for y in offen if not halb(y)] or offen)[0], "vielleicht"
-    elif davor:
-        x, art = davor.pop(), "davor"
-    elif danach:
-        x, art = ([y for y in danach if not halb(y)] or danach)[0], "neuer"
-    else:
-        continue
-    ersatz = [davor[-1]["id"], zeit(davor[-1]), "halb" if halb(davor[-1]) else "ganz"] if davor else ["-", "-", "-"]
-    print(tag, x["id"], zeit(x), x["hostname"], art, "halb" if halb(x) else "ganz", *ersatz)'
+# Kopie von staendewahl.py, damit dieses Skript auch allein läuft. Nicht hier ändern, tests/auswahl.py trägt sie ein
+# shellcheck disable=SC2016
+AUSWAHL='#!/usr/bin/env python3
+"""Welche Sicherungsstände gehören zusammen? Eine Stelle für wiederherstellen.sh und rechner.py.
+  staendewahl.py WAHL QUELLE [WEITERE...] < restic snapshots --json
+WAHL ist eine Kennung oder leer für den neuesten vollständigen Stand von QUELLE. Ausgabe je Zeile, gelesen von wiederherstellen.sh:
+  home KENNUNG ZEIT RECHNER [unvollstaendig] | neuer KENNUNG ZEIT RECHNER | ende SEKUNDEN SEKUNDEN
+  WEITERE KENNUNG ZEIT RECHNER ZUGEHÖRIGKEIT halb|ganz ERSATZ ERSATZZEIT halb|ganz
+Rückgabe 3: kein vollständiger Stand, 4: Kennung unbekannt oder nicht eindeutig. Eine Kopie steckt in wiederherstellen.sh, damit es allein läuft. Nach Änderungen hier: tests/auswahl.py eintragen. Kein einfaches Anführungszeichen benutzen."""
+import datetime
+import json
+import re
+import sys
+
+
+class KeinStand(Exception):
+    """args[0] ist der Rückgabewert, siehe oben"""
+
+
+def vorbereiten(alle):
+    """Zeiten ergänzen und sortieren. t: auf die Sekunde, z: genau, e: Ende, denn "time" ist nur der Anfang, und ein erster Lauf dauert Stunden"""
+    for s in alle:
+        s["t"] = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00"))      # auch vor Python 3.11
+        s["z"] = (s["t"], (re.findall(r"\.(\d+)", s["time"]) or ["0"])[0].ljust(9, "0"))
+        von_bis = [datetime.datetime.fromisoformat((s.get("summary") or {}).get(k, "2000-01-01")[:19]) for k in ("backup_start", "backup_end")]
+        s["e"] = s["t"] + max(von_bis[1] - von_bis[0], datetime.timedelta())
+    alle.sort(key=lambda s: s["z"])
+    return alle
+
+
+class Staende:
+    def __init__(self, alle, quelle):
+        self.alle, self.quelle = vorbereiten(alle), quelle
+        self.gut = {t[13:] for s in alle for t in s.get("tags") or [] if t.startswith("vollstaendig-")}      # Vermerke aus der Cloud
+
+    def von(self, tag):
+        return [s for s in self.alle if tag in (s.get("tags") or [])]
+
+    def halb(self, s):
+        return "unvollstaendig" in s["tags"] or "unbestaetigt" in s["tags"] and s["id"] not in self.gut or self.quelle + "-teil" in s["tags"]
+
+    def haupt(self, wahl=""):
+        """(Stand, neuerer unvollständiger oder None)"""
+        von = self.von(self.quelle)
+        if wahl:
+            treffer = [s for s in von + self.von(self.quelle + "-teil") if s["id"].startswith(wahl)]
+        else:
+            treffer = [s for s in von if not self.halb(s)][-1:]
+            if not treffer:
+                raise KeinStand(3)
+        if len(treffer) != 1:
+            raise KeinStand(4)
+        return treffer[0], von[-1] if not wahl and von and von[-1] is not treffer[0] else None
+
+    def dazu(self, s, tag):
+        """(Stand, Zugehörigkeit, Ersatz oder None) von tag, passend zum Hauptstand s. None = keiner.
+        Was im selben Lauf entstand, trägt seit Testversion 35 dieselbe Kennung ("gleich"). Bei älteren Ständen ist das nicht sicher: Dann steht hier
+        "vielleicht", und der Aufrufer sieht nach oder fragt. Etwas sicher Neueres ("neuer") darf er nie von selbst nehmen: Nach einem Trojaner wäre es womöglich
+        verschlüsselt."""
+        def lauf(x):
+            return next((e for e in x.get("excludes") or [] if e.startswith("/restwell-lauf-")), None)
+        halb = self.halb
+        ende = [x["z"] for x in self.von(self.quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
+        t = [x for x in self.von(tag) if x["hostname"] == s["hostname"]]
+        gleich = [x for x in t if lauf(s) and lauf(x) == lauf(s)]
+        davor, danach = [x for x in t if x["z"] < s["z"] and x not in gleich], [x for x in t if x["z"] >= s["z"] and x not in gleich]
+        davor = [x for x in davor if not halb(x)] or davor
+        offen = [x for x in danach if not lauf(s) and not lauf(x) and (not ende or x["z"] < ende[0])]
+        if gleich:
+            x, art = ([y for y in gleich if not halb(y)] or gleich)[-1], "gleich"
+        elif offen:
+            x, art = ([y for y in offen if not halb(y)] or offen)[0], "vielleicht"
+        elif davor:
+            x, art = davor.pop(), "davor"
+        elif danach:
+            x, art = ([y for y in danach if not halb(y)] or danach)[0], "neuer"
+        else:
+            return None
+        return x, art, davor[-1] if davor else None
+
+
+def main(wahl, quelle, *dazu):
+    a = Staende(json.load(sys.stdin) or [], quelle)
+    try:
+        s, neuer = a.haupt(wahl)
+    except KeinStand as x:
+        sys.exit(x.args[0])
+
+    def zeit(x):
+        return x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
+
+    def wie(x):
+        return "halb" if a.halb(x) else "ganz"
+    print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if a.halb(s) else "")
+    if neuer:
+        print("neuer", neuer["id"][:8], zeit(neuer), neuer["hostname"])
+    print("ende", int(s["e"].timestamp()), int(s["t"].timestamp()))
+    for tag in dazu:
+        if d := a.dazu(s, tag):
+            x, art, e = d
+            print(tag, x["id"], zeit(x), x["hostname"], art, wie(x), *([e["id"], zeit(e), wie(e)] if e else ["-", "-", "-"]))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])'
 gesammelt() {   # gesammelt STAND: Wann die Systemeinstellungen darin wirklich eingesammelt wurden, als Sekunden. Der Stand selbst kann viel jünger sein
   restic ls --json "$1" 2>/dev/null | python3 -Ic 'import datetime, json, re, sys
 for z in sys.stdin:
@@ -256,6 +319,20 @@ home_zurueck() {
   fi
 }
 
+uebriges() {   # Ordner von anderen Laufwerken und VeraCrypt-Container. Sie kommen in einen neuen Ordner und ersetzen nichts
+  local rc
+  titel "$(txt 'Ordner von anderen Laufwerken')"
+  if [ -z "$NEBEN" ]; then
+    offen "$(txt 'Ordner von anderen Laufwerken und VeraCrypt-Container wurden nicht zurückgeholt, falls es in der Sicherung welche gibt. Dafür fehlt neben diesem Skript der Ordner "restwell-sprache". Er liegt auf jeder externen Sicherungsplatte: Kopiere ihn neben das Skript und starte es noch einmal. Oder richte Restwell wieder ein und wähle dort unter „Zurückholen“ den Knopf „Ganzen Rechner zurückholen ...“')"
+    return 0
+  fi
+  sag 'Gibt es in der Sicherung noch mehr, kannst du es jetzt in einen neuen Ordner holen.'
+  if ! command -v systemd-run >/dev/null || { rc=0; python3 -I "$NEBEN/rechner.py" frisch "$RESTIC_REPOSITORY" "$STAND" "$QUELLE" || rc=$?; [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; }; then
+    offen "$(txt 'Ordner von anderen Laufwerken sind nicht oder nicht vollständig zurückgeholt. Starte dieses Skript noch einmal, es fragt am Ende wieder danach')"
+  elif [ "$rc" -eq 3 ]; then offen "$(txt 'Ordner von anderen Laufwerken sind zurückgeholt, aber es gibt etwas zu beachten. Was, steht im neuen Ordner in der Datei „Was hier liegt.txt“')"
+  fi
+}
+
 ohne_system() {   # ohne_system GRUND: Programme und Einstellungen sind nicht zu bekommen. Die eigenen Dateien gibt es trotzdem
   sag '%s Programme und Systemeinstellungen kann Restwell aus diesem Stand deshalb nicht zurückholen, deine Dateien schon.' "$1"
   if ! python3 -Ic 'import json, sys
@@ -266,6 +343,7 @@ sys.exit(not any((p + "/").startswith(heim + "/") or (heim + "/").startswith(p.r
   fi
   L="$A/listen"; mkdir -p "$L"
   titel "$(txt 'Nur deine Dateien')"; home_zurueck
+  uebriges
   offen "$(txt 'Programme neu installieren und Systemeinstellungen neu vornehmen')"
   fertig
   exit 0
@@ -288,12 +366,23 @@ if [ -e "$S/deb.tar" ] && ! tar xf "$S/deb.tar" -C "$A/deb"; then
 fi
 sag 'Gesammelt am: %s' "$(cat "$S/stand")"
 for f in luecken unstimmig; do      # Nach dem Verlust des Rechners weiß sonst niemand mehr davon
-  if [ -s "$S/$f" ]; then
+  rest="$(cat "$S/$f" 2>/dev/null)"
+  if [ "$f" = luecken ] && [ -n "$rest" ] && [ -s "${L:-}/apt-ohne-quelle" ]; then
+    # "Paket NAME": ein Programm aus keiner Paketquelle. Erkannt am Namen aus der Liste, denn das Wort davor steht in der Sprache von damals
+    fehlt=(); aelter=()
+    while read -r _ p; do
+      if compgen -G "${A:-}/deb/${p%%:*}_*.deb" >/dev/null; then aelter+=("$p"); else fehlt+=("$p"); fi
+    done < <(awk 'NR == FNR { p[$1]; next } NF == 2 && $1 !~ /\// && $2 in p' "$L/apt-ohne-quelle" "$S/$f")
+    rest="$(awk 'NR == FNR { p[$1]; next } !(NF == 2 && $1 !~ /\// && $2 in p)' "$L/apt-ohne-quelle" "$S/$f")"
+    if [ ${#fehlt[@]} -gt 0 ]; then offen "$(txt 'Diese Programme gab es in keiner Paketquelle, und sie fehlen in der Sicherung. Lade sie beim Hersteller herunter und installiere sie: %s' "${fehlt[*]}")"; fi
+    if [ ${#aelter[@]} -gt 0 ]; then offen "$(txt 'Von diesen Programmen enthält die Sicherung nur eine ältere Fassung. Lade die neue beim Hersteller herunter: %s' "${aelter[*]}")"; fi
+  fi
+  if [ -n "$rest" ]; then
     case "$f" in
-      luecken) sag '⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht lesen:' ;;
+      luecken) sag '⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht richtig lesen oder aufheben:' ;;
       unstimmig) sag '⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:' ;;
     esac
-    head -n 20 "$S/$f" | sed 's/^/  /'
+    head -n 20 <<< "$rest" | sed 's/^/  /'
     offen "$(txt 'Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s' "$S/$f")"
   fi
 done
@@ -642,9 +731,7 @@ if [ -s "$L/weitere-benutzer" ]; then
 fi
 
 # --- 6 Abschluss -------------------------------------------------------------
-if [ "$QUELLE" = cloud ]; then
-  offen "$(txt 'Daten von weiteren Laufwerken aus der Cloud holen: restic -r %s restore %s --target / --include /mnt' "$RESTIC_REPOSITORY" "$STAND")"
-fi
+uebriges
 offen "$(txt 'Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/install.sh')"
 titel "$(txt '6/6 Dienste')"
 if frage "$(txt 'Eigene Systemdienste wieder einschalten?')"; then

@@ -1,5 +1,9 @@
 # Offen
 
+- **Ganzen Rechner zurückholen: fehlende Zusatzangaben erkennen.** Ob erweiterte Attribute und Zugriffslisten vollständig ankamen, kann Restwell nicht feststellen, restic nennt sie
+  in keiner Liste. Als Benutzer ohne root-Rechte verschweigt restic außerdem, wenn es eine nicht setzen darf, und lässt dann auch die übrigen der Datei weg. Ab restic 0.18 nimmt Restwell
+  die Angaben aus, an denen das liegt (`security.*`, `trusted.*`). Davor steht im Ergebnis ein Hinweis. Ein echter Vergleich ginge nur, indem `restic dump` das ganze Archiv ein zweites
+  Mal liest, das verdoppelt ungefähr die Zeit und bei der Cloud die Datenmenge. Entschieden: Der Hinweis genügt, ein zweites Lesen gibt es nicht
 - Jede Kombination nur eines Ziels durchspielen: nur extern, nur Cloud, nur intern
 - Test, dass ein im Home eingehängtes Google Drive nie mitgesichert wird (`--one-file-system`, `fremde_mounts`)
 - Restzeit der Cloud kennt den Zeitplan der Tempolimits nicht

@@ -3,7 +3,7 @@
 # einer Sandbox (haertung.conf) mit genau einem Sonderrecht: alle Dateien lesen.
 # Wird nur von systemd gestartet. Für dich gedacht ist der Befehl sicherung.sh.
 #   taeglich | vorab | extern NAME | cloud | bericht | status [cloud]
-#   liste | pruefen | probe | schluessel | schluessel-neu | schluessel-weg | entwarnung | zugriff
+#   liste | pruefen | probe | schluessel | schluessel-neu | schluessel-weg | entwarnung | zugriff | rechner
 set -uo pipefail
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -154,9 +154,9 @@ innen_da() {   # ist das Archiv der internen Platte erreichbar?
   [ -n "$I_NAME" ] && mountpoint -q "$INNEN" && { [ "$I_ART" != ort ] || mountpoint -q "$I_WO"; }
 }
 
-innen_pruefen() {
+innen_pruefen() {   # innen_pruefen [lesen]
   innen_da || abbruch "$(txt 'Das Archiv auf der internen Platte ist nicht vorbereitet: journalctl -u '\''sicherung-*'\''')"
-  [ -w "$INNEN" ] && return 0
+  if [ -w "$INNEN" ] || [ "${1:-}" = lesen ]; then return 0; fi
   if [ "$I_ART" = ort ]; then abbruch "$(txt 'Die Sicherung darf auf der internen Platte (%s) nicht schreiben. Bitte ab- und wieder anmelden. Hilft das nicht, passen die Rechte beim Einhängen nicht, siehe LIESMICH.md, Interne Platte.' "$I_WO")"; fi
   if [[ "$(findmnt -no OPTIONS -T "$INNEN" | tail -n 1)" =~ (^|,)ro(,|$) ]]; then abbruch "$(txt 'Die interne Platte lässt sich nur lesen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten.')"; fi
   abbruch "$(txt 'Die Sicherung darf auf der internen Platte nicht schreiben.')"
@@ -1024,9 +1024,9 @@ cloud_vorbereiten() {   # Rückgabe 1: Der eingerichtete Zugang ließ sich nicht
   return 0
 }
 
-ziel() {   # Archiv für liste/probe/pruefen wählen; externe Platten hängt vorher der Helfer ein
+ziel() {   # ziel [NAME [lesen]]: Archiv für liste/probe/pruefen wählen; externe Platten hängt vorher der Helfer ein
   local z="${1:-$(standard_ziel)}"
-  if ist_intern "$z"; then innen_pruefen; export RESTIC_REPOSITORY="$INNEN"
+  if ist_intern "$z"; then innen_pruefen "${2:-}"; export RESTIC_REPOSITORY="$INNEN"
   elif [ "$z" = cloud ]; then cloud_vorbereiten || abbruch "$(txt 'Der eingerichtete Cloud-Zugang ließ sich nicht übernehmen, meist weil die Systemplatte voll ist. Schaffe dort Platz und versuche es noch einmal.')"; return 0
   else extern_waehlen "$z"; export RESTIC_REPOSITORY="$EXTERN_ORT/$ARCHIV_NAME"; fi
   [ -f "$RESTIC_REPOSITORY/config" ] || abbruch "$(txt 'Noch kein Archiv auf diesem Ziel.')"
@@ -1733,6 +1733,10 @@ case "${1:-}" in
     zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
     if [ "${3:-}" = schluessel ]; then zusatz=(--schluessel "${zusatz[@]}"); fi
     python3 -I "$LIB/sitzung.py" "${zusatz[@]}" ;;
+  rechner)   # rechner ZIEL: Auftrag von stdin, siehe rechner.py. Zusätzliche Rechte und der Zielordner kommen nur beim Holen dazu, vom Verwalter. Das Archiv kann er nur lesen
+    ziel "${2:-}" lesen >&2
+    zusatz=(); if [ "$RESTIC_REPOSITORY" = "${CLOUD_ARCHIV:-}" ]; then zusatz=("${CLOUD_VERBINDUNG[@]}"); fi
+    python3 -I "$LIB/rechner.py" arbeiten -- "${zusatz[@]}" ;;
   ausgeben)  # ausgeben ZIEL QUELLE STAND PFAD...: als tar auf die Standardausgabe, für benutzer-holen in verwalten.sh
     ziel "${2:-}" >&2; stand="${4:-}"
     if [ -z "$stand" ]; then stand="$(letzter_stand "$3")" || stand=""; [ -n "$stand" ] || abbruch "$(txt 'Es gibt noch keinen Stand von "%s".' "$3")" >&2; fi

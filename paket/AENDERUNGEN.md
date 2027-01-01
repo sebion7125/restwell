@@ -23,6 +23,13 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   der Cloud ab etwa 130 GB wird dafür mehr heruntergeladen als bisher, bei 1 TB zum Beispiel 4 GB statt 500 MB pro Woche
 - Behoben: Programme, die es in keiner Paketquelle gibt, hebt Restwell als Paket auf. Klappte das bei einem nicht, erfuhrst du es nicht. Jetzt gilt die Sicherung dann als unvollständig und
   nennt das Paket. Brauchst du es nicht, trage genau diese Zeile in /etc/sicherung/system-ausnahmen.txt ein, zum Beispiel: Paket meinprogramm
+- Neu: Restwell zeigt dir alles, was sich aus der Sicherung zurückholen lässt, und holt es auf Wunsch zurück: dein Home, Ordner von anderen Laufwerken, VeraCrypt-Container und die
+  Systemeinstellungen. Du findest das unter „Zurückholen“ mit dem Knopf „Ganzen Rechner zurückholen ...“, oder im Terminal mit: sicherung.sh rechner-zurueckholen
+  Danach vergleicht Restwell alles mit der Sicherung und sagt, ob etwas fehlt. Wird es unterbrochen, steht „(unfertig)“ im Namen des Ordners
+- Gut zu wissen: Dabei kommt alles in einen neuen Ordner. Wo er entsteht, wählst du. Nichts Vorhandenes wird ersetzt, du brauchst also genug freien Platz und verschiebst die Dateien danach
+  selbst. Programme werden nicht installiert und Einstellungen nicht übernommen, sie liegen nur bereit. Ordner auf Windows-Laufwerken (NTFS, exFAT, FAT32) gehen als Ziel nicht, weil
+  dort Zugriffsrechte verloren gingen. Erprobt ist das bisher nur mit Testdaten
+- Neu: Konnte Restwell ein Programm beim Sichern nicht als Paket aufheben, erfährst du beim Zurückholen, dass du es selbst beim Hersteller herunterladen musst
 - Neu: Vor dem Installieren oder Aktualisieren prüft Restwell, ob genug Platz frei ist: 50 MB, oder 500 MB, wenn noch andere Programme dazu müssen. Wenn nicht, ändert es nichts und sagt,
   wo Platz fehlt
 - Behoben: Ging der Platz mitten in einem Update aus, konnten alte und neue Teile von Restwell gemischt sein, und die Suche nach Updates fand danach nichts Neueres. Jetzt gilt das Neue erst,

@@ -98,6 +98,23 @@ Test version 34, compared to test version 33 only the display of whether the clo
 - Only simulated: the timing in the window, hanging queries, several queries at once, unreadable snapshots (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Not tested: a real storage box, Google Drive, a real interruption of the internet connection, VPN
 
+Restoring the whole computer, step 1 (only into new, empty folders), included since test version 37. Two reviews found eleven points. Nobody from outside has looked at
+the corrections from the second one and the merged version yet:
+- With real restic 0.16.4, 0.17.3 and 0.18.1, `tests/rechner.py`: choice of snapshots, contents, permissions, owners by name, hard links, cancelling, full disk,
+  incomplete backups through to the result, a list of owners with gaps, access rights for unknown users, the lock against cleaning up. Measured separately: the lock renews itself after 5 minutes
+- With real systemd 255, but only in a container with Ubuntu 24.04 instead of a VM, `tests/vm/rechner.sh`: service, isolation, cancelling, `rechner.py` as on a fresh
+  computer. Found and fixed: quotation marks in the destination path, a restic lock left behind after cancelling,
+  and that the service could write to the whole archive despite the hardening. The test now checks the actual rights of the running service and attempts to write elsewhere
+- Cancelling at any moment, `tests/rechner.py abbruchstellen`: once at every program line of restoring and of the query, even in the middle of starting restic. restic and systemd are only
+  simulated here. Found and fixed: if the cancellation came exactly during a start, Restwell could hang, the lock could stay in the archive or the query could keep running in the background
+- Space runs out on the way, `tests/rechner.py platzmangel`: on real small ext4 drives with real restic, space and inodes, each at four points, including the second of three folders. Also every single writing step of the process,
+  once and permanently, looking at the disk as after a power failure, with restic only simulated. Quotas only simulated, the kernel here lacks them. Found and fixed: an empty leftover without
+  a note, a wrong folder name in the message, a lost result, inodes were ignored by the check at the beginning
+- In the same container: `wiederherstellen.sh` on its own, without `restwell-sprache`, restores a program, a system setting and the home (`tests/vm/distribution-zurueck.sh cowsay allein`),
+  and the same with the folder. Found and fixed: if the input ended during the selection, the script hung. Actually restoring the other folders is only checked there by `tests/vm/rechner.sh`
+- Only simulated: the window and its use in the terminal
+- Not tested: a real VM, rejecting FAT32, exFAT and NTFS (only with a mock), the password window, external and encrypted drives, cloud, SELinux, large amounts of data
+
 Test version 33, interim state. After two reviews, turning back settings was rebuilt from scratch once more (`docs/zurueckdrehen.md`):
 - In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44, openSUSE Tumbleweed and Arch: installation, other users, opening snapshots,
   restore, hard abort and power cut without errors

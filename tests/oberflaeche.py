@@ -78,6 +78,9 @@ def fenster(name, status, cloud):
         with open(f"{T}/{datei}.json", "w", encoding="utf-8") as g:
             json.dump(d, g)
     f = oberflaeche.Fenster()
+    for uhr_ in f.ueber.findChildren(oberflaeche.QTimer):      # Dauert der Test unter Last länger als eine Minute, platzte die regelmäßige Abfrage sonst in nachgestellte Antworten
+        if uhr_.interval() >= 60000:
+            uhr_.stop()
     f.ueber.gefragt = True
     f.show()
     for _ in range(100):
@@ -133,6 +136,88 @@ f.einst.laden()
 f.einst.benutzer_setzen("benutzer-neu", "anna")
 pruefe(f"Mitsichern ruft {gerufen}", gerufen == [("benutzer-neu", "anna")])
 QTest.qWait(200)
+oberflaeche.skript = echt
+
+# Ganzen Rechner zurückholen: dieselbe Liste wie im Terminal, und ohne passendes Ziel geht nichts los
+ID = {x: x * 64 for x in "abc"}
+
+
+def rechner_teil(art, name, stand, gewaehlt, passt="gleich"):
+    return {"art": art, "name": name, "quelle": "x", "pfade": [name or T], "stand": ID[stand], "zeit": 1767258000, "passt": passt, "halb": False, "bytes": 2 * 10**9, "dateien": 5, "gewaehlt": gewaehlt}
+
+
+rliste = {"staende": [{"id": ID["a"], "zeit": 1767258000, "rechner": "x", "halb": False}, {"id": ID["b"], "zeit": 1767000000, "rechner": "x", "halb": True}], "stand": ID["a"], "zeit": 1767258000, "rechner": "x",
+          "cloud": False, "halb": False, "neuer": 0, "luecke": False, "fehlt": [{"pfad": "/mnt/x/Filme", "teilweise": False}],
+          "teile": [rechner_teil("home", "", "a", True), rechner_teil("ordner", "/mnt/x/Fotos", "b", True), rechner_teil("ordner", "/mnt/y/Musik", "c", False, "neuer")]}
+rantwort = {"liste": {"liste": rliste}, "ziel": {"ziel": {"frei": 10**9, "reserve": 0, "gleich": True}}, "holen": {"fertig": {"ort": T, "wie": "ganz", "gespeichert": True, "teile": []}}}
+with open(T + "/bin/gegenstelle", "w", encoding="utf-8") as g:      # antwortet wie rechner.py und schreibt die Fragen mit
+    g.write(f"""#!{sys.executable}
+import json, sys
+for z in sys.stdin:
+    with open({T + "/fragen"!r}, "a") as f: f.write(z)
+    a = json.loads(z)
+    if a["was"] == "holen": print(json.dumps({{"fortschritt": 40, "teil": 0, "pruefen": False}}), flush=True)
+    with open({T + "/antwort.json"!r}) as f: print(json.dumps(json.load(f)[a["was"]]), flush=True)
+""")
+os.chmod(T + "/bin/gegenstelle", 0o755)
+
+
+def rantworten():
+    with open(T + "/antwort.json", "w", encoding="utf-8") as h:
+        json.dump(rantwort, h)
+
+
+def rfragen():
+    with open(T + "/fragen", encoding="utf-8") as h:
+        return [json.loads(z) for z in h]
+
+
+def warten(f_):
+    for _ in range(200):
+        if f_():
+            return
+        QTest.qWait(20)
+
+
+rantworten()
+oberflaeche.skript = lambda e, *a: oberflaeche.Befehl(e, T + "/bin/gegenstelle") if a[0] == "rechner-sitzung" else gerufen.append(a)
+ordnerwahl, oeffnen = oberflaeche.QFileDialog.getExistingDirectory, oberflaeche.QDesktopServices.openUrl
+oberflaeche.QFileDialog.getExistingDirectory = staticmethod(lambda *a: T)
+geoeffnet = []
+oberflaeche.QDesktopServices.openUrl = staticmethod(geoeffnet.append)
+r = oberflaeche.GanzerRechner(f.zurueck, "intern")
+r.show()
+warten(lambda: r.liste)
+pruefe("Ganzer Rechner: Liste mit Vorauswahl, Fehlendes dabei", [bool(t["gewaehlt"]) for t in r.gewaehlt()] == [True, True] and r.baum.topLevelItemCount() == 4 and r.stand.count() == 2)
+pruefe("Ganzer Rechner: ohne Ziel geht nichts", not r.los.isEnabled())
+r.waehlen.click()
+warten(lambda: r.danach is None)
+pruefe(f"Ganzer Rechner: zu wenig Platz: {r.ort.text()}", not r.los.isEnabled() and "reicht nicht" in r.ort.text())
+rantwort["ziel"]["ziel"]["frei"] = 10**12
+rantworten()
+r.waehlen.click()
+warten(lambda: r.danach is None)
+r.baum.topLevelItem(1).setCheckState(0, oberflaeche.Qt.CheckState.Unchecked)
+QTest.qWait(50)
+bild(r, "ganzer-rechner")
+pruefe(f"Ganzer Rechner: bereit, mit Hinweis auf dasselbe Laufwerk: {r.ort.text()}", r.los.isEnabled() and "demselben Laufwerk" in r.ort.text())
+r.los.click()
+warten(lambda: r.danach is None)
+letzte = rfragen()[-1]
+pruefe(f"Ganzer Rechner: Auftrag {letzte}", (letzte["was"], letzte["wohin"], [t["stand"] for t in letzte["teile"]]) == ("holen", os.path.realpath(T), [ID["a"]]))
+pruefe(f"Ganzer Rechner: fertig: {r.kopf.text()}", "Alles ist da" in r.kopf.text() and len(geoeffnet) == 1 and not r.los.isEnabled())
+r.close()
+rantwort["liste"] = {"fehler": "Das ging nicht"}
+rantworten()
+gewarnt, warnung = [], oberflaeche.QMessageBox.warning
+oberflaeche.QMessageBox.warning = staticmethod(lambda *a: gewarnt.append(a[2]))
+r = oberflaeche.GanzerRechner(f.zurueck, "intern")
+r.show()
+warten(lambda: gewarnt)
+pruefe(f"Ganzer Rechner: Fehler wird gezeigt: {gewarnt}", gewarnt == ["Das ging nicht"] and not r.los.isEnabled())
+r.close()
+oberflaeche.QMessageBox.warning = staticmethod(warnung)
+oberflaeche.QFileDialog.getExistingDirectory, oberflaeche.QDesktopServices.openUrl = staticmethod(ordnerwahl), staticmethod(oeffnen)
 oberflaeche.skript = echt
 
 # Einstellungen zurückdrehen: Nichts ist vorher angekreuzt, Daten werden angekündigt, der Plan ist gültig
