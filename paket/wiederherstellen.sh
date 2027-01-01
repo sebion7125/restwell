@@ -36,7 +36,18 @@ OFFEN="$HOME/wiederherstellung-offen.txt"
 [ -e "$OFFEN" ] && mv "$OFFEN" "$HOME/wiederherstellung-offen-$(date +%H%M%S).txt"
 frage() { ja_sagen "$1"; }
 titel() { printf '\n=== %s ===\n' "$*"; }
-offen() { sag '  OFFEN: %s' "$*"; printf '%s\n' "$*" >> "$OFFEN"; }
+offen() { sag '  OFFEN: %s' "$*"; printf '%s\n' "$*" >> "$OFFEN" || NOTIERT=""; }
+NOTIERT=1
+fertig() {
+  titel "$(txt 'Fertig')"
+  sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
+  if [ -z "$NOTIERT" ]; then sag '⚠️ Diese Liste ist nicht vollständig, sie ließ sich nicht speichern. Sieh weiter oben nach allen Zeilen mit OFFEN.'; fi
+}
+ablage() { if cp "$1" "$2"; then echo "$2"; else echo "$1"; fi; }      # ablage DATEI ZIEL: kopieren und sagen, wo sie jetzt wirklich liegt
+kennzeichnen() {   # SELinux (Fedora, openSUSE): kopierte Dateien brauchen die Kennzeichnung ihres neuen Ortes, sonst sperrt es Dienste aus
+  command -v restorecon >/dev/null || return 0
+  sudo restorecon -R "$@" 2>/dev/null || offen "$(txt 'Die Sicherheitskennzeichen (SELinux) ließen sich nicht überall setzen, manches startet dann vielleicht nicht. Nachholen: sudo restorecon -R %s' "$*")"
+}
 
 # Kurz nach dem Hochfahren sucht das System oft selbst nach Updates und sperrt so lange die Paketverwaltung
 apt_frei() { [ -x /usr/bin/python3 ] || return 0; sudo /usr/bin/python3 -Ic 'import fcntl, sys
@@ -219,7 +230,7 @@ done      # Stände gewählt
 # Jeder Durchlauf bekommt einen eigenen Ordner. Sonst blieben Dateien und .deb-Pakete aus einem anderen Stand liegen und kämen mit.
 A="${ARBEIT:-$HOME/wiederherstellung}"; mkdir -p "$A"; chmod 700 "$A"
 if [ -n "$(ls -A "$A")" ]; then sag 'In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt.' "$A"; fi
-A="$(mktemp -d "$A/$(date +%F_%H%M)-XXXX")"
+A="$(mktemp -d "$A/$(date +%F_%H%M)-XXXX")" || { sag 'Der Ordner für das Zurückholen ließ sich nicht anlegen. Ist die Platte voll?' >&2; exit 1; }
 home_zurueck() {
   sag 'Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben.' "$HOME"
   if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
@@ -231,8 +242,10 @@ home_zurueck() {
     ueber=(); if grep -q -- --overwrite <<< "$(restic restore --help 2>&1)"; then ueber=(--overwrite if-changed); fi
     restic restore "$STAND" --target "${ZIEL_HOME:-/}" --include "$HOME" "${ueber[@]}" \
       || offen "$(txt 'Beim Zurückspielen des Home gab es Fehler')"
-    if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid" 2>/dev/null)" != "$(id -u)" ]; then sudo chown -R "$(id -u):$(id -g)" "$HOME"; fi
-    if command -v restorecon >/dev/null; then sudo restorecon -R "$HOME" 2>/dev/null; fi
+    if [ -n "$MIT_SUDO" ] && [ "$(cat "$L/uid" 2>/dev/null)" != "$(id -u)" ]; then
+      sudo chown -R "$(id -u):$(id -g)" "$HOME" || offen "$(txt 'Nicht alle Dateien im Home gehören dir. Nachholen: sudo chown -R %s %s' "$(id -u):$(id -g)" "$HOME")"
+    fi
+    kennzeichnen "$HOME"
     if [ -n "$AUSNAHMEN_ID" ]; then
       restic restore "$AUSNAHMEN_ID" --target "${ZIEL_HOME:-/}" --include "$HOME" \
         || offen "$(txt 'Ausnahmen (trotzdem-sichern.txt) prüfen')"
@@ -251,8 +264,7 @@ sys.exit(not any((p + "/").startswith(heim + "/") or (heim + "/").startswith(p.r
   L="$A/listen"; mkdir -p "$L"
   titel "$(txt 'Nur deine Dateien')"; home_zurueck
   offen "$(txt 'Programme neu installieren und Systemeinstellungen neu vornehmen')"
-  titel "$(txt 'Fertig')"
-  sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
+  fertig
   exit 0
 }
 
@@ -354,8 +366,8 @@ umzug_pakete() {      # Gleiche Namen und gleiche Programme suchen, zeigen, warn
     dnf) sudo dnf makecache ;;
     pacman) sudo pacman -Syu && sudo pacman -Fy ;;      # Arch verträgt keine neuen Pakete auf einem sonst alten System
     zypper) sudo zypper refresh ;;
-  esac || { cp "$A/soll" "$rest"; offen "$(txt 'Es wurden keine Pakete installiert, weil die Paketquellen nicht erreichbar waren. Liste: %s' "$rest")"; return 0; }
-  verfuegbar > "$A/verfuegbar"
+  esac && verfuegbar > "$A/verfuegbar" && [ -s "$A/verfuegbar" ] \
+    || { offen "$(txt 'Es wurden keine Pakete installiert, weil die Paketquellen nicht erreichbar waren. Liste: %s' "$(ablage "$A/soll" "$rest")")"; return 0; }
   comm -12 "$A/gesucht" "$A/verfuegbar" | while read -r p; do printf '%s\t%s\n' "$p" "$p"; done > "$A/treffer"
   while IFS=$'\t' read -r s p; do      # was unter seinem Namen fehlt: über das Programm suchen
     if grep -qxF -- "$p" "$A/gesucht" && ! grep -qxF -- "$p" "$A/verfuegbar"; then
@@ -392,8 +404,7 @@ andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergebe
   grep -vE '^(kernel|gpg-pubkey)(-|$)' "$liste" | sort -u > "$A/soll"
   if [ "$art" = pacman ]; then      # Arch verträgt keine neuen Pakete auf einem sonst alten System, deshalb alles zusammen
     if ! sudo pacman -Syu; then
-      cp "$A/soll" "$HOME/pakete-manuell.txt"
-      offen "$(txt 'Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren' "$HOME/pakete-manuell.txt")"
+      offen "$(txt 'Es wurden keine Pakete installiert, weil die Aktualisierung des Systems nicht geklappt hat. Zuerst: sudo pacman -Syu, danach die Pakete aus %s installieren' "$(ablage "$A/soll" "$HOME/pakete-manuell.txt")")"
       return 0
     fi
   elif [ "$art" = zypper ]; then sudo zypper refresh; fi
@@ -407,11 +418,11 @@ andere_pakete() {   # dnf, pacman, zypper: installieren, was die Quellen hergebe
 
 if [ -z "$gleich" ] && [ -n "$art" ] && [ -s "$liste" ]; then
   if frage "$(txt 'Auf dem alten System lief eine andere Distribution. Nachsehen, welche der %s Pakete es hier auch gibt? Installiert wird noch nichts.' "$(wc -l < "$liste")")"; then umzug_pakete
-  else cp "$liste" "$HOME/pakete-manuell.txt"; offen "$(txt 'Pakete selbst installieren, Liste: %s' "$HOME/pakete-manuell.txt")"; fi
+  else offen "$(txt 'Pakete selbst installieren, Liste: %s' "$(ablage "$liste" "$HOME/pakete-manuell.txt")")"; fi
 elif [ -z "$gleich" ] || [ -z "$art" ] || { [ "$art" = apt-get ] && [ ! -e "$L/apt-manuell" ]; }; then
   sag 'Hier läuft eine andere Distribution als auf dem alten System. Die Pakete heißen dort oft anders, deshalb installiert Restwell sie nicht.'
   if [ -e "$liste" ]; then
-    cp "$liste" "$HOME/pakete-manuell.txt"; offen "$(txt 'Pakete selbst installieren, Liste: %s' "$HOME/pakete-manuell.txt")"
+    offen "$(txt 'Pakete selbst installieren, Liste: %s' "$(ablage "$liste" "$HOME/pakete-manuell.txt")")"
   fi
 elif [ "$art" != apt-get ]; then
   if frage "$(txt 'Paketquellen übernehmen und %s Pakete installieren?' "$(wc -l < "$liste")")"; then andere_pakete; fi
@@ -449,7 +460,7 @@ if frage "$(txt 'Snap- und Flatpak-Programme installieren?')"; then
         || sudo snap install "$name" "${opt[@]}" </dev/null || offen "$(txt 'Snap: %s' "$name")"
     done < "$L/snap"
   elif [ -s "$L/snap" ]; then
-    cp "$L/snap" "$HOME/snap-programme.txt"; offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' snap "$HOME/snap-programme.txt")"
+    offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' snap "$(ablage "$L/snap" "$HOME/snap-programme.txt")")"
   fi
   if command -v flatpak >/dev/null; then
     while IFS=$'\t' read -r name url; do
@@ -461,8 +472,7 @@ if frage "$(txt 'Snap- und Flatpak-Programme installieren?')"; then
     done < <(cat "$L/flatpak-system" 2>/dev/null)
     # Flatpaks des Benutzers liegen samt Programm im Home und kommen mit Schritt 5.
   elif [ -s "$L/flatpak-system" ]; then
-    cp "$L/flatpak-system" "$HOME/flatpak-programme.txt"
-    offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' flatpak "$HOME/flatpak-programme.txt")"
+    offen "$(txt '%s ist nicht installiert. Programme dafür stehen in %s' flatpak "$(ablage "$L/flatpak-system" "$HOME/flatpak-programme.txt")")"
   fi
 fi
 
@@ -509,24 +519,26 @@ if frage "$(txt 'Systemeinstellungen übernehmen?')"; then
   while read -r zeile; do
     ort="$(awk '{print $2}' <<< "$zeile")"
     grep -qE "^[^#]*[[:space:]]${ort}[[:space:]]" "$W/etc/fstab" && continue
-    sudo mkdir -p "$W$ort"; printf '%s\n' "$zeile" | sudo tee -a "$W/etc/fstab" >/dev/null
-    sag '  fstab ergänzt: %s' "$ort"
+    # Endet die Datei ohne Zeilenende, hinge die neue Zeile sonst an der letzten. Nachgesehen wird, ob sie wirklich dasteht
+    if sudo mkdir -p "$W$ort" && { [ -z "$(tail -c 1 "$W/etc/fstab")" ] || echo; printf '%s\n' "$zeile"; } | sudo tee -a "$W/etc/fstab" >/dev/null && grep -qxF -- "$zeile" "$W/etc/fstab"; then
+      sag '  fstab ergänzt: %s' "$ort"
+    else offen "$(txt 'Das Laufwerk %s ist nicht in /etc/fstab eingetragen und wird beim Start nicht eingehängt. Die Zeile dafür steht in %s' "$ort" "${T#"$W"}/fstab")"; fi
   done < <(sudo awk '!/^[[:space:]]*#/ && $2 ~ /^\/mnt\//' "$T/fstab")
   # Leere Einhängepunkte für die Laufwerke, die beim Anmelden geöffnet werden
   while IFS='|' read -r _ ort _; do
-    [[ "$ort" != /mnt/* ]] || sudo mkdir -p "$W$ort"
+    [[ "$ort" != /mnt/* ]] || sudo mkdir -p "$W$ort" || offen "$(txt 'Der Ordner %s für ein Laufwerk fehlt: sudo mkdir -p %s' "$ort" "$ort")"
   done < <(sudo cat "$T/sicherung/laufwerke" 2>/dev/null)
   while read -r g; do
     getent group "$g" >/dev/null || { [ "$g" = "$(id -un)" ] || offen "$(txt 'Gruppe fehlt: %s' "$g")"; continue; }
-    sudo usermod -aG "$g" "$(id -un)"
-  done < "$L/gruppen"
+    sudo usermod -aG "$g" "$(id -un)" || offen "$(txt 'Du bist nicht in der Gruppe %s: sudo usermod -aG %s %s' "$g" "$g" "$(id -un)")"
+  done < <(cat "$L/gruppen" 2>/dev/null)
   if command -v update-grub >/dev/null; then grub='sudo update-grub'
   elif [ -d /boot/grub2 ]; then grub='sudo grub2-mkconfig -o /boot/grub2/grub.cfg'
   else grub='sudo grub-mkconfig -o /boot/grub/grub.cfg'; fi
   offen "$(txt 'Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s' "$grub" "$(sudo grep -hs '^GRUB_CMDLINE_LINUX' "$T/default/grub" "$T"/default/grub.d/*.cfg | tr '\n' ' ')")"
   offen "$(txt 'Bei Bedarf vergleichen: %s' "${T#"$W"}/crypttab")"
-  # SELinux (Fedora, openSUSE): kopierte Dateien brauchen die Kennzeichnung ihres neuen Ortes, sonst sperrt es Dienste aus
-  if command -v restorecon >/dev/null; then sudo restorecon -R "$W/etc" "$W/usr/local" "$W/opt" "$W/srv" 2>/dev/null; fi
+  kennzeichnen "$W/etc" "$W/usr/local" "$W/opt" "$W/srv"
+  # Nur damit es schon vor dem Neustart gilt, der am Ende ohnehin verlangt wird
   sudo systemctl daemon-reload
   sudo udevadm control --reload 2>/dev/null
 fi
@@ -560,8 +572,9 @@ else
       sudo tar xpf "$S/docker-volumes.tar" -C "$wo" --acls --xattrs --skip-old-files --exclude=./metadata.db \
         || offen "$(txt 'Docker-Volumes prüfen')"
       sudo systemctl start docker.service || offen "$(txt 'Docker ließ sich nicht wieder starten: sudo systemctl start docker')"
-      cp "$L/docker-container.json" "$HOME/docker-container-alt.json" 2>/dev/null
-      offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json')"
+      if [ -s "$L/docker-container.json" ]; then
+        offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten stehen in %s' "$(ablage "$L/docker-container.json" "$HOME/docker-container-alt.json")")"
+      else offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten sind nicht in der Sicherung')"; fi
     fi
   fi
 fi
@@ -600,7 +613,7 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
     sag 'Fertig: %s' "$ziel"
     sag '  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich. Änderst du aber eine davon, ändern sich die anderen nicht mehr mit. Programme, die das brauchen, verhalten sich dann anders.'
   else offen "$(txt 'Beim Zurückholen des Homes von %s gab es Fehler' "$name")"; fi
-  if command -v restorecon >/dev/null; then sudo restorecon -R "$ziel" 2>/dev/null; fi
+  kennzeichnen "$ziel"
 }
 if [ -s "$L/weitere-benutzer" ]; then
   titel "$(txt 'Weitere Benutzer')"
@@ -616,16 +629,16 @@ fi
 offen "$(txt 'Restwell neu einrichten: bash /usr/local/lib/sicherung/paket/install.sh')"
 titel "$(txt '6/6 Dienste')"
 if frage "$(txt 'Eigene Systemdienste wieder einschalten?')"; then
+  # Auf jedem System sind welche eingeschaltet. Eine leere Liste heißt also, dass die Abfrage damals scheiterte
+  if [ ! -s "$L/dienste-aktiv" ]; then offen "$(txt 'Eigene Systemdienste selbst einschalten. Welche es waren, steht nicht in der Sicherung')"; fi
   while read -r d; do
     [ -f "$W/etc/systemd/system/$d" ] && { sudo systemctl enable "$d" || offen "$(txt 'Dienst: %s' "$d")"; }
-  done < "$L/dienste-aktiv"
+  done < <(cat "$L/dienste-aktiv" 2>/dev/null)
 fi
-if [ -s "$L/zu-gross-oder-modell" ]; then cut -f 2- "$L/zu-gross-oder-modell" | sed 's,^,/,' > "$HOME/nicht-gesichert.txt"
-  offen "$(txt 'Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: ~/nicht-gesichert.txt')"; fi
-[ -s "$L/modelle-neu-laden" ] && { cp "$L/modelle-neu-laden" "$HOME/modelle-neu-laden.txt"
-  offen "$(txt 'Modelle neu laden, Liste: ~/modelle-neu-laden.txt')"; }
-if [ -s "$L/python-umgebungen" ]; then cp "$L/python-umgebungen" "$HOME/python-umgebungen.txt"
-  offen "$(txt 'Python-Umgebungen (.venv) neu anlegen, Paketlisten: ~/python-umgebungen.txt')"; fi
-titel "$(txt 'Fertig')"
-sag 'Bitte neu starten. Noch offen:'; sort -u "$OFFEN" 2>/dev/null
+if [ -s "$L/zu-gross-oder-modell" ]; then cut -f 2- "$L/zu-gross-oder-modell" | sed 's,^,/,' > "$A/nicht-gesichert.txt"
+  offen "$(txt 'Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: %s' "$(ablage "$A/nicht-gesichert.txt" "$HOME/nicht-gesichert.txt")")"; fi
+if [ -s "$L/modelle-neu-laden" ]; then offen "$(txt 'Modelle neu laden, Liste: %s' "$(ablage "$L/modelle-neu-laden" "$HOME/modelle-neu-laden.txt")")"; fi
+if [ -s "$L/python-umgebungen" ]; then
+  offen "$(txt 'Python-Umgebungen (.venv) neu anlegen, Paketlisten: %s' "$(ablage "$L/python-umgebungen" "$HOME/python-umgebungen.txt")")"; fi
+fertig
 sag 'Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel).' "${A%/*}"

@@ -2,6 +2,18 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 36)
+This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.
+- Fixed: For the backup, Restwell briefly pauses programs in Docker so that their data fits together. If one of them could not be resumed afterwards, it stayed paused unnoticed. Now
+  Restwell checks that everything is really running again, tries several times and once more with the next backup. If that fails, the report says which program is affected and
+  what you can do. What you paused yourself stays paused
+- Fixed: If Restwell could not find out during the backup which other users the computer has or which services are turned on, the backup said “none”. After a reinstallation
+  these users or services would have been missing without notice, but their files were backed up. Now the previous list is kept, the backup of the system settings counts as
+  incomplete, and Restwell says what is missing. The same applies to your groups and the lists of Snap and Flatpak programs
+- Fixed: When restoring, Restwell reported that a drive was set up to be mounted at startup even if that had failed. Now it checks, and otherwise lists it under
+  “Still open”. Groups, folders and copies of lists where something went wrong are listed there as well
+- Fixed: If Restwell did not find the folder with the data of Docker, it said nothing. Now this counts as a gap
+
 ## Fassung 19 (Testversion 35)
 This test version fixes errors found by an independent review. The point is that a backup only counts as complete if it really is.
 - Fixed: When you restore a whole computer, the system settings and the list of programs belong to your files. If a backup of them had failed in between, Restwell could use

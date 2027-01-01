@@ -1,5 +1,17 @@
 # Änderungen
 
+## Fassung 19 (Testversion 36)
+Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.
+- Behoben: Für die Sicherung hält Restwell Programme in Docker kurz an, damit ihre Daten zusammenpassen. Ließ sich eines danach nicht fortsetzen, blieb es unbemerkt stehen. Jetzt
+  prüft Restwell, ob wirklich alles wieder läuft, versucht es mehrmals und bei der nächsten Sicherung noch einmal. Klappt es nicht, steht im Bericht, welches Programm
+  betroffen ist und was du tun kannst. Was du selbst angehalten hast, bleibt angehalten
+- Behoben: Konnte Restwell beim Sichern nicht abfragen, welche weiteren Benutzer es auf dem Rechner gibt oder welche Dienste eingeschaltet sind, stand in der Sicherung „keine“.
+  Nach einer Neuinstallation hätten diese Benutzer oder Dienste ohne Hinweis gefehlt, ihre Dateien waren aber gesichert. Jetzt bleibt die vorige Liste, die Sicherung der
+  Systemeinstellungen gilt als unvollständig, und Restwell sagt, was fehlt. Ebenso bei deinen Gruppen und den Listen der Snap- und Flatpak-Programme
+- Behoben: Beim Zurückholen meldete Restwell, ein Laufwerk sei für das Einhängen beim Start eingetragen, auch wenn das gescheitert war. Jetzt sieht es nach und nennt es sonst unter
+  „Noch offen“. Dort stehen nun auch Gruppen, Ordner und Kopien von Listen, bei denen etwas nicht geklappt hat
+- Behoben: Fand Restwell den Ordner mit den Daten von Docker nicht, sagte es nichts. Jetzt gilt das als Lücke
+
 ## Fassung 19 (Testversion 35)
 Diese Testversion behebt Fehler, die eine unabhängige Durchsicht gefunden hat. Es geht darum, dass eine Sicherung nur dann als vollständig gilt, wenn sie es ist.
 - Behoben: Holst du einen ganzen Rechner zurück, gehören zu deinen Dateien auch die Systemeinstellungen und die Liste der Programme. War eine Sicherung davon zwischendurch

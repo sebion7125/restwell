@@ -4737,8 +4737,8 @@ msgid "⚠️ In dieser Sicherung fehlen die Systemeinstellungen und die Liste d
 msgstr "⚠️ This backup lacks the system settings and the list of your programs, because Restwell has never been able to collect them so far. Your files are backed up. Restart the computer, Restwell will then try again before the next backup. If this stays the same, this command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
-msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein"
-msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt. If Docker is listed there, start it, then the next nightly backup will catch up. If you do not need the data of Docker, add /var/lib/docker there"
+msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein. Steht dort eine Liste, versucht Restwell es in der nächsten Nacht wieder. Den Grund zeigt im Terminal: journalctl -u sicherung-system"
+msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt. If Docker is listed there, start it, then the next nightly backup will catch up. If you do not need the data of Docker, add /var/lib/docker there. If a list is mentioned, Restwell tries again the next night. To see the reason, enter in the terminal: journalctl -u sicherung-system"
 
 #: dienst.sh
 msgid "⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst"
@@ -4843,6 +4843,10 @@ msgstr "The backed-up system settings are older than 7 days, because Restwell ha
 #: dienst.sh
 msgid "Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system"
 msgstr "The system part could not be collected again last time, the previous one is being backed up: journalctl -u sicherung-system"
+
+#: dienst.sh
+msgid "⚠️ Diese Programme in Docker stehen vielleicht still: %s. Restwell hat sie für die Sicherung kurz angehalten und konnte sie danach nicht fortsetzen. Starte den Rechner neu, oder gib im Terminal ein: sudo docker unpause %s"
+msgstr "⚠️ These programs in Docker may be at a standstill: %s. Restwell paused them briefly for the backup and could not resume them afterwards. Restart the computer, or enter in the terminal: sudo docker unpause %s"
 
 #: dienst.sh
 msgid "Seit über %s Tagen keine externe Sicherung. Bitte eine Platte anstecken."
@@ -5741,6 +5745,10 @@ msgid "Bitte als root starten."
 msgstr "Please start as root."
 
 #: sammeln.sh
+msgid "Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s"
+msgstr "These programs in Docker could not be resumed after the backup: %s"
+
+#: sammeln.sh
 msgid "Schritt %s von 5: %s"
 msgstr "Step %s of 5: %s"
 
@@ -5749,12 +5757,40 @@ msgid "Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorig
 msgstr "The list of installed packages could not be read (%s). The previous system part stays."
 
 #: sammeln.sh
-msgid "Hinweis: %s antwortet nicht, die Liste vom vorigen Mal bleibt."
-msgstr "Note: %s does not respond, the list from last time stays."
+msgid "%s (noch vom %s oder von früher)"
+msgstr "%s (still from %s or earlier)"
+
+#: sammeln.sh
+msgid "%s (fehlt)"
+msgstr "%s (missing)"
 
 #: sammeln.sh
 msgid "Listen der installierten Programme"
 msgstr "lists of installed programs"
+
+#: sammeln.sh
+msgid "Liste deiner Gruppen"
+msgstr "List of your groups"
+
+#: sammeln.sh
+msgid "Liste der weiteren Benutzer"
+msgstr "List of other users"
+
+#: sammeln.sh
+msgid "Liste der Snap-Programme"
+msgstr "List of Snap programs"
+
+#: sammeln.sh
+msgid "Quellen der Flatpak-Programme"
+msgstr "Sources of the Flatpak programs"
+
+#: sammeln.sh
+msgid "Liste der Flatpak-Programme"
+msgstr "List of Flatpak programs"
+
+#: sammeln.sh
+msgid "Liste der eingeschalteten Dienste"
+msgstr "List of enabled services"
 
 #: sammeln.sh
 msgid "von Hand installierte Pakete"
@@ -5811,6 +5847,10 @@ msgstr "The networks could not be read"
 #: sammeln.sh
 msgid "Docker-Volumes: tar-Fehler %s"
 msgstr "Docker volumes: tar error %s"
+
+#: sammeln.sh
+msgid "Der Ordner mit den Daten ist nicht zu finden"
+msgstr "The folder with the data cannot be found"
 
 #: sammeln.sh
 msgid "Es ist nicht mehr da oder hat keine Daten mehr"
@@ -6625,6 +6665,18 @@ msgid "  OFFEN: %s"
 msgstr "  OPEN: %s"
 
 #: wiederherstellen.sh
+msgid "Bitte neu starten. Noch offen:"
+msgstr "Please restart now. Still open:"
+
+#: wiederherstellen.sh
+msgid "⚠️ Diese Liste ist nicht vollständig, sie ließ sich nicht speichern. Sieh weiter oben nach allen Zeilen mit OFFEN."
+msgstr "⚠️ This list is not complete, it could not be saved. Look further up for all lines with OPEN."
+
+#: wiederherstellen.sh
+msgid "Die Sicherheitskennzeichen (SELinux) ließen sich nicht überall setzen, manches startet dann vielleicht nicht. Nachholen: sudo restorecon -R %s"
+msgstr "The security labels (SELinux) could not be set everywhere, so some things may not start. To do it again: sudo restorecon -R %s"
+
+#: wiederherstellen.sh
 msgid "Ein anderes Programm hat die ganze Zeit Updates installiert. Starte das Skript noch einmal, wenn es fertig ist"
 msgstr "Another program was installing updates the whole time. Start the script again when it is done"
 
@@ -6737,6 +6789,10 @@ msgid "In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht
 msgstr "There are still files from an earlier run in %s. They are not used."
 
 #: wiederherstellen.sh
+msgid "Der Ordner für das Zurückholen ließ sich nicht anlegen. Ist die Platte voll?"
+msgstr "The folder for restoring could not be created. Is the drive full?"
+
+#: wiederherstellen.sh
 msgid "Ersetzt gleichnamige Dateien in %s durch den gesicherten Stand. Neue Dateien bleiben."
 msgstr "Replaces files with the same name in %s with the backed up version. New files are kept."
 
@@ -6757,6 +6813,10 @@ msgid "Beim Zurückspielen des Home gab es Fehler"
 msgstr "There were errors while restoring the home folder"
 
 #: wiederherstellen.sh
+msgid "Nicht alle Dateien im Home gehören dir. Nachholen: sudo chown -R %s %s"
+msgstr "Not all files in the home folder belong to you. To fix this: sudo chown -R %s %s"
+
+#: wiederherstellen.sh
 msgid "Ausnahmen (trotzdem-sichern.txt) prüfen"
 msgstr "Check the exceptions (trotzdem-sichern.txt)"
 
@@ -6775,10 +6835,6 @@ msgstr "Your files only"
 #: wiederherstellen.sh
 msgid "Programme neu installieren und Systemeinstellungen neu vornehmen"
 msgstr "Reinstall programs and set up the system settings again"
-
-#: wiederherstellen.sh
-msgid "Bitte neu starten. Noch offen:"
-msgstr "Please restart now. Still open:"
 
 #: wiederherstellen.sh
 msgid "Systemteil holen"
@@ -6989,8 +7045,20 @@ msgid "  fstab ergänzt: %s"
 msgstr "  fstab extended: %s"
 
 #: wiederherstellen.sh
+msgid "Das Laufwerk %s ist nicht in /etc/fstab eingetragen und wird beim Start nicht eingehängt. Die Zeile dafür steht in %s"
+msgstr "The drive %s is not entered in /etc/fstab and will not be mounted at startup. The line for it is in %s"
+
+#: wiederherstellen.sh
+msgid "Der Ordner %s für ein Laufwerk fehlt: sudo mkdir -p %s"
+msgstr "The folder %s for a drive is missing: sudo mkdir -p %s"
+
+#: wiederherstellen.sh
 msgid "Gruppe fehlt: %s"
 msgstr "Group missing: %s"
+
+#: wiederherstellen.sh
+msgid "Du bist nicht in der Gruppe %s: sudo usermod -aG %s %s"
+msgstr "You are not in the group %s: sudo usermod -aG %s %s"
 
 #: wiederherstellen.sh
 msgid "Kernel-Parameter in /etc/default/grub eintragen, dann %s. Bisher: %s"
@@ -7045,8 +7113,12 @@ msgid "Docker-Volumes prüfen"
 msgstr "Check the Docker volumes"
 
 #: wiederherstellen.sh
-msgid "Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json"
-msgstr "Create the Docker containers again. The old start data is in ~/docker-container-alt.json"
+msgid "Docker-Container neu anlegen. Die alten Startdaten stehen in %s"
+msgstr "Create the Docker containers again. The old start data is in %s"
+
+#: wiederherstellen.sh
+msgid "Docker-Container neu anlegen. Die alten Startdaten sind nicht in der Sicherung"
+msgstr "Create the Docker containers again. The old start data is not in the backup"
 
 #: wiederherstellen.sh
 msgid "5/6 Home"
@@ -7117,20 +7189,24 @@ msgid "Eigene Systemdienste wieder einschalten?"
 msgstr "Turn your own system services on again?"
 
 #: wiederherstellen.sh
+msgid "Eigene Systemdienste selbst einschalten. Welche es waren, steht nicht in der Sicherung"
+msgstr "Turn on your own system services yourself. Which ones there were is not in the backup"
+
+#: wiederherstellen.sh
 msgid "Dienst: %s"
 msgstr "Service: %s"
 
 #: wiederherstellen.sh
-msgid "Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: ~/nicht-gesichert.txt"
-msgstr "These files were too large for the backup or are models and are therefore missing, list: ~/nicht-gesichert.txt"
+msgid "Diese Dateien waren zu groß für die Sicherung oder Modelle und fehlen deshalb, Liste: %s"
+msgstr "These files were too large for the backup or are models and are therefore missing, list: %s"
 
 #: wiederherstellen.sh
-msgid "Modelle neu laden, Liste: ~/modelle-neu-laden.txt"
-msgstr "Download the models again, list: ~/modelle-neu-laden.txt"
+msgid "Modelle neu laden, Liste: %s"
+msgstr "Download models again, list: %s"
 
 #: wiederherstellen.sh
-msgid "Python-Umgebungen (.venv) neu anlegen, Paketlisten: ~/python-umgebungen.txt"
-msgstr "Create the Python environments (.venv) again, package lists: ~/python-umgebungen.txt"
+msgid "Python-Umgebungen (.venv) neu anlegen, Paketlisten: %s"
+msgstr "Create Python environments (.venv) again, package lists: %s"
 
 #: wiederherstellen.sh
 msgid "Wenn alles läuft, kann %s gelöscht werden (enthält VPN-Schlüssel)."

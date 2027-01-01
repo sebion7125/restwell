@@ -22,6 +22,16 @@ sleep 2; wo="$(docker info --format '{{.DockerRootDir}}')/volumes/daten/_data/za
 soll "angehalten und vollständig gesammelt" "$(sammeln) $(cat $F/luecken $F/unstimmig 2>/dev/null). $(docker inspect -f '{{.State.Paused}} {{.State.Running}}' schreiber)" "success . false true"
 soll "mit Zeitpunkt" "$(cat $F/docker-stand)" "$(date +%F)"; zahl="$(tar xOf $F/docker-volumes.tar ./daten/_data/zahlen | sha256sum)"
 systemctl start sicherung-taeglich.service; soll "gesichert: vollständig" "$(letzter)" ganz; echo "2026-12-01 03:45:00" > $F/docker-stand
+echo "--- Fortsetzen scheitert"
+# Steht im Suchpfad vor dem echten Docker und lehnt nur das Fortsetzen ab
+echtes="$(command -v docker)"; printf '#!/bin/sh\n[ "$1" != unpause ] || exit 1\nexec %s "$@"\n' "$echtes" > /usr/local/bin/docker; chmod 755 /usr/local/bin/docker
+"$echtes" run -d --name pause --entrypoint /bin/bash probe -c 'exec 3<> <(:); while :; do read -rt 5 -u 3; done' > /dev/null; "$echtes" pause pause > /dev/null
+steht() { "$echtes" inspect -f '{{.State.Paused}}' "$1"; }; gemerkt() { cut -f2 /var/lib/sicherung-system/docker-angehalten 2>/dev/null | paste -sd ' '; }
+soll "gesammelt, das Programm steht aber und ist gemerkt" "$(sammeln) $(steht schreiber) $(gemerkt)." "success true schreiber."
+systemctl start sicherung-taeglich.service; soll "der Lauf nennt es mit dem Befehl" "$(journalctl --no-pager _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value sicherung-taeglich)")" "sudo docker unpause schreiber"
+rm -f /usr/local/bin/docker; soll "der nächste Lauf setzt es fort" "$(sammeln) $(steht schreiber) $(gemerkt)." "success false ."
+soll "selbst Angehaltenes bleibt angehalten" "$(steht pause)" true; "$echtes" rm -f pause > /dev/null; systemctl start sicherung-taeglich.service
+zahl="$(tar xOf $F/docker-volumes.tar ./daten/_data/zahlen | sha256sum)"; echo "2026-12-01 03:45:00" > $F/docker-stand
 echo "--- Docker antwortet nicht"
 systemctl stop docker.socket docker.service; systemctl mask --runtime docker.socket docker.service > /dev/null 2>&1
 soll "Lücke, mit dem Zeitpunkt der alten Daten" "$(sammeln) $(cat $F/luecken)" "success Docker: Es antwortet nicht, die Daten der Programme darin sind noch vom 2026-12-01 03:45:00"

@@ -710,7 +710,7 @@ systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesa
     z="$(zu_gross_nennen)"; if [ -n "$z" ]; then hinweis "$z"; fi
     if [ -s "$SYSTEMTEIL/luecken" ]; then
       LUECKE=system
-      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
+      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach. Brauchst du die Daten von Docker nicht, trage dort /var/lib/docker ein. Steht dort eine Liste, versucht Restwell es in der nächsten Nacht wieder. Den Grund zeigt im Terminal: journalctl -u sicherung-system' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
     fi
     if [ -s "$SYSTEMTEIL/unstimmig" ]; then
       LUECKE=system
@@ -963,6 +963,10 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   fi
   if [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
+  fi
+  neueste="$(cut -f2 "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"
+  if [ -n "$neueste" ]; then
+    HINWEISE+=("$(txt '⚠️ Diese Programme in Docker stehen vielleicht still: %s. Restwell hat sie für die Sicherung kurz angehalten und konnte sie danach nicht fortsetzen. Starte den Rechner neu, oder gib im Terminal ein: sudo docker unpause %s' "$neueste" "$neueste")")
   fi
   [ ${#EXTERNE[@]} -gt 0 ] || return 0
   neueste="$(find "$STATUS_DIR" -name 'zuletzt-extern-*' -mtime -"${ERINNERN_TAGE:-14}" | head -n 1)"

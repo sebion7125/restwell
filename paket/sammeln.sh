@@ -18,21 +18,38 @@ ZIEL="$A/fertig"
 # Nur ohne RENAME_EXCHANGE (siehe unten): Der Rechner ging genau zwischen den beiden Umbenennungen aus
 if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || exit 1; fi
 mkdir -p "$ZIEL"; chmod 700 "$A" "$ZIEL"; umask 077
-T="$(mktemp -d "$A/lauf.XXXXXX")"
-PAUSIERT=()
+T="$(mktemp -d "$A/lauf.XXXXXX")" || exit 1
+: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"
+hat() { command -v "$1" >/dev/null 2>&1; }
+ANGEHALTEN="$A/docker-angehalten"      # Kennung und Name, schon vor dem Anhalten eingetragen. So weiß auch der nächste Lauf davon, falls dieser hart abbricht
+fortsetzen() {   # Was Restwell in Docker angehalten hat, läuft wieder. Es zählt der Zustand danach, nicht nur die Antwort von Docker
+  local v ids pausiert
+  if [ ! -s "$ANGEHALTEN" ] || ! hat docker; then rm -f "${ANGEHALTEN:?}"; return 0; fi
+  for v in 1 2 3; do
+    if [ "$v" != 1 ]; then sleep "${DOCKER_WARTEN:-3}"; fi
+    mapfile -t ids < <(cut -f1 "$ANGEHALTEN")
+    timeout -k 2 10 docker unpause "${ids[@]}" >/dev/null 2>&1 </dev/null      # läuft eines schon wieder, ist das hier ein Fehler
+    if pausiert="$(timeout -k 2 10 docker ps -q --filter status=paused 2>/dev/null)"; then
+      awk -F'\t' 'NR == FNR {noch[$1] = 1; next} $1 in noch' <(printf '%s\n' "$pausiert") "$ANGEHALTEN" > "$ANGEHALTEN.neu" && mv "$ANGEHALTEN.neu" "$ANGEHALTEN"
+      if [ ! -s "$ANGEHALTEN" ]; then rm -f "${ANGEHALTEN:?}"; return 0; fi
+    fi
+  done
+  return 1      # bleibt eingetragen: erinnern in dienst.sh nennt es, der nächste Lauf versucht es wieder
+}
 ende() {
-  local rc=$? c
+  local rc=$?
+  trap '' INT TERM      # Ein zweites Abbrechen soll das Fortsetzen nicht verhindern
   # Der Sicherungsdienst liest das und weist täglich darauf hin (erinnern in dienst.sh)
   if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler"; else date '+%F %T' > "$A/fehler"; fi
-  for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null 2>&1; done
+  if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(cut -f2 "$ANGEHALTEN" | paste -sd ' ')" >&2; fi
   rm -rf "${T:?}"
 }
 trap ende EXIT
 trap 'exit 130' INT TERM
+fortsetzen      # falls der vorige Lauf es nicht geschafft hat
 als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
 # Für die Anzeige beim Installieren (einrichten.sh)
 schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" >> "$A/schritt"; }      # einrichten.sh zeigt die Datei an
-hat() { command -v "$1" >/dev/null 2>&1; }
 # Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.
 abfrage_kaputt() { sag 'Die Liste der installierten Pakete ließ sich nicht lesen (%s). Der vorige Systemteil bleibt.' "$1" >&2; exit 1; }
 austausch_offen() {   # Sind Einstellungen gerade vielleicht nur halb ausgetauscht? Wie zurueck_offen in dienst.sh
@@ -41,21 +58,28 @@ austausch_offen() {   # Sind Einstellungen gerade vielleicht nur halb ausgetausc
   return 1
 }
 HALB=""; if austausch_offen; then HALB=1; fi      # vor dem Einsammeln und noch einmal danach
-vorige_liste() {   # vorige_liste DATEI PROGRAMM: Nebensache, dafür fällt nicht der ganze Systemteil aus
-  sag 'Hinweis: %s antwortet nicht, die Liste vom vorigen Mal bleibt.' "$2"
-  tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null || rm -f "${L:?}/$1"
+vorige_liste() {   # vorige_liste DATEI WAS: Die Abfrage scheiterte. Eine leere Liste hieße beim Zurückholen "gibt es nicht", deshalb bleibt die vorige, und es gilt als Lücke
+  if tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null; then txt '%s (noch vom %s oder von früher)' "$2" "$(cat "$ZIEL/stand" 2>/dev/null)"
+  else rm -f "${L:?}/$1"; txt '%s (fehlt)' "$2"; fi >> "$T/luecken"
+  echo >> "$T/luecken"
 }
 
 # --- Listen ----------------------------------------------------------------
 : > "$A/schritt"; schritt 1 "$(txt 'Listen der installierten Programme')"
 L="$T/listen"; mkdir -p "$L"
-cp /etc/os-release "$L/os-release"
+cp /etc/os-release "$L/os-release" || exit 1
 printf '%s\n' "$WER" > "$L/benutzer"
-id -u "$WER" > "$L/uid"
-id -nG "$WER" | tr ' ' '\n' > "$L/gruppen"
+id -u "$WER" > "$L/uid" || exit 1
+# id meldet auch dann einen Fehler, wenn nur eine Gruppe keinen Namen mehr hat. Die übrigen stimmen trotzdem
+id -nG "$WER" | tr ' ' '\n' | grep -vxE '[0-9]+' > "$L/gruppen"
+if [ ! -s "$L/gruppen" ]; then vorige_liste gruppen "$(txt 'Liste deiner Gruppen')"; fi
 uname -n > "$L/rechnername"
 # Mitgesicherte andere Benutzer, damit sich ihre Konten beim Neuaufsetzen wieder anlegen lassen. Passwörter sind nicht dabei
-python3 -I "$HIER/benutzer.py" liste 2>/dev/null | awk -F'\t' '($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"
+# benutzer.py hält bei unlesbaren Einstellungen alle für noch nicht entschieden und meldet dabei Erfolg
+if ! { [ ! -e "$W/etc/sicherung/sicherung.conf" ] || cat "$W/etc/sicherung/sicherung.conf" > /dev/null; } \
+    || ! python3 -I "$HIER/benutzer.py" liste | awk -F'\t' 'NF < 7 {exit 1} ($2 == "dabei" || $2 == "ziellos") && $3 != "-"' | cut -f1-7 > "$L/weitere-benutzer"; then
+  vorige_liste weitere-benutzer "$(txt 'Liste der weiteren Benutzer')"
+fi
 uname -a > "$L/kernel"
 lsblk -f > "$L/laufwerke" 2>/dev/null
 if hat apt-mark; then
@@ -65,7 +89,8 @@ if hat apt-mark; then
 # Andere Paketverwaltungen: selbst gewählte Pakete, bei Arch getrennt nach Paketquellen und AUR (gibt es in keiner Quelle)
 elif hat pacman; then
   pacman -Qqen > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt pacman
-  pacman -Qqem > "$L/pakete-fremd"      # meldet auch dann einen Fehler, wenn es nur keine gibt
+  # meldet auch dann einen Fehler, wenn es nur keine gibt. Dann schreibt pacman aber nichts dazu
+  pacman -Qqem > "$L/pakete-fremd" 2> "$T/pacman.log" || ! grep -q '^error:' "$T/pacman.log" || abfrage_kaputt pacman
 elif hat dnf; then      # ohne Netz: mit den zuletzt geladenen Paketquellen
   { dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null || dnf -q -C repoquery --userinstalled --queryformat '%{name}\n'; } \
     | sort -u > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt dnf
@@ -83,13 +108,17 @@ else while IFS= read -r f; do
     printf '%s\t%s\n' "${f##*/}" "${p%%$'\n'*}"
   done < "$T/startdateien"; fi \
   | awk -F'\t' 'NR==FNR{sub(/:.*/, "", $1); da[$1]=1; next} $2 in da' "$gewaehlt" - > "$L/programme"
-hat snap && snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap" || { ! hat snap || vorige_liste snap snap; }
-if hat flatpak; then
-  flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" 2>/dev/null
-  flatpak list --system --app --columns=origin,application > "$L/flatpak-system" 2>/dev/null || vorige_liste flatpak-system flatpak
-  als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null || vorige_liste flatpak-benutzer flatpak
+if hat snap && ! snap list 2>/dev/null | awk 'NR>1{print $1"\t"$4"\t"$6}' > "$L/snap"; then
+  # Abgeschaltet und nie benutzt ist keine Lücke
+  if [ -n "$(find "$W/var/lib/snapd/snaps" -maxdepth 1 -name '*.snap' -print -quit 2>/dev/null)" ]; then vorige_liste snap "$(txt 'Liste der Snap-Programme')"; else rm -f "${L:?}/snap"; fi
 fi
-systemctl list-unit-files --state=enabled --no-legend 2>/dev/null | awk '{print $1}' > "$L/dienste-aktiv"
+if hat flatpak; then
+  flatpak remotes --system --columns=name,url > "$L/flatpak-quellen" || vorige_liste flatpak-quellen "$(txt 'Quellen der Flatpak-Programme')"
+  flatpak list --system --app --columns=origin,application > "$L/flatpak-system" || vorige_liste flatpak-system "$(txt 'Liste der Flatpak-Programme')"
+  # Die des Benutzers liegen samt Programm im Home. Die Liste ist nur zum Nachsehen
+  als flatpak list --user --app --columns=origin,application > "$L/flatpak-benutzer" 2>/dev/null || rm -f "${L:?}/flatpak-benutzer"
+fi
+systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' > "$L/dienste-aktiv" || vorige_liste dienste-aktiv "$(txt 'Liste der eingeschalteten Dienste')"
 find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \
   \( -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) -printf '%s\t%p\n' \
   > "$L/modelle-neu-laden" 2>/dev/null
@@ -128,14 +157,14 @@ fi
 schritt 3 "$(txt 'Einstellungen und eigene Programme')"
 grenze="${MAX_MB:-1000}"
 # eigene Ausnahmen aus system-ausnahmen.txt, ein Pfad pro Zeile, auch mit * (gilt dann über Ordner hinweg)
+regeln=""; if [ -e "$W/etc/sicherung/system-ausnahmen.txt" ]; then regeln="$(cat "$W/etc/sicherung/system-ausnahmen.txt")" || exit 1; fi      # sonst käme mit, was der Benutzer ausgenommen hat
 EIGENE=(); DOCKER_AUS=""      # /var/lib/docker in der Liste: Der Benutzer will die Docker-Daten ausdrücklich nicht gesichert haben
 while IFS= read -r z || [ -n "$z" ]; do
   z="${z#/}"; z="${z%/}"; if [ "$z" = var/lib/docker ]; then DOCKER_AUS=1; fi
   if [ -n "$z" ] && [[ "$z" != \#* ]]; then EIGENE+=(-o -path "$z"); fi
-done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
+done <<< "$regeln"
 # Was es auf diesem Rechner nicht gibt, ist keine Lücke. Was es gibt und sich nicht lesen lässt, schon
 orte=(); for p in etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes; do if [ -e "${W:-}/$p" ]; then orte+=("$p"); fi; done
-: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"
 ( cd "${W:-/}" && find "${orte[@]}" \
     -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
       -o -path 'etc/gshadow-' -o -path etc/machine-id -o -path 'etc/sicherung/zurueck*' -o -path etc/sicherung-ablage -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
@@ -157,7 +186,7 @@ done < "$T/find.log"
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
 elif hat rpm; then rpm -qa --list; fi | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
-python3 - "$T" "$L/zu-gross-oder-modell" <<'PY'
+python3 - "$T" "$L/zu-gross-oder-modell" <<'PY' || exit 1
 import sys
 t = sys.argv[1]
 pakete = set(open(t + "/aus-paketen", "rb").read().splitlines())
@@ -213,7 +242,7 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
   # Ob es Daten gibt, weiß nur Docker selbst: Ihr Ordner lässt sich verlegen
   if ! timeout 60 docker info >/dev/null 2>&1; then docker_luecke "$(txt 'Es antwortet nicht')"
   else
-    if ! docker ps -aq > "$T/alle" || ! docker ps -q --filter status=running > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
+    if ! docker ps -aq > "$T/alle" || ! docker ps --filter status=running --format '{{.ID}} {{.Names}}' > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
         || ! docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images" || ! wo="$(docker info --format '{{.DockerRootDir}}')" || [ -z "$wo" ]; then
       docker_luecke "$(txt 'Die Abfrage brach ab')"
     else
@@ -222,8 +251,14 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
       if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
       if [ -d "$wo" ]; then
         # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
-        for c in "${laufend[@]}"; do
-          if docker pause "$c" >/dev/null 2>&1; then PAUSIERT+=("$c")
+        for z in "${laufend[@]}"; do
+          c="${z%% *}"; rc=1
+          if printf '%s\t%s\n' "$c" "${z#* }" >> "$ANGEHALTEN"; then
+            timeout -k 2 60 docker pause "$c" >/dev/null 2>&1; rc=$?
+            # Abgelehnt: Dann hat Restwell es nicht angehalten und setzt es auch nicht fort. Nach der Zeitgrenze ist das offen, der Eintrag bleibt
+            if [ $rc != 0 ] && [ $rc != 124 ] && [ $rc != 137 ]; then sed -i '$d' "$ANGEHALTEN"; fi
+          fi
+          if [ $rc = 0 ]; then :
           elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
             echo "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')" >> "$T/unstimmig"
           fi
@@ -231,10 +266,10 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
         einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
           --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
         rc=$?
-        for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
+        fortsetzen      # gelingt es nicht, versucht es ende noch einmal und meldet es
         [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
         date '+%F %T' > "$T/docker-stand"
-      fi
+      else docker_luecke "$(txt 'Der Ordner mit den Daten ist nicht zu finden')"; fi
     fi
   fi
 fi
@@ -265,7 +300,7 @@ done
 if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi
 date '+%F %T' > "$NEU/stand" || exit 1
 sync -f "$NEU" || exit 1
-exec 7>> "$A/sperre"
+exec 7>> "$A/sperre" || exit 1
 if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
   sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; exit 0
 fi

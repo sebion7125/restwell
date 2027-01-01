@@ -441,7 +441,7 @@ soll "gleiche Sekunde: der spätere" "$(waehle "" | cut -d' ' -f1)" e9h; liste="
 nur_home() { ( A="$T/nur"; mkdir -p "$A"; HOME=/heim/ich; MIT_SUDO=""; OFFEN="$T/nur-offen"; STAND=e1h; AUSNAHMEN_ID=""; ZIEL_HOME="$T/hin"; LISTE="[{\"id\":\"e1h\",\"paths\":[\"$2\"]}]"; SYSTEM_ID="$1"; W=""
   frage() { return 0; }; titel() { echo "= $*"; }; offen() { echo "$*" >> "$OFFEN"; }; restorecon() { :; }
   restic() { echo "restic $*" >> "$T/nur-restic"; if [[ "$*" == *auszug* ]] && [ -n "$KAPUTT" ]; then return 1; fi; }
-  : > "$T/nur-restic"; source <(sed -n '/^home_zurueck()/,/^if \[ -e "\$S\/deb.tar"/{/^if \[ -e/d;p}' "$PAKET/wiederherstellen.sh"); echo "lief weiter" ) 2>&1; }
+  : > "$T/nur-restic"; NOTIERT=1; source <(funktion wiederherstellen.sh fertig); source <(funktion wiederherstellen.sh kennzeichnen); source <(sed -n '/^home_zurueck()/,/^if \[ -e "\$S\/deb.tar"/{/^if \[ -e/d;p}' "$PAKET/wiederherstellen.sh"); echo "lief weiter" ) 2>&1; }
 for KAPUTT in "" ja; do
   soll "ohne Systemteil ($KAPUTT): das Home kommt trotzdem" "$(nur_home "${KAPUTT:+e1s}" /heim/ich | grep -c 'deine Dateien schon\|^= Fertig\|lief weiter') $(grep -c -- "restore e1h --target $T/hin --include /heim/ich" "$T/nur-restic")" "2 1"
 done
@@ -676,7 +676,7 @@ fi
 
 if [ "$1" = gross ]; then      # Was dem Systemteil zu groß ist, wird genannt
 W="$T/w"; L="$T/l"; mkdir -p "$W/opt/a" "$W/etc" "$L"; head -c 1500000 /dev/zero > "$W/opt/a/gross"; head -c 1500000 /dev/zero > "$W/opt/a/paket"; echo x > "$W/opt/a/klein"
-( hat() { [ "$1" = pacman ]; }; pacman() { echo /opt/a/paket; }; MAX_MB=1; source <(sed -n '/^grenze=/,/^PY$/p' "$PAKET/sammeln.sh") )
+( hat() { [ "$1" = pacman ]; }; pacman() { echo /opt/a/paket; }; MAX_MB=1; : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(sed -n '/^grenze=/,/^PY$/p' "$PAKET/sammeln.sh") )
 soll "gefunden, ohne Dateien aus Paketen" "$(cat "$T/zu-gross") $(cut -f 2 "$L/zu-gross-oder-modell")" "/opt/a/gross opt/a/gross"
 SYSTEMTEIL="$T"; soll "genannt" "$(zu_gross_nennen | grep -c '/opt/a/gross')" 1; soll "auch im Bericht" "$(EXTERNE=(); I_NAME=""; bericht_text | grep -c 'weil sehr groß.*/opt/a/gross')" 1
 echo /opt/a/gross > "$T/trotzdem-sichern.txt"; soll "nicht, wenn sie ausdrücklich gesichert wird" "$(zu_gross_nennen)" ""
@@ -685,7 +685,7 @@ echo /opt/a/gross > "$T/trotzdem-sichern.txt"; soll "nicht, wenn sie ausdrückli
 mkdir -p "$W/srv/zu" "$T/lesen"; echo x > "$W/srv/offen"; echo x > "$W/srv/zu/geheim"; chmod 000 "$W/srv/zu"
 sammle() { ( export LC_ALL=C.UTF-8; L="$T/lesen"; hat() { false; }; n=0; sag() { echo "SAG $1"; }
   tar() { n=$((n + 1)); echo "$n" > "$T/versuche"; command tar "$@" || return; if [ -n "$1" ] && [ "$n" -le "$ZAHL" ]; then echo "$MELDUNG" >&2; return "$CODE"; fi; }
-  source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:"; }
+  : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:"; }
 ZAHL=0; CODE=0; MELDUNG=""; if [ "$(id -u)" != 0 ]; then soll "gesperrter Ordner fällt auf" "$(sammle | paste -sd ' ')" "fertig 1 l:/srv/zu g:"; fi
 chmod 700 "$W/srv/zu"; soll "alles lesbar: keine Lücke, fehlende Ordner zählen nicht" "$(sammle | paste -sd ' ')" "fertig 1 l: g:"
 CODE=1; ZAHL=1; MELDUNG="tar: srv/offen: file changed as we read it"; soll "einmal geändert: zweiter Versuch ist gut" "$(sammle | paste -sd ' ')" "fertig 2 l: g:"
@@ -698,19 +698,34 @@ CODE=2; MELDUNG="tar: srv/offen: Cannot open: Permission denied"; soll "nicht le
 
 # Docker: Was sich nicht anhalten ließ oder sich beim Lesen änderte, gilt als unstimmig
 mkdir -p "$T/docker/volumes/db"; echo x > "$T/docker/volumes/db/a"
-docker_() { ( L="$T/lesen"; PAUSIERT=(); ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T/docker-volumes.tar" "$T/docker-stand"; : > "$T/unstimmig"; : > "$T/luecken"; hat() { [ -z "${WEG_:-}" ]; }; schritt() { :; }; sag() { :; }
-  timeout() { shift; "$@"; }      # kennt keine Shell-Funktionen
-  docker() { [ "$*" != "${GEHT_NICHT:-}" ] || return 1; case "$*" in --version) echo "${DOCKER:-Docker version 29}" ;; "info --format"*) echo "$T/docker" ;; "ps -q --filter"*) echo c1 ;; pause*) [ "$PAUSE" = geht ] ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
+docker_() { : > "$T/versuche_"; [ -n "${BLEIBT:-}" ] || : > "$T/steht"; ( L="$T/lesen"; A="$T/da"; mkdir -p "$A"; DOCKER_WARTEN=0; ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T/docker-volumes.tar" "$T/docker-stand"; : > "$T/unstimmig"; : > "$T/luecken"; hat() { [ -z "${WEG_:-}" ]; }; schritt() { :; }; sag() { :; }
+  timeout() { [ "$1" != -k ] || shift 2; shift; "$@"; }      # kennt keine Shell-Funktionen
+  docker() { [ "$*" != "${GEHT_NICHT:-}" ] || return 1; case "$*" in --version) echo "${DOCKER:-Docker version 29}" ;; "info --format"*) echo "${WO_:-$T/docker}" ;; "ps --filter"*) echo "c1 datenbank"; echo "c2 web" ;; "ps -q --filter status=paused") [ -z "${STUMM:-}" ] && cat "$T/steht" ;;
+      "pause c1") [ "$PAUSE" = geht ] || { [ "$PAUSE" = spaet ] && echo c1 >> "$T/steht" && return 124; } || return 1; echo c1 >> "$T/steht" ;; "pause c2") echo c2 >> "$T/steht" ;;
+      unpause*) echo x >> "$T/versuche_"; shift; for c; do case "$c" in c1) [ "$(wc -l < "$T/versuche_")" -ge "${ERST_BEIM:-1}" ] || continue ;; esac; sed -i "/^$c\$/d" "$T/steht"; done; return "${UNPAUSE_RC:-0}" ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
   tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
-  source <(sed -n '/^einpacken()/,/^}/p;/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
+  source <(sed -n '/^einpacken()/,/^}/p;/^ANGEHALTEN=/p;/^fortsetzen()/,/^}/p' "$PAKET/sammeln.sh"); source <(sed -n '/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh"); fortsetzen; echo "rc $?" > "$T/am_ende" ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
 MELDUNG=""; PAUSE=geht; LAEUFT=true; mkdir -p "$T/dziel"; soll "Docker: angehalten" "$(docker_)" "||neu"
+# Angehaltenes muss wieder laufen. Es zählt, was danach wirklich steht
+zustand() { echo "steht:$(paste -sd , "$T/steht") gemerkt:$(cut -f2 "$T/da/docker-angehalten" 2>/dev/null | paste -sd ,) $(cat "$T/am_ende")"; }
+soll "  läuft danach alles wieder" "$(zustand)" "steht: gemerkt: rc 0"
+ERST_BEIM=3; docker_ > /dev/null; soll "  eines erst beim dritten Versuch" "$(zustand)" "steht: gemerkt: rc 0"
+UNPAUSE_RC=1; ERST_BEIM=1; docker_ > /dev/null; soll "  Docker meldet einen Fehler, aber alles läuft" "$(zustand)" "steht: gemerkt: rc 0"; unset UNPAUSE_RC
+ERST_BEIM=99; soll "  eines gar nicht: die Sicherung gilt trotzdem" "$(docker_)" "||neu"; soll "  und es bleibt gemerkt, mit Namen, das andere läuft" "$(zustand)" "steht:c1 gemerkt:datenbank rc 1"
+hinweis_() { ( SYSTEMTEIL="$T/da/fertig"; EXTERNE=(); HINWEISE=(); source <(funktion dienst.sh erinnern); erinnern; echo "${HINWEISE[*]}" ); }
+soll "  der Bericht nennt es und den Befehl" "$(hinweis_ | grep -c 'stehen vielleicht still: datenbank\. .*sudo docker unpause datenbank')" 1
+ERST_BEIM=1; echo c9 >> "$T/steht"; BLEIBT=1 docker_ > /dev/null; soll "  der nächste Lauf holt es nach, vom Benutzer Angehaltenes bleibt stehen" "$(zustand)" "steht:c9 gemerkt: rc 0"
+soll "  dann sagt der Bericht nichts mehr" "$(hinweis_)" ""
+STUMM=1; docker_ > /dev/null; soll "  Docker antwortet danach nicht: unbekannt, also gemerkt" "$(zustand)" "steht: gemerkt:datenbank,web rc 1"; unset STUMM; rm -f "$T/da/docker-angehalten"
+PAUSE=spaet; docker_ > /dev/null; soll "  Anhalten dauerte zu lange, wirkte aber: läuft wieder" "$(zustand)" "steht: gemerkt: rc 0"; PAUSE=geht; unset ERST_BEIM
+WO_="$T/gibtsnicht"; soll "Docker antwortet, aber sein Ordner fehlt: Lücke" "$(docker_)" "|Docker: Der Ordner mit den Daten ist nicht zu finden|"; unset WO_
 PAUSE=nein; soll "Docker: nicht angehalten" "$(docker_)" "Docker datenbank||neu"; LAEUFT=false; soll "Docker: war inzwischen beendet" "$(docker_)" "||neu"
 PAUSE=geht; MELDUNG="tar: ./db/app.log: file changed as we read it"; soll "Docker: geändert" "$(docker_)" "$T/docker/volumes/db/app.log||neu"; MELDUNG=""
 GEHT_NICHT=info; soll "Docker antwortet nicht, erste Sicherung: Lücke, seine Daten können überall liegen" "$(docker_)" "|Docker: Es antwortet nicht|"
 DOCKER_AUS=1; soll "ausdrücklich abgewählt: keine Lücke" "$(docker_)" "||"; unset DOCKER_AUS
 echo alt > "$T/dziel/docker-volumes.tar"; echo "2026-12-01 03:45:00" > "$T/dziel/stand"; soll "Docker antwortet nicht: alte Daten sind eine Lücke, mit Zeitpunkt" "$(docker_)" "|Docker: Es antwortet nicht, die Daten der Programme darin sind noch vom 2026-12-01 03:45:00 oder von früher|"
 echo "2026-11-01 03:45:00" > "$T/dziel/docker-stand"; WEG_=1; soll "Docker deinstalliert: alte Daten werden genannt" "$(docker_ | grep -c 'nicht mehr da .*noch vom 2026-11-01 03:45:00$\|nicht mehr da .*noch vom 2026-11-01 03:45:00|')" 1; WEG_=""; soll "schon öfter: der Zeitpunkt der Docker-Daten zählt" "$(docker_ | grep -c 'noch vom 2026-11-01')" 1
-for GEHT_NICHT in "ps -aq" "ps -q --filter status=running" "info --format {{.DockerRootDir}}" "network ls -q --filter type=custom"; do soll "Docker, es scheitert: $GEHT_NICHT" "$(docker_ | grep -c 'Die Abfrage brach ab, .*noch vom 2026-11-01')" 1; done
+for GEHT_NICHT in "ps -aq" "ps --filter status=running --format {{.ID}} {{.Names}}" "info --format {{.DockerRootDir}}" "network ls -q --filter type=custom"; do soll "Docker, es scheitert: $GEHT_NICHT" "$(docker_ | grep -c 'Die Abfrage brach ab, .*noch vom 2026-11-01')" 1; done
 GEHT_NICHT=info; DOCKER="podman version 5"; soll "durch Podman ersetzt: alte Daten werden genannt" "$(docker_ | grep -c 'nicht mehr da oder hat keine Daten mehr, .*noch vom 2026-11-01')" 1
 DOCKER_AUS=1; soll "  außer abgewählt" "$(docker_)" "||"; unset DOCKER_AUS; rm "$T/dziel/docker-volumes.tar"; soll "Podman ohne alte Docker-Daten: keine Lücke" "$(docker_)" "||"; unset DOCKER GEHT_NICHT
 
@@ -726,6 +741,35 @@ LAUFEN=c1; soll "Programme laufen noch: nichts entpacken, nichts anhalten" "$(dz
 PS=kaputt; soll "  auch wenn das unbekannt ist" "$(dzurueck | grep -c 'OFFEN In Docker laufen noch\|^da:$')" 2; PS=""
 START=nein; soll "startet danach nicht: Daten da, aber gesagt" "$(dzurueck | grep -c 'OFFEN Docker ließ sich nicht wieder starten\|^da:x$')" 2; START=""
 WER_=" podman"; soll "Podman statt Docker: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker-Daten: Docker installieren\|^da:$')" 2
+
+# Listen: "gibt keine" und "ließ sich nicht abfragen" sind zweierlei. Auch eine halbe Antwort mit Fehler zählt nicht
+mkdir -p "$T/lz" "$T/lalt"; printf 'anna\tdabei\tanna\t/heim/anna\t1001\t/bin/bash\tAnna\n' > "$T/lalt/weitere-benutzer"; echo alt.service > "$T/lalt/dienste-aktiv"; echo altgruppe > "$T/lalt/gruppen"; echo "alt x" > "$T/lalt/flatpak-quellen"
+tar cf "$T/lz/listen.tar" -C "$T/lalt" .; echo "2026-11-01" > "$T/lz/stand"
+listen_() { rm -rf "$T/l"; mkdir -p "$T/l"; : > "$T/luecken"; ( L="$T/l"; ZIEL="${LZIEL:-$T/lz}"; W="$T/leer"; WER=ich; HIER="$PAKET"; was="$1"
+  hat() { [ "$1" = flatpak ]; }; als() { "$@"; }; antwort() { case "$was" in "$1-leer") ;; "$1-kaputt") return 1 ;; "$1-halb") printf "$2" | head -n 1; return 1 ;; "$1-unsinn") echo "Traceback" ;; *) printf "$2" ;; esac; }
+  python3() { antwort benutzer 'bernd\tdabei\tbernd\t/heim/bernd\t1002\t/bin/bash\tBernd\t\ncarl\toffen\t\t/heim/carl\t1003\t/bin/bash\t\t\n'; }
+  systemctl() { antwort dienste 'neu.service enabled enabled\nzwei.service enabled enabled\n'; }; id() { [ "$1" = -u ] && { echo 1000; return; }; antwort id 'ich audio 4711'; [ "$was" != id-nummer ] || return 1; }
+  flatpak() { [ "$1" = remotes ] && { antwort quellen 'flathub url\n'; return; }; :; }
+  source <(sed -n '/^vorige_liste()/,/^}/p;/^id -nG/,/^fi$/p;/^if hat flatpak/,/^systemctl /p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1
+  echo "$(cut -f1 "$T/l/weitere-benutzer" 2>/dev/null | paste -sd ,)|$(paste -sd , "$T/l/dienste-aktiv" 2>/dev/null)|$(paste -sd , "$T/l/gruppen" 2>/dev/null)|$(paste -sd , "$T/l/flatpak-quellen" 2>/dev/null)|$(paste -sd ';' "$T/luecken")"; }
+soll "Listen: alles antwortet" "$(listen_ gut)" "bernd|neu.service,zwei.service|ich,audio|flathub url|"; soll "  eine Gruppe ohne Namen ist keine Lücke" "$(listen_ id-nummer)" "bernd|neu.service,zwei.service|ich,audio|flathub url|"
+soll "  keine weiteren Benutzer: leer und keine Lücke" "$(listen_ benutzer-leer)" "|neu.service,zwei.service|ich,audio|flathub url|"
+for w in kaputt halb unsinn; do soll "  Benutzer $w: die vorige bleibt, Lücke" "$(listen_ benutzer-$w)" "anna|neu.service,zwei.service|ich,audio|flathub url|Liste der weiteren Benutzer (noch vom 2026-11-01 oder von früher)"; done
+for w in kaputt halb; do soll "  Dienste $w: ebenso" "$(listen_ dienste-$w)" "bernd|alt.service|ich,audio|flathub url|Liste der eingeschalteten Dienste (noch vom 2026-11-01 oder von früher)"; done
+soll "  Gruppen kaputt: ebenso" "$(listen_ id-kaputt)" "bernd|neu.service,zwei.service|altgruppe|flathub url|Liste deiner Gruppen (noch vom 2026-11-01 oder von früher)"
+soll "  Flatpak-Quellen kaputt: ebenso" "$(listen_ quellen-kaputt)" "bernd|neu.service,zwei.service|ich,audio|alt x|Quellen der Flatpak-Programme (noch vom 2026-11-01 oder von früher)"
+LZIEL="$T/leer"; soll "  keine vorige: fehlt ganz statt leer" "$(listen_ benutzer-kaputt) $([ -e "$T/l/weitere-benutzer" ] || echo weg)" "|neu.service,zwei.service|ich,audio|flathub url|Liste der weiteren Benutzer (fehlt) weg"; unset LZIEL
+
+# fstab und Gruppen zurückholen: "ergänzt" heißt es nur, wenn die Zeile wirklich dasteht
+fstab_() { ( W="$T/fw"; T="$T/fw/alt"; L="$T"; rm -rf "$W"; mkdir -p "$W/etc" "$T/sicherung"; printf 'UUID=1 / ext4 defaults 0 1' > "$W/etc/fstab"      # ohne Zeilenende
+  printf 'UUID=1 / ext4 defaults 0 1\nUUID=2 /mnt/daten ext4 defaults 0 2\n' > "$T/fstab"; echo "x|/mnt/zwei|y" > "$T/sicherung/laufwerke"; id -gn > "$L/gruppen"
+  kaputt="$1"; sudo() { [ "$1" != "$kaputt" ] || return 1; case "$1" in usermod) ;; *) "$@" ;; esac; }; offen() { echo "OFFEN $*"; }; id() { if [ "$1" = -un ]; then echo jemand; else command id "$@"; fi; }
+  source <(sed -n '/^  # fstab: nur eigene/,/gruppen" 2>/p' "$PAKET/wiederherstellen.sh"); if [ -n "${2:-}" ]; then source <(sed -n '/^  # fstab: nur eigene/,/gruppen" 2>/p' "$PAKET/wiederherstellen.sh"); fi
+  echo "zeilen:$(grep -c . "$W/etc/fstab")" ) 2>/dev/null | paste -sd ' '; }
+soll "fstab: ergänzt, auch ohne Zeilenende davor" "$(fstab_ "")" "  fstab ergänzt: /mnt/daten zeilen:2"; soll "  noch einmal: nichts doppelt" "$(fstab_ "" zweimal)" "  fstab ergänzt: /mnt/daten zeilen:2"
+soll "  Schreiben scheitert: kein Erfolg gemeldet" "$(fstab_ tee | grep -c 'OFFEN Das Laufwerk /mnt/daten ist nicht.* zeilen:1$') $(fstab_ tee | grep -c ergänzt)" "1 0"
+soll "  Ordner scheitert: ebenso" "$(fstab_ mkdir | grep -c 'OFFEN Das Laufwerk /mnt/daten .*OFFEN Der Ordner /mnt/zwei .* zeilen:1$') $(fstab_ mkdir | grep -c ergänzt)" "1 0"
+soll "  Gruppe scheitert: steht unter Offen" "$(fstab_ usermod | grep -c 'OFFEN Du bist nicht in der Gruppe')" 1
 
 # Zurückholen von /usr/local, /opt und /srv: Fehlende Ordner sind kein Fehler, ein volles Laufwerk schon
 sudo() { "$@"; }; offen() { echo "OFFEN $1"; }; S="$T/s"; A="$T/a2"; mkdir -p "$S" "$A" "$T/neu"; tar cf "$S/dateien.tar" -C "$W" opt etc
