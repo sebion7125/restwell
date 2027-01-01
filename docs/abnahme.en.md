@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 1 Jan 2027, test version 35. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 1 Jan 2027, test version 36. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -67,6 +67,15 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` and `staende.sh` pass there
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
+
+Test version 36, whether Restwell notices when another program did not do what it was supposed to do. Targeted runs in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13,
+Fedora 44, openSUSE Tumbleweed and Arch, with `7d775e8` in the public repo, 88 to 90 checks each without errors:
+- Installation, further users, restoring, `vollstaendig.sh` and `docker.sh`
+- New in `docker.sh`, with real Docker: a paused program cannot be resumed. The report names it, the next run resumes it. After a real restart of the VM no pause by Restwell is
+  left, and what the user pauses afterwards stays paused
+- Only simulated (`tests/staende.sh`, `tests/benutzer.sh`): Docker does not respond to pausing or refuses it, the list of paused programs cannot be saved, queries for packages,
+  users and groups fail, lists cannot be read while restoring
+- Not run again because nothing was changed there: cloud, turning back settings and power failure
 
 Test version 35, whether a backup is really complete and whether restoring notices it. In fresh VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44,
 openSUSE Tumbleweed and Arch:

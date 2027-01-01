@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 01.01.2027, Testversion 35. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 01.01.2027, Testversion 36. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -65,6 +65,15 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - `tests/oberflaeche.py`, `anzeige.py`, `alarm.sh` und `staende.sh` laufen dort durch
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
+
+Testversion 36, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte. Gezielt in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13,
+Fedora 44, openSUSE Tumbleweed und Arch, mit `7d775e8` im öffentlichen Repo, je 88 bis 90 Punkte ohne Fehler:
+- Installation, weitere Benutzer, Wiederherstellung, `vollstaendig.sh` und `docker.sh`
+- Neu in `docker.sh`, mit echtem Docker: Ein angehaltenes Programm lässt sich nicht fortsetzen. Der Bericht nennt es, der nächste Lauf setzt es fort. Nach einem echten Neustart der
+  VM ist keine Pause von Restwell übrig, und was danach der Benutzer anhält, bleibt stehen
+- Nur nachgestellt (`tests/staende.sh`, `tests/benutzer.sh`): Docker antwortet beim Anhalten nicht oder lehnt es ab, die Liste der angehaltenen Programme lässt sich nicht speichern,
+  Abfragen von Paketen, Benutzern und Gruppen scheitern, Listen lassen sich beim Zurückholen nicht lesen
+- Nicht noch einmal gelaufen, weil dort nichts geändert wurde: Cloud, Zurückdrehen von Einstellungen und Stromausfall
 
 Testversion 35, ob eine Sicherung wirklich vollständig ist und ob das Zurückholen das erkennt. In frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44,
 openSUSE Tumbleweed und Arch:
