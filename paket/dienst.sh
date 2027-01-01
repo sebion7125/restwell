@@ -710,14 +710,11 @@ systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesa
     z="$(zu_gross_nennen)"; if [ -n "$z" ]; then hinweis "$z"; fi
     if [ -s "$SYSTEMTEIL/luecken" ]; then
       LUECKE=system
-      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
+      hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
     fi
     if [ -s "$SYSTEMTEIL/unstimmig" ]; then
       LUECKE=system
       hinweis "$(txt '⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst' "$(orte_nennen "$SYSTEMTEIL/unstimmig")")"
-    fi
-    if [ -s "$SYSTEMTEIL/geaendert" ]; then
-      hinweis "$(txt 'ℹ️ In diese Protokolle wurde geschrieben, während Restwell sie las: %s. Sie sind gesichert, die letzten Zeilen können fehlen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis' "$(orte_nennen "$SYSTEMTEIL/geaendert")")"
     fi
     "$1" system --ignore-ctime "$SYSTEMTEIL"
   else
@@ -742,14 +739,15 @@ sonderfaelle() {
 
 liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem früheren vollständigen Stand noch dabei war, gilt der neue als unvollständig
   # und verdrängt den früheren nicht. liste_lesen lässt Fehlendes weg. Wer es absichtlich gelöscht hat, nimmt es aus der Liste
-  local da rc=0 namen WEG
+  local da rc=0 namen vorlage WEG
   fehlende_suchen "$2" "$TMP/$1"
   [ ${#WEG[@]} -gt 0 ] || return 0
   namen="$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')"
   da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
   if [ "$rc" = 0 ] && ! zuletzt_dabei "$1" alle "${WEG[@]}" <<< "$da"; then
-    # Die Vorlage nennt Ordner aus /etc, die nicht jede Distribution hat. Alles andere hat der Benutzer selbst gewählt, dann gilt es von Anfang an als Lücke
-    if [ "$1" = ausnahmen ] && ! printf '%s\n' "${WEG[@]}" | grep -qv '^/etc/'; then
+    # Die mitgelieferte Vorlage nennt Ordner, die nicht jede Distribution hat. Alles andere hat der Benutzer selbst eingetragen, dann gilt es von Anfang an als Lücke
+    vorlage="$LIB/paket/$2"; [ -e "$vorlage" ] || vorlage="$LIB/$2"
+    if ! printf '%s\n' "${WEG[@]}" | grep -qvxFf <(grep '^/' "$vorlage" 2>/dev/null); then
       hinweis "$(txt 'Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
     fi
     LUECKE="$1"

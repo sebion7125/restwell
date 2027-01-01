@@ -44,8 +44,9 @@ Stand nachträglich verändert. Auf Platten und mit Aufbewahrung wird das Tag en
 Auch diese beiden sind keine Quellen.
 Neu seit Testversion 33: Ist beim Zurückdrehen von Einstellungen eine Reparatur nötig, tragen neue Stände von `home`, `cloud` und `system` zusätzlich
 `unvollstaendig` und `zurueckdrehen-unfertig`. Auch das ist keine Quelle.
-Neu seit Testversion 35: `sammeln.sh` legt neben den Systemteil `luecken` (ließ sich nicht richtig lesen), `unstimmig` (Daten, die sich bei jedem Versuch änderten, und Docker-
-Container, die sich nicht anhalten ließen) und `geaendert` (Protokolldateien, nur ein Hinweis). Bei den ersten beiden gilt der Stand als unvollständig. `wiederherstellen.sh` zeigt alle drei.
+Neu seit Testversion 35: `sammeln.sh` legt neben den Systemteil `luecken` (ließ sich nicht richtig lesen, auch wenn Docker nicht antwortet) und `unstimmig` (Daten, die sich bei jedem
+Versuch änderten, und Docker-Container, die sich nicht anhalten ließen). Dann gilt der Stand als unvollständig. `docker-stand` nennt, wann die Docker-Daten zuletzt wirklich erfasst wurden.
+`wiederherstellen.sh` zeigt alle drei.
 Neu seit Testversion 35: Jeder Stand nennt bei seinen Ausschlüssen (`excludes` in `restic snapshots --json`) den Lauf, aus dem er stammt: `/restwell-lauf-KENNUNG`. Das Muster trifft keine
 Datei. Ein Tag wäre falsch: `restic forget` gruppiert nach Rechner und Tags, jeder Stand stünde allein und würde nie aufgeräumt. `wiederherstellen.sh` nimmt Systemteil, Ausnahmen und
 weitere Benutzer aus demselben Lauf. Jeder Start des Dienstes ist ein eigener Lauf, auch eine fortgesetzte Cloudsicherung: Den Stand `cloud` legt immer der Lauf an, der fertig wird.

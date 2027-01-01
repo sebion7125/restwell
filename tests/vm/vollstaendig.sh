@@ -25,7 +25,9 @@ echo "--- Ein Container fehlt, und ein Programm schreibt ständig"
 mv "$C/zwei.hc" /root/zwei.weg; echo schlecht > "$D/einstellung"; touch /root/schreibt; (while [ -e /root/schreibt ]; do echo x >> "$D/datenbank"; sleep 0.005; done) &
 for i in 1 2 3; do soll "Lauf $i: läuft durch, aber beides unvollständig" "$(sichern) $(staende container | tail -n 1 | cut -d' ' -f2) $(staende system | tail -n 1 | cut -d' ' -f2)" "success halb halb"; done
 rm /root/schreibt; wait
-soll "Bericht nennt Container und Daten" "$(journalctl -u sicherung-taeglich --no-pager -n 400 | grep -c "$C/zwei.hc\|$D/datenbank" | sed 's/^[1-9][0-9]*$/genannt/')" genannt
+nennt() { journalctl --no-pager _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value sicherung-taeglich)" | grep "$1" | grep -c "$2" | sed 's/^[1-9][0-9]*$/genannt/'; }      # nur der letzte Lauf
+soll "Protokoll nennt den fehlenden Container" "$(nennt 'fehlt diesmal in der Sicherung' "$C/zwei.hc")" genannt
+soll "und getrennt davon die veränderten Daten" "$(nennt 'änderten sich, während Restwell' "$D/datenbank")" genannt
 soll "der vollständige Systemteil hat das Aufräumen überstanden" "$(staende system)" "$gut ganz"
 rm -rf /root/hol; k="$(staende container | grep "ganz.*zwei.hc" | tail -n 1 | cut -d' ' -f1)"
 restic -r "$R" restore --no-lock "$k" --target /root/hol > /dev/null 2>&1; rm -f /root/zwei.weg
@@ -45,7 +47,7 @@ soll "bei Nein: gewarnt, und die Daten sind genannt" "$n" "Der Inhalt passt viel
 
 echo "--- Kein Systemteil"
 mv /var/lib/sicherung-system/fertig /root/fertig.weg; systemctl start sicherung-taeglich.service
-soll "gemeldet und nicht vollständig" "$(journalctl -u sicherung-taeglich --no-pager -n 60) $(cat /var/lib/sicherung/status/teilweise-taeglich 2>&1)" "noch nie einsammeln konnte"
+soll "gemeldet und nicht vollständig" "$(nennt 'fehlen die Systemeinstellungen' 'noch nie einsammeln konnte') $(cat /var/lib/sicherung/status/teilweise-taeglich 2>&1)" "genannt  system"
 rm -rf /var/lib/sicherung-system/fertig; mv /root/fertig.weg /var/lib/sicherung-system/fertig; cp /root/container.alt /etc/sicherung/container.txt; rm -rf "$C"
 # Das Einsammeln scheitert seit Tagen, gesichert wird trotzdem: derselbe Lauf, aber alter Inhalt
 touch -d '5 days ago' /var/lib/sicherung-system/fertig/stand; systemctl start sicherung-taeglich.service

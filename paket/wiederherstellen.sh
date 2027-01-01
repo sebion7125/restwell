@@ -272,15 +272,14 @@ if [ -e "$S/deb.tar" ] && ! tar xf "$S/deb.tar" -C "$A/deb"; then
   rm -rf "${A:?}/deb"; mkdir "$A/deb"; offen "$(txt 'Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s' "$S/deb.tar")"
 fi
 sag 'Gesammelt am: %s' "$(cat "$S/stand")"
-for f in luecken unstimmig geaendert; do      # Nach dem Verlust des Rechners weiß sonst niemand mehr davon
+for f in luecken unstimmig; do      # Nach dem Verlust des Rechners weiß sonst niemand mehr davon
   if [ -s "$S/$f" ]; then
     case "$f" in
       luecken) sag '⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht lesen:' ;;
       unstimmig) sag '⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:' ;;
-      geaendert) sag 'In diese Protokolle wurde beim Sichern geschrieben, die letzten Zeilen können fehlen:' ;;
     esac
     head -n 20 "$S/$f" | sed 's/^/  /'
-    if [ "$f" != geaendert ]; then offen "$(txt 'Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s' "$S/$f")"; fi
+    offen "$(txt 'Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s' "$S/$f")"
   fi
 done
 
@@ -535,6 +534,7 @@ fi
 # --- 4 Docker ----------------------------------------------------------------
 titel "$(txt '4/6 Docker-Daten')"
 if [ -f "$S/docker-volumes.tar" ] && command -v docker >/dev/null; then
+  if [ -s "$S/docker-stand" ]; then sag 'Die Docker-Daten wurden zuletzt erfasst am: %s' "$(cat "$S/docker-stand")"; fi
   if frage "$(txt 'Docker-Volumes zurückspielen?')"; then
     wo="$(sudo docker info --format '{{.DockerRootDir}}')/volumes"
     sudo systemctl stop docker.socket docker.service

@@ -162,7 +162,9 @@ alles_da() { grep -v '^#' "$T/container.txt" | while read -r z; do if [ -e "$z" 
 sichere() { HINWEISE=(); LUECKE=""; UNVOLL=""; FEHLER=(); sleep 1.1; alles_da; sonderfaelle; }
 printf '# x\n%s\n%s\n%s\n' "$T/v1" "$T/v2" "$T/nie" > "$T/container.txt"
 sichere; soll "Container: ausgewählt, aber noch nie dagewesen: unvollständig" "$(grep -c 'zum Sichern ausgewählt, es ist aber nicht da' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "
-echo /etc/gibt-es-nicht > "$T/trotzdem-sichern.txt"; sed -i '/nie$/d' "$T/container.txt"; sichere; soll "Ordner aus der Vorlage, den es hier nicht gibt: nur ein Hinweis" "$(grep -c 'Nicht gesichert' <<< "${HINWEISE[*]}") $UNVOLL" "1 "
+sed -i '/nie$/d' "$T/container.txt"
+echo /etc/selbst-eingetragen > "$T/trotzdem-sichern.txt"; sichere; soll "selbst eingetragen und nicht da, auch unter /etc: unvollständig" "$(grep -c 'zum Sichern ausgewählt' <<< "${HINWEISE[*]}") $UNVOLL" "1  ausnahmen "
+LIB="$T/vorlage"; mkdir "$LIB"; echo /etc/gibt-es-nicht > "$LIB/trotzdem-sichern.txt"; echo /etc/gibt-es-nicht > "$T/trotzdem-sichern.txt"; sichere; LIB="$PAKET"; soll "Ordner aus der Vorlage, den es hier nicht gibt: nur ein Hinweis" "$(grep -c 'Nicht gesichert' <<< "${HINWEISE[*]}") $UNVOLL" "1 "
 : > "$T/trotzdem-sichern.txt"
 ALTER_STAND="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
 mv "$T/v2" "$T/v2.weg"; for i in 1 2 3; do sichere; soll "Container fehlt, Lauf $i" "$(grep -c 'war früher aber dabei' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "; done
@@ -500,7 +502,9 @@ tausch() { ( L="$T/sys/lauf/listen"; P="$T/sys/lauf/deb"; T="$A/lauf"; echo "$1"
   SPERRE_WARTEN=1; source <(sed -n '/^# Erst alles fertigstellen/,/^exec 7>&-/p' "$PAKET/sammeln.sh") ) >/dev/null; }
 tausch eins; soll "erster Systemteil liegt bereit" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
 exec 6< "$A/sperre"; flock -s 6; tausch zwei; soll "während des Lesens bleibt alles beim alten" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "eins eins"
-exec 6<&-; tausch zwei; soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
+exec 6<&-; rm -f "$ZIEL/docker-stand"; echo alt > "$ZIEL/docker-volumes.tar"; echo 2026-12-01 > "$ZIEL/stand"; tausch zwei; tausch zwei
+soll "übernommene Docker-Daten behalten ihren Zeitpunkt, auch beim zweiten Mal" "$(cat "$ZIEL/docker-volumes.tar" "$ZIEL/docker-stand" | paste -sd ' ')" "alt 2026-12-01"
+soll "danach wird alles getauscht" "$(cat "$ZIEL/dateien.tar") $(tar xOf "$ZIEL/listen.tar" ./x)" "zwei zwei"
 # Der Rechner geht nach jedem einzelnen Befehl aus, mit und ohne Tausch in einem Schritt: Es gilt immer ganz das Alte oder ganz das Neue, mit eigenem Vermerk
 mkdir -p "$W/etc/sicherung-ablage"
 teil() { sed -n '/^# Erst alles fertigstellen/,/^rm -rf "${NEU:?}" "/p' "$PAKET/sammeln.sh"; }
@@ -508,7 +512,7 @@ gemischt=0; laeufe=0
 for ohne in "" ja; do for k in {1..200}; do
   A="$T/s$ohne$k"; ZIEL="$A/fertig"; mkdir -p "$ZIEL" "$A/lauf/listen" "$A/lauf/deb"; rm -f "$W/etc/sicherung-ablage/reparatur"
   if [ "$k" = 1 ]; then teil > "$T/teil.sh"; fi
-  lauf() { ( L="$A/lauf/listen"; P="$A/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"; echo "$1" > "$T/docker-volumes.tar"; HALB=""
+  lauf() { ( L="$A/lauf/listen"; P="$A/lauf/deb"; T="$A/lauf"; echo "$1" > "$L/x"; echo "$1" > "$T/dateien.tar"; echo "$1" > "$T/docker-volumes.tar"; echo "$1" > "$T/docker-stand"; HALB=""
     if [ -n "$ohne" ]; then python3() { return 1; }; fi
     # Auch ein einzelnes mv oder cp mit mehreren Dateien kann mittendrin enden
     einzeln() { local was="$1" opt=() z; shift; while [[ "$1" == -* ]]; do opt+=("$1"); shift; done; for z in "${@:1:$#-1}"; do command "$was" "${opt[@]}" "$z" "${*: -1}" || return; done; }
@@ -517,10 +521,10 @@ for ohne in "" ja; do for k in {1..200}; do
     source "$OLDTEIL" ) >/dev/null 2>&1; }
   OLDTEIL="$T/teil.sh"; lauf eins ""; echo 1 > "$W/etc/sicherung-ablage/reparatur"; lauf zwei "$k"; rc=$?
   if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL"; fi      # wie am Anfang von sammeln.sh
-  ist="$(cat "$ZIEL/dateien.tar" "$ZIEL/docker-volumes.tar" 2>&1 | tr '\n' ' ')$(tar xOf "$ZIEL/listen.tar" ./x) $([ -e "$ZIEL/unvollstaendig" ] && echo halb) $([ -s "$ZIEL/stand" ] && echo stand)"
-  case "$ist" in "eins eins eins  stand"|"zwei zwei zwei halb stand") ;; *) gemischt=$((gemischt + 1)); echo "Stelle $k: $ist" ;; esac
+  ist="$(cat "$ZIEL/dateien.tar" "$ZIEL/docker-volumes.tar" "$ZIEL/docker-stand" 2>&1 | tr '\n' ' ')$(tar xOf "$ZIEL/listen.tar" ./x) $([ -e "$ZIEL/unvollstaendig" ] && echo halb) $([ -s "$ZIEL/stand" ] && echo stand)"
+  case "$ist" in "eins eins eins eins  stand"|"zwei zwei zwei zwei halb stand") ;; *) gemischt=$((gemischt + 1)); echo "Stelle $k: $ist" ;; esac
   laeufe=$((laeufe + 1)); if [ "$rc" = 0 ]; then break; fi
-done; [ "$rc" = 0 ] || { echo "FEHLER: kam nie bis zum Ende"; exit 1; }; soll "am Ende gilt das Neue, unvollständig, weil eine Reparatur offen ist" "$ist" "zwei zwei zwei halb stand"; done
+done; [ "$rc" = 0 ] || { echo "FEHLER: kam nie bis zum Ende"; exit 1; }; soll "am Ende gilt das Neue, unvollständig, weil eine Reparatur offen ist" "$ist" "zwei zwei zwei zwei halb stand"; done
 soll "nach jedem Befehl abgebrochen ($([ "$laeufe" -gt 40 ] && echo über 40) Stellen): nie gemischt" "$gemischt" 0
 # Wird gerade eingesammelt, bleibt der Systemteil aus, auch in der Cloud, und das steht dabei
 SYSTEMTEIL="$T/wird"; SYSTEMSPERRE="$T/wird-sperre"; mkdir "$SYSTEMTEIL"; date > "$SYSTEMTEIL/stand"; : > "$SYSTEMSPERRE"; cloud_sichern() { echo "$*" >> "$T/gerufen"; }
@@ -535,9 +539,9 @@ sonderfaelle; soll "eingesammelt während der Reparatur, gesichert danach" "$(ma
 OLDTEIL="$T/teil.sh"; ohne=""; lauf drei ""; UNVOLL=""; sleep 1.1; sonderfaelle; soll "neu eingesammelt: vollständig" "$(command restic snapshots --json | python3 -c 'import json,sys; print(*sorted(max(json.load(sys.stdin), key=lambda s: s["time"])["tags"]))') $UNVOLL" "system "
 zahl() { command restic snapshots --json --tag system | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 # Beim Einsammeln war etwas nicht lesbar: unvollständig. Änderte sich nur etwas währenddessen: ein Hinweis
-echo /srv/x > "$SYSTEMTEIL/luecken"; echo /srv/y > "$SYSTEMTEIL/geaendert"; UNVOLL=""; HINWEISE=(); sleep 1.1; sonderfaelle
+echo /srv/x > "$SYSTEMTEIL/luecken"; UNVOLL=""; HINWEISE=(); sleep 1.1; sonderfaelle
 soll "Lücke beim Einsammeln: unvollständig und genannt" "$(marken) $UNVOLL $(grep -c 'nicht richtig lesen ließ: /srv/x\. ' <<< "${HINWEISE[*]}")" "system unvollstaendig  system  1"
-rm "$SYSTEMTEIL/luecken"; UNVOLL=""; HINWEISE=(); LUECKE=""; sleep 1.1; sonderfaelle; soll "nur geändert: vollständig, mit Hinweis" "$UNVOLL $(grep -c 'las: /srv/y\. ' <<< "${HINWEISE[*]}")" " 1"; rm "$SYSTEMTEIL/geaendert"
+rm "$SYSTEMTEIL/luecken"; LUECKE=""
 echo /srv/db > "$SYSTEMTEIL/unstimmig"; UNVOLL=""; HINWEISE=(); LUECKE=""; sleep 1.1; sonderfaelle; soll "Daten passen vielleicht nicht zusammen: unvollständig" "$(marken) $UNVOLL $(grep -c 'nicht zusammen' <<< "${HINWEISE[*]}")" "system unvollstaendig  system  1"
 warnt() { ( S="$SYSTEMTEIL"; offen() { echo "OFFEN"; }; source <(sed -n '/^for f in luecken unstimmig/,/^done/p' "$PAKET/wiederherstellen.sh") ) | paste -sd ' '; }
 soll "beim Zurückholen wird gewarnt" "$(warnt | grep -c 'nach dem Zurückholen:   /srv/db OFFEN')" 1; rm "$SYSTEMTEIL/unstimmig"; LUECKE=""; UNVOLL=""; soll "sonst nicht" "$(warnt)" ""
@@ -680,12 +684,12 @@ echo /opt/a/gross > "$T/trotzdem-sichern.txt"; soll "nicht, wenn sie ausdrückli
 mkdir -p "$W/srv/zu" "$T/lesen"; echo x > "$W/srv/offen"; echo x > "$W/srv/zu/geheim"; chmod 000 "$W/srv/zu"
 sammle() { ( export LC_ALL=C.UTF-8; L="$T/lesen"; hat() { false; }; n=0; sag() { echo "SAG $1"; }
   tar() { n=$((n + 1)); echo "$n" > "$T/versuche"; command tar "$@" || return; if [ -n "$1" ] && [ "$n" -le "$ZAHL" ]; then echo "$MELDUNG" >&2; return "$CODE"; fi; }
-  source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:$(paste -sd , "$T/geaendert")"; }
+  source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:"; }
 ZAHL=0; CODE=0; MELDUNG=""; if [ "$(id -u)" != 0 ]; then soll "gesperrter Ordner fällt auf" "$(sammle | paste -sd ' ')" "fertig 1 l:/srv/zu g:"; fi
 chmod 700 "$W/srv/zu"; soll "alles lesbar: keine Lücke, fehlende Ordner zählen nicht" "$(sammle | paste -sd ' ')" "fertig 1 l: g:"
 CODE=1; ZAHL=1; MELDUNG="tar: srv/offen: file changed as we read it"; soll "einmal geändert: zweiter Versuch ist gut" "$(sammle | paste -sd ' ')" "fertig 2 l: g:"
 ZAHL=9; soll "ändert sich immer: unstimmig" "$(sammle | paste -sd ' ') $(cat "$T/unstimmig")" "fertig 3 l: g: /srv/offen"
-MELDUNG="tar: opt/x/logs/a: file changed as we read it"; soll "ein Protokoll: nur genannt" "$(sammle | paste -sd ' ') $(cat "$T/unstimmig")" "fertig 3 l: g:/opt/x/logs/a "
+MELDUNG="tar: srv/app/000003.log: file changed as we read it"; soll "auch bei .log: unstimmig, es kann zu einer Datenbank gehören" "$(sammle | paste -sd ' ') $(cat "$T/unstimmig")" "fertig 3 l: g: /srv/app/000003.log"
 MELDUNG=""; soll "tar nennt keinen Grund: Lücke" "$(sammle | paste -sd ' ')" "fertig 3 l:/etc, /root, /usr/local, /opt, /srv g:"
 MELDUNG="tar: srv/offen: File shrank by 5 bytes; padding with zeros"; soll "wurde kürzer: Lücke" "$(sammle | paste -sd ' ')" "fertig 3 l:/srv/offen g:"
 CODE=2; MELDUNG="tar: srv/offen: Cannot open: Permission denied"; soll "nicht lesbar: der vorige Systemteil bleibt" "$(sammle | grep -c 'fertig') $(sammle | grep -c 'SAG tar-Fehler')" "0 1"
@@ -693,13 +697,19 @@ CODE=2; MELDUNG="tar: srv/offen: Cannot open: Permission denied"; soll "nicht le
 
 # Docker: Was sich nicht anhalten ließ oder sich beim Lesen änderte, gilt als unstimmig
 mkdir -p "$T/docker/volumes/db"; echo x > "$T/docker/volumes/db/a"
-docker_() { ( L="$T/lesen"; PAUSIERT=(); : > "$T/unstimmig"; : > "$T/luecken"; : > "$T/geaendert"; hat() { true; }; schritt() { :; }; sag() { :; }
-  docker() { case "$*" in "info --format"*) echo "$T/docker" ;; "ps -q --filter"*) echo c1 ;; pause*) [ "$PAUSE" = geht ] ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
+docker_() { ( L="$T/lesen"; PAUSIERT=(); ZIEL="$T/dziel"; W="$T/leer"; rm -f "$T/docker-volumes.tar" "$T/docker-stand"; : > "$T/unstimmig"; : > "$T/luecken"; hat() { true; }; schritt() { :; }; sag() { :; }
+  timeout() { shift; "$@"; }      # kennt keine Shell-Funktionen
+  docker() { [ "$*" != "${GEHT_NICHT:-}" ] || return 1; case "$*" in --version) echo "${DOCKER:-Docker version 29}" ;; "info --format"*) echo "$T/docker" ;; "ps -q --filter"*) echo c1 ;; pause*) [ "$PAUSE" = geht ] ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
   tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
-  source <(sed -n '/^einpacken()/,/^}/p;/^if hat docker &&/,/^fi$/p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/geaendert" "$T/luecken")"; }
-MELDUNG=""; PAUSE=geht; LAEUFT=true; soll "Docker: angehalten" "$(docker_)" "|"
-PAUSE=nein; soll "Docker: nicht angehalten" "$(docker_)" "Docker datenbank|"; LAEUFT=false; soll "Docker: war inzwischen beendet" "$(docker_)" "|"
-PAUSE=geht; MELDUNG="tar: ./db/app.log: file changed as we read it"; soll "Docker: geändert, auch bei einem Protokoll" "$(docker_)" "$T/docker/volumes/db/app.log|"
+  source <(sed -n '/^einpacken()/,/^}/p;/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
+MELDUNG=""; PAUSE=geht; LAEUFT=true; mkdir -p "$T/dziel"; soll "Docker: angehalten" "$(docker_)" "||neu"
+PAUSE=nein; soll "Docker: nicht angehalten" "$(docker_)" "Docker datenbank||neu"; LAEUFT=false; soll "Docker: war inzwischen beendet" "$(docker_)" "||neu"
+PAUSE=geht; MELDUNG="tar: ./db/app.log: file changed as we read it"; soll "Docker: geändert" "$(docker_)" "$T/docker/volumes/db/app.log||neu"; MELDUNG=""
+GEHT_NICHT=info; soll "Docker antwortet nicht, hatte nie Daten: keine Lücke" "$(docker_)" "||"
+echo alt > "$T/dziel/docker-volumes.tar"; echo "2026-12-01 03:45:00" > "$T/dziel/stand"; soll "Docker antwortet nicht: alte Daten sind eine Lücke, mit Zeitpunkt" "$(docker_)" "|Docker: Es antwortet nicht, die Daten der Programme darin sind noch vom 2026-12-01 03:45:00|"
+echo "2026-11-01 03:45:00" > "$T/dziel/docker-stand"; soll "schon öfter: der Zeitpunkt der Docker-Daten zählt" "$(docker_ | grep -c 'noch vom 2026-11-01')" 1
+for GEHT_NICHT in "ps -aq" "ps -q --filter status=running" "info --format {{.DockerRootDir}}" "network ls -q --filter type=custom"; do soll "Docker, es scheitert: $GEHT_NICHT" "$(docker_ | grep -c 'Die Abfrage brach ab, .*noch vom 2026-11-01')" 1; done
+GEHT_NICHT=info; DOCKER="podman version 5"; soll "Podman ist kein Docker" "$(docker_)" "||"; unset DOCKER GEHT_NICHT
 
 # Zurückholen von /usr/local, /opt und /srv: Fehlende Ordner sind kein Fehler, ein volles Laufwerk schon
 sudo() { "$@"; }; offen() { echo "OFFEN $1"; }; S="$T/s"; A="$T/a2"; mkdir -p "$S" "$A" "$T/neu"; tar cf "$S/dateien.tar" -C "$W" opt etc

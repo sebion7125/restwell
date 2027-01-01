@@ -4737,16 +4737,12 @@ msgid "⚠️ In dieser Sicherung fehlen die Systemeinstellungen und die Liste d
 msgstr "⚠️ This backup lacks the system settings and the list of your programs, because Restwell has never been able to collect them so far. Your files are backed up. Restart the computer, Restwell will then try again before the next backup. If this stays the same, this command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
-msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein"
-msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt"
+msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Steht dort Docker, starte es, dann holt die nächste nächtliche Sicherung das nach"
+msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt. If Docker is listed there, start it, then the next nightly backup will catch up"
 
 #: dienst.sh
 msgid "⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst"
 msgstr "⚠️ This data changed while Restwell was reading it: %s. It is backed up, but may not be consistent, and a program may then be unable to read it. The last flawless snapshot is therefore kept. Close the program before the backup, or add the data to /etc/sicherung/system-ausnahmen.txt if you do not need it"
-
-#: dienst.sh
-msgid "ℹ️ In diese Protokolle wurde geschrieben, während Restwell sie las: %s. Sie sind gesichert, die letzten Zeilen können fehlen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis"
-msgstr "ℹ️ These logs were being written to while Restwell was reading them: %s. They are backed up, the last lines may be missing. If you do not need them, add them to /etc/sicherung/system-ausnahmen.txt. Then this note disappears"
 
 #: dienst.sh
 msgid "⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu"
@@ -5785,8 +5781,36 @@ msgid "Docker, falls vorhanden"
 msgstr "Docker, if present"
 
 #: sammeln.sh
+msgid "Docker: %s, die Daten der Programme darin sind noch vom %s"
+msgstr "Docker: %s, the data of the programs in it is still from %s"
+
+#: sammeln.sh
+msgid "Docker: %s"
+msgstr "Docker: %s"
+
+#: sammeln.sh
+msgid "Es antwortet nicht"
+msgstr "It does not respond"
+
+#: sammeln.sh
+msgid "Die Abfrage brach ab"
+msgstr "The query was interrupted"
+
+#: sammeln.sh
+msgid "Die Startdaten der Programme ließen sich nicht lesen"
+msgstr "The start data of the programs could not be read"
+
+#: sammeln.sh
+msgid "Die Netzwerke ließen sich nicht lesen"
+msgstr "The networks could not be read"
+
+#: sammeln.sh
 msgid "Docker-Volumes: tar-Fehler %s"
 msgstr "Docker volumes: tar error %s"
+
+#: sammeln.sh
+msgid "Der Ordner mit den Daten fehlt"
+msgstr "The folder with the data is missing"
 
 #: sammeln.sh
 msgid "zusammenstellen und ablegen"
@@ -6785,10 +6809,6 @@ msgid "⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht
 msgstr "⚠️ This changed during the backup back then. The content may not be consistent, check it after restoring:"
 
 #: wiederherstellen.sh
-msgid "In diese Protokolle wurde beim Sichern geschrieben, die letzten Zeilen können fehlen:"
-msgstr "These logs were being written to during the backup, the last lines may be missing:"
-
-#: wiederherstellen.sh
 msgid "Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s"
 msgstr "Check this data, it was already not flawless in the backup. List: %s"
 
@@ -6979,6 +6999,10 @@ msgstr "Compare if needed: %s"
 #: wiederherstellen.sh
 msgid "4/6 Docker-Daten"
 msgstr "4/6 Docker data"
+
+#: wiederherstellen.sh
+msgid "Die Docker-Daten wurden zuletzt erfasst am: %s"
+msgstr "The Docker data was last captured on: %s"
 
 #: wiederherstellen.sh
 msgid "Docker-Volumes zurückspielen?"

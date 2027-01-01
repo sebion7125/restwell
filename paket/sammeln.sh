@@ -135,7 +135,7 @@ while IFS= read -r z || [ -n "$z" ]; do
 done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
 # Was es auf diesem Rechner nicht gibt, ist keine Lücke. Was es gibt und sich nicht lesen lässt, schon
 orte=(); for p in etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes; do if [ -e "${W:-}/$p" ]; then orte+=("$p"); fi; done
-: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/geaendert"; : > "$T/unlesbar"
+: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"
 ( cd "${W:-/}" && find "${orte[@]}" \
     -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
       -o -path 'etc/gshadow-' -o -path etc/machine-id -o -path 'etc/sicherung/zurueck*' -o -path etc/sicherung-ablage -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
@@ -184,10 +184,8 @@ einpacken() {   # einpacken VERSUCHE ORT ARCHIV [tar-Optionen]: Rückgabe 1 von 
     z="${z#tar: }"; [ -n "$z" ] || continue
     case "$z" in
       "Exiting with failure status"*|"Removing leading"*|*": socket ignored") ;;
-      *": file changed as we read it")      # Bei einem Protokoll fehlt höchstens das Ende. Eine Datenbank ist womöglich nicht mehr lesbar
-        erkannt=1; z="${z%: *}"; z="$2/${z#./}"
-        case "$2$z" in /*.log|/*.log.[0-9]*|*/log/*|*/logs/*) if [ -z "$2" ]; then echo "$z" >> "$T/geaendert"; continue; fi ;; esac
-        echo "$z" >> "$T/unstimmig" ;;
+      # Auch bei .log keine Ausnahme: So heißen ebenso Dateien, ohne die eine Datenbank nicht mehr lesbar ist
+      *": file changed as we read it") erkannt=1; z="${z%: *}"; echo "$2/${z#./}" >> "$T/unstimmig" ;;
       *) erkannt=1; z="${z%%: *}"; echo "$2/${z#./}" >> "$T/luecken" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
     esac
   done < "$T/tar.log"
@@ -200,27 +198,42 @@ rc=$?; [ $rc = 0 ] || { sag 'tar-Fehler %s:' "$rc"; tail -n 5 "$T/tar.log"; exit
 
 # --- Docker ----------------------------------------------------------------
 schritt 4 "$(txt 'Docker, falls vorhanden')"
-if hat docker && docker info >/dev/null 2>&1; then
-  mapfile -t alle < <(docker ps -aq)
-  [ ${#alle[@]} -gt 0 ] && docker inspect "${alle[@]}" > "$L/docker-container.json"
-  docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images"
-  mapfile -t netze < <(docker network ls -q --filter type=custom)
-  [ ${#netze[@]} -gt 0 ] && docker network inspect "${netze[@]}" > "$L/docker-netze.json"
-  wo="$(docker info --format '{{.DockerRootDir}}')/volumes"
-  if [ -d "$wo" ]; then
-    # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
-    mapfile -t laufend < <(docker ps -q --filter status=running)
-    for c in "${laufend[@]}"; do
-      if docker pause "$c" >/dev/null 2>&1; then PAUSIERT+=("$c")
-      elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
-        echo "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')" >> "$T/unstimmig"
-      fi
-    done
-    einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
-      --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
-    rc=$?
-    for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
-    [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
+docker_luecke() {   # docker_luecke WAS: nennt auch, von wann die Daten sind, die stattdessen in der Sammlung bleiben
+  local von; von="$(cat "$ZIEL/docker-stand" 2>/dev/null || cat "$ZIEL/stand" 2>/dev/null)"
+  if [ -e "$ZIEL/docker-volumes.tar" ] && [ ! -e "$T/docker-volumes.tar" ]; then txt 'Docker: %s, die Daten der Programme darin sind noch vom %s' "$1" "$von"; else txt 'Docker: %s' "$1"; fi >> "$T/luecken"
+  echo >> "$T/luecken"
+}
+docker_daten_da() {   # Gibt es Daten von Docker, die hier fehlen würden? Nur installiert, aber nie benutzt, ist keine Lücke
+  [ -e "$ZIEL/docker-volumes.tar" ] || [ -n "$(find "$W/var/lib/docker/volumes" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null)" ]
+}
+# podman gibt sich auf manchen Systemen als docker aus. Seine Daten liegen woanders und gehören nicht dazu (docs/offen.md)
+if hat docker && [[ "$(docker --version 2>/dev/null)" != *podman* ]]; then
+  if ! timeout 60 docker info >/dev/null 2>&1; then
+    if docker_daten_da; then docker_luecke "$(txt 'Es antwortet nicht')"; fi
+  else
+    if ! docker ps -aq > "$T/alle" || ! docker ps -q --filter status=running > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
+        || ! docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images" || ! wo="$(docker info --format '{{.DockerRootDir}}')" || [ -z "$wo" ]; then
+      docker_luecke "$(txt 'Die Abfrage brach ab')"
+    else
+      mapfile -t alle < "$T/alle"; mapfile -t laufend < "$T/laufend"; mapfile -t netze < "$T/netze"; wo="$wo/volumes"
+      if [ ${#alle[@]} -gt 0 ] && ! docker inspect "${alle[@]}" > "$L/docker-container.json"; then docker_luecke "$(txt 'Die Startdaten der Programme ließen sich nicht lesen')"; fi
+      if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
+      if [ -d "$wo" ]; then
+        # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
+        for c in "${laufend[@]}"; do
+          if docker pause "$c" >/dev/null 2>&1; then PAUSIERT+=("$c")
+          elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
+            echo "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')" >> "$T/unstimmig"
+          fi
+        done
+        einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
+          --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
+        rc=$?
+        for c in "${PAUSIERT[@]}"; do docker unpause "$c" >/dev/null; done; PAUSIERT=()
+        [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
+        date '+%F %T' > "$T/docker-stand"
+      elif docker_daten_da; then docker_luecke "$(txt 'Der Ordner mit den Daten fehlt')"; fi
+    fi
   fi
 fi
 
@@ -236,7 +249,10 @@ for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverände
   if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
   elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
-for f in zu-gross luecken unstimmig geaendert; do      # nennt der Dienst
+# Übernommene Docker-Daten behalten ihren eigenen Zeitpunkt. Sonst sähen alte wie frische aus. Vor Testversion 35 gab es nur den der ganzen Sammlung
+if [ -e "$T/docker-stand" ]; then mv "$T/docker-stand" "$NEU/docker-stand" || exit 1
+elif [ -e "$NEU/docker-volumes.tar" ]; then cat "$ZIEL/docker-stand" 2>/dev/null > "$NEU/docker-stand" || cat "$ZIEL/stand" > "$NEU/docker-stand" || exit 1; fi
+for f in zu-gross luecken unstimmig; do      # nennt der Dienst
   if [ -s "$T/$f" ]; then sort -u "$T/$f" > "$NEU/$f" || exit 1; fi
 done
 if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi
