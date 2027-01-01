@@ -15,6 +15,10 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Behoben: Kann sich Restwell vor einer Sicherung nicht merken, womit es sie vergleichen muss, sichert es erst, wenn das wieder geht. Der Vergleich gehört zum Schutz vor Trojanern
 - Behoben: Ein neu eingerichteter Zugang zu Google Drive und ähnlichen Diensten galt manchmal als übernommen, obwohl das gescheitert war. Dann ging die Sicherung weiter in den alten Speicher
 - Neu: Kann Restwell die Übersicht nicht erneuern, steht dabei, von wann sie ist
+- Behoben: Restwell sammelt jeden Tag Systemeinstellungen und die Liste deiner Programme ein. Ging dabei der Platz aus, konnte die Sammlung vollständig aussehen, obwohl etwas fehlte.
+  Jetzt bleibt dann die vorige Sammlung, und Restwell nennt zu wenig Platz als Grund
+- Neu: Restwell sieht vorher nach, ob die Daten deiner Docker-Programme noch auf die Systemplatte passen. Wenn nicht, hält es kein Programm an und sagt, dass diese Daten fehlen
+- Behoben: Ging der Rechner beim Einsammeln aus, blieb ein Arbeitsordner für immer liegen. Er konnte so groß sein wie alle Docker-Daten. Jetzt räumt Restwell ihn weg
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

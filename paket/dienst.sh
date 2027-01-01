@@ -1060,7 +1060,9 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
   if [ -e "$stand" ] && [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then      # Fehlt er ganz, sagt das schon systemteil
     HINWEISE+=("$(txt 'Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system')")
   fi
-  if [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
+  if [ -e "${SYSTEMTEIL%/*}/fehler" ] && grep -qx platz "${SYSTEMTEIL%/*}/fehler"; then
+    HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln, weil auf der Systemplatte zu wenig Platz frei ist. Gesichert werden die vorigen. Schaffe dort Platz, zum Beispiel im Papierkorb. Danach geht es von selbst weiter')")
+  elif [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
     HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
   fi
   neueste="$(awk -F'\t' '$3 == "angehalten" {print $2}' "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"

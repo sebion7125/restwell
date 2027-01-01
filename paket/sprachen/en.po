@@ -4897,6 +4897,10 @@ msgid "Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell
 msgstr "The backed-up system settings are older than 7 days, because Restwell has not been able to collect them again since then. This command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
+msgid "⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln, weil auf der Systemplatte zu wenig Platz frei ist. Gesichert werden die vorigen. Schaffe dort Platz, zum Beispiel im Papierkorb. Danach geht es von selbst weiter"
+msgstr "⚠️ The system settings could not be collected again recently because there is too little free space on the system drive. The previous ones are backed up. Free up space there, for example in the trash. After that it continues by itself"
+
+#: dienst.sh
 msgid "Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system"
 msgstr "The system part could not be collected again last time, the previous one is being backed up: journalctl -u sicherung-system"
 
@@ -5885,6 +5889,10 @@ msgid "Die Liste der Systemdateien ließ sich nicht erstellen. Der vorige System
 msgstr "The list of system files could not be created. The previous system part is kept."
 
 #: sammeln.sh
+msgid "Auf der Systemplatte ist zu wenig Platz, um die Systemeinstellungen einzusammeln. Es bleiben die vorigen."
+msgstr "There is too little space on the system drive to collect the system settings. The previous ones are kept."
+
+#: sammeln.sh
 msgid "tar-Fehler %s:"
 msgstr "tar error %s:"
 
@@ -5921,6 +5929,14 @@ msgid "Die Netzwerke ließen sich nicht lesen"
 msgstr "The networks could not be read"
 
 #: sammeln.sh
+msgid "Der Ordner mit den Daten ist nicht zu finden"
+msgstr "The folder with the data cannot be found"
+
+#: sammeln.sh
+msgid "Auf der Systemplatte ist zu wenig Platz, um die Daten der Programme einzusammeln"
+msgstr "There is too little space on the system drive to collect the data of the programs"
+
+#: sammeln.sh
 msgid "Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen"
 msgstr "Which programs were paused could not be saved. Check with “sudo docker ps” that all of them are running"
 
@@ -5929,16 +5945,16 @@ msgid "Docker-Volumes: tar-Fehler %s"
 msgstr "Docker volumes: tar error %s"
 
 #: sammeln.sh
-msgid "Der Ordner mit den Daten ist nicht zu finden"
-msgstr "The folder with the data cannot be found"
-
-#: sammeln.sh
 msgid "Es ist nicht mehr da oder hat keine Daten mehr"
 msgstr "It is no longer there or has no data any more"
 
 #: sammeln.sh
 msgid "zusammenstellen und ablegen"
 msgstr "assembling and storing"
+
+#: sammeln.sh
+msgid "Restwell konnte sich nicht merken, was in der neuen Sammlung fehlt. Es bleibt die vorige."
+msgstr "Restwell could not make a note of what is missing from the new collection. The previous one is kept."
 
 #: sammeln.sh
 msgid "Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s."

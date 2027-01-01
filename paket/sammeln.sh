@@ -19,7 +19,18 @@ ZIEL="$A/fertig"
 if [ ! -e "$ZIEL" ] && [ -d "$A/alt" ]; then mv -T "$A/alt" "$ZIEL" || exit 1; fi
 mkdir -p "$ZIEL" && chmod 700 "$A" "$ZIEL" || exit 1; umask 077
 T="$(mktemp -d "$A/lauf.XXXXXX")" || exit 1
-: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"
+{ : > "$T/luecken" && : > "$T/unstimmig" && : > "$T/unlesbar"; } || { rm -rf "${T:?}"; exit 1; }
+# Was nach einem Stromausfall liegen blieb, kann so groß sein wie alle Docker-Daten. Nur wer die Sperre hat, ist sicher der einzige Lauf
+if { exec 6>> "$A/lauf-sperre"; } 2>/dev/null && flock -n 6; then find "$A" -mindepth 1 -maxdepth 1 -name 'lauf.*' ! -path "$T" -exec rm -rf {} +; fi
+NICHT_VERMERKT=""; PLATZ=""
+vermerken() {   # vermerken luecken|unstimmig|unlesbar TEXT: Ginge ein Eintrag verloren, sähe die Sammlung vollständig aus. Dann gilt sie am Ende nicht
+  printf '%s\n' "$2" >> "$T/$1" || NICHT_VERMERKT=1
+}
+platz_fuer() {   # platz_fuer KILOBYTE: Passt das noch auf die Systemplatte, und bleibt etwas für die anderen Programme? Unbekanntes hält nicht auf, dann merkt es tar
+  local frei; frei="$(df -k --output=avail "$T" 2>/dev/null | tail -n 1 | tr -dc 0-9)"
+  if [ -z "$frei" ] || [[ ! "$1" =~ ^[0-9]+$ ]] || [ "$frei" -ge $(($1 + 500000)) ]; then return 0; fi
+  PLATZ=1; return 1
+}
 hat() { command -v "$1" >/dev/null 2>&1; }
 # Was Restwell in Docker angehalten hat, mit Tab getrennt: KENNUNG NAME ZUSTAND START. Eingetragen wird vor dem Anhalten, damit auch ein hart abgebrochener Lauf
 # Spuren hinterlässt. Zustand: angefragt, angehalten (von Docker bestätigt), beobachten (Antwort blieb aus, läuft aber), unklar (vielleicht hat es jemand anderes angehalten).
@@ -52,12 +63,19 @@ ende() {
   local rc=$?
   trap '' INT TERM      # Ein zweites Abbrechen soll das Fortsetzen nicht verhindern
   # Der Sicherungsdienst liest das und weist täglich darauf hin (erinnern in dienst.sh)
-  if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler"; else date '+%F %T' > "$A/fehler"; fi
+  # Der Vermerk liegt schon seit dem Anfang da und wird nur umbenannt. Das geht auch auf einer vollen Platte
+  if [ "$rc" -eq 0 ]; then rm -f "${A:?}/fehler" "$A/fehler-vorab"
+  else
+    platz_fuer 0
+    if ! mv -f "$A/fehler-vorab" "$A/fehler" 2>/dev/null; then date '+%F %T' > "$A/fehler"; fi
+  fi
   if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(stehende)" >&2; fi
   rm -rf "${T:?}"
+  if [ "$rc" -ne 0 ] && [ -n "$PLATZ" ]; then echo platz >> "$A/fehler"; fi      # der Grund, für erinnern
 }
 trap ende EXIT
 trap 'exit 130' INT TERM
+date '+%F %T' > "$A/fehler-vorab" || exit 1
 # Falls der vorige Lauf es nicht geschafft hat. Bestätigtes setzt Restwell fort. Bei allem anderen kann inzwischen der Benutzer selbst angehalten haben, das entscheidet er
 if [ -s "$ANGEHALTEN" ]; then
   while IFS=$'\t' read -r c _ z s; do if [ "$z" = angehalten ] && [ -n "$START" ] && [ "$s" = "$START" ]; then DARF[$c]=1; fi; done < "$ANGEHALTEN"
@@ -76,9 +94,8 @@ austausch_offen() {   # Sind Einstellungen gerade vielleicht nur halb ausgetausc
 }
 HALB=""; if austausch_offen; then HALB=1; fi      # vor dem Einsammeln und noch einmal danach
 vorige_liste() {   # vorige_liste DATEI WAS: Die Abfrage scheiterte. Eine leere Liste hieße beim Zurückholen "gibt es nicht", deshalb bleibt die vorige, und es gilt als Lücke
-  if tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null; then txt '%s (noch vom %s oder von früher)' "$2" "$(cat "$ZIEL/stand" 2>/dev/null)"
-  else rm -f "${L:?}/$1"; txt '%s (fehlt)' "$2"; fi >> "$T/luecken"
-  echo >> "$T/luecken"
+  if tar xOf "$ZIEL/listen.tar" "./$1" > "$L/$1" 2>/dev/null; then vermerken luecken "$(txt '%s (noch vom %s oder von früher)' "$2" "$(cat "$ZIEL/stand" 2>/dev/null)")"
+  else rm -f "${L:?}/$1"; vermerken luecken "$(txt '%s (fehlt)' "$2")"; fi
 }
 
 unlesbares() {   # unlesbares alle|eigenes DATEI: Pfade aus den Fehlern von find, zum Beispiel: find: ‘srv/x’: Permission denied
@@ -87,7 +104,7 @@ unlesbares() {   # unlesbares alle|eigenes DATEI: Pfade aus den Fehlern von find
     case "$z" in *": No such file or directory") continue ;; esac      # gerade gelöscht
     z="${z#find: }"; p="${z%: *}"; p="${p#‘}"; p="/${p%’}"; p="${p/#\/\///}"
     if [ "$1" = eigenes ] && grep -qF " $p " /proc/self/mountinfo; then continue; fi      # ein fremdes Laufwerk, das nur sein Besitzer lesen darf. Es gehört ohnehin nicht dazu
-    printf '%s\n' "$p"
+    printf '%s\n' "$p" || return 1
   done < "$2"
 }
 
@@ -154,7 +171,7 @@ systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' > "$L/d
 find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \
   \( -iname '*.gguf' -o -iname '*.safetensors' -o -iname '*.ckpt' \) -printf '%s\t%p\n' \
   > "$L/modelle-neu-laden" 2> "$T/modelle.log"; rc=$?
-if [ -n "$(unlesbares eigenes "$T/modelle.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/modelle.log" ]; }; then txt 'Liste der Modelle (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"; fi
+if [ -n "$(unlesbares eigenes "$T/modelle.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/modelle.log" ]; }; then vermerken luecken "$(txt 'Liste der Modelle (vielleicht nicht vollständig)')"; fi
 find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2> "$T/python.log" > "$T/umgebungen"; rc=$?
 kaputt=""
 while IFS= read -r v; do
@@ -167,28 +184,28 @@ while IFS= read -r v; do
   echo || kaputt=1
 done < "$T/umgebungen" > "$L/python-umgebungen" || kaputt=1
 if [ -n "$kaputt" ] || [ -n "$(unlesbares eigenes "$T/python.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/python.log" ]; }; then
-  txt 'Liste der Python-Umgebungen (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"
+  vermerken luecken "$(txt 'Liste der Python-Umgebungen (vielleicht nicht vollständig)')"
 fi
 
 # --- Pakete ohne Paketquelle (von Hand installierte .deb) als .deb sichern --
 schritt 2 "$(txt 'von Hand installierte Pakete')"
 P="$A/deb"; mkdir -p "$P" || exit 1
 if hat dpkg-repack && [ -e "$L/apt-ohne-quelle" ]; then
-  : > "$T/deb-soll"
+  declare -A SOLL=()      # nicht in einer Datei: Fehlte dort etwas, würden gleich unten die falschen gelöscht
   while read -r p; do
     [ -n "$p" ] || continue
     case "$p" in linux-image*|linux-headers*|linux-modules*|linux-tools*) continue ;; esac
     v="$(dpkg-query -W -f='${Version}_${Architecture}' "$p" 2>/dev/null)" || continue
-    n="${p%%:*}_${v//:/%}.deb"; echo "$n" >> "$T/deb-soll"
+    n="${p%%:*}_${v//:/%}.deb"; SOLL[$n]=1
     if [ ! -e "$P/$n" ]; then
-      mkdir -p "$T/repack"
-      if (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1); then
-        find "$T/repack" -name '*.deb' -exec mv {} "$P/$n" \; -quit
+      rm -rf "${T:?}/repack"; mkdir "$T/repack" || continue      # sonst läge noch das halbe Paket von vorhin da und bekäme diesen Namen
+      if (cd "$T/repack" && dpkg-repack "$p" >/dev/null 2>&1) && f="$(find "$T/repack" -name '*.deb' -print -quit)" && [ -n "$f" ] \
+        && dpkg-deb --contents "$f" >/dev/null 2>&1 && sync "$f" && mv "$f" "$P/$n"; then :
       else sag 'Hinweis: %s ließ sich nicht als .deb sichern' "$p"; fi
     fi
   done < "$L/apt-ohne-quelle"
   for f in "$P"/*.deb; do   # überholte Versionen weg
-    [ -e "$f" ] && ! grep -qxF "$(basename "$f")" "$T/deb-soll" && rm -f "$f"
+    if [ -e "$f" ] && [ -z "${SOLL[${f##*/}]:-}" ]; then rm -f "$f"; fi
   done
 fi
 
@@ -216,21 +233,31 @@ if [ "${teile[1]}" != 0 ] || [ ! -s "$T/alle.liste" ] || { [ "${teile[0]}" != 0 
   sag 'Die Liste der Systemdateien ließ sich nicht erstellen. Der vorige Systemteil bleibt.' >&2; tail -n 5 "$T/find.log" >&2; exit 1
 fi
 while IFS= read -r p; do
-  echo "$p" >> "$T/unlesbar"      # sonst bräche tar daran ab, und der ganze Systemteil bliebe der alte
+  vermerken unlesbar "$p"      # sonst bräche tar daran ab, und der ganze Systemteil bliebe der alte
 done < <(unlesbares alle "$T/find.log" | sed 's,^/,,')
-unlesbares eigenes "$T/find.log" >> "$T/luecken"
+unlesbares eigenes "$T/find.log" >> "$T/luecken" || NICHT_VERMERKT=1
 # Was in /opt und /usr aus einem Paket stammt, bringt das Paket wieder mit.
 if [ -d "$W/var/lib/dpkg/info" ]; then cat "$W"/var/lib/dpkg/info/*.list 2>/dev/null
 elif hat pacman; then pacman -Qlq | sed 's,/$,,'
 elif hat rpm; then rpm -qa --list; fi | sed -n 's,^/\(opt/\|usr/\|srv/\),\1,p' | sort -u > "$T/aus-paketen"
-python3 - "$T" "$L/zu-gross-oder-modell" <<'PY' || exit 1
-import sys
+python3 - "$T" "$L/zu-gross-oder-modell" "${W:-/}" <<'PY' || exit 1
+import os, stat, sys
 t = sys.argv[1]
 pakete = set(open(t + "/aus-paketen", "rb").read().splitlines())
 ohne = pakete | set(open(t + "/unlesbar", "rb").read().splitlines())
 alle = open(t + "/alle.liste", "rb").read().split(b"\0")
+alle = [p for p in alle if p and p not in ohne]
 with open(t + "/dateien.liste", "wb") as f:
-    f.write(b"".join(p + b"\0" for p in alle if p and p not in ohne))
+    f.write(b"".join(p + b"\0" for p in alle))
+menge = 0      # so viel braucht tar ungefähr
+for p in alle:
+    try:
+        s = os.lstat(os.path.join(os.fsencode(sys.argv[3]), p))
+    except OSError:
+        continue
+    menge += 1024 + (s.st_size if stat.S_ISREG(s.st_mode) else 0)
+with open(t + "/platz", "w") as f:
+    f.write(str(menge // 1024))
 # Was zu groß war: Auch hier bringt das Paket seine Dateien selbst wieder mit
 name = sys.argv[2]
 gross = [z for z in open(name, "rb").read().splitlines() if z.partition(b"\t")[2] not in pakete]
@@ -240,6 +267,7 @@ with open(t + "/zu-gross", "wb") as f:
     f.write(b"".join(b"/" + z.partition(b"\t")[2] + b"\n" for z in gross))
 PY
 [ -s "$T/dateien.liste" ] || exit 1
+platz_fuer "$(cat "$T/platz")" || { sag 'Auf der Systemplatte ist zu wenig Platz, um die Systemeinstellungen einzusammeln. Es bleiben die vorigen.' >&2; exit 1; }
 einpacken() {   # einpacken VERSUCHE ORT ARCHIV [tar-Optionen]: Rückgabe 1 von tar heißt, dass sich etwas währenddessen änderte. Dann noch einmal
   local v z rc=0 erkannt=""
   for ((v = 0; v < $1; v++)); do
@@ -251,12 +279,12 @@ einpacken() {   # einpacken VERSUCHE ORT ARCHIV [tar-Optionen]: Rückgabe 1 von 
     case "$z" in
       "Exiting with failure status"*|"Removing leading"*|*": socket ignored") ;;
       # Auch bei .log keine Ausnahme: So heißen ebenso Dateien, ohne die eine Datenbank nicht mehr lesbar ist
-      *": file changed as we read it") erkannt=1; z="${z%: *}"; echo "$2/${z#./}" >> "$T/unstimmig" ;;
-      *) erkannt=1; z="${z%%: *}"; echo "$2/${z#./}" >> "$T/luecken" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
+      *": file changed as we read it") erkannt=1; z="${z%: *}"; vermerken unstimmig "$2/${z#./}" ;;
+      *) erkannt=1; z="${z%%: *}"; vermerken luecken "$2/${z#./}" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
     esac
   done < "$T/tar.log"
   # tar war nicht zufrieden, und der Grund steht nirgends
-  if [ -z "$erkannt" ]; then echo "${2:-/etc, /root, /usr/local, /opt, /srv}" >> "$T/luecken"; fi
+  if [ -z "$erkannt" ]; then vermerken luecken "${2:-/etc, /root, /usr/local, /opt, /srv}"; fi
   return 0
 }
 einpacken 3 "" "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs --files-from "$T/dateien.liste"
@@ -268,9 +296,9 @@ docker_luecke() {   # docker_luecke GRUND: nennt auch, von wann die Daten sind, 
   local von
   if [ -e "$ZIEL/docker-volumes.tar" ] && [ ! -e "$T/docker-volumes.tar" ]; then
     von="$(docker_stand)"; if [[ "$von" == *\? ]]; then von="$(txt '%s oder von früher' "${von%\?}")"; fi
-    txt 'Docker: %s, die Daten der Programme darin sind noch vom %s' "$1" "$von"
-  else txt 'Docker: %s' "$1"; fi >> "$T/luecken"
-  echo >> "$T/luecken"; DOCKER_GENANNT=1
+    vermerken luecken "$(txt 'Docker: %s, die Daten der Programme darin sind noch vom %s' "$1" "$von")"
+  else vermerken luecken "$(txt 'Docker: %s' "$1")"; fi
+  DOCKER_GENANNT=1
 }
 docker_stand() { cat "$ZIEL/docker-stand" 2>/dev/null || echo "$(cat "$ZIEL/stand" 2>/dev/null)?"; }      # Fragezeichen: aus der Zeit, als nur der ganze Systemteil ein Datum hatte
 DOCKER_GENANNT=""
@@ -281,12 +309,16 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
   else
     if ! docker ps -aq > "$T/alle" || ! docker ps --filter status=running --format '{{.ID}} {{.Names}}' > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
         || ! docker images --format '{{.Repository}}:{{.Tag}}' > "$L/docker-images" || ! wo="$(docker info --format '{{.DockerRootDir}}')" || [ -z "$wo" ]; then
-      docker_luecke "$(txt 'Die Abfrage brach ab')"
+      rm -f "${L:?}/docker-images"; docker_luecke "$(txt 'Die Abfrage brach ab')"
     else
       mapfile -t alle < "$T/alle"; mapfile -t laufend < "$T/laufend"; mapfile -t netze < "$T/netze"; wo="$wo/volumes"
-      if [ ${#alle[@]} -gt 0 ] && ! docker inspect "${alle[@]}" > "$L/docker-container.json"; then docker_luecke "$(txt 'Die Startdaten der Programme ließen sich nicht lesen')"; fi
-      if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
-      if [ -d "$wo" ]; then
+      if [ ${#alle[@]} -gt 0 ] && ! docker inspect "${alle[@]}" > "$L/docker-container.json"; then rm -f "${L:?}/docker-container.json"; docker_luecke "$(txt 'Die Startdaten der Programme ließen sich nicht lesen')"; fi
+      if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then rm -f "${L:?}/docker-netze.json"; docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
+      if [ ! -d "$wo" ]; then docker_luecke "$(txt 'Der Ordner mit den Daten ist nicht zu finden')"
+      # Vorher nachsehen: Liefe die Platte erst beim Einsammeln voll, träfe das auch alle anderen Programme, und die in Docker stünden solange still
+      elif ! platz_fuer "$(du -sk --apparent-size --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' "$wo" 2>/dev/null | cut -f1)"; then
+        docker_luecke "$(txt 'Auf der Systemplatte ist zu wenig Platz, um die Daten der Programme einzusammeln')"
+      else
         # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
         for z in "${laufend[@]}"; do
           c="${z%% *}"; rc=1
@@ -301,7 +333,7 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
           fi
           if [ $rc = 0 ]; then :
           elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
-            echo "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')" >> "$T/unstimmig"
+            vermerken unstimmig "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')"
           fi
         done
         einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
@@ -310,8 +342,8 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
         fortsetzen      # gelingt es nicht, versucht es ende noch einmal und meldet es
         if [ -n "$MERKLISTE_KAPUTT" ]; then docker_luecke "$(txt 'Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen')"; fi
         [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
-        date '+%F %T' > "$T/docker-stand"
-      else docker_luecke "$(txt 'Der Ordner mit den Daten ist nicht zu finden')"; fi
+        date '+%F %T' > "$T/docker-stand" || exit 1
+      fi
     fi
   fi
 fi
@@ -325,6 +357,7 @@ fi
 # vollständige Neue, auch wenn der Rechner mittendrin ausgeht. Zu jeder Sammlung gehören ihr Zeitpunkt (stand) und, ob sie vollständig ist (unvollstaendig).
 # Eine Sicherung, die den Systemteil gerade liest, hält so lange die Sperre.
 schritt 5 "$(txt 'zusammenstellen und ablegen')"
+if [ -n "${NICHT_VERMERKT:-}" ]; then sag 'Restwell konnte sich nicht merken, was in der neuen Sammlung fehlt. Es bleibt die vorige.' >&2; exit 1; fi
 tar --create --file "$T/listen.tar" -C "$L" --sort=name . || exit 1
 tar --create --file "$T/deb.tar" -C "$P" --sort=name . || exit 1
 NEU="$A/neu"; rm -rf "${NEU:?}"; mkdir "$NEU" || exit 1

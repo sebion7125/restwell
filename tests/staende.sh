@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung austausch zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste vorher gesichert getrennt gross platte platzmangel; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung austausch zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste vorher gesichert getrennt gross platte platzmangel sammelplatz; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -703,7 +703,7 @@ fi
 
 if [ "$1" = gross ]; then      # Was dem Systemteil zu groß ist, wird genannt
 W="$T/w"; L="$T/l"; mkdir -p "$W/opt/a" "$W/etc" "$L"; head -c 1500000 /dev/zero > "$W/opt/a/gross"; head -c 1500000 /dev/zero > "$W/opt/a/paket"; echo x > "$W/opt/a/klein"
-( hat() { [ "$1" = pacman ]; }; pacman() { echo /opt/a/paket; }; MAX_MB=1; : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(funktion sammeln.sh unlesbares); source <(sed -n '/^grenze=/,/^PY$/p' "$PAKET/sammeln.sh") )
+( hat() { [ "$1" = pacman ]; }; pacman() { echo /opt/a/paket; }; MAX_MB=1; : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(funktion sammeln.sh unlesbares vermerken platz_fuer); source <(sed -n '/^grenze=/,/^PY$/p' "$PAKET/sammeln.sh") )
 soll "gefunden, ohne Dateien aus Paketen" "$(cat "$T/zu-gross") $(cut -f 2 "$L/zu-gross-oder-modell")" "/opt/a/gross opt/a/gross"
 SYSTEMTEIL="$T"; soll "genannt" "$(zu_gross_nennen | grep -c '/opt/a/gross')" 1; soll "auch im Bericht" "$(EXTERNE=(); I_NAME=""; bericht_text | grep -c 'weil sehr groß.*/opt/a/gross')" 1
 echo /opt/a/gross > "$T/trotzdem-sichern.txt"; soll "nicht, wenn sie ausdrücklich gesichert wird" "$(zu_gross_nennen)" ""
@@ -712,7 +712,7 @@ echo /opt/a/gross > "$T/trotzdem-sichern.txt"; soll "nicht, wenn sie ausdrückli
 mkdir -p "$W/srv/zu" "$T/lesen"; echo x > "$W/srv/offen"; echo x > "$W/srv/zu/geheim"; chmod 000 "$W/srv/zu"
 sammle() { ( export LC_ALL=C.UTF-8; L="$T/lesen"; hat() { false; }; n=0; sag() { echo "SAG $1"; }
   tar() { n=$((n + 1)); echo "$n" > "$T/versuche"; command tar "$@" || return; if [ -n "$1" ] && [ "$n" -le "$ZAHL" ]; then echo "$MELDUNG" >&2; return "$CODE"; fi; }
-  : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(funktion sammeln.sh unlesbares); source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:"; }
+  : > "$T/luecken"; : > "$T/unstimmig"; : > "$T/unlesbar"; source <(funktion sammeln.sh unlesbares vermerken platz_fuer); source <(sed -n '/^grenze=/,/^rc=\$?; \[ \$rc = 0 \]/p' "$PAKET/sammeln.sh"); echo fertig ) 2>&1; echo "$(cat "$T/versuche") l:$(paste -sd , "$T/luecken") g:"; }
 ZAHL=0; CODE=0; MELDUNG=""; if [ "$(id -u)" != 0 ]; then soll "gesperrter Ordner fällt auf" "$(sammle | paste -sd ' ')" "fertig 1 l:/srv/zu g:"; fi
 chmod 700 "$W/srv/zu"; soll "alles lesbar: keine Lücke, fehlende Ordner zählen nicht" "$(sammle | paste -sd ' ')" "fertig 1 l: g:"
 CODE=1; ZAHL=1; MELDUNG="tar: srv/offen: file changed as we read it"; soll "einmal geändert: zweiter Versuch ist gut" "$(sammle | paste -sd ' ')" "fertig 2 l: g:"
@@ -733,7 +733,7 @@ docker_() { : > "$T/versuche_"; [ -n "${BLEIBT:-}" ] || : > "$T/steht"; ( L="$T/
       unpause*) echo x >> "$T/versuche_"; shift; for c; do case "$c" in c1) [ "$(wc -l < "$T/versuche_")" -ge "${ERST_BEIM:-1}" ] || continue ;; esac; sed -i "/^$c\$/d" "$T/steht"; done; return "${UNPAUSE_RC:-0}" ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
   mv() { if [ -n "${BLOCK:-}" ]; then mv_ "$@"; else command mv "$@"; fi; }
   tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
-  source <(sed -n '/^einpacken()/,/^}/p;/^ANGEHALTEN=/p;/^merkliste()/p;/^stehende()/p;/^fortsetzen()/,/^}/p;/^if \[ -s "\$ANGEHALTEN" \]; then$/,/^fi$/p' "$PAKET/sammeln.sh"); fortsetzen || echo ja > "$T/anfang"; source <(sed -n '/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh"); fortsetzen; echo "rc $?" > "$T/am_ende" ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
+  source <(funktion sammeln.sh vermerken platz_fuer); source <(sed -n '/^einpacken()/,/^}/p;/^ANGEHALTEN=/p;/^merkliste()/p;/^stehende()/p;/^fortsetzen()/,/^}/p;/^if \[ -s "\$ANGEHALTEN" \]; then$/,/^fi$/p' "$PAKET/sammeln.sh"); fortsetzen || echo ja > "$T/anfang"; source <(sed -n '/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh"); fortsetzen; echo "rc $?" > "$T/am_ende" ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
 MELDUNG=""; PAUSE=geht; LAEUFT=true; mkdir -p "$T/dziel"; soll "Docker: angehalten" "$(docker_)" "||neu"
 # Angehaltenes muss wieder laufen. Es zählt, was danach wirklich steht
 zustand() { echo "steht:$(paste -sd , "$T/steht") gemerkt:$(cut -f2,3 "$T/da/docker-angehalten" 2>/dev/null | tr '\t' : | paste -sd ,) $(cat "$T/am_ende")"; }
@@ -796,7 +796,7 @@ listen_() { rm -rf "$T/l"; mkdir -p "$T/l"; : > "$T/luecken"; ( L="$T/l"; ZIEL="
   systemctl() { antwort dienste 'neu.service enabled enabled\nzwei.service enabled enabled\n'; }; id() { antwort id '1000 29 4711\\n'; }
   getent() { case "$2" in 1000) echo ich:x:1000: ;; 29) [ "$was" != id-mittendrin ] || return 3; echo audio:x:29: ;; *) return 2 ;; esac; }
   flatpak() { [ "$1" = remotes ] && { antwort quellen 'flathub url\n'; return; }; :; }
-  source <(sed -n '/^vorige_liste()/,/^}/p;/^gruppen_lesen()/,/^fi$/p;/^if hat flatpak/,/^systemctl /p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1
+  source <(funktion sammeln.sh vermerken); source <(sed -n '/^vorige_liste()/,/^}/p;/^gruppen_lesen()/,/^fi$/p;/^if hat flatpak/,/^systemctl /p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1
   echo "$(cut -f1 "$T/l/weitere-benutzer" 2>/dev/null | paste -sd ,)|$(paste -sd , "$T/l/dienste-aktiv" 2>/dev/null)|$(paste -sd , "$T/l/gruppen" 2>/dev/null)|$(paste -sd , "$T/l/flatpak-quellen" 2>/dev/null)|$(paste -sd ';' "$T/luecken")"; }
 soll "Listen: alles antwortet" "$(listen_ gut)" "bernd|neu.service,zwei.service|ich,audio|flathub url|"; for w in mittendrin halb; do soll "  Gruppen $w gescheitert: keine halbe Liste" "$(listen_ id-$w)" "bernd|neu.service,zwei.service|altgruppe|flathub url|Liste deiner Gruppen (noch vom 2026-11-01 oder von früher)"; done
 soll "  keine weiteren Benutzer: leer und keine Lücke" "$(listen_ benutzer-leer)" "|neu.service,zwei.service|ich,audio|flathub url|"
@@ -810,7 +810,7 @@ LZIEL="$T/leer"; soll "  keine vorige: fehlt ganz statt leer" "$(listen_ benutze
 such_() { rm -rf "$T/l" "$T/hh"; mkdir -p "$T/l" "$T/hh/p/lib/python3/site-packages/a-1.dist-info"; echo "version = 3.13" > "$T/hh/p/pyvenv.cfg"; echo x > "$T/hh/m.gguf"; : > "$T/luecken"; ( L="$T/l"; HEIM="$T/hh"; FEHL="$1"
   sed() { if [ "${FEHL_INNEN:-}" = sed ] && [[ "$*" == *pyvenv* ]]; then return 2; fi; command sed "$@"; }
   find() { if [ "${FEHL_INNEN:-}" = dist ] && [[ "$*" == *dist-info* ]]; then return 1; fi; command find "$@" 2>/dev/null; case "$*" in *pyvenv.cfg*|*gguf*) [ -z "$FEHL" ] || { echo "find: $FEHL" >&2; return 1; } ;; esac; }
-  source <(sed -n '/^unlesbares()/,/^}/p;/^find "\$HEIM" -xdev/,/^fi$/p' "$PAKET/sammeln.sh") ) 2>/dev/null; echo "$(grep -c gguf "$T/l/modelle-neu-laden") $(grep -c 'a==1\|3.13' "$T/l/python-umgebungen") $(wc -l < "$T/luecken")"; }
+  source <(funktion sammeln.sh vermerken); source <(sed -n '/^unlesbares()/,/^}/p;/^find "\$HEIM" -xdev/,/^fi$/p' "$PAKET/sammeln.sh") ) 2>/dev/null; echo "$(grep -c gguf "$T/l/modelle-neu-laden") $(grep -c 'a==1\|3.13' "$T/l/python-umgebungen") $(wc -l < "$T/luecken")"; }
 soll "Modelle und Python-Umgebungen gelistet" "$(such_ "")" "1 2 0"; soll "  ein Ordner unlesbar: Lücke" "$(such_ "‘$T/hh/x’: Permission denied")" "1 2 2"
 soll "  Pakete einer Umgebung nicht abzufragen: Lücke" "$(FEHL_INNEN=dist such_ "")" "1 1 1"; soll "  ihre Version auch" "$(FEHL_INNEN="sed" such_ "" | cut -d' ' -f3)" 1
 soll "  inzwischen gelöscht oder fremdes Laufwerk: keine" "$(such_ "‘/x’: No such file or directory") $(such_ "‘/proc’: Permission denied")" "1 2 0 1 2 0"
@@ -932,4 +932,44 @@ n="$(zahl)"; ( trap '' XFSZ; ulimit -f 1000; HINWEISE=(); FEHLER=(); MERKEN_KAPU
 ZWISCHEN_FERTIG=(home); HINWEISE=(); FEHLER=(); MERKEN_KAPUTT=""; UNVOLL=""; rm "$Q/gross"; aufraeumen x --keep-last 1; soll "  ohne Fehler räumt es wie eingestellt auf" "$(zahl)" 1
 neu zielvoll; FALL=kaputt; df() { printf 'Avail\n 1200\n'; }; sichern home "$Q"; soll "Archivplatte voll: verständlich gesagt" "$(grep -c 'kein Platz mehr frei' <<< "${FEHLER[*]}") $(grep -c restic <<< "${FEHLER[*]}")" "1 0"
 unset -f df; FEHLER=(); sichern home "$Q"; soll "  anderer Fehler: wie bisher" "$(grep -c 'restic-Fehler 1' <<< "${FEHLER[*]}")" 1
+fi
+
+if [ "$1" = sammelplatz ]; then      # Der Platz geht beim Einsammeln des Systems aus. sammeln.sh läuft hier ganz, in einer kleinen nachgestellten Welt
+mkdir -p "$T/p" "$T/bin" "$T/w/etc" "$T/w/opt/a" "$T/w/srv" "$T/heimat"; cp -r "$PAKET/." "$T/p/"; for i in {1..30}; do echo "wert $i" > "$T/w/etc/datei$i"; done; head -c 30000 /dev/urandom > "$T/w/opt/a/programm"
+# Nur diese Programme gibt es dort, vor allem kein echtes Docker
+for c in bash cp awk sed grep find sort xargs cut paste tail head cat mkdir mktemp rm mv ln cmp tar date df du stat sync flock uname lsblk getent id sleep timeout python3 basename dirname readlink comm tr wc chmod; do ln -s "$(type -P "$c")" "$T/bin/$c"; done
+stub() { printf '#!/bin/bash\n%s\n' "$2" > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
+stub apt-mark 'for i in {1..200}; do echo "paket$i"; done'; stub dpkg-query 'case "$1" in -W) for i in {1..200}; do printf "paket%s\t1\tinstall ok installed\n" "$i"; done ;; esac'; stub apt 'echo "Listing..."'; stub systemctl 'echo "neu.service enabled enabled"'
+sed -e '/^\[ "\$(id -u)" -eq 0 \]/d' -e "s#^HEIM=.*#HEIM='$T/heimat'#" "$PAKET/sammeln.sh" > "$T/p/sammeln.sh"
+SA="$T/w/var/lib/sicherung-system"; mkdir -p "$SA"
+sammeln_() { ( trap '' XFSZ; if [ -n "$1" ]; then ulimit -f "$1"; fi; PATH="$T/bin" WURZEL="$T/w" bash "$T/p/sammeln.sh" "$(id -un)" 2>&1 ) | cat > "$T/ausgabe"; return "${PIPESTATUS[0]}"; }
+inhalt_() { ( cd "$SA/fertig" && for f in listen dateien deb; do tar tf "$f.tar" | sort; done; tar xOf listen.tar ./apt-manuell ./apt-alle ./dienste-aktiv; cat luecken ) 2>&1 | sha256sum; }
+mkdir "$SA/lauf.rest"; echo viel > "$SA/lauf.rest/docker-volumes.tar"; sammeln_ ""; rc=$?; soll "mit genug Platz: gesammelt, Lücken genannt, Reste eines Stromausfalls weg" "$rc $(grep -c . "$SA/fertig/luecken") $(find "$SA" -name 'lauf.*' | wc -l) $([ -e "$SA/fehler" ] || echo ohne)" "0 1 0 ohne"
+ganz="$(inhalt_)"; echo "neu" > "$T/w/etc/datei31"; gut=0; alt=0; falsch=""
+for g in 0 1 2 3 4 6 8 10 12 16 20 24 32 48 64 80 96 128 400; do      # Kilobyte, ab denen keine Datei mehr wächst
+  vorher="$(cat "$SA/fertig/stand") $(inhalt_)"; rm -f "$SA/fehler"; if sammeln_ "$g"; then
+    gut=$((gut + 1)); if ! tar tf "$SA/fertig/dateien.tar" | grep -q datei31 || [ "$(grep -c . "$SA/fertig/luecken")" != 1 ] || [ "$(tar xOf "$SA/fertig/listen.tar" ./apt-alle | wc -l)" != 200 ]; then falsch+=" $g:halb"; fi
+    rm -rf "$SA/fertig"; rm "$T/w/etc/datei31"; sammeln_ ""; [ "$(inhalt_)" = "$ganz" ] || falsch+=" $g:danach"; echo neu > "$T/w/etc/datei31"
+  else alt=$((alt + 1)); [ "$(cat "$SA/fertig/stand") $(inhalt_)" = "$vorher" ] || falsch+=" $g:verändert"; [ -e "$SA/fehler" ] || falsch+=" $g:stumm"; fi
+  [ -z "$(find "$SA" -name 'lauf.*' -type d)" ] || falsch+=" $g:Rest"
+done
+soll "Platz geht an $((gut + alt)) Stellen aus: immer ganz das Alte oder ganz das Neue" "$falsch $([ "$alt" -gt 5 ] && [ "$gut" -gt 0 ] && echo beides)" " beides"
+# Eine Liste bricht mittendrin ab, danach geht alles wieder
+cp "$T/bin/dpkg-query" "$T/dpkg-ganz"; vorher="$(cat "$SA/fertig/stand") $(inhalt_)"; stub dpkg-query 'if [ "$1" = -W ]; then printf "paket1\t1\tinstall ok installed\n"; exit 1; fi'
+sammeln_ ""; soll "halbe Paketliste: die vorige Sammlung bleibt" "$? $([ "$(cat "$SA/fertig/stand") $(inhalt_)" = "$vorher" ] && echo alt)" "1 alt"; cp "$T/dpkg-ganz" "$T/bin/dpkg-query"
+# Nur ein einzelner Eintrag ließ sich nicht schreiben, danach war wieder Platz
+sed 's#^vermerken() {.*#&\n  if [ "$1" = luecken ]; then set -- x/gibtesnicht "$2"; fi#' "$T/p/sammeln.sh" > "$T/p/einmal.sh"; vorher="$(cat "$SA/fertig/stand")"; sleep 1.1
+( PATH="$T/bin" WURZEL="$T/w" bash "$T/p/einmal.sh" "$(id -un)" ) > "$T/ausgabe" 2>&1; soll "eine Lücke nicht zu vermerken: die vorige Sammlung bleibt" "$? $([ "$(cat "$SA/fertig/stand")" = "$vorher" ] && echo alt) $(grep -c 'was in der neuen Sammlung fehlt' "$T/ausgabe")" "1 alt 1"
+# Schon vorher absehbar zu wenig Platz: gar nicht erst volllaufen lassen, und der Benutzer erfährt den Grund
+rm "$T/bin/df"; stub df 'printf "Avail\n400000\n"'; sammeln_ ""; soll "zu wenig Platz: nicht angefangen" "$? $(grep -c 'zu wenig Platz' "$T/ausgabe") $(grep -cx platz "$SA/fehler")" "1 1 1"
+soll "  der Bericht nennt den Grund" "$(SYSTEMTEIL="$SA/fertig"; EXTERNE=(); HINWEISE=(); source <(funktion dienst.sh erinnern); erinnern; grep -c 'zu wenig Platz frei' <<< "${HINWEISE[*]}")" 1
+rm "$T/bin/df"; ln -s "$(type -P df)" "$T/bin/df"; sammeln_ ""; soll "  danach geht es wieder" "$? $([ -e "$SA/fehler" ] || echo ohne)" "0 ohne"
+# Docker mit zu vielen Daten für die Platte: nichts anhalten, als Lücke nennen
+mkdir -p "$T/dv/volumes/db"; echo x > "$T/dv/volumes/db/a"; stub docker 'echo "$*" >> "'"$T"'/docker-aufrufe"; case "$*" in --version) echo Docker ;; "info --format"*) echo "'"$T"'/dv" ;; "ps --filter"*) echo "c1 datenbank" ;; esac'
+rm "$T/bin/du"; stub du 'printf "999999999999\tx\n"'; sammeln_ ""; soll "Docker-Daten passen nicht: nichts angehalten, Lücke" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c 'Docker: .*zu wenig Platz' "$SA/fertig/luecken")" "0 0 1"
+rm "$T/bin/du"; ln -s "$(type -P du)" "$T/bin/du"; sammeln_ ""; soll "  passen sie: eingesammelt" "$? $(grep -c '^pause' "$T/docker-aufrufe") $(grep -c Docker "$SA/fertig/luecken") $(tar xOf "$SA/fertig/docker-volumes.tar" ./db/a)" "0 1 0 x"; rm "$T/bin/docker"
+# Von Hand installierte Pakete: Das halbe eines gescheiterten Versuchs bekommt nie den Namen des nächsten
+stub apt 'echo "Listing..."; echo "aaa/x 1"; echo "bbb/x 1"'; stub dpkg-query 'case "$*" in *Architecture*) printf "1_all" ;; -W*) printf "aaa\t1\tx\n" ;; esac'; stub dpkg-deb 'grep -q ganz "$2"'
+stub dpkg-repack 'if [ "$1" = aaa ]; then for i in {1..30}; do echo halb > "$i.deb"; done; exit 1; fi; for f in *; do if [ -e "$f" ]; then exit 1; fi; done; echo "ganz $1" > "$1.deb"'; sammeln_ ""; soll "Paket: halbes verworfen, das nächste richtig" "$? $(ls "$SA/deb") $(cat "$SA"/deb/*)" "0 bbb_1_all.deb ganz bbb"
+stub dpkg-repack 'echo halb > "$1.deb"'; rm "$SA"/deb/*; sammeln_ ""; soll "  abgeschnitten, obwohl Erfolg gemeldet: auch nicht" "$? $(find "$SA/deb" -type f | wc -l)" "0 0"
 fi

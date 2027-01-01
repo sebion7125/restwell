@@ -17,6 +17,10 @@ This test version checks what happens when free space runs out while Restwell is
 - Fixed: If Restwell cannot make a note before a backup of what to compare it with, it only backs up once that works again. The comparison is part of the protection against trojans
 - Fixed: A newly set up access to Google Drive and similar services sometimes counted as adopted although that had failed. The backup then kept going to the old storage
 - New: If Restwell cannot refresh the overview, it says what date it is from
+- Fixed: Every day Restwell collects system settings and the list of your programs. If space ran out while doing so, the collection could look complete although something was missing.
+  Now the previous collection is kept in that case, and Restwell names too little space as the reason
+- New: Restwell checks beforehand whether the data of your Docker programs still fits on the system drive. If not, it does not pause any program and says that this data is missing
+- Fixed: If the computer went off while collecting, a working folder was left behind forever. It could be as large as all Docker data. Now Restwell clears it away
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

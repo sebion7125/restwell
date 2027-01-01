@@ -20,6 +20,7 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Zurückgeholte Datei | Das Original bleibt |
 | Zurückholen abschließen | Der Vorgang gilt als nicht abgeschlossen |
 | Neuer Cloud-Zugang | Die Cloud wird nicht benutzt, bis er übernommen ist |
+| Was beim Einsammeln des Systems fehlt | Die neue Sammlung wird verworfen, die vorige bleibt |
 | Übersicht, Zeitpunkt der letzten Sicherung | Das Vorige bleibt ganz stehen |
 | Fortschritt, Merkzettel zum Nachholen, aufgehobene Telegram-Nachricht | Es geht weiter. Versprochen wird nur, was wirklich gespeichert ist |
 
