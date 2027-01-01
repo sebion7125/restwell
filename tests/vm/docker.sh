@@ -4,11 +4,26 @@ set -uo pipefail
 [ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
 rc=0; soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: ${2:0:600}"; rc=1; fi; }
 export RESTIC_PASSWORD=geheim-nur-test RESTWELL_SPRACHE=de; R=/var/lib/sicherung/archiv/restic-archiv; F=/var/lib/sicherung-system/fertig
+sammeln() { systemctl start sicherung-system.service; systemctl show -p Result --value sicherung-system; }
+M=/var/lib/sicherung-system/docker-angehalten; warte='exec 3<> <(:); while :; do read -rt 5 -u 3; done'; lage() { docker inspect -f '{{.State.Paused}} {{.State.Running}}' "$1"; }
+# Nach dem normalen Lauf: docker.sh vor-neustart, Rechner neu starten, docker.sh nach-neustart
+if [ "${1:-}" = vor-neustart ]; then
+  systemctl enable docker.service > /dev/null 2>&1; docker rm -f immer einmal > /dev/null 2>&1
+  docker run -d --name immer --restart always -v daten:/daten --entrypoint /bin/bash probe -c "$warte" > /dev/null; docker run -d --name einmal -v daten:/daten --entrypoint /bin/bash probe -c "$warte" > /dev/null
+  printf '#!/bin/sh\n[ "$1" != unpause ] || exit 1\nexec %s "$@"\n' "$(command -v docker)" > /usr/local/bin/docker; chmod 755 /usr/local/bin/docker
+  soll "vor dem Neustart stehen beide und sind gemerkt" "$(sammeln) $(lage immer) $(lage einmal) $(cut -f2,3 $M | sort | tr '\t\n' '  ')" "success true true true true einmal angehalten immer angehalten"
+  rm -f /usr/local/bin/docker; cat /proc/sys/kernel/random/boot_id > /root/start.alt; echo "ENDE rc $rc"; exit "$rc"
+elif [ "${1:-}" = nach-neustart ]; then
+  soll "wirklich neu gestartet" "$(cmp -s /root/start.alt /proc/sys/kernel/random/boot_id || echo ja)" ja
+  for _ in {1..30}; do [ "$(lage immer)" = "false true" ] && break; sleep 1; done
+  soll "keine Pause von Restwell übrig, mit automatischem Start läuft es" "$(lage immer)" "false true"; soll "ohne automatischen Start ist es beendet, nicht angehalten" "$(lage einmal)" "false false"
+  docker pause immer > /dev/null; soll "nach dem Neustart selbst angehalten: bleibt stehen, der alte Eintrag ist weg" "$(sammeln) $(lage immer) $(cat $M 2>/dev/null)." "success true true ."
+  docker rm -f immer einmal > /dev/null; echo "ENDE rc $rc"; exit "$rc"
+fi
 if command -v apt-get >/dev/null; then apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
 elif command -v dnf >/dev/null; then dnf install -y moby-engine || dnf install -y docker
 elif command -v pacman >/dev/null; then /usr/bin/pacman -S --noconfirm docker
 else /usr/bin/zypper --non-interactive install docker; fi > /root/docker.log 2>&1
-sammeln() { systemctl start sicherung-system.service; systemctl show -p Result --value sicherung-system; }
 letzter() { restic -r "$R" snapshots --no-lock --json --latest 1 --tag system | python3 -Ic 'import json,sys; s=max(json.load(sys.stdin), key=lambda s: s["time"]); print("halb" if "unvollstaendig" in s["tags"] else "ganz")'; }
 systemctl stop docker.socket docker.service 2>/dev/null; systemctl mask --runtime docker.socket docker.service > /dev/null 2>&1
 soll "antwortet schon beim ersten Mal nicht: Lücke" "$(sammeln) $(cat $F/luecken 2>/dev/null)." "success Docker: Es antwortet nicht."

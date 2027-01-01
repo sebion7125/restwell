@@ -559,6 +559,9 @@ for p in apt-mark pacman dnf zypper; do
   soll "$p: gut, Fehler, leer" "$(abfragen $p gut) / $(abfragen $p kaputt) / $(abfragen $p leer)" "weiter /  / "
 done
 soll "pacman: keine fremden Pakete, auch mit Warnung" "$(abfragen pacman gut) $(FREMD_TEXT="warning: x" abfragen pacman gut)" "weiter weiter"
+nicht_gestartet() { ( L="$T/l"; [ -n "${PROTOKOLL_WEG:-}" ] || T="$T/gibtsnicht"; rm -rf "$L"; mkdir -p "$L"; hat() { [ "$1" = pacman ]; }; sag() { :; }; pacman() { case "$1" in -Qqen) echo paket ;; *) rm -f "${T:?}/pacman.log"; return 1 ;; esac; }; source <(sed -n '/^abfrage_kaputt()/p;/^if hat apt-mark/,/^fi$/p' "$PAKET/sammeln.sh"); echo weiter ) 2>/dev/null; }
+soll "  Protokoll nicht anzulegen, pacman läuft gar nicht: ebenso" "$(nicht_gestartet)" ""
+soll "  Protokoll danach nicht lesbar: ebenso" "$(PROTOKOLL_WEG=1 nicht_gestartet)" ""
 soll "  abgebrochen oder Fehler: kein leeres Ergebnis" "$(FREMD=137 abfragen pacman gut)$(FREMD_TEXT="error: x" abfragen pacman gut)$(FREMD_TEXT="Killed" abfragen pacman gut)" ""
 fi
 
@@ -706,8 +709,9 @@ docker_() { : > "$T/versuche_"; [ -n "${BLEIBT:-}" ] || : > "$T/steht"; ( L="$T/
       "pause c1") case "$PAUSE" in geht) echo c1 >> "$T/steht" ;; spaet) echo c1 >> "$T/steht"; return 124 ;; stumm) return 124 ;;
         selbst) echo c1 >> "$T/steht"; echo "Error response from daemon: Container c1 is already paused" >&2; return 1 ;; *) echo "Error response from daemon: container c1 is not running" >&2; return 1 ;; esac ;; "pause c2") echo c2 >> "$T/steht" ;;
       unpause*) echo x >> "$T/versuche_"; shift; for c; do case "$c" in c1) [ "$(wc -l < "$T/versuche_")" -ge "${ERST_BEIM:-1}" ] || continue ;; esac; sed -i "/^$c\$/d" "$T/steht"; done; return "${UNPAUSE_RC:-0}" ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
+  mv() { if [ -n "${BLOCK:-}" ]; then mv_ "$@"; else command mv "$@"; fi; }
   tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
-  source <(sed -n '/^einpacken()/,/^}/p;/^ANGEHALTEN=/p;/^merkliste()/p;/^stehende()/p;/^fortsetzen()/,/^}/p;/^if \[ -s "\$ANGEHALTEN" \]; then merkliste/p' "$PAKET/sammeln.sh"); fortsetzen || echo ja > "$T/anfang"; source <(sed -n '/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh"); fortsetzen; echo "rc $?" > "$T/am_ende" ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
+  source <(sed -n '/^einpacken()/,/^}/p;/^ANGEHALTEN=/p;/^merkliste()/p;/^stehende()/p;/^fortsetzen()/,/^}/p;/^if \[ -s "\$ANGEHALTEN" \]; then$/,/^fi$/p' "$PAKET/sammeln.sh"); fortsetzen || echo ja > "$T/anfang"; source <(sed -n '/^docker_luecke()/,/^# --- Ablage/p' "$PAKET/sammeln.sh"); fortsetzen; echo "rc $?" > "$T/am_ende" ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/luecken")|$([ -s "$T/docker-stand" ] && echo neu)"; }
 MELDUNG=""; PAUSE=geht; LAEUFT=true; mkdir -p "$T/dziel"; soll "Docker: angehalten" "$(docker_)" "||neu"
 # Angehaltenes muss wieder laufen. Es zählt, was danach wirklich steht
 zustand() { echo "steht:$(paste -sd , "$T/steht") gemerkt:$(cut -f2,3 "$T/da/docker-angehalten" 2>/dev/null | tr '\t' : | paste -sd ,) $(cat "$T/am_ende")"; }
@@ -723,6 +727,14 @@ STUMM=1; docker_ > /dev/null; soll "  Docker antwortet danach nicht: unbekannt, 
 echo c1 > "$T/steht"; ( BLEIBT=1; WEG_=1; docker_ ) > /dev/null; soll "  Docker ist gerade nicht zu finden: kein Beweis, bleibt gemerkt" "$(zustand)" "steht:c1 gemerkt:datenbank:angehalten,web:angehalten rc 1"
 sed -i 's/[^\t]*$/anderer-start/' "$T/da/docker-angehalten"; : > "$T/steht"; WEG_=1 docker_ > /dev/null; soll "  nach einem Neustart steht nichts mehr" "$(zustand)" "steht: gemerkt: rc 0"
 PAUSE=selbst; docker_ > /dev/null; soll "  inzwischen selbst angehalten: bleibt stehen, nicht gemerkt" "$(zustand)" "steht:c1 gemerkt: rc 0"
+mv_() { case "$*" in *docker-angehalten*) return 1 ;; esac; command mv "$@"; }; BLOCK=1
+PAUSE=selbst; soll "  und die Merkliste lässt sich dabei nicht ändern: wird gesagt" "$(docker_ | grep -c 'Welche Programme angehalten wurden, ließ sich nicht speichern')" 1; soll "  und es bleibt trotzdem stehen" "$(paste -sd , "$T/steht")" "c1"
+PAUSE=geht; docker_ > /dev/null; soll "  Merkliste nicht zu ändern, selbst angehalten: läuft wieder" "$(paste -sd , "$T/steht")" ""; unset BLOCK
+printf 'c1\tdatenbank\tangefragt\t%s\n' "$(cat /proc/sys/kernel/random/boot_id)" > "$T/da/docker-angehalten"; echo c1 > "$T/steht"; BLOCK=1 BLEIBT=1 NUR_WEB=1 docker_ > /dev/null
+soll "  Unklares vom vorigen Lauf, Merkliste nicht zu ändern: bleibt stehen" "$(paste -sd , "$T/steht" | grep -c c1)" 1; rm -f "$T/da/docker-angehalten"
+printf 'c1\tdatenbank\tangehalten\t%s\n' "$(cat /proc/sys/kernel/random/boot_id)" > "$T/da/docker-angehalten"; echo c1 > "$T/steht"; BLOCK=1 BLEIBT=1 NUR_WEB=1 docker_ > /dev/null
+soll "  Fortgesetzt, aber nicht auszutragen: läuft" "$(paste -sd , "$T/steht")" ""; echo c1 > "$T/steht"; BLEIBT=1 NUR_WEB=1 docker_ > /dev/null
+soll "  danach vom Benutzer angehalten: bleibt stehen" "$(paste -sd , "$T/steht")" "c1"; rm -f "$T/da/docker-angehalten"
 PAUSE=spaet; docker_ > /dev/null; soll "  Anhalten ohne Antwort, wirkte aber: läuft wieder, wird beobachtet" "$(zustand)" "steht: gemerkt:datenbank:beobachten rc 0"; soll "  das ist noch kein Hinweis" "$(hinweis_)" ""
 PAUSE=geht; echo c1 > "$T/steht"; BLEIBT=1 NUR_WEB=1 docker_ > /dev/null; soll "  steht es beim nächsten Lauf: unklar, Restwell fasst es nicht an" "$(zustand)" "steht:c1 gemerkt:datenbank:unklar rc 1"
 soll "  und fragt den Benutzer" "$(hinweis_ | grep -c 'weiß nicht sicher.*sudo docker unpause datenbank.*selbst angehalten, ist nichts zu tun')" 1
@@ -774,9 +786,11 @@ LZIEL="$T/leer"; soll "  keine vorige: fehlt ganz statt leer" "$(listen_ benutze
 
 # Listen von Modellen und Python-Umgebungen: Was sich nicht lesen lässt, ist eine Lücke
 such_() { rm -rf "$T/l" "$T/hh"; mkdir -p "$T/l" "$T/hh/p/lib/python3/site-packages/a-1.dist-info"; echo "version = 3.13" > "$T/hh/p/pyvenv.cfg"; echo x > "$T/hh/m.gguf"; : > "$T/luecken"; ( L="$T/l"; HEIM="$T/hh"; FEHL="$1"
-  find() { command find "$@" 2>/dev/null; case "$*" in *pyvenv.cfg*|*gguf*) [ -z "$FEHL" ] || { echo "find: $FEHL" >&2; return 1; } ;; esac; }
+  sed() { if [ "${FEHL_INNEN:-}" = sed ] && [[ "$*" == *pyvenv* ]]; then return 2; fi; command sed "$@"; }
+  find() { if [ "${FEHL_INNEN:-}" = dist ] && [[ "$*" == *dist-info* ]]; then return 1; fi; command find "$@" 2>/dev/null; case "$*" in *pyvenv.cfg*|*gguf*) [ -z "$FEHL" ] || { echo "find: $FEHL" >&2; return 1; } ;; esac; }
   source <(sed -n '/^unlesbares()/,/^}/p;/^find "\$HEIM" -xdev/,/^fi$/p' "$PAKET/sammeln.sh") ) 2>/dev/null; echo "$(grep -c gguf "$T/l/modelle-neu-laden") $(grep -c 'a==1\|3.13' "$T/l/python-umgebungen") $(wc -l < "$T/luecken")"; }
 soll "Modelle und Python-Umgebungen gelistet" "$(such_ "")" "1 2 0"; soll "  ein Ordner unlesbar: Lücke" "$(such_ "‘$T/hh/x’: Permission denied")" "1 2 2"
+soll "  Pakete einer Umgebung nicht abzufragen: Lücke" "$(FEHL_INNEN=dist such_ "")" "1 1 1"; soll "  ihre Version auch" "$(FEHL_INNEN="sed" such_ "" | cut -d' ' -f3)" 1
 soll "  inzwischen gelöscht oder fremdes Laufwerk: keine" "$(such_ "‘/x’: No such file or directory") $(such_ "‘/proc’: Permission denied")" "1 2 0 1 2 0"
 
 # fstab und Gruppen zurückholen: "ergänzt" heißt es nur, wenn die Zeile wirklich dasteht

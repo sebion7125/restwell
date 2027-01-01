@@ -4,7 +4,8 @@
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.
 - Behoben: Für die Sicherung hält Restwell Programme in Docker kurz an, damit ihre Daten zusammenpassen. Ließ sich eines danach nicht fortsetzen, blieb es unbemerkt stehen. Jetzt
   prüft Restwell, ob wirklich alles wieder läuft, versucht es mehrmals und bei der nächsten Sicherung noch einmal. Klappt es nicht, steht im Bericht, welches Programm
-  betroffen ist und was du tun kannst. Was du selbst angehalten hast, bleibt angehalten. Ist sich Restwell nicht sicher, fragt es dich, statt zu raten
+  betroffen ist und was du tun kannst. Was du selbst angehalten hast, bleibt angehalten. Ist sich Restwell nicht sicher, fragt es dich, statt zu raten.
+  Lässt sich nicht speichern, was angehalten wurde, zum Beispiel weil die Platte voll ist, sagt Restwell auch das
 - Behoben: Konnte Restwell beim Sichern nicht abfragen, welche weiteren Benutzer es auf dem Rechner gibt oder welche Dienste eingeschaltet sind, stand in der Sicherung „keine“.
   Nach einer Neuinstallation hätten diese Benutzer oder Dienste ohne Hinweis gefehlt, ihre Dateien waren aber gesichert. Jetzt bleibt die vorige Liste, die Sicherung der
   Systemeinstellungen gilt als unvollständig, und Restwell sagt, was fehlt. Ebenso bei deinen Gruppen, den Listen der Snap- und Flatpak-Programme und der

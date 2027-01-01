@@ -24,22 +24,25 @@ hat() { command -v "$1" >/dev/null 2>&1; }
 # Was Restwell in Docker angehalten hat, mit Tab getrennt: KENNUNG NAME ZUSTAND START. Eingetragen wird vor dem Anhalten, damit auch ein hart abgebrochener Lauf
 # Spuren hinterlässt. Zustand: angefragt, angehalten (von Docker bestätigt), beobachten (Antwort blieb aus, läuft aber), unklar (vielleicht hat es jemand anderes angehalten).
 # START ist die Kennung des Rechnerstarts: Ein Neustart beendet jedes Anhalten, deshalb muss die Liste auch keinen Stromausfall überstehen
-ANGEHALTEN="$A/docker-angehalten"; START="$(cat /proc/sys/kernel/random/boot_id)"
-merkliste() { awk -F'\t' -v OFS='\t' "$@" "$ANGEHALTEN" > "$ANGEHALTEN.neu" && mv "$ANGEHALTEN.neu" "$ANGEHALTEN"; }
+# Die Datei ist nur das Gedächtnis für den nächsten Lauf und den Bericht. Fortsetzen darf Restwell allein, was in DARF steht: Scheitert das Schreiben, erlaubt das nichts
+ANGEHALTEN="$A/docker-angehalten"; START="$(cat /proc/sys/kernel/random/boot_id)"; declare -A DARF=(); MERKLISTE_KAPUTT=""
+merkliste() { if ! { awk -F'\t' -v OFS='\t' "$@" "$ANGEHALTEN" > "$ANGEHALTEN.neu" && mv "$ANGEHALTEN.neu" "$ANGEHALTEN"; }; then MERKLISTE_KAPUTT=1; return 1; fi; }
 fortsetzen() {   # Was Restwell angehalten hat, läuft wieder. Es zählt der Zustand danach. Lässt er sich nicht feststellen, bleibt alles eingetragen
-  local v ids pausiert
+  local v c pausiert
   for v in 1 2 3; do
-    if [ ! -s "$ANGEHALTEN" ]; then rm -f "${ANGEHALTEN:?}"; return 0; fi
+    if [ ! -s "$ANGEHALTEN" ] && [ ${#DARF[@]} = 0 ]; then rm -f "${ANGEHALTEN:?}"; return 0; fi
     if [ "$v" != 1 ]; then sleep "${DOCKER_WARTEN:-3}"; fi
-    mapfile -t ids < <(awk -F'\t' '$3 == "angefragt" || $3 == "angehalten" {print $1}' "$ANGEHALTEN")
-    if [ ${#ids[@]} -gt 0 ]; then timeout -k 2 10 docker unpause "${ids[@]}" >/dev/null 2>&1 </dev/null; fi      # läuft eines schon wieder, ist das hier ein Fehler
+    if [ ${#DARF[@]} -gt 0 ]; then timeout -k 2 10 docker unpause "${!DARF[@]}" >/dev/null 2>&1 </dev/null; fi      # läuft eines schon wieder, ist das hier ein Fehler
     if pausiert="$(timeout -k 2 10 docker ps -q --filter status=paused 2>/dev/null)"; then
+      pausiert=" ${pausiert//$'\n'/ } "
+      for c in "${!DARF[@]}"; do if [[ "$pausiert" != *" $c "* ]]; then unset "DARF[$c]"; fi; done      # lief es einmal wieder, hält es danach jemand anderes an
       # Kam auf das Anhalten keine Antwort, könnte es noch nachträglich wirken. Solche bleiben bis zum nächsten Lauf in der Liste
-      merkliste -v p="${pausiert//$'\n'/ }" 'BEGIN {n = split(p, a, " "); for (i = 1; i <= n; i++) steht[a[i]] = 1}
+      if merkliste -v p="$pausiert" 'BEGIN {n = split(p, a, " "); for (i = 1; i <= n; i++) steht[a[i]] = 1}
         $1 in steht {if ($3 == "beobachten") $3 = "unklar"; print; next}
         $3 == "angefragt" {$3 = "beobachten"}
-        $3 == "beobachten"'
-      if [ -z "$(stehende)" ]; then [ -s "$ANGEHALTEN" ] || rm -f "${ANGEHALTEN:?}"; return 0; fi
+        $3 == "beobachten"' && [ ${#DARF[@]} = 0 ] && [ -z "$(stehende)" ]; then [ -s "$ANGEHALTEN" ] || rm -f "${ANGEHALTEN:?}"; return 0; fi
+      # Alles läuft, es ließ sich nur nicht austragen: Dann lieber ganz vergessen, sonst setzte der nächste Lauf fort, was inzwischen der Benutzer angehalten hat
+      if [ ${#DARF[@]} = 0 ] && awk -F'\t' '$3 == "angehalten" {da = 1} END {exit !da}' "$ANGEHALTEN"; then rm -f "${ANGEHALTEN:?}"; fi
     fi
   done
   return 1      # bleibt eingetragen: erinnern in dienst.sh nennt es, der nächste Lauf versucht es wieder
@@ -56,7 +59,10 @@ ende() {
 trap ende EXIT
 trap 'exit 130' INT TERM
 # Falls der vorige Lauf es nicht geschafft hat. Bestätigtes setzt Restwell fort. Bei allem anderen kann inzwischen der Benutzer selbst angehalten haben, das entscheidet er
-if [ -s "$ANGEHALTEN" ]; then merkliste -v s="$START" 's == "" || $4 == "" || $4 == s {if ($3 != "angehalten") $3 = "unklar"; print}'; fi
+if [ -s "$ANGEHALTEN" ]; then
+  while IFS=$'\t' read -r c _ z s; do if [ "$z" = angehalten ] && [ -n "$START" ] && [ "$s" = "$START" ]; then DARF[$c]=1; fi; done < "$ANGEHALTEN"
+  merkliste -v s="$START" 's == "" || $4 == "" || $4 == s {if ($3 != "angehalten") $3 = "unklar"; print}'
+fi
 fortsetzen
 als() { runuser -u "$WER" -- env HOME="$HEIM" "$@"; }
 # Für die Anzeige beim Installieren (einrichten.sh)
@@ -113,8 +119,9 @@ if hat apt-mark; then
 elif hat pacman; then
   pacman -Qqen > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt pacman
   # Gibt es keine, meldet pacman 1 und schreibt nichts dazu, höchstens eine Warnung. Alles andere ist ein Fehler
-  pacman -Qqem > "$L/pakete-fremd" 2> "$T/pacman.log"; rc=$?
-  if [ $rc != 0 ] && { [ $rc != 1 ] || [ -s "$L/pakete-fremd" ] || grep -qv '^warning:' "$T/pacman.log"; }; then abfrage_kaputt pacman; fi
+  rc=255; { pacman -Qqem; rc=$?; } > "$L/pakete-fremd" 2> "$T/pacman.log"      # bleibt bei 255, wenn sich schon eine der Dateien nicht anlegen ließ
+  if [ $rc = 1 ] && [ ! -s "$L/pakete-fremd" ]; then grep -qv '^warning:' "$T/pacman.log"; if [ $? = 1 ]; then rc=0; fi; fi      # 1: nichts Unerwartetes, 2: nicht lesbar
+  [ $rc = 0 ] || abfrage_kaputt pacman
 elif hat dnf; then      # ohne Netz: mit den zuletzt geladenen Paketquellen
   { dnf -q repoquery --userinstalled --queryformat '%{name}\n' 2>/dev/null || dnf -q -C repoquery --userinstalled --queryformat '%{name}\n'; } \
     | sort -u > "$L/pakete-manuell" && [ -s "$L/pakete-manuell" ] || abfrage_kaputt dnf
@@ -149,11 +156,17 @@ find "$HEIM" -xdev \( -name .cache -prune \) -o -type f \
   > "$L/modelle-neu-laden" 2> "$T/modelle.log"; rc=$?
 if [ -n "$(unlesbares eigenes "$T/modelle.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/modelle.log" ]; }; then txt 'Liste der Modelle (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"; fi
 find "$HEIM" /srv -xdev -name pyvenv.cfg -not -path '*/.cache/*' 2> "$T/python.log" > "$T/umgebungen"; rc=$?
-if ! while IFS= read -r v; do
-  v="${v%/*}"; echo "# $v ($(sed -n 's/^version[_info]* *= *//p' "$v/pyvenv.cfg" | head -n 1))" || exit 1
-  find "$v"/lib/python*/site-packages -maxdepth 1 -name '*.dist-info' -printf '%f\n' 2>/dev/null \
-    | sed -E 's/\.dist-info$//; s/-([^-]+)$/==\1/' | sort; echo || exit 1
-done < "$T/umgebungen" > "$L/python-umgebungen" || [ -n "$(unlesbares eigenes "$T/python.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/python.log" ]; }; then
+kaputt=""
+while IFS= read -r v; do
+  v="${v%/*}"; version="$(sed -n '/^version[_info]* *=/{s/^[^=]*= *//p;q}' "$v/pyvenv.cfg")" || kaputt=1
+  echo "# $v ($version)" || kaputt=1
+  for z in "$v"/lib/python*/site-packages; do
+    [ -d "$z" ] || continue
+    find "$z" -maxdepth 1 -name '*.dist-info' -printf '%f\n' | sed -E 's/\.dist-info$//; s/-([^-]+)$/==\1/' | sort || kaputt=1
+  done
+  echo || kaputt=1
+done < "$T/umgebungen" > "$L/python-umgebungen" || kaputt=1
+if [ -n "$kaputt" ] || [ -n "$(unlesbares eigenes "$T/python.log")" ] || { [ $rc != 0 ] && [ ! -s "$T/python.log" ]; }; then
   txt 'Liste der Python-Umgebungen (vielleicht nicht vollständig)' >> "$T/luecken"; echo >> "$T/luecken"
 fi
 
@@ -277,11 +290,14 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
         # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
         for z in "${laufend[@]}"; do
           c="${z%% *}"; rc=1
-          if printf '%s\t%s\tangefragt\t%s\n' "$c" "${z#* }" "$START" >> "$ANGEHALTEN"; then
+          # Lässt es sich nicht merken, wird auch nicht angehalten
+          if [ -z "$MERKLISTE_KAPUTT" ] && ! printf '%s\t%s\tangefragt\t%s\n' "$c" "${z#* }" "$START" >> "$ANGEHALTEN"; then MERKLISTE_KAPUTT=1; fi
+          if [ -z "$MERKLISTE_KAPUTT" ]; then
             timeout -k 2 60 docker pause "$c" >/dev/null 2> "$T/pause.log"; rc=$?
-            if [ $rc = 0 ]; then merkliste -v c="$c" '$1 == c {$3 = "angehalten"} 1'
+            if [ $rc = 0 ]; then DARF[$c]=1; merkliste -v c="$c" '$1 == c {$3 = "angehalten"} 1'
             # Ausdrücklich abgelehnt: Dann hat es jemand anderes angehalten oder beendet, und Restwell setzt es nicht fort. Bei jedem anderen Fehler ist das offen, der Eintrag bleibt
-            elif grep -qiE 'already paused|not running|no such container' "$T/pause.log"; then merkliste -v c="$c" '$1 != c'; fi
+            elif grep -qiE 'already paused|not running|no such container' "$T/pause.log"; then merkliste -v c="$c" '$1 != c'
+            else DARF[$c]=1; fi
           fi
           if [ $rc = 0 ]; then :
           elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
@@ -292,6 +308,7 @@ if [ -z "${DOCKER_AUS:-}" ] && hat docker && [[ "$(docker --version 2>/dev/null)
           --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
         rc=$?
         fortsetzen      # gelingt es nicht, versucht es ende noch einmal und meldet es
+        if [ -n "$MERKLISTE_KAPUTT" ]; then docker_luecke "$(txt 'Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen')"; fi
         [ $rc = 0 ] || { sag 'Docker-Volumes: tar-Fehler %s' "$rc"; exit 1; }
         date '+%F %T' > "$T/docker-stand"
       else docker_luecke "$(txt 'Der Ordner mit den Daten ist nicht zu finden')"; fi

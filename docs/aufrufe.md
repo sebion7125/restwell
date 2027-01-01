@@ -23,11 +23,12 @@ Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und
 | `grep` | 1: kein Treffer, 2: Fehler |
 | `systemctl is-active A B` | Erfolg, sobald einer läuft. Deshalb einzeln fragen |
 | `docker pause`, `unpause` | Nach einer Zeitüberschreitung ist das Ergebnis offen. `unpause` meldet einen Fehler, wenn schon alles läuft. Es zählt `docker ps --filter status=paused` |
-| Docker und wer angehalten hat | Docker sagt es nicht. Fortgesetzt wird nur, was es Restwell bestätigt hat, oder im selben Lauf, was Restwell gerade erst angefragt hat. Sonst entscheidet der Benutzer |
-| Docker und Neustart | Nach einem Neustart des Rechners ist nichts mehr angehalten. Die Merkliste nennt deshalb den Rechnerstart und muss keinen Stromausfall überstehen |
+| Docker und wer angehalten hat | Docker sagt es nicht. Fortgesetzt wird nur, was es Restwell bestätigt hat, oder im selben Lauf, was Restwell gerade erst angefragt hat. Sonst entscheidet der Benutzer. Hat Docker das Anhalten abgelehnt, setzt Restwell nie fort. Grenze: Bleibt die Antwort aus und hält der Benutzer in genau diesem Augenblick selbst an, setzt Restwell auch das fort |
+| Docker und Neustart | Nach einem Neustart des Rechners ist nichts mehr angehalten. Die Merkliste nennt deshalb den Rechnerstart und muss keinen Stromausfall überstehen. Das gilt nur für Docker auf demselben Rechner. Ein anderes wird nicht unterstützt |
 | `docker ps --filter status=running` | enthält Angehaltenes nicht, was der Benutzer selbst angehalten hat, bleibt also unberührt |
 | `id -nG` | Fehler schon dann, wenn eine Gruppe keinen Namen mehr hat. Deshalb `id -G` und jede Nummer einzeln mit `getent group`: 2 heißt ohne Namen, alles andere ist ein Fehler |
 | `pacman -Qqem` | 1 ohne jede Ausgabe, wenn es keine gibt. Nur Warnungen sind daneben erlaubt |
+| `befehl > DATEI` | 1 auch dann, wenn sich die Datei nicht anlegen ließ und `befehl` nie lief |
 | `find` | Ein einziger unlesbarer Ordner genügt für 1. Fremde Laufwerke und gerade Gelöschtes zählen nicht |
 | `while ... done < <(befehl)` | Der Fehler von `befehl` geht verloren. Erst in eine Variable oder Datei lesen und prüfen |
 | `snap list` | Fehler, wenn der Dienst abgeschaltet ist. Eine Lücke ist das nur, wenn es Snaps gibt |

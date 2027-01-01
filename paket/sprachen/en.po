@@ -5857,6 +5857,10 @@ msgid "Die Netzwerke ließen sich nicht lesen"
 msgstr "The networks could not be read"
 
 #: sammeln.sh
+msgid "Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen"
+msgstr "Which programs were paused could not be saved. Check with “sudo docker ps” that all of them are running"
+
+#: sammeln.sh
 msgid "Docker-Volumes: tar-Fehler %s"
 msgstr "Docker volumes: tar error %s"
 
