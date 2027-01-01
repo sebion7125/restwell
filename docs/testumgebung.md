@@ -15,6 +15,8 @@ Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht i
 | `neuaufsetzen.sh` | Wegwerf-Umgebung | Ernstfall mit zwei VMs (Ubuntu 26.04): sichern, Platte umstecken, frisches System wiederherstellen |
 | `deinstallieren.sh PAKET` | VM, root | nach `distribution.sh`: entfernen, wieder installieren, ganz entfernen, neu einrichten |
 | `stromausfall.sh NAME PAKET` | dieser Rechner | nach `distribution.sh`: VM mitten in einer großen Sicherung hart ausschalten, neu starten, Archiv prüfen, zurückholen |
+| `update-abbruch.sh NAME PAKET` | dieser Rechner | nach `distribution.sh`: Strom weg an vier Stellen eines Updates, Systemplatte über zwei Neustarts voll. Danach ganz alt oder ganz neu, und es wird gesichert |
+| `platzmangel.sh PAKET` | VM, root | nach `distribution.sh`: kleine Laufwerke werden beim Einsammeln, Sichern und Aktualisieren wirklich voll, auch Inodes, Quote und getrenntes Home |
 | `oeffnen.sh` | VM, root | nach `distribution.sh`: Stände als Ordner öffnen, lesen, schließen |
 | `harter-abbruch.sh PAKET` | VM, root | nach `distribution.sh`: Sicherung hart beenden, Sperre bereinigen, Archiv prüfen, zurückholen |
 | `helfer-test.sh` | VM, root | Attrappen für `pkexec` und `kdialog`, SFTP-Speicher auf Port 23 |

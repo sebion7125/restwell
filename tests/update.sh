@@ -42,6 +42,15 @@ head -c 300 "$T/neu.tar.gz" > "$T/halb"; mv "$T/halb" "$T/neu.tar.gz"
 soll "halber Download" "$(u suchen)" "beschädigt"
 rm "$P/install.sh"; packen "Fassung 20"; soll "unvollständig" "$(u suchen)" "kein vollständiges Paket"
 soll "nicht erreichbar" "$(UPDATE_QUELLE="file://$T/fehlt" u suchen)" "Keine Verbindung"
+# Die Fassung ist installiert, die Einrichtung aber stehen geblieben: Das Fertigstellen wird angeboten, mit dem Paket, das schon da ist, auch ohne Netz
+echo "touch '$T/fertiggestellt'" > "$T/lib/paket/install.sh"; export XDG_STATE_HOME="$T/eigenes"; mkdir -p "$T/eigenes/sicherung"; echo x > "$P/install.sh"; packen "Fassung 19 (Testversion 13)"
+for f in "$T/lib/unfertig" "$T/lib/dienste-offen" "$T/eigenes/sicherung/einrichtung-offen"; do
+  soll "ohne ${f##*/}: nichts Neueres" "$(u <<< j)" "nichts Neueres"; touch "$f"; rm -f "$T/fertiggestellt"; a="$(u <<< j)"; soll "mit ${f##*/}: fertigstellen" "$a$(ls "$T/fertiggestellt")" "nicht ganz fertig"
+  [ -e "$T/fertiggestellt" ] || { echo "FEHLER nicht fertiggestellt"; rc=1; }; soll "  für die Oberfläche" "$(u suchen)" '"unfertig": true'
+  rm -f "$T/fertiggestellt"; a="$(UPDATE_QUELLE="file://$T/fehlt" u <<< j)"; [ -e "$T/fertiggestellt" ] && echo "ok   ohne Netz auch" || { echo "FEHLER ohne Netz: $a"; rc=1; }
+  rm "$f"
+done
+packen "Fassung 19"; touch "$T/lib/unfertig"; soll "gibt es etwas Neues, kommt das" "$(u <<< n)" "Jetzt installieren?"; rm "$T/lib/unfertig"; unset XDG_STATE_HOME
 # Kein Platz auf diesem Rechner: Das sagt es auch so, statt den Download für kaputt zu erklären
 echo echo > "$P/install.sh"; packen "Fassung 21"
 ohne_platz() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import update as u

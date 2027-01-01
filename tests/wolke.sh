@@ -57,8 +57,8 @@ CLOUD_ARCHIV=rest:https://name:geheim@example.org/; [ -z "$(cloud_wirt)" ] || { 
 
 # Mehrere legen zugleich ab: Es gilt, wer zuletzt nachzusehen begann, und niemand stört den anderen
 ANZEIGE="$T/anzeige"; mkdir "$ANZEIGE"; umask 027
-status() { echo "anfang $WER"; sleep "$DAUER"; echo "ende $WER"; }
-( WER=alt DAUER=1.5 status_ablegen cloud; echo "$?" > "$T/rc-alt" ) & sleep .4; WER=neu DAUER=.2 status_ablegen cloud || { echo "FEHLER Ablegen"; exit 1; }; wait
+status() { echo "anfang $WER"; touch "$T/an-$WER"; sleep "$DAUER"; echo "ende $WER"; }
+( WER=alt DAUER=1.5 status_ablegen cloud; echo "$?" > "$T/rc-alt" ) & for _ in {1..200}; do [ ! -e "$T/an-alt" ] || break; sleep .05; done; WER=neu DAUER=.2 status_ablegen cloud || { echo "FEHLER Ablegen"; exit 1; }; wait
 [ "$(paste -sd ' ' "$ANZEIGE/status-cloud.json") $(cat "$T/rc-alt")" = "anfang neu ende neu 0" ] || { echo "FEHLER gleichzeitig abgelegt: $(cat "$ANZEIGE/status-cloud.json")"; exit 1; }
 [ "$(find "$ANZEIGE" -name '.status*' | wc -l) $(stat -c %a "$ANZEIGE/status-cloud.json")" = "0 640" ] || { echo "FEHLER Reste oder Rechte"; exit 1; }
 WER=dritter DAUER=0 status_ablegen cloud; grep -q "ende dritter" "$ANZEIGE/status-cloud.json" || { echo "FEHLER danach"; exit 1; }

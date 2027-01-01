@@ -21,7 +21,7 @@ This test version checks what happens when free space runs out while Restwell is
   Now the previous collection is kept in that case, and Restwell names too little space as the reason
 - New: Restwell checks beforehand whether the data of your Docker programs still fits on the system drive. If not, it does not pause any program and says that this data is missing
 - Fixed: If the computer went off while collecting, a working folder was left behind forever. It could be as large as all Docker data. Now Restwell clears it away
-- New: The weekly sample now takes a different part of the archive each time, one after the other, so everything gets its turn. Until now it was a random selection. For archives in the
+- New: The weekly sample now takes a different part of the archive each time, one after the other, so everything gets its turn, even if the archive grows. Until now it was a random selection. For archives in the
   cloud from about 130 GB, this downloads more than before, for example 4 GB instead of 500 MB per week for 1 TB
 - Fixed: Restwell keeps programs that are in no package source as a package. If that failed for one of them, you were not told. Now the backup counts as incomplete in that case and
   names the package. If you do not need it, enter exactly this line in /etc/sicherung/system-ausnahmen.txt, for example: Package myprogram
@@ -34,8 +34,12 @@ This test version checks what happens when free space runs out while Restwell is
 - New: If Restwell could not keep a program as a package during the backup, you are told when restoring that you have to download it from its maker yourself
 - New: Before installing or updating, Restwell checks whether there is enough free space: 50 MB, or 500 MB if other programs are needed as well. If not, it changes nothing and says where
   space is missing
-- Fixed: If the space ran out in the middle of an update, old and new parts of Restwell could be mixed, and the search for updates then found nothing newer. Now the new version only takes
-  effect once all of it is on the disk. If an update does not finish, Restwell offers it again
+- Fixed: If the space ran out or the power failed in the middle of an update, old and new parts of Restwell could be mixed. Now Restwell first prepares everything completely and then switches
+  in one step. If it is interrupted while doing so, it finishes on its own at the next startup. Until then it backs up nothing
+- Fixed: If something was left undone when installing or updating, for example the schedule for the backups, the search for updates found nothing any more. Now it offers to finish the
+  installation: under “Settings” next to the update, or in the terminal with: sicherung.sh update. This also works without internet
+- Fixed: If a check finds damage in the cloud archive, Restwell does not delete any old snapshots there. If you then only changed the address of the server, it forgot this. Now Restwell
+  recognizes the archive itself, also under a different address or on a different disk
 - Fixed: If the space ran out during the first setup, a list could be left half written, for example the one with the folders for the cloud. Restwell then took it for your own and no longer
   completed it
 - New: You can turn settings back to an earlier state, they are exchanged when the computer restarts. If that gets stuck because the disk is full, Restwell now says that you need to free up

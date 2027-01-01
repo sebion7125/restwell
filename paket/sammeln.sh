@@ -8,6 +8,9 @@ export LC_ALL=C.UTF-8
 HIER="$(dirname "$(readlink -f "$0")")"
 # shellcheck source=texte.sh
 source "$HIER/texte.sh"
+if [ -e "$HIER/unfertig" ]; then      # siehe abschliessen.sh
+  sag 'Ein Update von Restwell wurde unterbrochen. Bis es fertig ist, wird nichts gesichert. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update' >&2; exit 1
+fi
 W="${WURZEL:-}"            # nur für Tests
 WER="${1:?Benutzername fehlt}"
 HEIM="$(getent passwd "$WER" | cut -d: -f6)"

@@ -82,7 +82,7 @@ endet trotzdem mit 0, ab 0.20 bricht es dafür bei einem einzigen beschädigten 
 - `restic find` nennt als einziger Befehl Namen von Eigentümern, Ziele von Verknüpfungen und Hardlinks, verschweigt aber beschädigte Ordner. Deshalb muss seine Anzahl zu `restic ls` passen.
 - Beim Abbrechen wartet `arbeiten`, bis restic seine Sperre entfernt hat. Ein zweites Signal würde restic hart beenden.
 - Jeder Start eines länger laufenden Programms in `rechner.py` steht unter `Aufschub`: Kommt der Abbruch zwischen dem Start und dem `try`, das wieder aufräumt, wird er nur vorgemerkt und
-  dort mit `frei()` nachgeholt. Nicht mit `pthread_sigmask` sperren, das erbt das gestartete Programm. Ausnahme ist die Sperre mit `snapshots`, sie soll den Abbruch gerade nicht bekommen.
+  dort mit `frei()` nachgeholt. Nicht mit `pthread_sigmask` sperren, das erbt das gestartete Programm.
 - Der Ordner heißt `… (unfertig)`, bis jede Datei mit dem Archiv verglichen ist (Art, Größe, Rechte, Eigentümer, Zeit, Ziel von Verknüpfungen, Hardlinks; den Inhalt prüft restic mit `--verify`), danach
   ohne Zusatz oder `… (unvollständig)`. Zugriffslisten und erweiterte Attribute lassen sich nicht vollständig vergleichen, restic nennt sie in keiner Liste (`docs/offen.md`).
 - Beim Systemteil nennt das Ergebnis unter `vorher`, was in `luecken` und `unstimmig` steht, auch `Paket NAME`. `wiederherstellen.sh` trennt Pakete ab und sagt, dass man das Programm selbst
@@ -102,3 +102,18 @@ Eigene Systemerweiterungen außerhalb von `/etc`, `/usr/local`, `/opt`, `/root` 
 zum Beispiel Module unter `/usr/lib/dracut`. `wiederherstellen.sh` spielt nur eine feste Auswahl aus `/etc` zurück,
 dazu gehören `sudoers.d` und `systemd/system`, nicht aber `dracut.conf.d`, `grub.d` und `ssh`. Alles aus `/usr/local`
 kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/system-ausnahmen.txt`.
+
+## Update umschalten
+`einrichten.sh` baut `/usr/local/lib/sicherung.neu` vollständig auf, legt alles andere als `DATEI.neu` daneben und tauscht dann den Ordner in einem Schritt. Von da an gilt die neue Fassung.
+
+| Datei in `/usr/local/lib/sicherung` | Bedeutung |
+|---|---|
+| `unfertig` | Liste der Dateien, die noch von `DATEI.neu` umzubenennen sind. Solange es sie gibt, sichern, sammeln und verwalten die Programme nichts. `abschliessen.sh` arbeitet sie ab |
+| `dienste-offen` | Dienste oder Zeitplan sind noch nicht ganz eingerichtet. Inhalt: der Benutzer. `dienste.sh` löscht sie erst nach vollem Erfolg |
+
+`einrichtung-offen` in `~/.local/state/sicherung` liegt da, bis auch der Teil von `install.sh` ohne root fertig ist. Liegt eine der drei Dateien da, meldet `update.py suchen` `"unfertig": true`.
+`/usr/local/sbin/sicherung-helfer`, `sicherung-verwalten` und `/usr/local/bin/sicherung.sh` rufen nur die Programme im Ordner auf.
+
+## Welches Archiv gemeint ist
+`archiv-NAME` im Zustandsordner nennt die Kennung des restic-Archivs, zu dem die Sperren gegen das Löschen gehören (`beschaedigt-`, `pruefung-offen-`, `unbestaetigt`, `vergleich-offen-`).
+Liegt dort ein anderes Archiv, wandern sie nach `sperren-NAME.KENNUNG` und kommen zurück, sobald das frühere wieder da ist (`archiv_erkennen` in `dienst.sh`).

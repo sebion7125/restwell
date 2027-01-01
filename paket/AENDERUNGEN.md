@@ -19,7 +19,7 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   Jetzt bleibt dann die vorige Sammlung, und Restwell nennt zu wenig Platz als Grund
 - Neu: Restwell sieht vorher nach, ob die Daten deiner Docker-Programme noch auf die Systemplatte passen. Wenn nicht, hält es kein Programm an und sagt, dass diese Daten fehlen
 - Behoben: Ging der Rechner beim Einsammeln aus, blieb ein Arbeitsordner für immer liegen. Er konnte so groß sein wie alle Docker-Daten. Jetzt räumt Restwell ihn weg
-- Neu: Die wöchentliche Stichprobe nimmt reihum immer einen anderen Teil des Archivs, so kommt mit der Zeit alles dran. Bisher war es jedes Mal eine zufällige Auswahl. Bei Archiven in
+- Neu: Die wöchentliche Stichprobe nimmt reihum immer einen anderen Teil des Archivs, so kommt mit der Zeit alles dran, auch wenn das Archiv wächst. Bisher war es jedes Mal eine zufällige Auswahl. Bei Archiven in
   der Cloud ab etwa 130 GB wird dafür mehr heruntergeladen als bisher, bei 1 TB zum Beispiel 4 GB statt 500 MB pro Woche
 - Behoben: Programme, die es in keiner Paketquelle gibt, hebt Restwell als Paket auf. Klappte das bei einem nicht, erfuhrst du es nicht. Jetzt gilt die Sicherung dann als unvollständig und
   nennt das Paket. Brauchst du es nicht, trage genau diese Zeile in /etc/sicherung/system-ausnahmen.txt ein, zum Beispiel: Paket meinprogramm
@@ -32,8 +32,12 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Neu: Konnte Restwell ein Programm beim Sichern nicht als Paket aufheben, erfährst du beim Zurückholen, dass du es selbst beim Hersteller herunterladen musst
 - Neu: Vor dem Installieren oder Aktualisieren prüft Restwell, ob genug Platz frei ist: 50 MB, oder 500 MB, wenn noch andere Programme dazu müssen. Wenn nicht, ändert es nichts und sagt,
   wo Platz fehlt
-- Behoben: Ging der Platz mitten in einem Update aus, konnten alte und neue Teile von Restwell gemischt sein, und die Suche nach Updates fand danach nichts Neueres. Jetzt gilt das Neue erst,
-  wenn alles vollständig auf der Platte liegt. Wird ein Update nicht fertig, bietet Restwell es wieder an
+- Behoben: Ging mitten in einem Update der Platz aus oder fiel der Strom aus, konnten alte und neue Teile von Restwell gemischt sein. Jetzt legt Restwell zuerst alles vollständig bereit und
+  schaltet dann in einem Schritt um. Wird es dabei unterbrochen, bringt es das beim nächsten Hochfahren von selbst zu Ende. Solange sichert es nichts
+- Behoben: Blieb beim Installieren oder Aktualisieren ein Rest liegen, etwa der Zeitplan für die Sicherungen, fand die Suche nach Updates nichts mehr. Jetzt bietet sie an, die Installation
+  fertigzustellen: unter „Einstellungen“ beim Update, oder im Terminal mit: sicherung.sh update. Das geht auch ohne Internet
+- Behoben: Findet eine Prüfung einen Schaden im Cloud-Archiv, löscht Restwell dort keine alten Sicherungsstände. Hast du danach nur die Adresse des Servers geändert, vergaß es das. Jetzt
+  erkennt Restwell das Archiv selbst wieder, auch unter einer anderen Adresse oder auf einer anderen Platte
 - Behoben: Ging der Platz beim ersten Einrichten aus, konnte eine Liste halb angelegt sein, zum Beispiel die der Ordner für die Cloud. Restwell hielt sie danach für deine eigene und
   ergänzte sie nicht mehr
 - Neu: Mit „Zurückdrehen“ bringst du Einstellungen auf einen früheren Stand, ausgetauscht werden sie beim Neustart. Bleibt das stecken, weil die Platte voll ist, sagt Restwell jetzt, dass du

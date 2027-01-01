@@ -18,19 +18,28 @@ KONF=/etc/sicherung; LIB=/usr/local/lib/sicherung; VAR=/var/lib/sicherung; ALT="
 STAND="$HEIM/.local/state/sicherung"
 read -r NEUES_PASSWORT || true
 
-# --- Wenn der Platz ausgeht -----------------------------------------------------------------------
-# Alles wird zuerst vollständig danebengelegt und dann nur noch umbenannt. Scheitert das Schreiben, gilt überall noch das Bisherige
-ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
+# --- Wenn der Platz ausgeht oder der Strom -----------------------------------------------------------
+# Zuerst wird alles vollständig danebengelegt: der ganze Programmordner als $NEU, alles andere als DATEI.neu. Dann tauscht umschalten() den Ordner in einem Schritt. Vorher gilt
+# überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
+NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
+umgeschaltet() { [ -e "$LIB/unfertig" ]; }
 ende() {
   local rc=$? z
-  for z in "${BEREIT[@]}"; do rm -f "$z.neu"; done
+  if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi
+  if ! umgeschaltet; then for z in "${BEREIT[@]}"; do rm -f "$z.neu"; done; fi
+  rm -rf --one-file-system "${NEU:?}"
   rm -f "${KONF:?}/sprache.neu"
   rm -rf "${ARBEIT:?}"
   if [ "$rc" != 0 ]; then platz_da 50 /usr/local /etc /var/lib "${TMPDIR:-/tmp}" || true; fi
   if [ -n "$TAKT" ] && systemctl is-enabled --quiet sicherung-cloud-takt.timer 2>/dev/null; then systemctl start sicherung-cloud-takt.timer || true; fi
 }
 trap ende EXIT
+trap 'exit 130' INT TERM HUP
+if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi      # Der Strom fiel genau im Austausch aus
+# Auch ein Update, das schon umgeschaltet hatte, zuerst zu Ende bringen
+if umgeschaltet && ! bash -p ./abschliessen.sh; then sag 'Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu und versuche es dann noch einmal.'; exit 1; fi
 ganz() {   # ganz QUELLE ZIEL: eine einzelne Datei mit ihren Rechten ablegen, vollständig oder gar nicht
+  rm -f "$2.neu"      # Rest eines Stromausfalls
   if cp -p "$1" "$2.neu" && sync "$2.neu" && mv -fT "$2.neu" "$2"; then return 0; fi
   rm -f "$2.neu"; return 1
 }
@@ -76,31 +85,31 @@ if [ ! -e "$KONF/sprache" ]; then
 fi
 
 # --- Programme: gehören root -------------------------------------------------
-# Erst alle daneben schreiben, dann alle umbenennen: So gibt es nie alte und neue Programme durcheinander, nur weil der Platz ausging.
-# Ein laufender Upload arbeitet mit seiner alten dienst.sh weiter, bash liest das Skript nämlich nach und nach.
-hinlegen() {   # hinlegen RECHTE DATEI ... ZIEL (ZIEL mit / am Ende = Ordner). Gültig wird es erst unten
-  local rechte="$1" ziel="${*: -1}" f z; shift
-  while [ $# -gt 1 ]; do
-    f="$1"; shift; z="$ziel"; if [[ "$ziel" == */ ]]; then z="$ziel${f##*/}"; fi
-    BEREIT+=("$z"); install -m "$rechte" "$f" "$z.neu"
-  done
+# Erst alles in einen neuen Ordner. Ein laufender Upload arbeitet mit seiner alten dienst.sh weiter, bash liest das Skript nämlich nach und nach.
+hinlegen() {   # hinlegen RECHTE DATEI ZIEL: für alles außerhalb des Programmordners. Gültig wird es erst mit dem Umschalten
+  BEREIT+=("$3"); install -m "$1" "$2" "$3.neu"
 }
-install -d -o root -g root -m 755 "$LIB" "$LIB/gesperrt" "$LIB/sprachen" "$LIB/paket" "$LIB/paket/gesperrt" "$LIB/paket/sprachen"
-hinlegen 644 sprachen/*.po "$LIB/sprachen/"; hinlegen 644 sprache.py texte.sh "$LIB/"      # zuerst, die anderen brauchen sie
-hinlegen 755 antwort.sh dienst.sh dienste.sh sammeln.sh wiederherstellen.sh deinstallieren.sh eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$LIB/"
-hinlegen 644 gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py austausch.py dateien.py schritte.py rechner.py staendewahl.py etappen.py netz.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$LIB/"
-hinlegen 644 gesperrt/LIESMICH.txt "$LIB/gesperrt/"
-# Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist
-for f in *; do if [ -f "$f" ]; then hinlegen 644 "$f" "$LIB/paket/"; fi; done
-hinlegen 644 gesperrt/LIESMICH.txt "$LIB/paket/gesperrt/"
-hinlegen 644 sprachen/*.po "$LIB/paket/sprachen/"
+rm -rf --one-file-system "$NEU"
+install -d -o root -g root -m 755 "$NEU" "$NEU/gesperrt" "$NEU/sprachen" "$NEU/paket" "$NEU/paket/gesperrt" "$NEU/paket/sprachen"
+install -m 644 sprachen/*.po "$NEU/sprachen/"
+install -m 755 abschliessen.sh antwort.sh dienst.sh dienste.sh helfer.sh sammeln.sh sicherung.sh verwalten.sh wiederherstellen.sh deinstallieren.sh \
+  eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$NEU/"
+install -m 644 sprache.py texte.sh gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py austausch.py dateien.py schritte.py rechner.py staendewahl.py \
+  etappen.py netz.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$NEU/"
+install -m 644 gesperrt/LIESMICH.txt "$NEU/gesperrt/"
+# Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist und sich eine unfertige Einrichtung auch ohne Netz wiederholen lässt
+dateien=(); for f in *; do if [ -f "$f" ]; then dateien+=("$f"); fi; done; install -m 644 "${dateien[@]}" "$NEU/paket/"
+install -m 644 gesperrt/LIESMICH.txt "$NEU/paket/gesperrt/"
+install -m 644 sprachen/*.po sprachen/*.md "$NEU/paket/sprachen/"
 if [ -n "$UMGESTELLT" ]; then
   if [ ! -e "$KONF/sicherung.conf.fassung-18.bak" ]; then ganz "$KONF/sicherung.conf" "$KONF/sicherung.conf.fassung-18.bak"; fi
   hinlegen 644 "$UMGESTELLT" "$KONF/sicherung.conf"
 fi
-hinlegen 755 helfer.sh /usr/local/sbin/sicherung-helfer
-hinlegen 755 verwalten.sh /usr/local/sbin/sicherung-verwalten
-hinlegen 755 sicherung.sh /usr/local/bin/sicherung.sh
+# Die drei Befehle verweisen nur auf den Programmordner. So wechseln sie mit ihm die Fassung
+for z in helfer:/usr/local/sbin/sicherung-helfer verwalten:/usr/local/sbin/sicherung-verwalten sicherung:/usr/local/bin/sicherung.sh; do
+  printf '#!/bin/bash%s\n# Restwell. Das eigentliche Programm liegt im Ordner unten\nexec %s/%s.sh "$@"\n' "$([ "${z%%:*}" = sicherung ] || echo ' -p')" "$LIB" "${z%%:*}" > "$ARBEIT/befehl"
+  hinlegen 755 "$ARBEIT/befehl" "${z#*:}"
+done
 install -d -m 755 /usr/local/share/applications
 cat > "$ARBEIT/sicherung.desktop" <<U
 [Desktop Entry]
@@ -115,14 +124,8 @@ Icon=drive-harddisk
 Categories=System;Utility;
 Keywords=Backup;Datensicherung;Sicherung;restic;Wiederherstellen;Restore;
 U
-hinlegen 644 "$ARBEIT/sicherung.desktop" /usr/local/share/applications/
-# Ab hier gelten die neuen Programme. Umbenennen braucht keinen Platz. Nur die Fassung kommt ganz zuletzt: Bricht vorher etwas ab,
-# bietet die Suche nach Updates diese noch einmal an, statt zu sagen, es gebe nichts Neueres
-sync -f "$LIB"; sync -f "$KONF"
-for z in "${BEREIT[@]}"; do if [ "$z" != "$LIB/paket/fassung" ]; then mv -fT "$z.neu" "$z"; fi; done
-BEREIT=("$LIB/paket/fassung")
-ln -sf "$LIB/oberflaeche.py" /usr/local/bin/sicherung-oberflaeche
-if [ -n "$UMGESTELLT" ]; then sag 'umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)'; fi
+hinlegen 644 "$ARBEIT/sicherung.desktop" /usr/local/share/applications/sicherung.desktop
+BEREIT+=(/usr/local/bin/sicherung-oberflaeche); ln -sfT "$LIB/oberflaeche.py" /usr/local/bin/sicherung-oberflaeche.neu
 
 # --- Einstellungen --------------------------------------------------------------
 nur_zuweisungen() {   # sicherung.conf wird auch von root gelesen, darf also keine Befehle enthalten
@@ -175,18 +178,20 @@ for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.
   if [ "$f" = sicherung.conf ] && [ ! -e "$KONF/$f" ] && grep -qx Battery /sys/class/power_supply/*/type 2>/dev/null; then
     sed -i -e 's/^CLOUD_AKKU="ja"/CLOUD_AKKU="nein"/' -e 's/^CLOUD_GETAKTET="ja"/CLOUD_GETAKTET="nein"/' "$neu"
   fi
+  da="$KONF/$f"; if [ "$f" = sicherung.conf ] && [ -n "$UMGESTELLT" ]; then da="$da.neu"; fi      # umgestellt gilt sie erst mit den neuen Programmen
   if [ ! -e "$KONF/$f" ]; then ganz "$neu" "$KONF/$f"; sag 'angelegt: %s' "$KONF/$f"      # nie halb, sonst gälte der Rest beim nächsten Mal als deine Liste
   elif ! cmp -s "$neu" "$KONF/$f"; then sag 'behalten: deine %s' "$f"; fi
   if [ "$f" = sicherung.conf ]; then   # neue Einstellungen ergänzen, vorhandene nicht anfassen
-    cp -p "$KONF/$f" "$ARBEIT/ergaenzt"
+    cp -p "$da" "$ARBEIT/ergaenzt"
     while IFS= read -r z; do
       if ! grep -q "^${z%%=*}=" "$ARBEIT/ergaenzt"; then printf '%s\n' "$z" >> "$ARBEIT/ergaenzt"; sag 'ergänzt: %s' "${z%%=*}"; fi
     done < <(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")
-    if ! cmp -s "$ARBEIT/ergaenzt" "$KONF/$f"; then ganz "$ARBEIT/ergaenzt" "$KONF/$f"; fi
+    if ! cmp -s "$ARBEIT/ergaenzt" "$da"; then ganz "$ARBEIT/ergaenzt" "$da"; fi
   fi
   ganz "$neu" "$alt"
 done
-nur_zuweisungen "$KONF/sicherung.conf"
+EINSTELLUNGEN="$KONF/sicherung.conf"; if [ -n "$UMGESTELLT" ]; then EINSTELLUNGEN+=.neu; fi
+nur_zuweisungen "$EINSTELLUNGEN"
 chown root:root "$KONF"/*.conf "$KONF"/*.txt; chmod 644 "$KONF"/*.conf "$KONF"/*.txt
 
 # --- Geheimnisse: nur für root und den Dienst lesbar -----------------------------
@@ -229,7 +234,7 @@ chown -R sicherung:sicherung "$VAR/status" "$VAR/cache" 2>/dev/null || true
 find "$VAR/anzeige" -type f -exec chown "sicherung:$GRUPPE" {} + -exec chmod 640 {} + 2>/dev/null || true
 
 # --- Laufwerke, die beim Anmelden eingehängt werden --------------------------------
-H="$(sed -n 's/^INTERN="[^"|]*|\(\/[^"|]*\)|.*/\1/p' "$KONF/sicherung.conf")"      # Einhängepunkt der internen Platte
+H="$(sed -n 's/^INTERN="[^"|]*|\(\/[^"|]*\)|.*/\1/p' "$EINSTELLUNGEN")"      # Einhängepunkt der internen Platte
 if [ -f "$HEIM/.local/bin/mount-platten.sh" ] && [ ! -e "$KONF/laufwerke" ]; then
   if zeilen="$(python3 -I mount_anpassen.py liste "$HEIM/.local/bin/mount-platten.sh" "$H" "$(id -u "$WER")" "$(id -g sicherung)")"; then
     printf '%s\n' "$zeilen" > "$ARBEIT/laufwerke"; ganz "$ARBEIT/laufwerke" "$KONF/laufwerke"
@@ -266,12 +271,50 @@ if [ -n "$WECKEN" ]; then
   ganz "$ARBEIT/zeitplan" "$KONF/zeitplan"
 fi
 chown root:root "$KONF/zeitplan"; chmod 644 "$KONF/zeitplan"
+
+# --- Umschalten --------------------------------------------------------------------
+# Die Dienste gehören zur neuen Fassung, also auch bereitlegen. Stimmt im Zeitplan etwas nicht, hört es hier auf, und die bisherige Fassung läuft weiter
+if ! RESTWELL_EINSTELLUNGEN="$EINSTELLUNGEN" "$NEU/dienste.sh" "$WER" bereitlegen > "$ARBEIT/dienste"; then
+  rm -f /etc/systemd/system/{sicherung,datensicherung}-*.neu
+  sag 'Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1
+fi
+mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
+# Dieser Dienst hilft nach einem Stromausfall, deshalb muss es ihn schon vorher geben. Ohne etwas Unfertiges tut er nichts
+f=/etc/systemd/system/datensicherung-abschliessen.service
+mv -fT "$f.neu" "$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
+umschalten() {
+  local nr
+  printf '%s\n' "${BEREIT[@]}" > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
+    && sync -f "$NEU" && sync -f /etc/systemd/system && sync -f "$KONF" && sync -f /usr/local/bin || return 1
+  if [ ! -e "$LIB" ]; then mv -T "$NEU" "$LIB"; return; fi
+  nr="$(stat -c %i "$NEU")"
+  python3 -Ic 'import sys
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import dateien
+dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU" "$LIB" 2>/dev/null || true
+  if [ "$(stat -c %i "$LIB")" = "$nr" ]; then return 0; fi      # Was gilt, sagt der Ordner selbst, nicht die Rückgabe
+  # Dieses Dateisystem kann nicht tauschen. Dann in zwei Schritten, mit einem winzigen Augenblick dazwischen
+  rm -rf --one-file-system "$LIB.alt"; mv -T "$LIB" "$LIB.alt" || return 1
+  if ! mv -T "$NEU" "$LIB"; then mv -T "$LIB.alt" "$LIB"; return 1; fi
+  sync; mv -T "$LIB.alt" "$NEU" || true      # liegt jetzt wie nach einem Tausch
+}
+umschalten || { sag 'Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1; }
+# Dieser Ordner verdeckt vielleicht gerade das Archiv der internen Platte (helfer.sh). Er soll derselbe bleiben
+if [ -d "$NEU/gesperrt" ]; then
+  python3 -Ic 'import sys
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import dateien
+dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU/gesperrt" "$LIB/gesperrt" 2>/dev/null && mv -f "$NEU/gesperrt/LIESMICH.txt" "$LIB/gesperrt/" || true
+fi
+if ! "$LIB/abschliessen.sh"; then
+  sag 'Die neue Fassung ist da, aber noch nicht ganz eingeschaltet. Bis dahin wird nichts gesichert. Starte den Rechner neu, dann holt Restwell den Rest nach.'; exit 1
+fi
+BEREIT=()
+if [ -n "$UMGESTELLT" ]; then sag 'umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)'; fi
 # Vor den Diensten: Blieb mit Testversion 31 ein Austausch von Einstellungen halb stehen, dürfen sie davon keine alten Sicherungsstände löschen
 python3 -I "$LIB/zurueckdrehen.py" uebernahme || sag 'Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal.'
-rc=0; "$LIB/dienste.sh" "$WER" || rc=$?
-if [ "$rc" = 3 ]; then sag 'Der Zeitplan ließ sich nicht ganz einrichten, siehe oben.'
-elif [ "$rc" != 0 ]; then sag 'Die Dienste von Restwell ließen sich nicht einrichten, es gelten noch die bisherigen. Deine Einstellungen und Archive sind unversehrt.'; exit 1; fi
-TAKT=""; sync -f "$KONF"; mv -fT "$LIB/paket/fassung.neu" "$LIB/paket/fassung"; BEREIT=()
+# Klappt das nicht ganz, bleibt dienste-offen liegen. Dann holt es der nächste Neustart nach, und install.sh meldet es am Ende
+if "$LIB/dienste.sh" "$WER"; then TAKT=""; else sag 'Der Zeitplan ließ sich nicht ganz einrichten, siehe oben.'; fi
 # Reste früherer Fassungen
 rm -f /usr/local/sbin/sicherung-platte.sh /usr/local/sbin/sicherung-neue-platte.sh \
   /usr/local/sbin/sicherung-system.sh /usr/local/sbin/sicherung-eingabe.py /etc/sicherung-platten

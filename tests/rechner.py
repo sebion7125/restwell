@@ -798,6 +798,42 @@ def unterwegs(auftrag, soll_):
                 soll(f"{art} geht aus, {wann}: {'es ging trotzdem' if fertig else 'nicht fertig, mit Grund'}", (bool(aus) and aus["wie"] != "teil") == fertig and (fertig or grund in text) or text)
             finally:
                 ab(ort)
+    # Genau beim Schreiben des Ergebnisses ist nichts mehr frei, kein Byte. Alles Zurückgeholte liegt dann schon da und darf nicht leiden
+    for was, kaputt in ("alles angekommen", ""), ("dabei fehlt schon etwas", "[ ! -e b ] || rm b"):
+        name = "ergebnis" + str(len(kaputt))
+        ort = laufwerk(name)
+        v, schreiben, kam = Verwalter(), rechner.Verwalter._zettel, []      # pylint: disable=protected-access
+        v.b = ICH
+
+        def knapp(neu, text, los=arten["Platz"][1].format(name), ort=ort, v=v, kam=kam):
+            subprocess.run(["bash", "-c", los], check=False)
+            kam.append((os.statvfs(ort).f_bavail, text.split("\n")[3][:2]))
+            schreiben(v, neu, text)
+        v._zettel, os.environ["SABOTAGE"] = knapp, kaputt      # pylint: disable=protected-access
+        try:
+            aus = v.los(auftrag, ort)
+            text = rechner.schluss(aus)
+        except (rechner.Problem, OSError) as x:
+            aus, text = None, rechner.dateien.fehlertext(x)
+        finally:
+            os.environ.pop("SABOTAGE")
+        try:
+            da = [n for n in os.listdir(ort) if n not in ("lost+found", "ballast")]
+            o = f"{ort}/{da[0]}"
+            soll(f"Platz geht genau beim Speichern des Ergebnisses aus, {was}: nichts frei, der Ordner bleibt unfertig", ([k[0] for k in kam], da), ([0], ["Restwell Probe (unfertig)"]))
+            q_, erwartet = f"{T}/platte", {n: dict(soll_[n]) for n in "DHF"}
+            if kaputt:
+                del erwartet["D"]["b"]
+            jetzt = {n: abbild(f"{o}/{n}") for n in "DHF"}
+            if kaputt:      # Der Ordner selbst bekam beim Löschen ein neues Datum
+                del jetzt["D"]["."], erwartet["D"]["."]
+            soll("  jede zurückgeholte Datei ist unversehrt", jetzt, erwartet)
+            soll("  kein halbes Ergebnis auf der Platte", [n for n in os.listdir(o) if n not in ("D", "H", "F", "Nicht übernommene Zugriffsrechte.txt")], [])
+            soll("  die Meldung nennt Grund und Ordner", ("kein Platz mehr frei" in text, "(unfertig)" in text), (True, True))
+            soll("  und behauptet nicht, es sei fertig", ("Fertig." in text, aus and (aus["wie"], [e["ganz"] for e in aus["teile"]], [m for e in aus["teile"] for m in e["maengel"]])),
+                 (False, ("teil", [False, True, True], [f"{q_}/D/b: fehlt"]) if kaputt else None))
+        finally:
+            ab(ort)
     soll("Archiv: keine Sperre übrig", os.listdir(f"{T}/archiv/locks"), [])
     # Schon das Ausprobieren des Ziels schreibt etwas. Auch da muss der Grund stimmen, und es bleibt nichts liegen
     ort = laufwerk("probe", "-N", "16")
@@ -893,7 +929,7 @@ def abschluss():
     with open(f"{T}/bin/restic", "w", encoding="utf-8") as d:
         d.write(f"""#!/bin/bash
 if [[ " $* " != *" restore "* || " $* " == *" --help "* ]]; then exec "{ECHT}" "$@"; fi
-trap 'echo raeume auf >&2; sleep 1; echo noch >&2; touch "{T}/aufgeraeumt"; exit 130' TERM; touch "{T}/laeuft"; while :; do sleep .05; done
+trap 'echo raeume auf >&2; sleep 1; echo noch >&2; touch "{T}/aufgeraeumt"; exit 130' INT; touch "{T}/laeuft"; while :; do sleep .05; done
 """)
     ort = neuer_ort("signal")
     o = os.stat(ort)
@@ -905,12 +941,112 @@ trap 'echo raeume auf >&2; sleep 1; echo noch >&2; touch "{T}/aufgeraeumt"; exit
         if os.path.exists(f"{T}/laeuft") or p.poll() is not None:
             break
         time.sleep(.05)
-    os.killpg(p.pid, signal.SIGTERM)
+    os.killpg(p.pid, signal.SIGINT)
     p.wait()
     soll("beim Abbrechen wird gewartet, bis restic seine Sperre weggeräumt hat", os.path.exists(f"{T}/aufgeraeumt"))
     for was, t, name in (("Ordner nach außen", teil(s, "../weg", q), "x"), ("Name nach außen", teil(s, "D", q), "../x"), ("Kennung", teil("--help", "D", q), "x"), ("Pfad", teil(s, "D", "-x"), "x")):
         lehnt_ab(f"unsinniger Auftrag: {was}", lambda t=t, name=name: v.los([t], wohin, name), "unlesbar")
     lehnt_ab("zweimal derselbe Ordner", lambda: v.los([teil(s, "D", q)] * 2, wohin), "unlesbar")
+
+
+# --- Die Sperre im Archiv -----------------------------------------------------------------------------------
+SPERRE_ATTRAPPE = """#!/bin/bash
+# Hält eine Sperre wie restic. ART sagt, was dabei schiefgeht
+S="$T/locks"; ich="$S/$BASHPID"
+case " $* " in
+  *" list locks "*) if [ "$ART" = tot ]; then exec sleep 100; fi; ls "$S" ;;
+  *" cat lock "*) printf '{"hostname":"%s","pid":%s}' "$(uname -n)" "${@: -1}" ;;
+  *) echo "$BASHPID" > "$T/pid"
+    case "$ART" in
+      laut) : > "$ich"; head -c 2000000 /dev/zero | tr '\\0' x >&2; printf '%05000d\\n' 0; rm "$ich" ;;
+      laut-gescheitert) head -c 2000000 /dev/zero | tr '\\0' x >&2; echo "no space left" >&2; exit 1 ;;
+      nie) exec sleep 100 ;;
+      haengt) trap 'echo INT >> "$T/signale"; rm "$ich"; exit 130' INT; trap 'echo TERM >> "$T/signale"' TERM; : > "$ich"; while :; do sleep .05; done ;;
+      taub) trap 'echo INT >> "$T/signale"' INT; trap 'echo TERM >> "$T/signale"' TERM; : > "$ich"; while :; do sleep .05; done ;;
+    esac ;;
+esac
+"""
+HALTEN = """import json, signal, sys
+sys.path.insert(0, sys.argv[1])
+import rechner
+rechner.FRIST_SPERREN, rechner.FRIST_LOESEN, rechner.FRIST_ENDE = json.loads(sys.argv[2])
+rechner.bei_abbruch(signal.SIGTERM, signal.SIGINT)
+r = rechner.Restic()
+try:
+    with r.gesperrt():
+        print("hab", flush=True)
+        sys.stdin.read()
+    print(r.hinweis)
+except rechner.Problem as x:
+    print(x)
+except rechner.Abbruch:
+    sys.exit(130)
+"""
+
+
+def sperre():
+    """Was mit dem restic schiefgehen kann, das nebenher die Sperre hält"""
+    os.makedirs(f"{T}/falsch")
+    with open(f"{T}/falsch/restic", "w", encoding="utf-8") as f:
+        f.write(SPERRE_ATTRAPPE)
+    os.chmod(f"{T}/falsch/restic", 0o755)
+
+    def halten(art, fristen=(2, 1, 1), abbrechen=False):
+        """(Ausgabe, Rückgabewert, übrige Sperren, Signale, läuft restic noch?), ohne eingeschobenes restic mit dem echten"""
+        ort = f"{T}/s{art}{abbrechen}"
+        os.makedirs(f"{ort}/locks")
+        um = {**os.environ, **({"T": ort, "ART": art, "PATH": f"{T}/falsch:" + os.environ["PATH"]} if art != "echt" else {})}
+        p = subprocess.Popen([sys.executable, "-c", HALTEN, os.path.dirname(rechner.__file__), json.dumps(fristen)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=um, start_new_session=True)
+        try:
+            if abbrechen:
+                p.stdout.readline()
+                os.killpg(p.pid, signal.SIGINT)
+            aus = p.communicate("", timeout=40)[0]
+        except subprocess.TimeoutExpired:
+            aus = "hängt"
+        laeuft = os.path.exists(f"{ort}/pid") and os.path.exists("/proc/" + open(f"{ort}/pid", encoding="utf-8").read().strip())      # pylint: disable=consider-using-with
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        signale = open(f"{ort}/signale", encoding="utf-8").read().split() if os.path.exists(f"{ort}/signale") else []      # pylint: disable=consider-using-with
+        return aus, p.returncode, len(os.listdir(f"{ort}/locks" if art != "echt" else f"{T}/archiv/locks")), signale, laeuft
+    soll("restic schreibt 2 MB Fehlertext, während es die Sperre hält: geht zu Ende", halten("laut", (20, 15, 5)), ("hab\n\n", 0, 0, [], False))
+    aus = halten("laut-gescheitert", (20, 15, 5))
+    soll("  und wenn es danach scheitert: der Grund steht am Ende", ("kein Platz mehr frei" in aus[0], len(aus[0]) < 2000, aus[1:]), (True, True, (0, 0, [], False)))
+    for art in "tot", "nie":
+        aus = halten(art)
+        soll(f"Archiv antwortet beim Sperren nicht ({art}): nach der Frist Schluss, mit Grund", ("Verbindung zum Archiv ist abgebrochen" in aus[0] and "nichts zurückgeholt" in aus[0], aus[1:]), (True, (0, 0, [], False)))
+    for art, liegt, signale in ("haengt", 0, ["INT"]), ("taub", 1, ["INT", "TERM"]):
+        aus = halten(art)
+        soll(f"Archiv antwortet beim Lösen nicht ({art}): erst bitten, zuletzt hart, mit Hinweis", (aus[0][:4], "Sperren im Archiv ließen sich nicht entfernen" in aus[0], aus[1:]), ("hab\n", True, (0, liegt, signale, False)))
+    archiv()
+    s = sichern("D", os.path.dirname(schreibe(f"{T}/platte/D/a")))
+    soll("echtes restic: nach einem Abbruch keine Sperre übrig", halten("echt", (900, 120, 10), abbrechen=True)[1:3], (130, 0))
+    # Der Hinweis kommt beim Benutzer an, und das Ergebnis bleibt
+    v, ort = Verwalter(), neuer_ort("hinweis")
+    dienst = v.dienst
+    v.dienst = lambda *a: {**dienst(*a), "hinweis": "Achtung, Sperre"}
+    kann, rechner.kann_alles = rechner.kann_alles, lambda fd: True
+    try:
+        aus = v.los([teil(s, "D", f"{T}/platte/D")], ort)
+    finally:
+        rechner.kann_alles = kann
+    soll("  Hinweis und Ergebnis stehen beide da", (aus["wie"], "Achtung, Sperre" in rechner.schluss(aus), aus["ort"] in rechner.schluss(aus)), ("ganz", True, True))
+    gestartet, echt = [], subprocess.Popen
+
+    def start(a, *x, **y):
+        if a[0] == "systemctl":
+            return echt(["false"], *x, **y)
+        gestartet.append(a)
+        raise OSError("x")
+    subprocess.Popen = start
+    try:
+        rechner.Verwalter(pwd.getpwuid(os.getuid()).pw_name, "", ["x"], []).dienst({"was": "liste"})
+    except OSError:
+        pass
+    finally:
+        subprocess.Popen = echt
+    soll("  der Dienst wird mit dem Signal angehalten, auf das jedes restic aufräumt", [a[a.index("KillSignal=SIGINT") - 1] for a in gestartet if "KillSignal=SIGINT" in a], ["-p"])
 
 
 # --- Abbruch in jedem Augenblick -------------------------------------------------------------------------------
@@ -924,8 +1060,8 @@ case " $* " in
   *" --no-lock snapshots "*) cat "$T/antwort-staende" ;;
   *" ls "*) cat "$T/antwort-ls" ;;
   *" find "*) cat "$T/antwort-find" ;;
-  *" snapshots "*) : > "$ich"; printf '%05000d\\n' 0; rm "$ich" ;;
-  *" restore "*) trap 'echo raeume >&2; sleep .1; echo auf >&2; rm "$ich"; exit 130' TERM; : > "$ich"
+  *" snapshots "*) trap 'rm -f "$ich"; exit 130' INT; : > "$ich"; printf '%05000d\\n' 0 | sed ''; rm -f "$ich" ;;      # nicht cat: Das von Ubuntu 26.04 vergrößert die volle Pipe und wartet nicht
+  *" restore "*) trap 'echo raeume >&2; sleep .1; echo auf >&2; rm "$ich"; exit 130' INT; : > "$ich"
     while [ "$1" != --target ]; do shift; done; cp -a "$T/platte/D/." "$2/"; for _ in {1..6}; do sleep .05; done; rm "$ich" ;;
 esac
 """
@@ -961,7 +1097,9 @@ def im_augenblick(was, stelle):
                 gesehen[z] = True
                 if z == stelle:
                     sys.settrace(None)
-                    os.killpg(0, signal.SIGTERM)
+                    with open(f"{os.environ['T']}/getroffen", "w", encoding="utf-8"):
+                        pass
+                    os.killpg(0, signal.SIGINT)
         return spur
     rc = 0
     if was == "holen":
@@ -978,7 +1116,7 @@ def im_augenblick(was, stelle):
     else:
         rechner.bei_abbruch(signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
         v = rechner.Verwalter(pwd.getpwuid(os.getuid()).pw_name, "", ["x"], [])
-        signal.signal(signal.SIGALRM, lambda *_: os.killpg(0, signal.SIGTERM))
+        signal.signal(signal.SIGALRM, lambda *_: os.killpg(0, signal.SIGINT))
         signal.alarm(1)      # Der Dienst liefe sonst weiter. An Stellen, die erst beim Aufräumen kommen, ist die genannte dann ein zweiter Abbruch
         sys.settrace(spur)
         try:
@@ -1068,13 +1206,16 @@ def abbruchstellen():
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(p.pid, signal.SIGKILL)
         fehler = p.communicate()[1].decode()
-        fertig = p.returncode == 0 and ":__del__:" in stelle      # Kam er erst nach dem letzten Programm, ist ohnehin alles getan
+        nie = was == "holen" and not os.path.exists(f"{ort}/getroffen")      # Je nach Tempo kommt nicht jeder Lauf an jeder Warteschleife vorbei
+        verfehlt.extend([stelle] if nie and stelle else [])
+        fertig = p.returncode == 0 and (nie or ":__del__:" in stelle)      # Kam er erst nach dem letzten Programm, ist ohnehin alles getan
         if not schlecht and stelle and p.returncode != 130 and not fertig:
             schlecht = f"endet mit {p.returncode}: {fehler[-300:]}"
         if liegt:
             schlecht += " Sperre oder Dienst bleibt liegen"
         return (stelle, schlecht) if schlecht else None
     for was in "holen", "dienst":
+        verfehlt = []
         lauf = anfangen(was, "", "x")
         soll(f"{was}: ohne Störung", zu_ende(*lauf), None)
         with open(f"{lauf[1]}/stellen", encoding="utf-8") as f:
@@ -1087,6 +1228,7 @@ def abbruchstellen():
                 offen.append(anfangen(was, stelle, nr))
             schlecht.append(zu_ende(*offen.pop(0)))
         soll(f"{was}: Abbruch an jeder von {len(stellen)} Stellen: endet, nichts läuft weiter, keine Sperre bleibt", [x for x in schlecht if x], [])
+        soll("  dabei kam fast jeder Abbruch auch wirklich an", len(verfehlt) * 50 < len(stellen) or verfehlt)
 
 
 # --- Terminal ------------------------------------------------------------------------------------------------
@@ -1136,7 +1278,7 @@ def terminal():
         soll(f"Abbruch {was}: nichts geholt", (rc, "holen" in [x["was"] for x in a]), (1, False))
 
 
-GRUPPEN = {f.__name__: f for f in (zeigen, inhalt, maengel, eigentuemer, ziele, laufwerke, platzmangel, abschluss, abbruchstellen, terminal)}
+GRUPPEN = {f.__name__: f for f in (zeigen, inhalt, maengel, eigentuemer, ziele, laufwerke, platzmangel, abschluss, sperre, abbruchstellen, terminal)}
 
 def auf_platte():
     """Ein Ordner für Testdaten auf einem echten Laufwerk. /tmp liegt oft nur im Arbeitsspeicher, und dorthin holt Restwell zu Recht nichts zurück"""

@@ -407,7 +407,8 @@ liste="$L/pakete-manuell"; if [ -e "$L/apt-manuell" ]; then liste="$L/apt-manuel
 
 ist_da() {
   case "$art" in
-    apt-get) [ "$(dpkg -s "$1" 2>/dev/null | grep -c '^Status: install ok installed')" != 0 ] ;;
+    apt-get)      # Eine Zeile je Architektur. Scheitert die Abfrage, gilt es als nicht da und wird höchstens noch einmal installiert
+      local s; s="$(dpkg-query -W -f='${Status}\n' "$1" 2>/dev/null)" && [[ $'\n'"$s"$'\n' == *$'\ninstall ok installed\n'* ]] ;;
     pacman) pacman -Qq "$1" >/dev/null 2>&1 ;;
     *) rpm -q "$1" >/dev/null 2>&1 ;;
   esac

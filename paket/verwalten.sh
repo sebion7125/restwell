@@ -39,6 +39,8 @@ HELFER=/usr/local/sbin/sicherung-helfer
 source "$LIB/texte.sh"
 fehler() { sag 'Abgebrochen: %s' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fehler "$(txt 'nur als root')"
+# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen
+"$LIB/abschliessen.sh" || fehler "$(txt 'Ein Update von Restwell wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update')"
 [ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$(txt '%s muss root gehören und Rechte 644 haben' "$KONF")"
 # shellcheck source=sicherung.conf
 source "$KONF"

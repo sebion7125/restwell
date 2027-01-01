@@ -7,6 +7,14 @@ cd "$(dirname "$(readlink -f "$0")")"
 source ./texte.sh
 [ "$(id -u)" -ne 0 ] || { sag 'Bitte ohne sudo starten.'; exit 1; }
 [ -d "${HOME:?}" ] || exit 1
+# Aus dem eingerichteten Restwell heraus gestartet: Dieser Ordner wird gleich ersetzt, deshalb aus einer Kopie weiter
+if [[ "$PWD/" == /usr/local/lib/sicherung/* ]]; then
+  if ! { k="$(mktemp -d)" && cp -r . "$k/paket"; }; then rm -rf "${k:-/dev/null/fehlt}"; platz_da 50 "${TMPDIR:-/tmp}" || true; sag 'Es wurde nichts geändert.'; exit 1; fi
+  RESTWELL_KOPIE="$k" exec bash "$k/paket/install.sh"
+fi
+SSH=""; KOPIE=""; if [ -n "${RESTWELL_KOPIE:-}" ] && [ "$PWD" = "$(readlink -f "$RESTWELL_KOPIE")/paket" ]; then KOPIE="$RESTWELL_KOPIE"; fi; unset RESTWELL_KOPIE
+weg() { if [ -n "$SSH" ]; then rm -rf "${SSH:?}"; fi; if [ -n "$KOPIE" ]; then rm -rf "${KOPIE:?}"; fi; }
+trap weg EXIT
 ALT="$HOME/.config/sicherung"; UNITS="$HOME/.config/systemd/user"; STAND="$HOME/.local/state/sicherung"
 MOUNT="$HOME/.local/bin/mount-platten.sh"; UNMOUNT="$HOME/.local/bin/unmount-platten.sh"
 NEU=""; if [ ! -e /etc/sicherung/sicherung.conf ] && [ ! -e "$ALT/sicherung.conf" ]; then NEU=1; fi      # hier noch nie eingerichtet
@@ -165,7 +173,7 @@ if [ -e "$ALT/sicherung.conf" ] && [ ! -s "$ALT/passwort" ] && ! sudo test -s /e
 fi
 
 # Zugang zur Storage Box übernehmen, falls es in ~/.ssh/config eine Kurzwahl gibt
-SSH="$(mktemp -d)"; trap 'rm -rf "${SSH:?}"' EXIT
+SSH="$(mktemp -d)"
 if grep -qiE '^[[:space:]]*Host[[:space:]].*\bstoragebox\b' "$HOME/.ssh/config" 2>/dev/null; then
   eintrag() { ssh -G storagebox 2>/dev/null | awk -v k="$1" '$1==k && !n++ {print $2}'; }
   wirt="$(eintrag hostname)"; tuer="$(eintrag port)"; key="$(eintrag identityfile)"; key="${key/#\~/$HOME}"
@@ -188,6 +196,9 @@ U
 fi
 
 # --- Einrichten (root) --------------------------------------------------------
+# Bis zum Schluss gemerkt: Bleibt danach etwas liegen, bietet das Update an, es fertigzustellen, auch wenn es nichts Neueres gibt (update.py)
+MERK="${XDG_STATE_HOME:-$HOME/.local/state}/sicherung"
+{ mkdir -p "$MERK" && date '+%F %T' > "$MERK/einrichtung-offen"; } || { platz_da 50 "$HOME" || true; sag 'Es wurde nichts geändert.'; exit 1; }
 echo; sag 'Richte ein ...'
 printf '%s\n' "$NEUES_PASSWORT" | sudo bash -p ./einrichten.sh "$(id -un)" "$WECKEN" "$AUTOMATIK" "$SSH" "$(python3 -I sprache.py welche)"
 unset NEUES_PASSWORT
@@ -248,8 +259,12 @@ if [ -n "$UPLOAD" ]; then   # nachsehen, nicht annehmen
 fi
 # Läuft die Oberfläche, soll sie gleich die neue Fassung zeigen
 /usr/local/bin/sicherung-oberflaeche --neustart || true
+rm -f "$MERK/einrichtung-offen"
 echo
 sag 'Installiert: %s' "$(python3 -I sprache.py fassung < fassung)"
+if [ -e /usr/local/lib/sicherung/dienste-offen ]; then
+  sag 'Fast fertig: Der Zeitplan für die Sicherungen ließ sich nicht ganz einschalten, der Grund steht oben. Restwell versucht es beim nächsten Neustart noch einmal. Du kannst es auch gleich tun: sicherung.sh update'
+fi
 if [ ! -s /etc/sicherung/passwort ]; then
   sag 'Noch ist nichts eingerichtet. Das macht der Assistent: Was, wohin, Passwort, fertig.'
   if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then

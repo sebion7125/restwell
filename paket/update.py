@@ -3,7 +3,8 @@
 
   update.py fassung     zeigt die installierte Fassung
   update.py suchen      sucht und gibt das Ergebnis als JSON aus (für die Oberfläche)
-  update.py             sucht, zeigt die Änderungen, fragt und installiert
+  update.py             sucht, zeigt die Änderungen, fragt und installiert. Ist die installierte Fassung nicht fertig eingerichtet,
+                        bietet es an, das nachzuholen, auch ohne Netz und wenn es nichts Neueres gibt
 
 Geladen wird das öffentliche Repo über HTTPS. Installiert wird genau das, was angezeigt wurde. Das Linux-Passwort fragt
 erst install.sh ab. UPDATE_QUELLE nennt eine andere Adresse, zum Beispiel zum Testen.
@@ -67,6 +68,12 @@ def installiert():
             with open(p, encoding="utf-8") as g:
                 return g.read().strip()
     raise Fehler(txt("Die installierte Fassung ist nicht zu erkennen."))
+
+
+def unfertig():
+    """Ist die Einrichtung der installierten Fassung irgendwo stehen geblieben? Die Nummer der Fassung sagt das nicht, sie gilt schon, sobald die Programme da sind"""
+    eigenes = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "sicherung")
+    return any(os.path.exists(p) for p in (HIER + "/unfertig", HIER + "/dienste-offen", eigenes + "/einrichtung-offen"))
 
 
 def abschnitte(text):
@@ -145,7 +152,7 @@ def suchen(ordner):
     p = auspacken(daten, ordner)
     with open(p + "/fassung", encoding="utf-8") as g:
         neu = g.read().strip()
-    return {"installiert": alt, "neu": neu, "vorhanden": nummer(neu) > nummer(alt), "aenderungen": aenderungen(p, alt)}, p
+    return {"installiert": alt, "neu": neu, "vorhanden": nummer(neu) > nummer(alt), "unfertig": unfertig(), "aenderungen": aenderungen(p, alt)}, p
 
 
 def main(args):
@@ -162,16 +169,28 @@ def main(args):
             raise platz_fehler() from e
         raise Fehler(txt("Der Ordner für Zwischendateien ist nicht benutzbar ({0}).").format(e.strerror)) from e
     with ablage as ordner:
-        d, p = suchen(ordner)
+        try:
+            d, p = suchen(ordner)
+        except Fehler as f:
+            if not unfertig():
+                raise
+            schritt(str(f))      # Zum Fertigstellen reicht, was schon auf dem Rechner liegt
+            d, p = {"installiert": installiert(), "neu": "", "vorhanden": False, "unfertig": True, "aenderungen": ""}, ""
         if args:
             print(json.dumps({k: name(w) if isinstance(w, str) else w for k, w in d.items()}, ensure_ascii=False))
             return 0
         print(txt("Installiert: {0}").format(name(d['installiert'])))
-        if not d["vorhanden"]:
+        if not d["vorhanden"] and not d["unfertig"]:
             print(txt("Es gibt nichts Neueres."))
             return 0
-        print(txt("Neu:         {0}").format(name(d['neu'])) + f"\n\n{name(d['aenderungen'])}\n")
-        if input(txt("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ")).strip().lower() not in ("j", "ja", txt("j"), txt("ja")):
+        if not d["vorhanden"]:
+            p = HIER + "/paket"
+            print(txt("Die letzte Installation wurde nicht ganz fertig. Vielleicht startet deshalb noch nicht jede Sicherung von selbst."))
+            frage = txt("Jetzt fertigstellen? Einstellungen und Archive bleiben. [j/N] ")
+        else:
+            print(txt("Neu:         {0}").format(name(d['neu'])) + f"\n\n{name(d['aenderungen'])}\n")
+            frage = txt("Jetzt installieren? Einstellungen und Archive bleiben. [j/N] ")
+        if input(frage).strip().lower() not in ("j", "ja", txt("j"), txt("ja")):
             print(txt("Nichts geändert."))
             return 0
         rc = subprocess.run(["bash", p + "/install.sh"], check=False).returncode

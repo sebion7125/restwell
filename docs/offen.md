@@ -12,8 +12,6 @@
 - S3 und Backblaze B2 gibt es nur unter „Einstellungen“, „Cloud“, nicht im Assistenten
 - Signierte Fassungen: Heute schützt HTTPS den Weg, nicht aber vor einem übernommenen GitHub-Konto. Denkbar: Der
   Verantwortliche signiert jede Fassung mit einem eigenen Schlüssel, `update.py` prüft mit `ssh-keygen -Y verify`
-- Update als Ganzes umschalten: Heute wird jede Datei einzeln in einem Zug ersetzt. Bricht die Installation mittendrin ab, liegen
-  alte und neue Dateien nebeneinander, bis man sie noch einmal startet
 - Andere Distributionen als Ubuntu auf echten Rechnern, dort besonders externe Platten, VeraCrypt und die Oberfläche von Hand
 - „Linux neu aufsetzen“ mit grafischem Desktop, Docker und Cloud als Quelle, auf echter Hardware und auf anderen Distributionen
 - Oberfläche auf Englisch bei deutschem System: Monatsnamen kommen vom System („25 Dez 2026“)
@@ -63,9 +61,13 @@
   - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
   - Erledigt in Testversion 37, `sammeln.sh`: Lücken vermerken, Platz vorher prüfen, Reste nach einem Stromausfall, halbe Pakete (`tests/staende.sh sammelplatz`, nachgestellt: Das ganze
     Skript läuft mit 19 verschiedenen Grenzen)
-  - Erledigt in Testversion 37, Installation und Update: erst alles danebenlegen, dann umbenennen, die Fassung zuletzt (`tests/einrichten.sh`, nachgestellt: Der Platz geht an jeder Stelle
+  - Erledigt in Testversion 37, Installation und Update: erst alles danebenlegen, dann umschalten (`tests/einrichten.sh`, nachgestellt: Der Platz geht an jeder Stelle
     dauerhaft aus, danach ein zweiter Anlauf). Nicht geprüft: Platzmangel in der Paketverwaltung selbst, davor schützt nur der Blick auf den freien Platz vorher
-  - Bekannt: Beim Umbenennen der Programme kann der Strom ausfallen. Dann sind alte und neue gemischt, bis das Update noch einmal läuft. Angeboten wird es wieder
+  - Erledigt in Testversion 37, Umschalten beim Update: der ganze Programmordner in einem Schritt, der Rest nach einer Liste, die nach einem Abbruch beim Hochfahren abgearbeitet wird
+    (`abschliessen.sh`). `tests/einrichten.sh` lässt an jeder Stelle auch das Umbenennen scheitern und den Strom ausfallen (nachgestellt). Für echte VMs gibt es `tests/vm/update-abbruch.sh`
+  - Bekannt: Kann das Dateisystem zwei Ordner nicht in einem Schritt tauschen, gibt es beim Update einen winzigen Augenblick ohne Programme. Ein laufender Upload kann dann scheitern und
+    geht später weiter. ext4, btrfs und xfs können es
+  - Benutzerquoten sind vorher nicht zu sehen, der Blick auf den freien Platz nennt sie nicht. Dann hilft nur die Meldung, wenn das Schreiben scheitert
   - Bekannt: Wird die Prüfung des **ganzen** Archivs unterbrochen, löscht Restwell dort keine alten Stände mehr, bis sie einmal ganz durchläuft. Eine unterbrochene Stichprobe wiederholt es
     dagegen von selbst
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.

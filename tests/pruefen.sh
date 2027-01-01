@@ -59,7 +59,8 @@ pruefe "Umzug auf eine andere Distribution" bash tests/umzug.sh
 pruefe "Protokoll mit Uhrzeit und Schritten" bash tests/protokoll.sh
 pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash tests/staende.sh
 pruefe "Update suchen und installieren" bash tests/update.sh
-for n in 0 1 2 3 4 5; do pruefe "Installieren und Aktualisieren, Platte voll an jeder Stelle, Teil $((n + 1)) von 6" bash tests/einrichten.sh "$n/6"; done
+pruefe "Unterbrochene Installation fertigstellen" bash tests/unfertig.sh
+for n in {0..9}; do pruefe "Installieren und Aktualisieren, an jeder Stelle gestört, Teil $((n + 1)) von 10" bash tests/einrichten.sh "$n/10"; done
 pruefe "Cloud-Anzeige" python3 -I tests/anzeige.py
 pruefe "Oberfläche" python3 tests/oberflaeche.py
 for n in "${!namen[@]}"; do

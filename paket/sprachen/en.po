@@ -3185,8 +3185,12 @@ msgid "Die Suche ist fehlgeschlagen."
 msgstr "The check failed."
 
 #: oberflaeche.py
-msgid "Es gibt nichts Neueres."
-msgstr "There is nothing newer."
+msgid "Die letzte Installation wurde nicht ganz fertig. Vielleicht startet deshalb noch nicht jede Sicherung von selbst. Mit „Fertigstellen“ holt Restwell den Rest nach."
+msgstr "The last installation did not quite finish. Maybe not every backup starts on its own yet. With “Finish”, Restwell completes the rest."
+
+#: oberflaeche.py
+msgid "Fertigstellen ..."
+msgstr "Finish ..."
 
 #: oberflaeche.py
 msgid "Auf diesem Rechner gibt es keine weiteren Benutzer."
@@ -3397,6 +3401,10 @@ msgid "Installiert: {0}"
 msgstr "Installed: {0}"
 
 #: oberflaeche.py
+msgid "Es gibt nichts Neueres."
+msgstr "There is nothing newer."
+
+#: oberflaeche.py
 msgid "Alarm bei „{0}“ ab:"
 msgstr "Alarm for “{0}” from:"
 
@@ -3533,10 +3541,6 @@ msgid "Nachricht von „{0}“ erhalten. Bist du das?"
 msgstr "Received a message from “{0}”. Is this you?"
 
 #: oberflaeche.py
-msgid "**Neu: {0}**\n\n{1}"
-msgstr "**New: {0}**\n\n{1}"
-
-#: oberflaeche.py
 msgid "Verbindung zur Cloud"
 msgstr "Cloud connection"
 
@@ -3611,6 +3615,10 @@ msgstr "Not readable: "
 #: oberflaeche.py
 msgid "Es ist „{0}“ vom {1}, oben markiert."
 msgstr "It is “{0}” from {1}, selected above."
+
+#: oberflaeche.py
+msgid "**Neu: {0}**\n\n{1}"
+msgstr "**New: {0}**\n\n{1}"
 
 #: oberflaeche.py
 msgid "In Ordnung."
@@ -4165,10 +4173,6 @@ msgid "({0} frei)"
 msgstr "({0} free)"
 
 #: rechner.py
-msgid "Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es später noch einmal."
-msgstr "The archive could not be protected from being cleaned up. Maybe another computer is cleaning it up right now. Nothing was restored, try again later."
-
-#: rechner.py
 msgid "für alles, was neu in diesen Ordner kommt"
 msgstr "for everything new in this folder"
 
@@ -4181,12 +4185,16 @@ msgid "[j/N]"
 msgstr "[y/N]"
 
 #: rechner.py
-msgid "Auf der Platte mit dem Archiv ist kein Platz mehr frei, nicht einmal für eine kleine Sperrdatei. Ohne sie könnte ein anderer Rechner während des Zurückholens aufräumen. Es wurde nichts zurückgeholt. Schaffe dort etwas Platz und versuche es noch einmal."
-msgstr "The disk with the archive has no space left, not even for a small lock file. Without it, another computer could clean up the archive during the restore. Nothing was restored. Free some space there and try again."
+msgid "Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es später noch einmal."
+msgstr "The archive could not be protected from being cleaned up. Maybe another computer is cleaning it up right now. Nothing was restored, try again later."
 
 #: rechner.py
 msgid "Jetzt zurückholen?"
 msgstr "Restore now?"
+
+#: rechner.py
+msgid "Auf der Platte mit dem Archiv ist kein Platz mehr frei, nicht einmal für eine kleine Sperrdatei. Ohne sie könnte ein anderer Rechner während des Zurückholens aufräumen. Es wurde nichts zurückgeholt. Schaffe dort etwas Platz und versuche es noch einmal."
+msgstr "The disk with the archive has no space left, not even for a small lock file. Without it, another computer could clean up the archive during the restore. Nothing was restored. Free some space there and try again."
 
 #: sprache.py
 msgid "(Testversion {0})"
@@ -4221,8 +4229,20 @@ msgid "Der Download ist unerwartet groß und wurde verworfen."
 msgstr "The download is unexpectedly large and was discarded."
 
 #: update.py
+msgid "Jetzt fertigstellen? Einstellungen und Archive bleiben. [j/N] "
+msgstr "Finish now? Settings and archives are kept. [y/N] "
+
+#: update.py
+msgid "Jetzt installieren? Einstellungen und Archive bleiben. [j/N] "
+msgstr "Install now? Settings and archives stay. [y/N] "
+
+#: update.py
 msgid "Der Download ist beschädigt. Bitte noch einmal versuchen."
 msgstr "The download is damaged. Please try again."
+
+#: update.py
+msgid "Die letzte Installation wurde nicht ganz fertig. Vielleicht startet deshalb noch nicht jede Sicherung von selbst."
+msgstr "The last installation did not quite finish. Maybe not every backup starts on its own yet."
 
 #: update.py
 msgid "ja"
@@ -4259,10 +4279,6 @@ msgstr "New:       {0}"
 #: update.py
 msgid "Schritt 2 von 3: Lade herunter, {0} KiB"
 msgstr "Step 2 of 3: Downloading, {0} KiB"
-
-#: update.py
-msgid "Jetzt installieren? Einstellungen und Archive bleiben. [j/N] "
-msgstr "Install now? Settings and archives stay. [y/N] "
 
 #: update.py
 msgid " von {0} KiB ({1} %)"
@@ -4829,6 +4845,10 @@ msgid "Zurückgedreht"
 msgstr "Turned back"
 
 #: zurueckdrehen.py
+msgid "Auf dem Laufwerk mit deinem Home ist fast kein Platz mehr frei. Lösche zuerst etwas oder leere den Papierkorb, sonst gelingt es auch nach dem Neustart nicht."
+msgstr "There is almost no space left on the drive with your home folder. Delete something or empty the trash first, otherwise it will not work after the restart either."
+
+#: zurueckdrehen.py
 msgid "Vorgemerkt, wird beim nächsten Neustart ausgetauscht: {0} (Stand vom {1})"
 msgstr "Scheduled, will be swapped at the next restart: {0} (snapshot of {1})"
 
@@ -4969,6 +4989,10 @@ msgid "Du hast mit Restwell Einstellungen zurückgedreht. Was vorher galt, bleib
 msgstr "You turned back settings with Restwell. What was in use before is kept, possibly including Wi-Fi and VPN passwords: in %s and in your home under %s. Both can only be read with sudo. If you no longer need it, you can delete these folders."
 
 #: dienst.sh
+msgid "Ein Update von Restwell wurde unterbrochen. Bis es fertig ist, wird nichts gesichert. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update"
+msgstr "An update of Restwell was interrupted. Until it is finished, nothing is backed up. Restart the computer. If that does not help, open a terminal and enter: sicherung.sh update"
+
+#: dienst.sh
 msgid "Konfiguration fehlt: %s"
 msgstr "Configuration missing: %s"
 
@@ -5101,8 +5125,16 @@ msgid "Das Archiv wird gerade geprüft. Alte Stände räumt Restwell deshalb ers
 msgstr "The archive is being checked right now. Restwell will therefore clean up old snapshots next time"
 
 #: dienst.sh
+msgid "Hier liegt jetzt ein anderes Archiv als bisher."
+msgstr "There is now a different archive here than before."
+
+#: dienst.sh
 msgid "Dieses Archiv wird gerade schon geprüft."
 msgstr "This archive is already being checked."
+
+#: dienst.sh
+msgid "Das Archiv lässt sich gerade nicht öffnen."
+msgstr "The archive cannot be opened right now."
 
 #: dienst.sh
 msgid "Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz."
@@ -5761,6 +5793,10 @@ msgid "zeitplan: BERICHTSTAG ungültig"
 msgstr "zeitplan: BERICHTSTAG invalid"
 
 #: dienste.sh
+msgid "Die Dienste von Restwell werden gerade schon eingerichtet."
+msgstr "The services of Restwell are already being set up."
+
+#: dienste.sh
 msgid "Sicherung in die Cloud"
 msgstr "Backup to the cloud"
 
@@ -5809,6 +5845,10 @@ msgid "Tauscht vorgemerkte Einstellungen vor der Anmeldung aus"
 msgstr "Swaps scheduled settings before login"
 
 #: dienste.sh
+msgid "Bringt ein unterbrochenes Update zu Ende"
+msgstr "Finishes an interrupted update"
+
+#: dienste.sh
 msgid "Nimmt die Befehle Bericht, Sichern und Cloud per Telegram an"
 msgstr "Accepts the commands report, backup and cloud via Telegram"
 
@@ -5833,12 +5873,12 @@ msgid "Unbekannter Benutzer: %s"
 msgstr "Unknown user: %s"
 
 #: einrichten.sh
-msgid "Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher."
-msgstr "Nothing was changed, version 18 keeps running as before."
+msgid "Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu und versuche es dann noch einmal."
+msgstr "An earlier update was interrupted and could not be finished. Restart the computer and then try again."
 
 #: einrichten.sh
-msgid "umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)"
-msgstr "converted: sicherung.conf (the old file is kept as sicherung.conf.fassung-18.bak)"
+msgid "Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher."
+msgstr "Nothing was changed, version 18 keeps running as before."
 
 #: einrichten.sh
 msgid "übernommen: %s"
@@ -5897,16 +5937,28 @@ msgid "Die SELinux-Regel ließ sich nicht eintragen. Die Sicherung startet dann 
 msgstr "The SELinux rule could not be installed. The backup will probably not start then."
 
 #: einrichten.sh
+msgid "Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt."
+msgstr "The services of Restwell could not be set up. Everything keeps running as before this attempt. Your settings and archives are intact."
+
+#: einrichten.sh
+msgid "Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt."
+msgstr "The new programs could not be switched on. Everything keeps running as before this attempt. Your settings and archives are intact."
+
+#: einrichten.sh
+msgid "Die neue Fassung ist da, aber noch nicht ganz eingeschaltet. Bis dahin wird nichts gesichert. Starte den Rechner neu, dann holt Restwell den Rest nach."
+msgstr "The new version is there, but not completely switched on yet. Until then nothing is backed up. Restart the computer, then Restwell completes the rest."
+
+#: einrichten.sh
+msgid "umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)"
+msgstr "converted: sicherung.conf (the old file is kept as sicherung.conf.fassung-18.bak)"
+
+#: einrichten.sh
 msgid "Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal."
 msgstr "Settings you turned back earlier could not be taken over. They stay where they are, and Restwell tries again at the next restart."
 
 #: einrichten.sh
 msgid "Der Zeitplan ließ sich nicht ganz einrichten, siehe oben."
 msgstr "The schedule could not be set up completely, see above."
-
-#: einrichten.sh
-msgid "Die Dienste von Restwell ließen sich nicht einrichten, es gelten noch die bisherigen. Deine Einstellungen und Archive sind unversehrt."
-msgstr "The services of Restwell could not be set up, the previous ones still apply. Your settings and archives are intact."
 
 #: einrichten.sh
 msgid "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
@@ -6275,6 +6327,10 @@ msgstr "The upload to the cloud has finished in the meantime."
 #: install.sh
 msgid "Installiert: %s"
 msgstr "Installed: %s"
+
+#: install.sh
+msgid "Fast fertig: Der Zeitplan für die Sicherungen ließ sich nicht ganz einschalten, der Grund steht oben. Restwell versucht es beim nächsten Neustart noch einmal. Du kannst es auch gleich tun: sicherung.sh update"
+msgstr "Almost done: The schedule for the backups could not be switched on completely, the reason is shown above. Restwell tries again at the next restart. You can also do it right away: sicherung.sh update"
 
 #: install.sh
 msgid "Noch ist nichts eingerichtet. Das macht der Assistent: Was, wohin, Passwort, fertig."
@@ -7047,6 +7103,10 @@ msgstr "The drive with the folder %s has too little space, or there are too many
 #: verwalten.sh
 msgid "Abgebrochen: %s"
 msgstr "Cancelled: %s"
+
+#: verwalten.sh
+msgid "Ein Update von Restwell wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update"
+msgstr "An update of Restwell was interrupted and could not be finished. Restart the computer. If that does not help, open a terminal and enter: sicherung.sh update"
 
 #: verwalten.sh
 msgid "Es läuft schon eine andere Abfrage"

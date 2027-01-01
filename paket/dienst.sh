@@ -19,6 +19,9 @@ SYSTEMSPERRE=/var/lib/sicherung-system/sperre   # hält sammeln.sh auf, solange 
 if [ -z "${RESTWELL_SPRACHE:-}" ] && read -r RESTWELL_SPRACHE 2>/dev/null < "$KONF_DIR/sprache"; then export RESTWELL_SPRACHE; fi
 # shellcheck source=texte.sh
 source "$LIB/texte.sh"
+if [ -e "$LIB/unfertig" ]; then      # siehe abschliessen.sh
+  sag 'Ein Update von Restwell wurde unterbrochen. Bis es fertig ist, wird nichts gesichert. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update' >&2; exit 1
+fi
 # shellcheck source=sicherung.conf
 source "$KONF_DIR/sicherung.conf" || { sag 'Konfiguration fehlt: %s' "$KONF_DIR" >&2; exit 1; }
 # shellcheck source=gemeinsam.sh
@@ -302,9 +305,16 @@ schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wir
 # „teil-3-17“ ist der dritte von 17 Teilen (restic teilt nach den Namen der Pakete ein, es sind also immer dieselben), „daten“ ist das ganze Archiv
 pruefung_offen() { compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).*" >/dev/null; }
 
-pruefung_ende() {   # Ohne gelungene Prüfung, auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Nur wenn restic noch gar nichts gelesen hatte, war nichts
+pruefung_ende() {   # Ohne gelungene Prüfung, auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Weg darf die Sperre nur, wenn feststeht, dass restic noch nichts gelesen hatte:
+  # Jede Zeile seiner Ausgabe muss eine sein, die vorher kommt. Keine Ausgabe oder eine unbekannte beweist das nicht
+  local z da=""
   [ -n "${PRUEF_OFFEN:-}" ] || return 0
-  if [ "$PRUEF_TEXT" != unbekannt ] && ! [[ "$PRUEF_TEXT" =~ load\ indexes ]] && ! schaden_gemeldet; then rm -f "$PRUEF_OFFEN"; fi
+  while IFS= read -r z; do
+    [ -n "$z" ] || continue
+    if [[ "$z" =~ ^(using temporary cache in |created new cache in |repository [0-9a-f]+ opened|create exclusive lock for repository|repo already locked, waiting|unable to create lock in backend: |Fatal: (unable to create lock in backend: |unable to open (repository|config file)|wrong password )|lock was created at |storage ID [0-9a-f]+|the .unlock. command can be used) ]]; then da=1
+    else PRUEF_OFFEN=""; return 0; fi
+  done <<< "${PRUEF_TEXT/#unbekannt/?}"
+  if [ -n "$da" ]; then rm -f "$PRUEF_OFFEN"; fi
   PRUEF_OFFEN=""
 }
 
@@ -325,23 +335,79 @@ mit_pruefsperre() {   # mit_pruefsperre BEFEHL...: Ob gelöscht werden darf und 
 }
 
 stichprobe_waehlen() {   # stichprobe_waehlen MEGABYTE: setzt STICHPROBE auf „n/t“, ungefähr so groß. Zuerst die, deren Ergebnis noch aussteht, sonst reihum, so kommt jeder Teil einmal dran
-  local f pakete t=256 n; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
+  # Gemerkt ist „n t“: der nächste Teil und wie viele es in dieser Runde sind. Die Zahl bleibt bis zum Ende der Runde, denn mit ihr ändert sich, welche Pakete ein Teil enthält.
+  # Weiter zählt erst eine gelungene Prüfung (stichprobe_weiter). Nur unter der Prüfsperre aufrufen
+  local f pakete t=256 n=0 alt=0; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
   STICHPROBE="$(compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).teil-*" | sed -nE 's#.*\.teil-([0-9]+)-([0-9]+)\..*#\1/\2#p' | sed -n 1p)"
   [ -z "$STICHPROBE" ] || return 0
   if pakete="$(restic list packs --no-lock 2>/dev/null | wc -l)"; then t=$(((pakete * 17 + $1 - 1) / $1)); fi      # Ein Paket hat etwa 17 MB
   if [ "$t" -lt 1 ]; then t=1; elif [ "$t" -gt 256 ]; then t=256; fi      # mehr Teile kann restic nicht
-  n="$(cat "$f" 2>/dev/null)"; [[ "$n" =~ ^[0-9]{1,3}$ ]] || n=$RANDOM
-  n=$((10#$n % t + 1)); ablegen "$f" "$n"
+  if [[ "$(cat "$f" 2>/dev/null)" =~ ^([1-9][0-9]{0,2})\ ([1-9][0-9]{0,2})$ ]]; then n="${BASH_REMATCH[1]}"; alt="${BASH_REMATCH[2]}"; fi
+  # Neue Runde, wenn die vorige fertig ist. Oder das Archiv ist inzwischen mehr als doppelt so groß: Sonst würde aus der Cloud viel mehr geladen als vorgesehen
+  if [ "$n" -lt 1 ] || [ "$n" -gt "$alt" ] || [ "$alt" -gt 256 ] || { [ -n "${pakete:-}" ] && [ "$t" -gt $((alt * 2)) ]; }; then n=1; ablegen "$f" "1 $t"; else t="$alt"; fi
   STICHPROBE="$n/$t"
 }
 
+stichprobe_weiter() {   # stichprobe_weiter N T: Dieser Teil ist in Ordnung. War er in der Runde an der Reihe, kommt als Nächstes der folgende
+  local f; f="$STATUS_DIR/stichprobe-$(archiv_kurz)"
+  if [ "$(cat "$f" 2>/dev/null)" = "$1 $2" ]; then ablegen "$f" "$(($1 + 1)) $2"; fi
+}
+
+# Was über den Zustand eines Archivs gemerkt ist, gehört zu genau diesem Archiv und nicht zu der Adresse oder Platte, unter der es gerade zu finden ist. restic gibt jedem
+# Archiv bei der Anlage eine eigene Kennung. Liegt an der bekannten Stelle ein anderes, werden die Sperren des bisherigen aufgehoben und gelten wieder, sobald es zurückkommt
+archiv_sperren() {   # archiv_sperren ORDNER: die Dateien mit Sperren gegen das Löschen für das gewählte Archiv
+  local k f; k="$(archiv_kurz)"
+  for f in "$1/beschaedigt-$k" "$1/$k-unbestaetigt" "$1/pruefung-offen-$k."* "$1/vergleich-offen-$k-"*; do if [ -e "$f" ]; then printf '%s\n' "$f"; fi; done
+}
+
+archiv_erkennen() {   # archiv_erkennen [neu]: Rückgabe 1 = nicht zu öffnen oder ohne Kennung, dann bleibt jede Sperre. Grund in $TMP/fehler. neu: eben erst angelegt
+  local k merk id alt konf
+  k="$(archiv_kurz)"; merk="$STATUS_DIR/archiv-$k"
+  # Erst in den Speicher: Ohne freien Platz ließe sich $TMP/fehler nicht anlegen, und die Prüfung fiele deshalb aus
+  if ! konf="$(restic cat config --no-lock 2>&1)"; then { printf '%s\n' "$konf" > "$TMP/fehler"; } 2>/dev/null; return 1; fi
+  { : > "$TMP/fehler"; } 2>/dev/null
+  [[ "$konf" =~ \"id\":\ *\"([0-9a-f]{64})\" ]] || return 1
+  id="${BASH_REMATCH[1]}"; alt="$(cat "$merk" 2>/dev/null)"
+  if [ -z "$alt" ] && [ "${1:-}" = neu ] && [ -n "$(archiv_sperren "$STATUS_DIR")" ]; then alt=unbekannt; fi
+  if [ "$id" = "$alt" ] && ! compgen -G "$STATUS_DIR/sperren-$k.$id/*" >/dev/null; then return 0; fi
+  if [ -z "$alt" ]; then merken "$merk" "$id" || true; return 0; fi      # Zum ersten Mal mit Kennung: Was schon gesperrt ist, bleibt es
+  mit_pruefsperre archiv_umstellen "$alt" "$id" "${1:-}"
+  if [ "$(cat "$merk" 2>/dev/null)" != "$id" ]; then MERKEN_KAPUTT=1; fi
+  return 0
+}
+
+archiv_umstellen() {   # archiv_umstellen ALT KENNUNG [neu]: Bricht es an irgendeiner Stelle ab, macht der nächste Lauf dort weiter. Keine Sperre geht verloren
+  local k f o; k="$(archiv_kurz)"; o="$STATUS_DIR/sperren-$k"
+  if [ "$1" != "$2" ]; then
+    # Zuerst alles schreiben, was Platz braucht. Danach wird nur noch umbenannt
+    { ablegen "$STATUS_DIR/archiv-$k.neu" "$2" && mkdir -p "$o.$1"; } 2>/dev/null || return 0
+    while IFS= read -r f; do mv -f "$f" "$o.$1/" || return 0; done < <(archiv_sperren "$STATUS_DIR")
+    sync "$o.$1" "$STATUS_DIR"; rm -f "$STATUS_DIR/stichprobe-$k"
+    if [ "$k" = cloud ]; then rm -f "$STATUS_DIR/zuletzt-cloud" "$STATUS_DIR/aufgeraeumt-cloud"; fi
+    mv -f "$STATUS_DIR/archiv-$k.neu" "$STATUS_DIR/archiv-$k" || return 0
+    rmdir "$o.$1" 2>/dev/null      # nur wenn es nichts aufzuheben gab
+    log "$(txt 'Hier liegt jetzt ein anderes Archiv als bisher.')"
+  fi
+  while IFS= read -r f; do mv -f "$f" "$STATUS_DIR/" || MERKEN_KAPUTT=1; done < <(archiv_sperren "$o.$2"; if [ "${3:-}" != neu ]; then archiv_sperren "$o.unbekannt"; fi)
+  sync "$STATUS_DIR"; rmdir "$o.$2" "$o.unbekannt" 2>/dev/null
+  return 0
+}
+
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
-  local rc art=struktur sperre; sperre="$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
-  if [[ " $* " =~ \ --read-data-subset=([0-9]+)/([0-9]+)\  ]]; then art="teil-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; elif [[ " $* " == *" --read-data"* ]]; then art=daten; fi
+  # stichprobe=MEGABYTE statt der Optionen von restic: den Teil, der an der Reihe ist. Welcher es war, steht danach in STICHPROBE
+  local rc art=struktur sperre PRUEF_GESPERRT=1; sperre="$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
   # Nacheinander, sonst höbe die eine die Sperre der anderen auf
   if { exec 5>> "$sperre"; } 2>/dev/null; then
     if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
   else art=""; fi
+  # Erst feststellen, welches Archiv das ist. Sonst höbe die Prüfung des einen die Sperre eines anderen auf, das vorher hier lag
+  if [ -n "$art" ] && ! archiv_erkennen; then
+    exec 5>&-; PRUEF_TEXT="$(cat "$TMP/fehler" 2>/dev/null)"; PRUEF_GRUND="$(sed -nE '/already locked by|^Fatal/p' <<< "$PRUEF_TEXT" | sed -n 1p | cut -c1-300)"
+    PRUEF_GRUND="${PRUEF_GRUND:-$(txt 'Das Archiv lässt sich gerade nicht öffnen.')}"; return 2
+  fi
+  if [[ "${1:-}" == stichprobe=* ]]; then stichprobe_waehlen "${1#*=}"; set -- --read-data-subset="$STICHPROBE" "${@:2}"; fi
+  if [ -z "$art" ]; then :
+  elif [[ " $* " =~ \ --read-data-subset=([0-9]+)/([0-9]+)\  ]]; then art="teil-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; elif [[ " $* " == *" --read-data"* ]]; then art=daten; fi
   if [ -n "$art" ] && [ ! -e "$(schaden_marke)" ]; then
     PRUEF_OFFEN="$STATUS_DIR/pruefung-offen-$(archiv_kurz).$art.$LAUF"; PRUEF_TEXT=unbekannt
     while [ -e "$PRUEF_OFFEN" ]; do PRUEF_OFFEN+=x; done      # nie die einer früheren Prüfung nehmen, sie würde mit dieser aufgehoben
@@ -359,12 +425,12 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
 
 archiv_pruefen_jetzt() {
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
-  local rc marke kurz art="$1"; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"; shift
+  local rc marke kurz z art="$1"; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"; shift
   # Wer liest, lässt sich nicht beenden. So fehlt auch beim Herunterfahren nichts von dem, was restic noch gesagt hat
   { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | { trap '' INT TERM; while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; }; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
   if [ "$rc" = 0 ]; then
     rm -f "$STATUS_DIR/pruefung-offen-$kurz.struktur."* ${PRUEF_OFFEN:+"$PRUEF_OFFEN"}
-    if [[ "$art" == teil-* ]]; then rm -f "$STATUS_DIR/pruefung-offen-$kurz.$art."*; fi
+    if [[ "$art" == teil-* ]]; then rm -f "$STATUS_DIR/pruefung-offen-$kurz.$art."*; z="${art#teil-}"; stichprobe_weiter "${z%-*}" "${z#*-}"; fi
     # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
     if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke" "$STATUS_DIR/pruefung-offen-$kurz."*; fi
     return 0
@@ -387,6 +453,7 @@ archiv_pruefen_jetzt() {
 }
 
 archiv_bereit() {   # legt das Archiv beim ersten Mal an
+  local neu=""
   [ -r "$PASSWORTDATEI" ] || abbruch "$(txt 'Passwortdatei fehlt, bitte install.sh ausführen.')"
   if [ ! -f "$RESTIC_REPOSITORY/config" ]; then
     if [ -d "$RESTIC_REPOSITORY" ] && [ -n "$(ls -A "$RESTIC_REPOSITORY")" ]; then
@@ -394,9 +461,9 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
     fi
     log "$(txt 'Lege neues Archiv an: %s' "$RESTIC_REPOSITORY")"
     restic init || abbruch "$(txt 'Archiv konnte nicht angelegt werden.')"
-    rm -f "$(schaden_marke)" "$STATUS_DIR/pruefung-offen-$(archiv_kurz)."* "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*      # gehörte zu einem anderen Archiv
+    neu=neu
   fi
-  restic cat config >/dev/null || abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"
+  archiv_erkennen "$neu" || { cat "$TMP/fehler" >&2; abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"; }
   sperren_weg
   bestaetigen
 }
@@ -1149,7 +1216,7 @@ alter() {   # alter ZEITPUNKT HÖCHSTALTER_IN_TAGEN, setzt ZEICHEN und ALTER
 }
 
 archiv_bericht() {   # archiv_bericht TITEL MAXTAGE SPERRE MENGE QUELLE...
-  local titel="$1" max="$2" sperre="$3" menge="$4" q z halb offen json zeiten eigene=(); shift 4
+  local titel="$1" max="$2" sperre="$3" menge="$4" q z halb offen json zeiten eigene=() STICHPROBE rc; shift 4
   echo; echo "$titel"
   if in_der_cloud; then eigene=(--host "$(uname -n)"); fi   # die Stände eines anderen Rechners sagen nichts über diesen
   json="$(staende_lesen --retry-lock 5m "${eigene[@]}")"
@@ -1176,9 +1243,8 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
   else
     ZIELNAME="$titel" sperren_weg >/dev/null
-    stichprobe_waehlen "$menge"; menge="$(txt 'Teil %s von %s' "${STICHPROBE%/*}" "${STICHPROBE#*/}")"
-    archiv_pruefen --read-data-subset="$STICHPROBE" >/dev/null
-    case $? in
+    STICHPROBE=""; archiv_pruefen stichprobe="$menge" >/dev/null; rc=$?; menge="$(txt 'Teil %s von %s' "${STICHPROBE%/*}" "${STICHPROBE#*/}")"
+    case "$rc" in
       0) if [ -e "$(schaden_marke)" ]; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen' "$menge" "$(cat "$(schaden_marke)")"
         elif pruefung_offen; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), eine frühere Prüfung wurde aber unterbrochen, und ihr Ergebnis ist unbekannt. Bitte das ganze Archiv prüfen' "$menge"
         else sag '✅ Prüfung bestanden (%s gelesen)' "$menge"; fi ;;
@@ -1442,10 +1508,10 @@ print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].sta
   if [ ${#ids[@]} -gt 0 ] && loeschen_erlaubt; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 
-cloud_gewechselt() {   # anderer Anbieter oder Ordner: Was über das alte Archiv gemerkt ist, gilt für das neue nicht
+cloud_gewechselt() {   # andere Adresse. Ob dort auch ein anderes Archiv liegt, zeigt sich erst beim Öffnen (archiv_erkennen). Bis dahin bleibt jede Sperre
   local merker="$STATUS_DIR/cloud-angelegt"
   [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
-  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud,vergleich-offen-cloud-cloud} "$STATUS_DIR/pruefung-offen-cloud."*
+  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud}
 }
 
 lauf_cloud() {
@@ -1478,12 +1544,13 @@ lauf_cloud() {
   touch "$ANZEIGE/cloud-unfertig"
   cloud_gewechselt
   phase "$(txt 'Verbinde mit dem Cloudspeicher')"
-  if ! restic cat config >/dev/null 2>"$TMP/fehler"; then
+  if ! archiv_erkennen; then
     # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
     if [ -e "$STATUS_DIR/cloud-angelegt" ]; then
       cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
     fi
     restic init || abbruch "$(txt 'Cloudarchiv konnte nicht angelegt werden.')"
+    archiv_erkennen neu || cloud_unterbrochen "$(txt 'Cloudarchiv nicht erreichbar: %s.' "$(tail -n 2 "$TMP/fehler")")"
   fi
   sperren_weg
   ablegen "$STATUS_DIR/cloud-angelegt" "$(cloud_kennung)" || true
@@ -1605,7 +1672,7 @@ entwarnung() {
   mv "$ALARM" "$STATUS_DIR/alarm-erledigt-$(date +%Y%m%d-%H%M%S)"
   koeder_erfassen
   touch "$STATUS_DIR/entwarnt"
-  rm -f "$STATUS_DIR"/vergleich-offen-*      # Was bis hierher geschah, ist damit als harmlos bestätigt
+  rm -f "$STATUS_DIR"/vergleich-offen-* "$STATUS_DIR"/sperren-*/vergleich-offen-*      # Was bis hierher geschah, ist damit als harmlos bestätigt
   sag 'Alarm aufgehoben.'
 }
 
@@ -1613,7 +1680,7 @@ pruefen() {   # pruefen ZIEL [alles]; ohne "alles" nur eine Stichprobe der Daten
   ZIELNAME="$1" sperren_weg      # sonst sähe eine alte Sperre wie ein Fehler im Archiv aus
   local rc=0 opt STICHPROBE
   if [ "${2:-}" != alles ]; then
-    stichprobe_waehlen "$(if [ "$1" = cloud ]; then echo 500; else echo 5000; fi)"; opt=(--read-data-subset="$STICHPROBE")      # aus der Cloud muss es heruntergeladen werden
+    opt=(stichprobe="$(if [ "$1" = cloud ]; then echo 500; else echo 5000; fi)")      # aus der Cloud muss es heruntergeladen werden
   else
     opt=(--read-data)
     log "$(txt 'Lese das ganze Archiv ein und vergleiche alle Prüfsummen. Das kann Stunden dauern.')"

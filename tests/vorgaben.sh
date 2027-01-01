@@ -8,7 +8,7 @@ sed -n '/^for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.
 grep -q 'angelegt' "$T/teil.sh" || { echo "Abschnitt in einrichten.sh nicht gefunden"; exit 1; }
 sed -n '/^ganz() {/,/^}/p' einrichten.sh > "$T/ganz.sh"
 sed -i "1i source $PWD/texte.sh; source $PWD/gemeinsam.sh; source $T/ganz.sh; ARBEIT=\"\$(mktemp -d -p $T)\"" "$T/teil.sh"
-lauf() { KONF="$1" HEIM="${2:-/heim/test}" WER=test bash -euo pipefail "$T/teil.sh"; }
+lauf() { UMGESTELLT="${3:-}" KONF="$1" HEIM="${2:-/heim/test}" WER=test bash -euo pipefail "$T/teil.sh"; }
 
 mkdir -p "$T/neu/.paket"; lauf "$T/neu" >/dev/null
 for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do [ -e "$T/neu/$f" ]; done
@@ -22,6 +22,9 @@ lauf "$T/alt" >/dev/null; lauf "$T/alt" >/dev/null
 [ "$(cat "$T/alt/cloud.txt")" = /mnt/Platte/Eigenes ] || { echo "cloud.txt wurde ersetzt"; exit 1; }
 grep -qx 'CLOUD_LIMIT=123' "$T/alt/sicherung.conf" || { echo "eigene Einstellung verloren"; exit 1; }
 [ "$(grep -c '^CLOUD_ARCHIV=' "$T/alt/sicherung.conf")" = 1 ] || { echo "neue Einstellung nicht genau einmal ergänzt"; exit 1; }
+# Aus Fassung 18 umgestellt: Die neue liegt bis zum Umschalten daneben, nur sie wird ergänzt. Die alte gilt so lange unverändert weiter
+mkdir -p "$T/um/.paket"; printf 'alt=1\n' > "$T/um/sicherung.conf"; printf 'BENUTZER="test"\n' > "$T/um/sicherung.conf.neu"; lauf "$T/um" "" ja >/dev/null
+[ "$(cat "$T/um/sicherung.conf")" = "alt=1" ] && grep -q '^CLOUD_ARCHIV=' "$T/um/sicherung.conf.neu" && grep -qx 'BENUTZER="test"' "$T/um/sicherung.conf.neu" || { echo "umgestellte sicherung.conf zu früh ersetzt oder nicht ergänzt"; exit 1; }
 # Englisches System: die Ordner heißen anders
 mkdir -p "$T/heim/.config" "$T/en/.paket"
 # shellcheck disable=SC2016

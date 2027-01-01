@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Installieren und Aktualisieren, wenn die Platte voll wird. Das ganze einrichten.sh läuft samt dienste.sh in einer kleinen Welt, ohne root und ohne systemd.
-# Ab dem N-ten Handgriff lässt sich nichts mehr schreiben. Danach muss überall das Alte oder das Neue ganz dastehen, und ein zweiter Anlauf muss alles nachholen.
+# Beim N-ten Handgriff geht etwas schief, auf drei Arten: „voll“ ab da lässt sich nichts mehr schreiben (Umbenennen geht noch), „mv“ ab da scheitert jedes Umbenennen, auch der
+# Austausch des Programmordners, „aus“ der Strom fällt aus, und alles endet sofort. Danach muss überall das Alte oder das Neue ganz dastehen. Gemischt darf es nur sein, solange
+# die Liste „unfertig“ jede Benutzung sperrt. Ein Neustart oder ein zweiter Anlauf muss alles nachholen.
 # Aufruf: tests/einrichten.sh [TEIL/TEILE]
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
@@ -9,60 +11,90 @@ fehler() { echo "FEHLER $*"; rc=1; }
 mkdir -p "$T/bin" "$T/alt/heim" "$T/tmp"; ich="$(id -un)"
 stub() { printf '#!/bin/bash\n%s\n' "$2" > "$T/bin/$1"; chmod 755 "$T/bin/$1"; }
 # Zählt die Handgriffe. Beim N-ten wird die Platte für das Skript voll, das ihn aufgerufen hat, und für alles, was es danach startet
-zaehlen='if [ ! -e "'"$T"'/voll" ]; then read -r n < "'"$T"'/zahl"; read -r g < "'"$T"'/grenze"; n=$((n + 1)); echo "$n" > "'"$T"'/zahl"
-  if [ "$n" = "$g" ]; then : > "'"$T"'/voll"; prlimit --pid "$PPID" --fsize=0:; prlimit --pid "$$" --fsize=0:; fi; fi'
+zaehlen='if [ ! -e "'"$T"'/voll" ]; then read -r n < "'"$T"'/zahl"; read -r g < "'"$T"'/grenze"; n=$((n + 1)); echo "$n" > "'"$T"'/zahl"; if [ "$g" = 99999 ]; then echo "${0##*/}" >> "'"$T"'/folge"; fi
+  if [ "$n" = "$g" ]; then : > "'"$T"'/voll"; case "$ART" in voll) prlimit --pid "$PPID" --fsize=0:; prlimit --pid "$$" --fsize=0: ;; aus) kill -KILL 0 ;; esac; fi; fi
+if [ "$ART" = mv ] && [ -e "'"$T"'/voll" ]; then case "${0##*/} $*" in mv\ *|python3*umbenennen*) echo "$0: geht nicht" >&2; exit 1 ;; esac; fi'
 attrappen() {   # Ohne Störung muss nichts gezählt werden, das geht viel schneller
-for b in cp mv sync sed chmod awk; do stub "$b" "$zaehlen"$'\n'"exec $(type -P "$b") \"\$@\""; done
+for b in cp mv sync sed chmod awk python3; do stub "$b" "$zaehlen"$'\n'"exec $(type -P "$b") \"\$@\""; done
 stub install "$zaehlen"$'\na=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; exec '"$(type -P install)"' "${a[@]}"'
 stub id 'case "$1" in -u) echo 0 ;; *) echo 1000 ;; esac'
 stub getent 'case "$2" in sicherung*) echo "$2:x:990:990::/:/x" ;; *) echo "$2:x:1000:1000::'"$W"'/heim:/bin/bash" ;; esac'
 stub systemctl 'case "$1" in is-enabled) exit 1 ;; esac'
 for b in chown useradd visudo semodule sleep; do stub "$b" ":"; done; stub selinuxenabled 'exit 1'
 }
-attrappen; mkdir "$T/schnell"; cp "$T"/bin/* "$T/schnell/"; rm "$T"/schnell/{cp,mv,sync,sed,chmod,awk}; "$(type -P sed)" -i '/voll\|echo "$n"\|fi; fi/d' "$T/schnell/install"
+attrappen; mkdir "$T/schnell"; cp "$T"/bin/* "$T/schnell/"; rm "$T"/schnell/{cp,mv,sync,sed,chmod,awk,python3}; "$(type -P sed)" -i '/voll\|echo "$n"\|fi; fi\|ART/d' "$T/schnell/install"
 welt() {   # welt ORDNER: das Paket, mit Pfaden in die kleine Welt
   cp -r paket "$1"; rm -rf "$1/__pycache__"
-  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#" "$1"/*.sh
+  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#; s#/run/restwell#$T/restwell#" "$1"/*.sh
 }
 welt "$T/neu-p"; welt "$T/alt-p"
 for f in "$T"/alt-p/*.{sh,py}; do echo "# vorige Fassung" >> "$f"; done; sed -i 's/^Description=Restwell: /&vorher /' "$T/alt-p/dienste.sh"; echo "Fassung 18, Stand 1.1.2026" > "$T/alt-p/fassung"
-einrichten() {   # einrichten PAKET GRENZE
+ART=voll; MIT=""
+einrichten() {   # einrichten PAKET GRENZE. Eigene Sitzung, damit ein Stromausfall nicht auch diesen Test trifft
   echo 0 > "$T/zahl"; echo "$2" > "$T/grenze"; rm -f "$T/voll"
-  ( cd "$T/$1" && printf '%s\n' "$PASSWORT" | TMPDIR="$T/tmp" ATTRAPPEN="$T/$([ "$2" = 0 ] && echo schnell || echo bin)" bash -p ./einrichten.sh "$ich" "$FRAGE" "$FRAGE" "$T/ssh" de 2>&1 ) | cat > "$T/aus"      # Was auf dem Bildschirm steht, braucht keinen Platz
+  ( cd "$T/$1" && printf '%s\n' "$PASSWORT" | TMPDIR="$T/tmp" ART="$ART" ATTRAPPEN="$T/$([ "$2" = 0 ] && echo schnell || echo bin)" setsid -w bash -p ./einrichten.sh "$ich" "$FRAGE" "$FRAGE" "$T/ssh" de 2>&1 ) | cat > "$T/aus"      # Was auf dem Bildschirm steht, braucht keinen Platz
   return "${PIPESTATUS[0]}"
 }
 frisch() { rm -rf "$W"; cp -a "$T/alt" "$W"; mkdir -p "$W"/{etc/{sudoers.d,systemd/system},usr/local/{bin,sbin,lib,share},var/lib}; }
+hochfahren() {   # was der Dienst datensicherung-abschliessen nach einem Neustart tut, samt seinen Bedingungen
+  local l="$W/usr/local/lib/sicherung"; rm -f "$T/voll"; echo 0 > "$T/grenze"
+  if [ -e "$W/etc/systemd/system/datensicherung-abschliessen.service" ] && { [ -e "$l/unfertig" ] || [ -e "$l/dienste-offen" ] || [ -e "$l.alt" ]; }; then
+    [ -e "$l" ] || mv -T "$l.alt" "$l" || return 1
+    if [ -e "$l/abschliessen.sh" ]; then ATTRAPPEN="$T/schnell" "$l/abschliessen.sh" start > "$T/aus" 2>&1; fi
+  fi
+}
 bild() { ( cd "$W" && find . -type f ! -path './var/*' -print0 | sort -z | xargs -0r sha256sum ); }
 mkdir "$T/ssh"; for f in config schluessel known_hosts; do head -c 3000 /dev/urandom | base64 > "$T/ssh/$f"; done
 
-pruefen() {   # pruefen FALL: Ausgang ist $T/alt
-  local n ende a b r datei summe halb nur_alt nur_neu i
-  frisch; bild > "$T/bild-alt"; einrichten neu-p 99999 || { fehler "$1: läuft ohne Störung nicht"; tail -5 "$T/aus"; return; }
+pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
+  local n ende a b r datei wann summe halb nur_alt nur_neu i was="$1${2:+, $2}" gesperrt gleich; ART="${2:-voll}"
+  frisch; bild > "$T/bild-alt"; rm -f "$T/folge"; einrichten neu-p 99999 || { fehler "$was: läuft ohne Störung nicht"; tail -5 "$T/aus"; return; }
   ende="$(cat "$T/zahl")"; bild > "$T/bild-neu"; i=0
+  if grep -q '\.neu\|\.alt\|/unfertig\|/dienste-offen' "$T/bild-neu"; then fehler "$was: ohne Störung bleibt etwas liegen: $(grep -m3 '\.neu\|\.alt\|fertig\|offen' "$T/bild-neu")"; fi
   declare -A A=() N=() GESEHEN=(); while read -r summe datei; do A[$datei]="$summe"; done < "$T/bild-alt"; while read -r summe datei; do N[$datei]="$summe"; done < "$T/bild-neu"
+  local -a folge; mapfile -t -O 1 folge < "$T/folge"; a=0
   for ((n = 1; n <= ende; n++)); do
-    if [ $((n % ${TEIL#*/})) != "${TEIL%/*}" ]; then continue; fi
-    # Das Danebenlegen der Programme ist immer derselbe Ablauf. Jede Stelle davon prüft nur „Update“
-    if [ "$1" != Update ] && [ "$n" -le 150 ] && [ $((n % 7)) != 0 ]; then continue; fi
-    frisch; einrichten neu-p "$n"; r=$?; bild > "$T/bild"; i=$((i + 1)); halb=""; nur_alt=""; nur_neu=""; local -A da=()
-    while read -r summe datei; do da[$datei]=1
+    # Scheitern nur Umbenennungen, kommt es auf die Handgriffe dazwischen nicht an
+    if [ "$ART" = mv ] && [[ "${folge[$n]}" != @(mv|python3) ]]; then continue; fi
+    a=$((a + 1)); if [ $((a % ${TEIL#*/})) != "${TEIL%/*}" ]; then continue; fi
+    frisch; einrichten neu-p "$n"; r=$?; bild > "$T/bild"; i=$((i + 1)); gesperrt=""; if grep -q '/sicherung/unfertig$' "$T/bild"; then gesperrt=1; fi
+    if [ "$ART" != voll ] && [ "$r" = 0 ] && ! cmp -s "$T/bild" "$T/bild-neu" && ! grep -q '/sicherung/dienste-offen$' "$T/bild"; then fehler "$was ab $n: meldet Erfolg, es fehlt aber etwas: $(diff "$T/bild" "$T/bild-neu" | head -3 | cut -c1-160)"; fi
+    halb=""; nur_alt=""; nur_neu=""; local -A da=()
+    while read -r summe datei; do
+      # Was noch danebenliegt, zählt nicht: nach einem Stromausfall immer, sonst nur solange die Liste „unfertig“ da ist
+      if [[ "$datei" == */sicherung/@(unfertig|dienste-offen) ]]; then continue; fi
+      if [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == */.restwell.* ]] && { [ "$ART" = aus ] || [ -n "$gesperrt" ]; }; then continue; fi
+      da[$datei]=1
       if [ "$summe" != "${A[$datei]:-}" ] && [ "$summe" != "${N[$datei]:-}" ] && [ "$summe" != "${ZWISCHEN[$datei]:-}" ]; then halb+=" $datei"; fi
-      if [[ "$datei" == ./usr/local/* ]] && [[ "$datei" != */paket/fassung ]] && [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
+      if [[ "$datei" == ./usr/local/* || "$datei" == ./etc/systemd/* || "|$datei" == "${MIT:-nichts}" ]] && [[ "$datei" != */datensicherung-abschliessen.service ]] && [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then
+        if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
     done < "$T/bild"
-    for datei in "${!A[@]}"; do if [ -z "${da[$datei]:-}" ]; then halb+=" fehlt:$datei"; fi; done
-    if [ -n "$halb" ]; then fehler "$1, voll ab $n: halb oder übrig:${halb:0:200}"; fi
-    if [ -n "$nur_alt" ] && [ -n "$nur_neu" ]; then fehler "$1, voll ab $n: alte und neue Programme gemischt ($nur_alt, $nur_neu)"; fi
-    a="$(grep '/paket/fassung$' "$T/bild")"; b="$(grep '/paket/fassung$' "$T/bild-neu")"
-    if [ "$r" != 0 ] && [ "$a" = "$b" ]; then fehler "$1, voll ab $n: gescheitert, gilt aber als installiert"; fi
-    if [ "$r" = 0 ] && ! cmp -s "$T/bild" "$T/bild-neu"; then fehler "$1, voll ab $n: meldet Erfolg, es fehlt aber etwas: $(diff "$T/bild" "$T/bild-neu" | head -3 | cut -c1-160)"; fi
-    if [ -n "$(ls -A "$T/tmp")" ]; then fehler "$1, voll ab $n: Zwischendateien bleiben liegen"; rm -rf "${T:?}/tmp"; mkdir "$T/tmp"; fi
-    # Sieht es danach genauso aus wie bei einer früheren Stelle, ist auch der zweite Anlauf derselbe
-    b="$(sha256sum < "$T/bild") $(cd "$W" && find . -type d | sort | sha256sum)"; if [ -n "${GESEHEN[$b]:-}" ]; then continue; fi; GESEHEN[$b]=1
-    einrichten neu-p 0 || fehler "$1, voll ab $n: zweiter Anlauf scheitert: $(tail -2 "$T/aus")"
-    bild > "$T/bild"; if ! cmp -s "$T/bild" "$T/bild-neu"; then fehler "$1, voll ab $n: nach dem zweiten Anlauf fehlt etwas: $(diff "$T/bild" "$T/bild-neu" | head -3 | cut -c1-160)"; fi
+    if [ "$ART" != aus ]; then for datei in "${!A[@]}"; do if [ -z "${da[$datei]:-}" ]; then halb+=" fehlt:$datei"; fi; done; fi
+    if [ -n "$halb" ]; then fehler "$was ab $n: halb oder übrig:${halb:0:200}"; fi
+    if [ -n "$nur_alt" ] && [ -n "$nur_neu" ] && [ -z "$gesperrt" ]; then fehler "$was ab $n: alte und neue Programme gemischt ($nur_alt, $nur_neu)"; fi
+    if [ "$ART" != aus ] && [ -n "$(ls -A "$T/tmp")" ]; then fehler "$was ab $n: Zwischendateien bleiben liegen"; fi
+    rm -rf "${T:?}/tmp"; mkdir "$T/tmp"
+    # Sieht es danach genauso aus wie bei einer früheren Stelle, geht es auch genauso weiter
+    b="$(sha256sum < "$T/bild") $(cd "$W" && find . -type d ! -name '.restwell.*' | sort | sha256sum)"; if [ -n "${GESEHEN[$b]:-}" ]; then continue; fi; GESEHEN[$b]=1
+    rm -rf "$T/davor"; cp -a "$W" "$T/davor"; cp "$T/bild" "$T/bild-davor"
+    # Neustart: Danach ist es ganz das Alte oder ganz das Neue, ohne dass jemand etwas tut
+    hochfahren || fehler "$was ab $n: Neustart scheitert: $(tail -2 "$T/aus")"; bild > "$T/bild"; nur_alt=""; nur_neu=""
+    gleich=""; if cmp -s "$T/bild" "$T/bild-davor"; then gleich=1; fi      # Der Neustart hatte nichts zu tun
+    if grep -q '/sicherung/unfertig$\|/sicherung/dienste-offen$' "$T/bild"; then fehler "$was ab $n: nach dem Neustart immer noch unfertig"; fi
+    while read -r summe datei; do
+      if [[ "$datei" != ./usr/local/* && "$datei" != ./etc/systemd/* && "|$datei" != "${MIT:-nichts}" ]] || [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == */.restwell.* || "$datei" == */datensicherung-abschliessen.service ]]; then continue; fi
+      if [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
+    done < "$T/bild"
+    if [ -n "$nur_alt" ] && [ -n "$nur_neu" ]; then fehler "$was ab $n: nach dem Neustart gemischt ($nur_alt, $nur_neu)"; fi
+    for wann in Neustart sofort; do      # Ein zweiter Anlauf, nach dem Neustart oder gleich
+      if [ "$wann" = sofort ] && [ -n "$gleich" ]; then continue; fi
+      if [ "$wann" = sofort ]; then rm -rf "$W"; mv "$T/davor" "$W"; fi
+      einrichten neu-p 0 || fehler "$was ab $n, $wann: zweiter Anlauf scheitert: $(tail -2 "$T/aus")"
+      bild > "$T/bild"; if ! cmp -s "$T/bild" "$T/bild-neu"; then fehler "$was ab $n, $wann: nach dem zweiten Anlauf fehlt etwas: $(diff "$T/bild" "$T/bild-neu" | head -3 | cut -c1-160)"; fi
+    done
     if [ "$rc" != 0 ]; then return; fi
   done
-  echo "ok $1: $i Stellen, ${#GESEHEN[@]} verschiedene Zustände"
+  echo "ok $was: $i Stellen, ${#GESEHEN[@]} verschiedene Zustände"
 }
 declare -A ZWISCHEN=()      # übernommen, aber noch nicht ergänzt: auch das ist vollständig
 FRAGE=ja; PASSWORT="ein-langes-Passwort-mit-Ende"; pruefen "neu installiert"
@@ -75,8 +107,11 @@ pruefen "Einstellungen übernommen"; rm -r "$a"; ZWISCHEN=()
 # Update: eigene Liste, und eine Einstellung fehlt noch
 PASSWORT=Geheim; frisch; einrichten alt-p 0 || { fehler "vorige Fassung lässt sich nicht einrichten"; tail -5 "$T/aus"; }
 echo "/mnt/Eigenes" > "$W/etc/sicherung/cloud.txt"; "$(type -P sed)" -i '/^CLOUD_LIMIT=/d' "$W/etc/sicherung/sicherung.conf"; rm -rf "$T/alt"; cp -a "$W" "$T/alt"
-FRAGE=""; PASSWORT=""; pruefen "Update"
+FRAGE=""; PASSWORT=""; for a in voll mv aus; do pruefen "Update" "$a"; done
 if [ "$(cat "$W/etc/sicherung/cloud.txt")" = /mnt/Eigenes ]; then echo "ok eigene Liste bleibt"; else fehler "eigene Liste ersetzt"; fi
+# Update von Fassung 18: Die umgestellte sicherung.conf gilt erst mit den neuen Programmen, die alte nur mit den alten
+sed -e "s|~HOME~|$W/heim|g; s|~BENUTZER~|$ich|g" tests/fassung-18.conf > "$T/alt/etc/sicherung/sicherung.conf"
+MIT='|./etc/sicherung/sicherung.conf'; pruefen "Update von Fassung 18" aus; MIT=""
 
 # Vorher nachsehen, ob genug Platz da ist
 source paket/texte.sh

@@ -25,6 +25,7 @@ import pwd
 import grp
 import re
 import secrets
+import select
 import signal
 import stat
 import struct
@@ -53,6 +54,11 @@ MAX_NENNEN = 50
 
 
 # --- restic -----------------------------------------------------------------------------------------
+FRIST_SPERREN = 15 * 60      # Sekunden. restic selbst wartet bis zu 10 Minuten, falls gerade jemand aufräumt
+FRIST_LOESEN = 2 * 60      # bis restic nach dem Zurückholen seine Sperre weggeräumt hat
+FRIST_ENDE = 10      # nach jedem Versuch, es zu beenden
+
+
 class Abbruch(Exception):
     pass
 
@@ -103,9 +109,10 @@ class Aufschub:
 class Restic:
     def __init__(self, zusatz=()):
         self.vorn = ["restic", *zusatz]
+        self.hinweis = ""      # was der Benutzer am Ende wissen muss, auch wenn alles angekommen ist
 
-    def aus(self, *a):
-        p = subprocess.run([*self.vorn, *a], stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    def aus(self, *a, frist=None):
+        p = subprocess.run([*self.vorn, *a], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=frist)
         return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")
 
     def staende(self):
@@ -175,58 +182,95 @@ class Restic:
             yield
             return
 
+        bis, gehalten = time.monotonic() + FRIST_SPERREN, False
+
+        def aus_(*a):
+            return self.aus("--no-lock", *a, frist=max(.1, bis - time.monotonic()))
+
         def sperren():
-            rc, aus, _ = self.aus("--no-lock", "list", "locks")
+            rc, aus, _ = aus_("list", "locks")
             return set(aus.decode().split()) if rc == 0 else set()
 
         def meine(k):
             with contextlib.suppress(ValueError, OSError, KeyError):
-                d = json.loads(self.aus("--no-lock", "cat", "lock", k)[1])
+                d = json.loads(aus_("cat", "lock", k)[1])
                 return d["hostname"] == os.uname().nodename and os.getsid(d["pid"]) == os.getsid(0)
             return False
-        fremd = sperren()
-        lesen, schreiben = os.pipe()
-        os.write(schreiben, b"\n" * fcntl.fcntl(schreiben, 1031, 4096))      # F_SETPIPE_SZ, der Name fehlt vor Python 3.10. Gibt die wirkliche Größe zurück
-        vorher = signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGTERM, signal.SIGINT))      # Ein Abbruch trifft alle im Dienst. restic 0.16 ließe dabei seine Sperre liegen
-        try:
-            p = subprocess.Popen([*self.vorn, "--retry-lock", "10m", "snapshots", "--json"], stdin=subprocess.DEVNULL, stdout=schreiben, stderr=subprocess.PIPE)
-        except BaseException:
-            os.close(lesen)
-            signal.pthread_sigmask(signal.SIG_SETMASK, vorher)
-            raise
-        finally:
-            os.close(schreiben)
+
+        def grund():
+            return os.pread(fehler, 4000, max(0, os.fstat(fehler).st_size - 4000)).decode("utf-8", "replace").strip()[-500:]
+
+        def nicht_geschuetzt():
+            return txt("Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es "
+                       "später noch einmal.")
+
+        def abnehmen(frist):
+            """Nimmt ab, was es noch sagt. Falsch: Es ist nach dieser Zeit noch nicht zu Ende"""
+            ende, offen = time.monotonic() + frist, True
+            while p.poll() is None and time.monotonic() < ende:
+                if offen and select.select([lesen], [], [], .05)[0]:
+                    offen = bool(os.read(lesen, 65536))
+                elif not offen:
+                    time.sleep(.02)
+            return p.poll() is not None
 
         def ausreden():      # Jetzt darf es zu Ende schreiben und räumt seine Sperre selbst weg
+            nonlocal lesen
             with Aufschub(starten=False):
-                if not p.stderr.closed:
-                    while os.read(lesen, 65536):
-                        pass
-                    os.close(lesen)
-                    p.stderr.read()
-                    p.stderr.close()
-                    p.wait()
+                if lesen < 0:
+                    return
+                # Erst SIGINT: restic 0.16 räumt seine Sperre nur darauf weg, bei SIGTERM bleibt sie liegen (nachgemessen)
+                if not abnehmen(FRIST_LOESEN if gehalten and not Aufschub.verlangt else min(5, FRIST_LOESEN)):
+                    for s in signal.SIGINT, signal.SIGTERM, signal.SIGKILL:
+                        p.send_signal(s)
+                        if abnehmen(FRIST_ENDE):
+                            break
+                    if gehalten:
+                        self.hinweis = txt("⚠️ Alte Sperren im Archiv ließen sich nicht entfernen. Aufräumen und Archivprüfung können deshalb scheitern: %s") % txt("Die Verbindung zum Archiv ist abgebrochen.")
+                os.close(lesen)
+                os.close(fehler)
+                lesen = -1
         try:
+            fremd = sperren()
+        except subprocess.TimeoutExpired:
+            raise Problem(txt("Die Verbindung zum Archiv ist abgebrochen.") + " " + nicht_geschuetzt()) from None
+        with Aufschub() as warten:
+            # Die Fehlermeldungen in eine Datei im Arbeitsspeicher: Eine Pipe liest solange niemand, und wäre sie voll, käme restic nicht mehr weiter
+            (lesen, schreiben), fehler = os.pipe(), os.memfd_create("fehler")
+            os.write(schreiben, b"\n" * fcntl.fcntl(schreiben, 1031, 4096))      # F_SETPIPE_SZ, der Name fehlt vor Python 3.10. Gibt die wirkliche Größe zurück
             try:
-                signal.pthread_sigmask(signal.SIG_SETMASK, vorher)
-                while True:
-                    neu = sperren() - fremd
-                    if any(meine(k) for k in neu):
-                        break
-                    if p.poll() is not None:
-                        grund = p.stderr.read().decode("utf-8", "replace").strip()[-500:]
-                        if re.search("no space left|disk quota", grund, re.I):
-                            raise Problem(txt("Auf der Platte mit dem Archiv ist kein Platz mehr frei, nicht einmal für eine kleine Sperrdatei. Ohne sie könnte ein anderer Rechner während des Zurückholens "
-                                              "aufräumen. Es wurde nichts zurückgeholt. Schaffe dort etwas Platz und versuche es noch einmal.") + "\n" + grund)
-                        raise Problem(txt("Das Archiv ließ sich nicht gegen Aufräumen schützen. Vielleicht räumt gerade ein anderer Rechner darin auf. Es wurde nichts zurückgeholt, versuche es "
-                                          "später noch einmal.") + "\n" + grund)
-                    fremd |= neu
-                    time.sleep(.5)
-                yield
+                p = subprocess.Popen([*self.vorn, "--retry-lock", "10m", "snapshots", "--json"], stdin=subprocess.DEVNULL, stdout=schreiben, stderr=fehler)
+            except BaseException:
+                os.close(lesen)
+                os.close(fehler)
+                raise
             finally:
-                ausreden()
-        finally:
-            ausreden()      # Kam der Abbruch genau zwischen finally und dem ersten Mal. Ein zweiter kommt nicht
+                os.close(schreiben)
+            try:
+                try:
+                    warten.frei()
+                    while True:
+                        neu = sperren() - fremd
+                        if any(meine(k) for k in neu):
+                            break
+                        if p.poll() is not None:
+                            if re.search("no space left|disk quota", grund(), re.I):
+                                raise Problem(txt("Auf der Platte mit dem Archiv ist kein Platz mehr frei, nicht einmal für eine kleine Sperrdatei. Ohne sie könnte ein anderer Rechner während des Zurückholens "
+                                                  "aufräumen. Es wurde nichts zurückgeholt. Schaffe dort etwas Platz und versuche es noch einmal.") + "\n" + grund())
+                            raise Problem(nicht_geschuetzt() + "\n" + grund())
+                        if time.monotonic() > bis:
+                            raise subprocess.TimeoutExpired("restic", FRIST_SPERREN)
+                        fremd |= neu
+                        time.sleep(.5)
+                    gehalten = True
+                except subprocess.TimeoutExpired:
+                    raise Problem(txt("Die Verbindung zum Archiv ist abgebrochen.") + " " + nicht_geschuetzt() + "\n" + grund()) from None
+                try:
+                    yield
+                finally:
+                    ausreden()
+            finally:
+                ausreden()      # Für alles, was nicht bis dorthin kam, auch einen Abbruch genau dazwischen. Ein zweiter kommt nicht
 
     def ohne_sonderangaben(self):
         """Die Angaben, die nur das System selbst setzen darf. Scheitert restic an einer davon, lässt es still auch alle weiteren der Datei weg, auch Zugriffslisten.
@@ -871,7 +915,7 @@ def holen(restic, auftrag, antworten):
             raise Problem(txt("Der neue Ordner ist nicht der, den Restwell angelegt hat. Es wurde nichts zurückgeholt."))
         with restic.gesperrt():
             erg = teile_holen(restic, wurzel, auftrag, antworten)
-        antworten({"geholt": erg})
+        antworten({"geholt": erg, "hinweis": restic.hinweis})
     finally:
         os.close(wurzel)
 
@@ -948,7 +992,8 @@ class Verwalter:
         if subprocess.run(["systemctl", "is-active", "--quiet", DIENST + ".service"], check=False).returncode == 0:
             raise Problem(txt("Gerade läuft schon eine andere Abfrage des Archivs. Bitte versuche es gleich noch einmal."))
         # /run ausdrücklich: ProtectSystem=strict allein genügt nicht. Zusammen mit ProtectKernelTunables blieb es samt Archiv beschreibbar (nachgemessen, systemd 255)
-        eig = [*self.eig, "ReadOnlyPaths=/run", "ReadOnlyPaths=-/run/sicherung/h", "ReadOnlyPaths=-/run/sicherung/extern"]
+        # Beim Anhalten bekommen alle im Dienst das Signal. SIGINT statt SIGTERM, denn nur darauf räumt auch restic 0.16 seine Sperre weg. Sperren lässt es sich nicht, restic hebt das wieder auf
+        eig = [*self.eig, "KillSignal=SIGINT", "ReadOnlyPaths=/run", "ReadOnlyPaths=-/run/sicherung/h", "ReadOnlyPaths=-/run/sicherung/extern"]
         if ordner:
             os.makedirs(ZIEL, 0o700, exist_ok=True)
             if self.archivort:      # Im Archiv selbst darf er nur seine Sperre ablegen. Ohne sie könnte ein anderer Rechner gleichzeitig alte Stände aufräumen
@@ -1020,7 +1065,8 @@ class Verwalter:
             neu = os.open(unfertig, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             try:
                 kennung = ist(neu)
-                erg = self.dienst({"was": "holen", "teile": teile, "ordner": kennung, "uid": self.b.pw_uid, "gid": self.b.pw_gid}, fest)["geholt"]
+                antwort = self.dienst({"was": "holen", "teile": teile, "ordner": kennung, "uid": self.b.pw_uid, "gid": self.b.pw_gid}, fest)
+                erg = antwort["geholt"]
                 wie, heisst, dazu, gespeichert = urteil(teile, erg), unfertig, "", True
                 try:
                     if any(e["offen"] for e in erg):      # Nur der neue Ordner darum herum hält andere noch draußen, also bleibt er zu
@@ -1038,7 +1084,7 @@ class Verwalter:
             finally:
                 os.close(neu)
             fest = ""
-            self.antworten({"fertig": {"ort": os.path.join(a["wohin"], heisst), "wie": wie, "teile": erg, "dazu": dazu, "gespeichert": gespeichert}})
+            self.antworten({"fertig": {"ort": os.path.join(a["wohin"], heisst), "wie": wie, "teile": erg, "dazu": dazu, "gespeichert": gespeichert, "hinweis": antwort.get("hinweis")}})
         except (Problem, OSError) as x:
             if fest and not self._leer_weg(fd, os.path.basename(fest)):
                 raise Problem(platz_oder(x, fd) + "\n" + unfertig_text(fest)) from x
@@ -1164,7 +1210,8 @@ def schluss(erg):
     unsicher = "" if erg["gespeichert"] else txt(
         "Die Platte hat aber nicht bestätigt, dass der Abschluss dauerhaft gespeichert ist. Fällt jetzt der Strom aus, kann der Ordner danach wieder „(unfertig)“ heißen. "
         "Schaffe Platz auf der Platte und starte den Rechner normal neu. Heißt der Ordner danach noch genauso, ist alles gut. Sonst hole alles noch einmal zurück.") + "\n"
-    return (txt("Fertig.") if fertig(erg) else "⚠️") + " " + satz(erg["wie"], erg["teile"]) + "\n" + unsicher + (erg.get("dazu") or txt("Es liegt in {0}").format(erg["ort"]))
+    return (txt("Fertig.") if fertig(erg) else "⚠️") + " " + satz(erg["wie"], erg["teile"]) + "\n" + unsicher + (erg.get("dazu") or txt("Es liegt in {0}").format(erg["ort"])) \
+        + ("\n" + erg["hinweis"] if erg.get("hinweis") else "")
 
 
 def zeichen(e):

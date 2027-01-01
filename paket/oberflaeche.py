@@ -3075,10 +3075,15 @@ class Einstellungen(QWidget):
             d = None
         if d is None:
             self.update_text.setText("\n".join(z for z in fehler.splitlines() if not z.startswith("» ")).strip()[-300:] or txt("Die Suche ist fehlgeschlagen."))
+        elif not d["vorhanden"] and d.get("unfertig"):
+            self.update_text.setText(txt("Die letzte Installation wurde nicht ganz fertig. Vielleicht startet deshalb noch nicht jede Sicherung von selbst. Mit „Fertigstellen“ holt Restwell den Rest nach."))
+            self.update_los.setText(txt("Fertigstellen ..."))
+            self.update_los.show()
         elif not d["vorhanden"]:
             self.update_text.setText(txt("Es gibt nichts Neueres."))
         else:
             self.update_text.setText(txt("**Neu: {0}**\n\n{1}").format(d['neu'], d['aenderungen']))
+            self.update_los.setText(txt("Installieren ..."))
             self.update_los.show()
 
     def update_installieren(self):

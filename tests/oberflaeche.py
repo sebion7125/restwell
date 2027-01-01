@@ -763,6 +763,14 @@ for neu in (False, True):
         if e.update_k.isEnabled():
             break
     pruefe(f"Update-Knopf bei neu={neu}", e.update_los.isHidden() != neu)
+with open(T + "/update.json", "w", encoding="utf-8") as g:
+    json.dump({"installiert": "Fassung 1", "neu": "", "vorhanden": False, "unfertig": True, "aenderungen": ""}, g)
+e.update_suchen()
+for _ in range(100):
+    QTest.qWait(20)
+    if e.update_k.isEnabled():
+        break
+pruefe("Einrichtung unfertig: fertigstellen angeboten", not e.update_los.isHidden() and e.update_los.text() == "Fertigstellen ..." and "nicht ganz fertig" in e.update_text.text())
 # Der Knopf öffnet ein Terminal mit dem Befehl (Attrappe statt konsole)
 with open(T + "/bin/konsole", "w", encoding="utf-8") as g:
     g.write(f'#!/bin/bash\necho "$*" > {T}/konsole.neu; mv {T}/konsole.neu {T}/konsole\n')

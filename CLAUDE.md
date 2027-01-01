@@ -37,8 +37,8 @@ Kryptisch ist nur die Verschlüsselung.
    Trojaner-Alarm und Aufbewahrung finden dann nichts mehr.
 2. **Ein Update ersetzt nie Einstellungen oder Listen des Benutzers.** Die Vorlagen hier sind neutral.
    Abgesichert durch `tests/vorgaben.sh`.
-3. **Ein laufender Cloud-Upload darf durch ein Update nicht abbrechen.** `einrichten.sh` legt Dateien
-   daneben und benennt um (`hinlegen`), nie direkt überschreiben.
+3. **Ein laufender Cloud-Upload darf durch ein Update nicht abbrechen.** `einrichten.sh` legt alles
+   daneben und schaltet dann um (`umschalten`, `hinlegen`), nie direkt überschreiben.
 4. **Alles muss über die Oberfläche und im Terminal gehen.**
 5. **Rechte:** gesichert wird als Benutzer `sicherung`, nur mit `CAP_DAC_READ_SEARCH`, gehärtet durch
    `haertung.conf`. Ohne Passwort darf man über den Helfer nur feste, harmlose Aufträge auslösen.
@@ -55,6 +55,7 @@ Kryptisch ist nur die Verschlüsselung.
 | Datei | Läuft als | Aufgabe |
 |---|---|---|
 | `install.sh` → `einrichten.sh` | du → root | installieren und aktualisieren |
+| `abschliessen.sh` | root | unterbrochenes Update zu Ende bringen, beim Hochfahren und vor jedem Auftrag |
 | `sicherung.sh` | du | Befehle, gibt nur Aufträge |
 | `gemeinsam.sh` | alle | Quellen, Platten, Laufwerke und Limits aus `sicherung.conf` lesen |
 | `oberflaeche.py`, `einrichtung.py` | du | PyQt6-Oberfläche und Assistent, benutzen `sicherung.sh` |

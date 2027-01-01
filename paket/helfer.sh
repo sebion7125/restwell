@@ -28,6 +28,8 @@ fehler() { echo "$*" >&2; exit 1; }
 # Aus einem Dienst heraus gestartet, stecken wir in dessen eigener Sicht auf das Dateisystem.
 # Ein- und Aushängen muss aber im echten System geschehen.
 if [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then exec nsenter -t 1 -m -- "$0" "$@"; fi
+# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen
+"$LIB/abschliessen.sh" || true      # Gelingt es nicht, sichert dienst.sh nichts und sagt es. Laufwerke gehen trotzdem
 [ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$(txt '%s muss root gehören und Rechte 644 haben' "$KONF")"
 # shellcheck source=sicherung.conf
 source "$KONF"

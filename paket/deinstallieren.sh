@@ -14,7 +14,7 @@ source /usr/local/lib/sicherung/texte.sh
 # Namentlich, nicht mit Platzhalter: Andere Dienste, die auch mit "sicherung-" anfangen, gehen uns nichts an
 ZEITGEBER=(sicherung-{taeglich,cloud,bericht,system,cloud-takt}.timer)
 DIENSTE=(sicherung-{taeglich,cloud,vorab,extern@,bericht,status,status-cloud,system,aufgewacht,cloud-takt}.service
-  datensicherung-zurueckdrehen.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
+  datensicherung-zurueckdrehen.service datensicherung-abschliessen.service datensicherung-telegram.service datensicherung-auftrag@.path datensicherung-auftrag@.service)
 EMPFANG=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 
 laeuft_etwas() {
@@ -69,8 +69,8 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
 
   # --- Ab hier wird entfernt. Klappt ein Schritt nicht, geht es trotzdem weiter ---
   sag 'Entferne Dienste und Zeitplan ...'
-  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-zurueckdrehen.service 2>/dev/null
-  for z in "${ZEITGEBER[@]}" "${DIENSTE[@]}"; do rm -f "/etc/systemd/system/${z:?}" || rest "$z"; done
+  systemctl disable --quiet --now "${ZEITGEBER[@]}" "${EMPFANG[@]}" sicherung-aufgewacht.service datensicherung-{zurueckdrehen,abschliessen}.service 2>/dev/null
+  for z in "${ZEITGEBER[@]}" "${DIENSTE[@]}"; do rm -f "/etc/systemd/system/${z:?}" "/etc/systemd/system/${z:?}.neu" || rest "$z"; done
   for z in "${ZEITGEBER[@]}"; do rm -f "/var/lib/systemd/timers/stamp-${z:?}"; done
   systemctl daemon-reload; systemctl reset-failed "${DIENSTE[@]}" 2>/dev/null
   rm -f /etc/sudoers.d/sicherung || rest /etc/sudoers.d/sicherung
@@ -97,6 +97,7 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
   sag 'Entferne Programme ...'
   rm -f /usr/local/share/applications/sicherung.desktop /usr/local/bin/sicherung-oberflaeche /usr/local/bin/sicherung.sh \
     /usr/local/sbin/sicherung-verwalten /usr/local/sbin/sicherung-helfer || rest /usr/local
+  rm -rf --one-file-system /usr/local/lib/sicherung.neu /usr/local/lib/sicherung.alt
   rm -rf --one-file-system /usr/local/lib/sicherung || rest /usr/local/lib/sicherung
   if [ -n "$archiv" ]; then sag 'Das Archiv auf der Systemplatte bleibt: %s (nur mit sudo lesbar)' "$archiv"; fi
   if [ -d /etc/sicherung/zurueck ]; then sag 'Früher beiseitegelegte WLAN-, VPN- und Druckereinstellungen bleiben in %s.' /etc/sicherung/zurueck; fi
