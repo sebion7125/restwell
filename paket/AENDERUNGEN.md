@@ -3,10 +3,15 @@
 ## Fassung 19 (Testversion 35)
 Diese Testversion behebt Fehler, die eine unabhängige Durchsicht gefunden hat. Es geht darum, dass eine Sicherung nur dann als vollständig gilt, wenn sie es ist.
 - Behoben: Holst du einen ganzen Rechner zurück, gehören zu deinen Dateien auch die Systemeinstellungen und die Liste der Programme. War eine Sicherung davon zwischendurch
-  gescheitert, konnte Restwell Einstellungen nehmen, die Tage neuer waren als die gewählten Dateien. Jetzt nimmt es die zeitlich nächsten und warnt ab 12 Stunden Abstand
+  gescheitert, konnte Restwell Einstellungen nehmen, die Tage neuer waren als die gewählten Dateien. Jetzt merkt sich jede Sicherung, was zusammengehört. Bei älteren
+  Sicherungen sieht Restwell nach, wann die Einstellungen wirklich eingesammelt wurden, und fragt im Zweifel. Etwas Neueres nimmt es nie ungefragt
 - Behoben: Sind für die Cloud auch verschlüsselte Container-Dateien (zum Beispiel von VeraCrypt) ausgewählt und fehlte eine davon gerade, galt die Cloudsicherung trotzdem als
-  vollständig. Jetzt meldet Restwell das, und der frühere Sicherungsstand mit der Datei bleibt erhalten. Auf den Platten war das schon so
+  vollständig. Jetzt meldet Restwell das, und der frühere Sicherungsstand mit der Datei bleibt erhalten. Auf den Platten war das schon so. Neu für beides: Auch eine ausgewählte
+  Datei, die noch nie da war, macht die Sicherung unvollständig. Gibt es sie nicht mehr, nimm sie in den Einstellungen aus der Liste
 - Behoben: Ließ sich beim Einsammeln der Systemeinstellungen ein Ordner nicht lesen, fiel das nicht auf. Jetzt gilt die Sicherung als unvollständig, und der Ordner wird genannt
+- Behoben: Änderten sich Daten unter /srv oder /opt oder die Daten von Docker-Programmen, während Restwell sie las, fiel das nicht auf. Eine Datenbank ist dann womöglich nicht
+  mehr lesbar. Jetzt versucht Restwell es mehrmals. Hilft das nicht, gilt die Sicherung der Systemeinstellungen als unvollständig, und der letzte einwandfreie Sicherungsstand
+  bleibt erhalten. Auch beim Zurückholen steht dabei, welche Daten du prüfen solltest. Protokolldateien nennt Restwell nur
 - Behoben: Konnte Restwell die Systemeinstellungen noch nie einsammeln, galt eine Sicherung ohne sie trotzdem als vollständig. Deine eigenen Dateien kannst du jetzt auch dann
   zurückholen, wenn es keine Systemeinstellungen dazu gibt. Bisher brach das Skript zum Zurückholen vorher ab
 - Behoben: Vor dem Rückgängigmachen zurückgedrehter Einstellungen prüft Restwell die aufgehobene Kopie mit Prüfsummen. Fehlten diese, galt sie trotzdem als in Ordnung. Jetzt

@@ -135,7 +135,7 @@ while IFS= read -r z || [ -n "$z" ]; do
 done < <(cat "$W/etc/sicherung/system-ausnahmen.txt" 2>/dev/null)
 # Was es auf diesem Rechner nicht gibt, ist keine Lücke. Was es gibt und sich nicht lesen lässt, schon
 orte=(); for p in etc usr/local opt root srv var/spool/cron usr/share/keyrings usr/share/sddm/themes; do if [ -e "${W:-}/$p" ]; then orte+=("$p"); fi; done
-: > "$T/luecken"; : > "$T/geaendert"; : > "$T/unlesbar"
+: > "$T/luecken"; : > "$T/unstimmig"; : > "$T/geaendert"; : > "$T/unlesbar"
 ( cd "${W:-/}" && find "${orte[@]}" \
     -xdev \( -path root/.cache -o -path etc/shadow -o -path 'etc/shadow-' -o -path etc/gshadow \
       -o -path 'etc/gshadow-' -o -path etc/machine-id -o -path 'etc/sicherung/zurueck*' -o -path etc/sicherung-ablage -o -name 'ssh_host_*_key' -o -name __pycache__ -o -name .venv -o -name node_modules "${EIGENE[@]}" \) -prune \
@@ -175,19 +175,24 @@ with open(t + "/zu-gross", "wb") as f:
 PY
 [ -s "$T/dateien.liste" ] || exit 1
 einpacken() {   # einpacken VERSUCHE ORT ARCHIV [tar-Optionen]: Rückgabe 1 von tar heißt, dass sich etwas währenddessen änderte. Dann noch einmal
-  local v z rc=0
+  local v z rc=0 erkannt=""
   for ((v = 0; v < $1; v++)); do
     tar --create --file "$3" "${@:4}" 2>"$T/tar.log"; rc=$?
     [ $rc = 1 ] || return $rc
   done
   while IFS= read -r z; do
-    z="${z#tar: }"
+    z="${z#tar: }"; [ -n "$z" ] || continue
     case "$z" in
       "Exiting with failure status"*|"Removing leading"*|*": socket ignored") ;;
-      *": file changed as we read it") z="${z%: *}"; echo "$2/${z#./}" >> "$T/geaendert" ;;
-      *) z="${z%%: *}"; echo "$2/${z#./}" >> "$T/luecken" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
+      *": file changed as we read it")      # Bei einem Protokoll fehlt höchstens das Ende. Eine Datenbank ist womöglich nicht mehr lesbar
+        erkannt=1; z="${z%: *}"; z="$2/${z#./}"
+        case "$2$z" in /*.log|/*.log.[0-9]*|*/log/*|*/logs/*) if [ -z "$2" ]; then echo "$z" >> "$T/geaendert"; continue; fi ;; esac
+        echo "$z" >> "$T/unstimmig" ;;
+      *) erkannt=1; z="${z%%: *}"; echo "$2/${z#./}" >> "$T/luecken" ;;      # vor allem "File shrank by ...": Den Rest füllte tar mit Nullen auf
     esac
   done < "$T/tar.log"
+  # tar war nicht zufrieden, und der Grund steht nirgends
+  if [ -z "$erkannt" ]; then echo "${2:-/etc, /root, /usr/local, /opt, /srv}" >> "$T/luecken"; fi
   return 0
 }
 einpacken 3 "" "$T/dateien.tar" -C "${W:-/}" --null --no-recursion --acls --xattrs --files-from "$T/dateien.liste"
@@ -205,7 +210,12 @@ if hat docker && docker info >/dev/null 2>&1; then
   if [ -d "$wo" ]; then
     # kurz anhalten, damit Datenbanken nicht mitten im Schreiben kopiert werden
     mapfile -t laufend < <(docker ps -q --filter status=running)
-    for c in "${laufend[@]}"; do docker pause "$c" >/dev/null 2>&1 && PAUSIERT+=("$c"); done
+    for c in "${laufend[@]}"; do
+      if docker pause "$c" >/dev/null 2>&1; then PAUSIERT+=("$c")
+      elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then      # schreibt vielleicht weiter
+        echo "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')" >> "$T/unstimmig"
+      fi
+    done
     einpacken 1 "$wo" "$T/docker-volumes.tar" -C "$wo" --acls --xattrs --sort=name \
       --exclude='*.gguf' --exclude='*.safetensors' --exclude='*.ckpt' .
     rc=$?
@@ -226,7 +236,7 @@ for f in listen.tar deb.tar dateien.tar docker-volumes.tar; do      # Unverände
   if [ -e "$T/$f" ] && ! cmp -s "$T/$f" "$ZIEL/$f"; then mv "$T/$f" "$NEU/$f" || exit 1
   elif [ -e "$ZIEL/$f" ]; then ln "$ZIEL/$f" "$NEU/$f" || exit 1; fi
 done
-for f in zu-gross luecken geaendert; do      # nennt der Dienst
+for f in zu-gross luecken unstimmig geaendert; do      # nennt der Dienst
   if [ -s "$T/$f" ]; then sort -u "$T/$f" > "$NEU/$f" || exit 1; fi
 done
 if [ -n "${HALB:-}" ] || austausch_offen; then echo 1 > "$NEU/unvollstaendig" || exit 1; fi

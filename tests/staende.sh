@@ -23,7 +23,7 @@ source <(funktion dienst.sh archiv_kurz hinweis orte_nennen loeschen_erlaubt unv
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
-VORSICHERUNG=""; I_QUELLEN=""; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
+LAUF=probe; VORSICHERUNG=""; I_QUELLEN=""; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
 uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
 restic() {
@@ -72,7 +72,7 @@ heute="$(date +%F)"; gestern="$(date -d '1 day ago' +%F)"
 for zustand in vorgemerkt unterbrochen reparatur reparatur-gescheitert unklar repariert; do
   neu "$zustand"; ZURUECK_ABLAGE="$T/fehlt"; for i in 1 2; do sichern home --time "$gestern 00:0$i:00" "$Q"; done; voll="$(letzter_stand home)"
   ZURUECK_ABLAGE="$T/ablagen/$zustand"; sichern home --time "$heute 00:03:00" "$Q"; aufraeumen "$zustand" --keep-daily 1
-  liste="$(command restic snapshots --json)"; waehlbar="$(STAND="" LISTE="$liste" QUELLE=home bash -c 'txt() { :; }; sag() { :; }; source <(sed -n "/^AUSWAHL=/,/^done <<< /p" wiederherstellen.sh) > /dev/null; echo "$STAND"')"
+  liste="$(command restic snapshots --json)"; waehlbar="$(STAND="" LISTE="$liste" QUELLE=home bash -c 'txt() { :; }; sag() { :; }; source <(sed -n "/^AUSWAHL=/,/^done      # Stände gewählt/p" wiederherstellen.sh) > /dev/null; echo "$STAND"')"
   case "$zustand" in
     vorgemerkt|repariert) soll "$zustand: gewöhnliche Sicherung, Überzähliges wird gelöscht" "$(zahl) $(zahl --tag unvollstaendig) $([ "$waehlbar" != "$voll" ] && echo der neue)" "1 0 der neue" ;;
     *) soll "$zustand: nichts gelöscht, der neue Stand ist unvollständig, vorgeschlagen wird der alte" "$(zahl) $(zahl --tag home,unvollstaendig,zurueckdrehen-unfertig) $waehlbar" "3 1 $voll" ;;
@@ -117,7 +117,7 @@ echt="$(declare -f restic)"; eval "echt_$echt"; sleep 1.1
 { ( ich="$BASHPID"; restic() { [ "$1" != tag ] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ); } 2>/dev/null
 soll "mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
 soll "zählt im Bericht nicht als vollständig" "$(command restic snapshots --json | staende_zeiten | python3 -c 'import json,sys; print(list(json.load(sys.stdin)["unvollstaendig"]))')" "['home']"
-rm -f "$T"/*-unbestaetigt; auswahl() { STAND=""; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
+rm -f "$T"/*-unbestaetigt; auswahl() { STAND=""; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND"; }
 soll "Wiederherstellung nimmt den vollständigen" "$(auswahl)" "$gut"
 aufraeumen x --keep-last 1; soll "er verdrängt ihn auch nicht" "$(auswahl)" "$gut"
 restic() { [ "$1" != tag ] || return 1; echt_restic "$@"; }; sleep 1.1; sichern home "$Q"; eval "$echt"
@@ -161,8 +161,10 @@ neu cont; TMP="$T"; ZIELNAME=platte; I_NAME=platte; SYSTEMTEIL="$T/keiner"; syst
 alles_da() { grep -v '^#' "$T/container.txt" | while read -r z; do if [ -e "$z" ]; then echo "$z"; fi; done > "$T/container"; }
 sichere() { HINWEISE=(); LUECKE=""; UNVOLL=""; FEHLER=(); sleep 1.1; alles_da; sonderfaelle; }
 printf '# x\n%s\n%s\n%s\n' "$T/v1" "$T/v2" "$T/nie" > "$T/container.txt"
-sichere; soll "Container: nie dagewesen, nur ein Hinweis" "$(grep -c 'Nicht gesichert' <<< "${HINWEISE[*]}") $UNVOLL" "1 "
-ALTER_STAND="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+sichere; soll "Container: ausgewählt, aber noch nie dagewesen: unvollständig" "$(grep -c 'zum Sichern ausgewählt, es ist aber nicht da' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "
+echo /etc/gibt-es-nicht > "$T/trotzdem-sichern.txt"; sed -i '/nie$/d' "$T/container.txt"; sichere; soll "Ordner aus der Vorlage, den es hier nicht gibt: nur ein Hinweis" "$(grep -c 'Nicht gesichert' <<< "${HINWEISE[*]}") $UNVOLL" "1 "
+: > "$T/trotzdem-sichern.txt"
+ALTER_STAND="$(command restic snapshots --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
 mv "$T/v2" "$T/v2.weg"; for i in 1 2 3; do sichere; soll "Container fehlt, Lauf $i" "$(grep -c 'war früher aber dabei' <<< "${HINWEISE[*]}") $UNVOLL" "1  container "; done
 command restic forget --group-by host,tags --keep-last 1 --prune >/dev/null 2>&1
 command restic restore "$ALTER_STAND" --target "$T/geholt" >/dev/null 2>&1; soll "nach dem Aufräumen ist der fehlende Container noch da" "$(cmp "$T/geholt$T/v2" "$T/v2.original" && echo gleich)" gleich
@@ -356,7 +358,7 @@ neu ausfall; CLOUD_ARCHIV="$RESTIC_REPOSITORY"; sichern home "$Q"; gut="$(letzte
 ( ich="$BASHPID"; restic() { [[ "$*" != *"--tag vollstaendig-"* ]] || kill -9 "$ich" "$BASHPID"; echt_restic "$@"; }; sichern home "$Q"; echo ueberlebt > "$T/ueberlebt" ) 2>/dev/null
 soll "Rechner ist mittendrin ausgefallen, der Stand liegt schon da" "$([ -e "$T/ueberlebt" ] && echo nein || echo ja) $(zahl --tag home)" "ja 2"
 rm -f "$T/cloud-unbestaetigt" "$T/unvollstaendig-cloud"; neuer="$(letzter_stand home)"
-auswahl() { STAND="$1"; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+auswahl() { STAND="$1"; QUELLE=home; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh"); }
 soll "neuer Rechner nimmt den bestätigten" "$(auswahl "" >/dev/null; echo "$STAND")" "$gut"
 soll "und nennt den neueren" "$(auswahl "" | grep -c "neueren, aber unvollständigen Stand: ${neuer:0:8}")" 1
 soll "ausdrücklich geht er, mit Hinweis" "$(auswahl "$neuer" | grep -c 'Dieser Stand ist unvollständig')" 1
@@ -412,7 +414,8 @@ liste="[$(stand e1h 1T10:00:00 eins home; stand e1s 1T10:05:00 eins system
   stand e3h 3T10:00:00 eins 'home","unvollstaendig'; stand e4h 3T12:00:00 eins home; stand e4s 3T12:05:00 eins system; stand e4a 3T12:06:00 eins ausnahmen
   stand t5h 4T10:00:00 eins home-teil)"
 restic() { echo "${liste%,}]"; }
-QUELLE=home; waehle() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done <<< /p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
+frage() { echo "$1" >> "$T/fragen"; [ "${ANTWORT:-ja}" = ja ]; }      # in wiederherstellen.sh vom Benutzer
+QUELLE=home; waehle() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh") >/dev/null; echo "$STAND $SYSTEM_ID $AUSNAHMEN_ID"; }
 soll "alter Stand: Systemteil und Ausnahmen von damals" "$(waehle e2)" "e2h e2s e2a"
 soll "leer = neuester" "$(waehle "")" "e4h e4s e4a"
 alles="$liste"; liste+="$(stand e6h 5T10:00:00 eins 'home","unvollstaendig')"
@@ -424,10 +427,9 @@ liste="[$(stand e6h 5T10:00:00 eins 'home","unbestaetigt'; stand e6s 5T10:02:00 
 soll "kein vollständiger: nichts von selbst wählen" "$( (waehle "") 2>/dev/null || echo nein)" nein
 soll "aber ausdrücklich" "$(waehle e6h)" "e6h e6s "; liste="$alles"
 # Auch Systemteil und Ausnahmen: der letzte vollständige, ein unvollständiger nur mit Warnung
-text() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done <<< /p' "$PAKET/wiederherstellen.sh"); }
+text() { STAND="$1"; LISTE="$(restic snapshots --json)"; source <(sed -n '/^AUSWAHL=/,/^done      # Stände gewählt/p' "$PAKET/wiederherstellen.sh"); }
 liste+="$(stand e7s 3T12:03:00 eins 'system","unbestaetigt'; stand e7a 3T12:04:00 eins 'ausnahmen","unvollstaendig')"
 soll "Systemteil: vollständiger vor neuerem unvollständigen" "$(waehle "")" "e4h e4s e4a"
-soll "das wird gesagt" "$(text "" | grep -c 'aber unvollständig und wird nicht benutzt')" 2
 liste+="$(stand v7 3T12:09:00 eins vollstaendig-e7s)"; soll "bestätigter Systemteil zählt" "$(waehle "")" "e4h e7s e4a"
 liste="[$(stand e6h 5T10:00:00 eins home; stand e6s 5T10:02:00 eins 'system","unbestaetigt')"
 soll "nur ein unvollständiger Systemteil: mit Warnung" "$(waehle "") $(text "" | grep -c 'Dieser Stand ist unvollständig')" "e6h e6s  1"; liste="$alles"
@@ -458,16 +460,23 @@ soll "zweiter Durchlauf sieht nichts vom ersten" "$(ls "$zwei") $(ls "$eins/deb"
 sudo() { "$@"; }; offen() { echo "offen: $1"; }; W="$T/w"; S="$T/s"; mkdir -p "$W/root" "$S" "$T/e1/etc/systemd/system" "$T/e2/etc/systemd/system"; : > "$T/e1/etc/systemd/system/alt.service"; : > "$T/e2/etc/systemd/system/neu.service"
 altes_etc() { tar cf "$S/dateien.tar" -C "$1" etc; source <(sed -n '/^  T="\$(sudo mktemp/,/^  sudo tar xpf .*--strip-components=1 etc/p' "$PAKET/wiederherstellen.sh"); ls "$T/systemd/system"; }
 soll "altes /etc: jeder Versuch für sich" "$( (altes_etc "$T/e1") | tail -n 1) $( (altes_etc "$T/e2") | tail -n +2 | paste -sd ' ')" "alt.service neu.service"
-# Scheiterte in einem Lauf der Systemteil oder das Home, liegen die Stände Tage auseinander. Es gilt der zeitlich nächste, und eine Lücke wird gesagt
-einzeln="$liste"; stand_() { stand "$1" "$2" eins "$3"; }
-liste="[$(stand_ h1 1T10:00:00 home; stand_ s1 1T10:05:00 system; stand_ a1 1T10:06:00 ausnahmen; stand_ s8 8T10:05:00 system; stand_ a8 8T10:06:00 ausnahmen; stand_ h9 9T10:00:00 home)"
-soll "Home vom 1., Systemteil auch vom 8.: der vom 1." "$(waehle h1) $(text h1 | grep -c ACHTUNG)" "h1 s1 a1 0"
-liste="[$(stand_ s1 1T10:05:00 system; stand_ h2 2T10:00:00 home; stand_ s8 8T10:05:00 system; stand_ h9 9T10:00:00 home; stand_ s9 9T10:05:00 system)"
-soll "Systemteil vom 2. fehlt: der vom Tag davor, mit Warnung" "$(waehle h2) $(text h2 | grep -c 'mehr als 12 Stunden')" "h2 s1  1"
-liste="[$(stand_ s1 1T10:05:00 system; stand_ h7 7T10:00:00 home; stand_ s8 8T10:05:00 system)"
-soll "der danach liegt näher: der, mit Warnung" "$(waehle h7) $(text h7 | grep -c 'mehr als 12 Stunden')" "h7 s8  1"
-liste="[$(stand_ s1 1T10:05:00 system; stand_ h2 2T10:00:00 home | sed 's/"tags"/"summary":{"backup_start":"2026-01-02T10:00:00+01:00","backup_end":"2026-01-04T09:00:00+01:00"},"tags"/'; stand_ s4 4T10:05:00 system)"
-soll "das Home brauchte zwei Tage: der Systemteil danach gehört dazu" "$(waehle h2) $(text h2 | grep -c ACHTUNG)" "h2 s4  0"
+# Was gehört zusammen? lauf_ setzt die Kennung des Laufs, die restic bei den Ausschlüssen mitspeichert
+einzeln="$liste"; stand_() { stand "$1" "$2" eins "$3"; }; lauf_() { stand_ "$2" "$3" "$4" | sed "s#\"tags\"#\"excludes\":[\"*.tmp\",\"/restwell-lauf-$1\"],\"tags\"#"; }
+wahl() { rm -f "$T/fragen"; waehle "$1"; }; gefragt() { cat "$T/fragen" 2>/dev/null | wc -l; }
+liste="[$(lauf_ A h1 1T10:00:00 home; lauf_ A s1 1T10:05:00 system; lauf_ A a1 1T10:06:00 ausnahmen; lauf_ B s8 8T10:05:00 system; lauf_ B a8 8T10:06:00 ausnahmen; lauf_ C h9 9T10:00:00 home)"
+soll "derselbe Lauf, ohne Frage" "$(wahl h1) $(gefragt) $(text h1 | grep -c ACHTUNG)" "h1 s1 a1 0 0"
+liste="[$(lauf_ A s1 1T10:05:00 system; lauf_ B h2 2T10:00:00 home; lauf_ C s2 2T16:00:00 system; lauf_ C a2 2T16:01:00 ausnahmen)"
+soll "anderer Lauf 6 Stunden später: nie von selbst, der davor mit Warnung" "$(ANTWORT=nein; wahl h2) $(gefragt) $(text h2 | grep -c 'ACHTUNG: Er stammt von vor')" "h2 s1  1 1"
+soll "  die Frage nennt den neueren" "$(text h2 | grep -c 'Ausnahmen: Hier gibt es nur einen neueren')" 1; soll "  nur auf ausdrücklichen Wunsch" "$(wahl h2)" "h2 s1 a2"
+liste="[$(lauf_ A h1 1T10:00:00 home; lauf_ A s1 1T10:05:00 'system","unvollstaendig'; stand_ s0 1T09:00:00 system)"
+soll "unvollständig im selben Lauf: gefragt" "$(wahl h1) $(gefragt) / $(ANTWORT=nein; wahl h1)" "h1 s0  1 / h1 s1 "
+# Ältere Stände ohne Kennung: Beim Systemteil zählt, wann er eingesammelt wurde, sonst wird gefragt
+liste="[$(stand_ s1 1T10:00:00 system; stand_ h2 2T10:00:00 home; stand_ s2 2T16:00:00 system)"; ALLES="$(declare -f restic)"
+restic() { if [ "$1" = ls ]; then printf '{"type":"dir","path":"/x"}\n{"type":"file","path":"/x/stand","mtime":"%s"}\n' "$GESAMMELT"; else echo "${liste%,}]"; fi; }
+GESAMMELT=2026-01-02T09:45:00.123456+01:00; soll "ohne Kennung, eingesammelt vor dem Home: ohne Frage" "$(ANTWORT=nein; wahl h2) $(gefragt)" "h2 s2  0"
+GESAMMELT=2026-01-02T15:45:00+01:00; soll "eingesammelt nach dem Home: gefragt, bei Nein der davor" "$(ANTWORT=nein; wahl h2) $(gefragt) / $(wahl h2)" "h2 s1  1 / h2 s2 "
+GESAMMELT=2025-12-28T09:45:00+01:00; soll "Stand ist frisch, der Inhalt Tage alt: Warnung mit Datum" "$(text h2 | grep -c 'Systemeinstellungen darin sind vom 28.12.2025')" 1
+GESAMMELT=kaputt; soll "Zeitpunkt nicht lesbar: fragen" "$(wahl h2) $(gefragt)" "h2 s2  1"; eval "$ALLES"
 liste="$einzeln"
 soll "Stand des anderen Rechners" "$(waehle z2)" "z2h z2s z2a"
 soll "Lauf ohne eigenen Systemteil: der letzte davor" "$(waehle e3)" "e3h e2s e2a"
@@ -522,6 +531,10 @@ zahl() { command restic snapshots --json --tag system | python3 -c 'import json,
 echo /srv/x > "$SYSTEMTEIL/luecken"; echo /srv/y > "$SYSTEMTEIL/geaendert"; UNVOLL=""; HINWEISE=(); sleep 1.1; sonderfaelle
 soll "Lücke beim Einsammeln: unvollständig und genannt" "$(marken) $UNVOLL $(grep -c 'nicht richtig lesen ließ: /srv/x\. ' <<< "${HINWEISE[*]}")" "system unvollstaendig  system  1"
 rm "$SYSTEMTEIL/luecken"; UNVOLL=""; HINWEISE=(); LUECKE=""; sleep 1.1; sonderfaelle; soll "nur geändert: vollständig, mit Hinweis" "$UNVOLL $(grep -c 'las: /srv/y\. ' <<< "${HINWEISE[*]}")" " 1"; rm "$SYSTEMTEIL/geaendert"
+echo /srv/db > "$SYSTEMTEIL/unstimmig"; UNVOLL=""; HINWEISE=(); LUECKE=""; sleep 1.1; sonderfaelle; soll "Daten passen vielleicht nicht zusammen: unvollständig" "$(marken) $UNVOLL $(grep -c 'nicht zusammen' <<< "${HINWEISE[*]}")" "system unvollstaendig  system  1"
+warnt() { ( S="$SYSTEMTEIL"; offen() { echo "OFFEN"; }; source <(sed -n '/^for f in luecken unstimmig/,/^done/p' "$PAKET/wiederherstellen.sh") ) | paste -sd ' '; }
+soll "beim Zurückholen wird gewarnt" "$(warnt | grep -c 'nach dem Zurückholen:   /srv/db OFFEN')" 1; rm "$SYSTEMTEIL/unstimmig"; LUECKE=""; UNVOLL=""; soll "sonst nicht" "$(warnt)" ""
+soll "jeder Stand nennt seinen Lauf" "$(command restic snapshots --json --latest 1 --tag system | grep -c '"/restwell-lauf-probe"')" 1
 vor="$(zahl)"; exec 6>> "$A/sperre"; flock 6; SPERRE_WARTEN=1; HINWEISE=(); sonderfaelle; exec 6>&-
 soll "Sperre nicht bekommen: nichts sichern, sondern sagen" "$(($(zahl) - vor)) $UNVOLL ${#HINWEISE[@]}" "0  system  1"
 # Paketabfrage schlägt fehl oder liefert nichts: Skript hört auf, jede Paketverwaltung für sich
@@ -664,10 +677,22 @@ sammle() { ( export LC_ALL=C.UTF-8; L="$T/lesen"; hat() { false; }; n=0; sag() {
 ZAHL=0; CODE=0; MELDUNG=""; if [ "$(id -u)" != 0 ]; then soll "gesperrter Ordner fällt auf" "$(sammle | paste -sd ' ')" "fertig 1 l:/srv/zu g:"; fi
 chmod 700 "$W/srv/zu"; soll "alles lesbar: keine Lücke, fehlende Ordner zählen nicht" "$(sammle | paste -sd ' ')" "fertig 1 l: g:"
 CODE=1; ZAHL=1; MELDUNG="tar: srv/offen: file changed as we read it"; soll "einmal geändert: zweiter Versuch ist gut" "$(sammle | paste -sd ' ')" "fertig 2 l: g:"
-ZAHL=9; soll "ändert sich immer: genannt" "$(sammle | paste -sd ' ')" "fertig 3 l: g:/srv/offen"
+ZAHL=9; soll "ändert sich immer: unstimmig" "$(sammle | paste -sd ' ') $(cat "$T/unstimmig")" "fertig 3 l: g: /srv/offen"
+MELDUNG="tar: opt/x/logs/a: file changed as we read it"; soll "ein Protokoll: nur genannt" "$(sammle | paste -sd ' ') $(cat "$T/unstimmig")" "fertig 3 l: g:/opt/x/logs/a "
+MELDUNG=""; soll "tar nennt keinen Grund: Lücke" "$(sammle | paste -sd ' ')" "fertig 3 l:/etc, /root, /usr/local, /opt, /srv g:"
 MELDUNG="tar: srv/offen: File shrank by 5 bytes; padding with zeros"; soll "wurde kürzer: Lücke" "$(sammle | paste -sd ' ')" "fertig 3 l:/srv/offen g:"
 CODE=2; MELDUNG="tar: srv/offen: Cannot open: Permission denied"; soll "nicht lesbar: der vorige Systemteil bleibt" "$(sammle | grep -c 'fertig') $(sammle | grep -c 'SAG tar-Fehler')" "0 1"
 ( sort() { return 1; }; sammle ) > "$T/aus"; soll "Liste nicht zu erstellen: auch" "$(grep -c fertig "$T/aus") $(grep -c 'SAG Die Liste der Systemdateien' "$T/aus")" "0 1"
+
+# Docker: Was sich nicht anhalten ließ oder sich beim Lesen änderte, gilt als unstimmig
+mkdir -p "$T/docker/volumes/db"; echo x > "$T/docker/volumes/db/a"
+docker_() { ( L="$T/lesen"; PAUSIERT=(); : > "$T/unstimmig"; : > "$T/luecken"; : > "$T/geaendert"; hat() { true; }; schritt() { :; }; sag() { :; }
+  docker() { case "$*" in "info --format"*) echo "$T/docker" ;; "ps -q --filter"*) echo c1 ;; pause*) [ "$PAUSE" = geht ] ;; *State*) echo "$LAEUFT" ;; *.Name*) echo /datenbank ;; *) : ;; esac; }
+  tar() { command tar "$@"; [ -z "$MELDUNG" ] || { echo "$MELDUNG" >&2; return 1; }; }
+  source <(sed -n '/^einpacken()/,/^}/p;/^if hat docker &&/,/^fi$/p' "$PAKET/sammeln.sh") ) > /dev/null 2>&1; echo "$(paste -sd , "$T/unstimmig")|$(cat "$T/geaendert" "$T/luecken")"; }
+MELDUNG=""; PAUSE=geht; LAEUFT=true; soll "Docker: angehalten" "$(docker_)" "|"
+PAUSE=nein; soll "Docker: nicht angehalten" "$(docker_)" "Docker datenbank|"; LAEUFT=false; soll "Docker: war inzwischen beendet" "$(docker_)" "|"
+PAUSE=geht; MELDUNG="tar: ./db/app.log: file changed as we read it"; soll "Docker: geändert, auch bei einem Protokoll" "$(docker_)" "$T/docker/volumes/db/app.log|"
 
 # Zurückholen von /usr/local, /opt und /srv: Fehlende Ordner sind kein Fehler, ein volles Laufwerk schon
 sudo() { "$@"; }; offen() { echo "OFFEN $1"; }; S="$T/s"; A="$T/a2"; mkdir -p "$S" "$A" "$T/neu"; tar cf "$S/dateien.tar" -C "$W" opt etc

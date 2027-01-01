@@ -1221,7 +1221,7 @@ def heraus_kopieren(ordner, ziel, tag):
         if any(os.path.lexists(x) for x in ("sicher", "sicher.json", "kopie.json", "inhalt.json", "eingesetzt")):      # sonst entstand noch gar keine
             try:
                 austausch.Teil(".").sicher_pruefen()
-            except (Problem, OSError, ValueError):
+            except (Problem, OSError, ValueError, TypeError, KeyError, AttributeError):      # Auch die Verzeichnisse selbst können beschädigt sein
                 ganz = False
         t, schon, wohin = austausch.Teil("."), [], {"geändert": txt("Später geändert"), "verworfen": txt("Nicht übernommen")}
         for p, was in t.einmalig():

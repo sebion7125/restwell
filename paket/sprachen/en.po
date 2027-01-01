@@ -4741,8 +4741,12 @@ msgid "⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich
 msgstr "⚠️ The backed-up system settings are incomplete because the following could not be read properly: %s. The last complete snapshot is kept. If you do not need these files, add them to /etc/sicherung/system-ausnahmen.txt"
 
 #: dienst.sh
-msgid "ℹ️ Diese Dateien änderten sich, während Restwell sie las: %s. Sie sind gesichert, ihr Inhalt passt aber vielleicht nicht ganz zusammen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis"
-msgstr "ℹ️ These files changed while Restwell was reading them: %s. They are backed up, but their content may not be fully consistent. If you do not need them, add them to /etc/sicherung/system-ausnahmen.txt. Then this note disappears"
+msgid "⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst"
+msgstr "⚠️ This data changed while Restwell was reading it: %s. It is backed up, but may not be consistent, and a program may then be unable to read it. The last flawless snapshot is therefore kept. Close the program before the backup, or add the data to /etc/sicherung/system-ausnahmen.txt if you do not need it"
+
+#: dienst.sh
+msgid "ℹ️ In diese Protokolle wurde geschrieben, während Restwell sie las: %s. Sie sind gesichert, die letzten Zeilen können fehlen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis"
+msgstr "ℹ️ These logs were being written to while Restwell was reading them: %s. They are backed up, the last lines may be missing. If you do not need them, add them to /etc/sicherung/system-ausnahmen.txt. Then this note disappears"
 
 #: dienst.sh
 msgid "⚠️ Die Systemeinstellungen sind diesmal nicht mitgesichert, weil Restwell sie gerade neu einsammelte und damit nicht fertig wurde. Die nächste Sicherung holt das nach. Bleibt das so, starte den Rechner neu"
@@ -4751,6 +4755,10 @@ msgstr "⚠️ The system settings were not backed up this time, because Restwel
 #: dienst.sh
 msgid "Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s"
 msgstr "Not backed up because it does not exist: %s. Please check the list %s"
+
+#: dienst.sh
+msgid "⚠️ Das hast du zum Sichern ausgewählt, es ist aber nicht da: %s. Die Sicherung ist deshalb unvollständig. Ist es auf einem Laufwerk, das gerade nicht angeschlossen ist, schließe es an. Gibt es das nicht, nimm es aus der Liste %s"
+msgstr "⚠️ You selected this for backup, but it is not there: %s. The backup is therefore incomplete. If it is on a drive that is not connected right now, connect it. If it does not exist, remove it from the list %s"
 
 #: dienst.sh
 msgid "⚠️ Das fehlt diesmal in der Sicherung, war früher aber dabei: %s. Die früheren Sicherungsstände damit bleiben erhalten. Ist es auf einem Laufwerk, das gerade nicht angeschlossen ist, schließe es an. Gibt es das absichtlich nicht mehr, nimm es aus der Liste %s"
@@ -6625,6 +6633,54 @@ msgid "Kennung (ID) des Home-Standes, leer = neuester vollständiger: "
 msgstr "ID of the home snapshot, empty = latest complete one: "
 
 #: wiederherstellen.sh
+msgid "%s: Der Stand vom %s entstand nach deinem gewählten Home. Ob er dazugehört, ist bei älteren Sicherungen nicht vermerkt. Er kann also neuere Dateien enthalten."
+msgstr "%s: The snapshot from %s was made after the home you chose. Whether it belongs to it is not recorded in older backups. It may therefore contain newer files."
+
+#: wiederherstellen.sh
+msgid "  Bei Nein nimmt Restwell den vom %s, von vor dem Home."
+msgstr "  If you say no, Restwell uses the one from %s, from before the home."
+
+#: wiederherstellen.sh
+msgid "  Bei Nein wird davon nichts zurückgeholt, einen älteren gibt es nicht."
+msgstr "  If you say no, nothing of this is restored, there is no older one."
+
+#: wiederherstellen.sh
+msgid "Den vom %s nehmen?"
+msgstr "Use the one from %s?"
+
+#: wiederherstellen.sh
+msgid "%s: Hier gibt es nur einen neueren Stand, vom %s. Er gehört nicht zu deinem gewählten Home. Holst du Dateien nach einem Trojaner zurück, sind sie darin vielleicht schon verschlüsselt."
+msgstr "%s: There is only a newer snapshot here, from %s. It does not belong to the home you chose. If you are restoring files after a trojan, they may already be encrypted in it."
+
+#: wiederherstellen.sh
+msgid "Trotzdem den neueren nehmen? Bei Nein wird davon nichts zurückgeholt."
+msgstr "Use the newer one anyway? If you say no, nothing of this is restored."
+
+#: wiederherstellen.sh
+msgid "%s: Der passende Stand vom %s ist unvollständig. Der letzte vollständige ist älter, vom %s."
+msgstr "%s: The matching snapshot from %s is incomplete. The last complete one is older, from %s."
+
+#: wiederherstellen.sh
+msgid "Den älteren, vollständigen nehmen?"
+msgstr "Use the older, complete one?"
+
+#: wiederherstellen.sh
+msgid "%s: Stand vom %s"
+msgstr "%s: snapshot from %s"
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Er stammt von vor dem gewählten Home, aus einer anderen Sicherung. Beides passt vielleicht nicht ganz zusammen."
+msgstr "  WARNING: It is from before the home you chose, from a different backup. The two may not fully match."
+
+#: wiederherstellen.sh
+msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig."
+msgstr "  This snapshot is incomplete: the run was interrupted, some files could not be read, or a repair was still needed after turning back settings."
+
+#: wiederherstellen.sh
+msgid "  ACHTUNG: Die Systemeinstellungen darin sind vom %s, also deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln."
+msgstr "  WARNING: The system settings in it are from %s, much older than the home you chose. Restwell could not collect them again back then."
+
+#: wiederherstellen.sh
 msgid "Es gibt keinen vollständigen Stand. Bitte neu starten und die Kennung eines Standes aus der Liste eingeben."
 msgstr "There is no complete snapshot. Please start again and enter the ID of a snapshot from the list."
 
@@ -6639,30 +6695,6 @@ msgstr "Home:        %s from %s"
 #: wiederherstellen.sh
 msgid "  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben."
 msgstr "  There is a newer but incomplete snapshot: %s from %s. To use it, start again and enter its ID."
-
-#: wiederherstellen.sh
-msgid "  Der vom %s würde besser passen, ist aber unvollständig und wird nicht benutzt."
-msgstr "  The one from %s would fit better, but it is incomplete and is not used."
-
-#: wiederherstellen.sh
-msgid "Systemteil: %s"
-msgstr "System part: %s"
-
-#: wiederherstellen.sh
-msgid "Ausnahmen:  %s"
-msgstr "Exceptions:  %s"
-
-#: wiederherstellen.sh
-msgid "  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig."
-msgstr "  This snapshot is incomplete: the run was interrupted, some files could not be read, or a repair was still needed after turning back settings."
-
-#: wiederherstellen.sh
-msgid "  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand."
-msgstr "  WARNING: There is no older one, this one was made after the chosen snapshot."
-
-#: wiederherstellen.sh
-msgid "  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden, deine Dateien und Einstellungen passen vielleicht nicht zusammen."
-msgstr "  WARNING: There is none closer to the chosen snapshot. They are more than 12 hours apart, so your files and settings may not match."
 
 #: wiederherstellen.sh
 msgid "In %s liegen noch Dateien von einem früheren Durchlauf. Sie werden nicht benutzt."
@@ -6735,6 +6767,22 @@ msgstr "Your own .deb packages could not be unpacked and were not installed: %s"
 #: wiederherstellen.sh
 msgid "Gesammelt am: %s"
 msgstr "Collected on: %s"
+
+#: wiederherstellen.sh
+msgid "⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht lesen:"
+msgstr "⚠️ This is missing from the system part or only partly there, it could not be read back then:"
+
+#: wiederherstellen.sh
+msgid "⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:"
+msgstr "⚠️ This changed during the backup back then. The content may not be consistent, check it after restoring:"
+
+#: wiederherstellen.sh
+msgid "In diese Protokolle wurde beim Sichern geschrieben, die letzten Zeilen können fehlen:"
+msgstr "These logs were being written to during the backup, the last lines may be missing:"
+
+#: wiederherstellen.sh
+msgid "Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s"
+msgstr "Check this data, it was already not flawless in the backup. List: %s"
 
 #: wiederherstellen.sh
 msgid "ACHTUNG: Sicherung stammt von %s, hier läuft %s."
@@ -6945,16 +6993,8 @@ msgid "5/6 Home"
 msgstr "5/6 Home"
 
 #: wiederherstellen.sh
-msgid "%s: Stand vom %s"
-msgstr "%s: snapshot from %s"
-
-#: wiederherstellen.sh
-msgid "  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden."
-msgstr "  WARNING: There is none closer to the chosen snapshot. They are more than 12 hours apart."
-
-#: wiederherstellen.sh
-msgid "Von %s gibt es in diesem Archiv keinen Stand"
-msgstr "This archive has no snapshot of %s"
+msgid "Von %s wurde nichts zurückgeholt, es gibt keinen passenden Stand"
+msgstr "Nothing of %s was restored, there is no matching snapshot"
 
 #: wiederherstellen.sh
 msgid "%s ist hier ein Systemkonto, nichts zurückgeholt"
@@ -6993,8 +7033,8 @@ msgid "Fertig: %s"
 msgstr "Done: %s"
 
 #: wiederherstellen.sh
-msgid "  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich, es braucht nur mehr Platz."
-msgstr "  If a file there had several names (hard links), each name is now a separate file. The content is the same, it just needs more space."
+msgid "  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich. Änderst du aber eine davon, ändern sich die anderen nicht mehr mit. Programme, die das brauchen, verhalten sich dann anders."
+msgstr "  If a file there had several names (hard links), each name is now a separate file. The content is the same. But if you change one of them, the others no longer change with it. Programs that rely on this will then behave differently."
 
 #: wiederherstellen.sh
 msgid "Beim Zurückholen des Homes von %s gab es Fehler"

@@ -131,21 +131,67 @@ zeit = lambda x: x["t"].astimezone().strftime("%d.%m.%Y_%H:%M")
 print("home", s["id"], zeit(s), s["hostname"], "unvollstaendig" if halb(s) else "")
 if not wahl and von(quelle) and von(quelle)[-1] is not s:
     print("neuer", von(quelle)[-1]["id"][:8], zeit(von(quelle)[-1]), von(quelle)[-1]["hostname"])
-# Im selben Lauf kommen Systemteil und Ausnahmen kurz nach dem Home. Scheiterte dort etwas, liegt der nächste vielleicht Tage entfernt. Deshalb gilt der
-# zeitlich nächste, vor dem nächsten Stand derselben Quelle auf demselben Rechner, und eine größere Lücke wird gesagt
+print("ende", int(s["e"].timestamp()), int(s["t"].timestamp()))
+# Was im selben Lauf entstand, trägt seit Testversion 35 dieselbe Kennung. Bei älteren Ständen ist das nicht sicher: Dann steht hier "vielleicht", und das Skript
+# sieht nach oder fragt. Etwas sicher Neueres wird nie von selbst gewählt: Nach einem Trojaner wäre es womöglich verschlüsselt.
+# Ausgabe: Quelle, Stand, Zeit, Rechner, Zugehörigkeit, ob vollständig, und ein Ersatz mit Zeit
+lauf = lambda x: next((e for e in x.get("excludes") or [] if e.startswith("/restwell-lauf-")), None)
 ende = [x["z"] for x in von(quelle) if x["hostname"] == s["hostname"] and x["z"] > s["z"]][:1]
-abstand = lambda x: max(x["t"] - s["e"] if x["z"] >= s["z"] else s["t"] - x["e"], datetime.timedelta())
-naechster = lambda l: min(l, key=lambda x: (abstand(x), x["z"] < s["z"], x["z"]))
 for tag in dazu:
     t = [x for x in von(tag) if x["hostname"] == s["hostname"]]
-    vor = [x for x in t if not ende or x["z"] < ende[0]]
-    if t:
-        # Auch hier geht ein vollständiger vor, sonst mit Warnung
-        x = naechster([y for y in vor if not halb(y)] or vor or [y for y in t if not halb(y)] or t)
-        weit = "weit" if abstand(x) > datetime.timedelta(hours=12) else ""
-        print(tag, x["id"], zeit(x), x["hostname"], ("unvollstaendig" if halb(x) else "") + (weit if vor else "spaeter"))
-        if vor and naechster(vor) is not x:
-            print("uebergangen", naechster(vor)["id"][:8], zeit(naechster(vor)), x["hostname"])'
+    gleich = [x for x in t if lauf(s) and lauf(x) == lauf(s)]
+    davor, danach = [x for x in t if x["z"] < s["z"] and x not in gleich], [x for x in t if x["z"] >= s["z"] and x not in gleich]
+    davor = [x for x in davor if not halb(x)] or davor
+    offen = [x for x in danach if not lauf(s) and not lauf(x) and (not ende or x["z"] < ende[0])]
+    if gleich:
+        x, art = ([y for y in gleich if not halb(y)] or gleich)[-1], "gleich"
+    elif offen:
+        x, art = ([y for y in offen if not halb(y)] or offen)[0], "vielleicht"
+    elif davor:
+        x, art = davor.pop(), "davor"
+    elif danach:
+        x, art = ([y for y in danach if not halb(y)] or danach)[0], "neuer"
+    else:
+        continue
+    ersatz = [davor[-1]["id"], zeit(davor[-1]), "halb" if halb(davor[-1]) else "ganz"] if davor else ["-", "-", "-"]
+    print(tag, x["id"], zeit(x), x["hostname"], art, "halb" if halb(x) else "ganz", *ersatz)'
+gesammelt() {   # gesammelt STAND: Wann die Systemeinstellungen darin wirklich eingesammelt wurden, als Sekunden. Der Stand selbst kann viel jünger sein
+  restic ls --json "$1" 2>/dev/null | python3 -Ic 'import datetime, json, re, sys
+for z in sys.stdin:
+    d = json.loads(z)
+    if d.get("type") == "file" and d["path"].endswith("/stand"):
+        print(int(datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", d["mtime"]).replace("Z", "+00:00")).timestamp()))' 2>/dev/null
+}
+dazu_waehlen() {   # dazu_waehlen NAME ZEILE (von AUSWAHL): setzt WAHL auf den Stand, leer = keiner
+  local name="$1" was id zeit art halb eid ezeit ehalb wann=""
+  read -r was id zeit _ art halb eid ezeit ehalb <<< "$2"
+  WAHL="$id"
+  if [ "$was" = system ]; then wann="$(gesammelt "$id")"; fi
+  if [ "$art" = vielleicht ] && [ -n "$wann" ] && [ "$wann" -le "$HOME_ENDE" ]; then art=gleich; fi      # Der Inhalt ist nicht neuer als das Home
+  case "$art" in
+    vielleicht)
+      sag '%s: Der Stand vom %s entstand nach deinem gewählten Home. Ob er dazugehört, ist bei älteren Sicherungen nicht vermerkt. Er kann also neuere Dateien enthalten.' "$name" "${zeit/_/ }"
+      if [ "$eid" != - ]; then sag '  Bei Nein nimmt Restwell den vom %s, von vor dem Home.' "${ezeit/_/ }"; else sag '  Bei Nein wird davon nichts zurückgeholt, einen älteren gibt es nicht.'; fi
+      if ! frage "$(txt 'Den vom %s nehmen?' "${zeit/_/ }")"; then WAHL="${eid#-}"; zeit="$ezeit"; halb="$ehalb"; eid=-; art=davor; fi ;;
+    neuer)
+      sag '%s: Hier gibt es nur einen neueren Stand, vom %s. Er gehört nicht zu deinem gewählten Home. Holst du Dateien nach einem Trojaner zurück, sind sie darin vielleicht schon verschlüsselt.' "$name" "${zeit/_/ }"
+      if ! frage "$(txt 'Trotzdem den neueren nehmen? Bei Nein wird davon nichts zurückgeholt.')"; then WAHL=""; fi ;;
+  esac
+  [ -n "$WAHL" ] || return 0
+  if [ "$halb" = halb ] && [ "$ehalb" = ganz ] && [ "$eid" != - ]; then
+    sag '%s: Der passende Stand vom %s ist unvollständig. Der letzte vollständige ist älter, vom %s.' "$name" "${zeit/_/ }" "${ezeit/_/ }"
+    if frage "$(txt 'Den älteren, vollständigen nehmen?')"; then WAHL="$eid"; zeit="$ezeit"; halb=ganz; art=davor; fi
+  fi
+  sag '%s: Stand vom %s' "$name" "${zeit/_/ }"
+  if [ "$art" = davor ]; then sag '  ACHTUNG: Er stammt von vor dem gewählten Home, aus einer anderen Sicherung. Beides passt vielleicht nicht ganz zusammen.'; fi
+  if [ "$halb" = halb ]; then sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'; fi
+  if [ "$was" = system ]; then
+    if [ "$WAHL" != "$id" ]; then wann="$(gesammelt "$WAHL")"; fi
+    if [ -n "$wann" ] && [ $((HOME_ANFANG - wann)) -gt 93600 ]; then      # gesammelt wird jede Nacht
+      sag '  ACHTUNG: Die Systemeinstellungen darin sind vom %s, also deutlich älter als das gewählte Home. Restwell konnte sie damals nicht neu einsammeln.' "$(date -d "@$wann" '+%d.%m.%Y %H:%M')"
+    fi
+  fi
+}
 passend="$(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" system ausnahmen <<< "$LISTE")"
 case $? in
   0) ;;
@@ -153,19 +199,19 @@ case $? in
   4) sag 'Diesen Stand gibt es nicht, oder die Kennung ist zu kurz.' >&2; exit 1 ;;
   *) exit 1 ;;
 esac
-STAND=""; SYSTEM_ID=""; AUSNAHMEN_ID=""
-while read -r was id zeit rechner zusatz; do
+STAND=""; SYSTEM_ID=""; AUSNAHMEN_ID=""; HOME_ENDE=0; HOME_ANFANG=0
+mapfile -t zeilen <<< "$passend"
+for zeile in "${zeilen[@]}"; do      # nicht von der Eingabe lesen, dort antwortet der Benutzer
+  read -r was id zeit rechner zusatz <<< "$zeile"
   case "$was" in
-    home) STAND="$id"; sag 'Home:       %s von %s' "${zeit/_/ }" "$rechner" ;;
+    home) STAND="$id"; sag 'Home:       %s von %s' "${zeit/_/ }" "$rechner"
+      [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.' ;;
     neuer) sag '  Es gibt einen neueren, aber unvollständigen Stand: %s vom %s. Dafür neu starten und die Kennung eingeben.' "$id" "${zeit/_/ }" ;;
-    uebergangen) sag '  Der vom %s würde besser passen, ist aber unvollständig und wird nicht benutzt.' "${zeit/_/ }" ;;
-    system) SYSTEM_ID="$id"; sag 'Systemteil: %s' "${zeit/_/ }" ;;
-    ausnahmen) AUSNAHMEN_ID="$id"; sag 'Ausnahmen:  %s' "${zeit/_/ }" ;;
+    ende) HOME_ENDE="$id"; HOME_ANFANG="$zeit" ;;
+    system) dazu_waehlen "$(txt 'Systemteil')" "$zeile"; SYSTEM_ID="$WAHL" ;;
+    ausnahmen) dazu_waehlen "$(txt 'Ausnahmen')" "$zeile"; AUSNAHMEN_ID="$WAHL" ;;
   esac
-  [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
-  [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
-  [[ "$zusatz" != *weit* ]] || sag '  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden, deine Dateien und Einstellungen passen vielleicht nicht zusammen.'
-done <<< "$passend"
+done      # Stände gewählt
 
 # Jeder Durchlauf bekommt einen eigenen Ordner. Sonst blieben Dateien und .deb-Pakete aus einem anderen Stand liegen und kämen mit.
 A="${ARBEIT:-$HOME/wiederherstellung}"; mkdir -p "$A"; chmod 700 "$A"
@@ -223,6 +269,17 @@ if [ -e "$S/deb.tar" ] && ! tar xf "$S/deb.tar" -C "$A/deb"; then
   rm -rf "${A:?}/deb"; mkdir "$A/deb"; offen "$(txt 'Die eigenen .deb-Pakete ließen sich nicht entpacken und wurden nicht installiert: %s' "$S/deb.tar")"
 fi
 sag 'Gesammelt am: %s' "$(cat "$S/stand")"
+for f in luecken unstimmig geaendert; do      # Nach dem Verlust des Rechners weiß sonst niemand mehr davon
+  if [ -s "$S/$f" ]; then
+    case "$f" in
+      luecken) sag '⚠️ Das fehlt im Systemteil oder ist nur teilweise da, es ließ sich damals nicht lesen:' ;;
+      unstimmig) sag '⚠️ Das änderte sich damals beim Sichern. Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:' ;;
+      geaendert) sag 'In diese Protokolle wurde beim Sichern geschrieben, die letzten Zeilen können fehlen:' ;;
+    esac
+    head -n 20 "$S/$f" | sed 's/^/  /'
+    if [ "$f" != geaendert ]; then offen "$(txt 'Diese Daten prüfen, sie waren schon in der Sicherung nicht einwandfrei. Liste: %s' "$S/$f")"; fi
+  fi
+done
 
 # --- Prüfungen --------------------------------------------------------------
 # shellcheck disable=SC1091
@@ -493,19 +550,14 @@ home_zurueck
 
 # --- Weitere Benutzer: Konto anlegen, wenn es fehlt, und das Home zurückholen
 benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLER_NAME
-  local name="$1" quelle="$2" heim="$3" nr="$4" schale="$5" voll="$6" stand="" was id zeit zusatz ziel opt=()
+  local name="$1" quelle="$2" heim="$3" nr="$4" schale="$5" voll="$6" stand="" zeile ziel opt=()
   if ! [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_.-]{0,31}$ && "$nr" =~ ^[0-9]{4,}$ && "$heim" == /*/* ]] || [ "$name" = "$(id -un)" ]; then return 0; fi
   if [ "$QUELLE" = cloud ]; then stand="$STAND"
   else      # passend zum gewählten Stand, wie beim Systemteil
-    while read -r was id zeit _ zusatz; do
-      if [ "$was" != "$quelle" ]; then continue; fi
-      stand="$id"; sag '%s: Stand vom %s' "$name" "${zeit/_/ }"
-      [[ "$zusatz" != *unvollstaendig* ]] || sag '  Dieser Stand ist unvollständig: Der Lauf brach ab, einzelne Dateien ließen sich nicht lesen, oder beim Zurückdrehen von Einstellungen war noch eine Reparatur nötig.'
-      [[ "$zusatz" != *spaeter* ]] || sag '  ACHTUNG: Ein älterer ist nicht vorhanden, dieser entstand erst nach dem gewählten Stand.'
-      [[ "$zusatz" != *weit* ]] || sag '  ACHTUNG: Näher am gewählten Stand gibt es keinen. Dazwischen liegen mehr als 12 Stunden.'
-    done < <(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" "$quelle" <<< "$LISTE")
+    zeile="$(python3 -Ic "$AUSWAHL" "$STAND" "$QUELLE" "$quelle" <<< "$LISTE" | grep "^$quelle " | tail -n 1)"
+    if [ -n "$zeile" ]; then dazu_waehlen "$name" "$zeile"; stand="$WAHL"; fi
   fi
-  if [ -z "$stand" ]; then offen "$(txt 'Von %s gibt es in diesem Archiv keinen Stand' "$name")"; return 0; fi
+  if [ -z "$stand" ]; then offen "$(txt 'Von %s wurde nichts zurückgeholt, es gibt keinen passenden Stand' "$name")"; return 0; fi
   if getent passwd "$name" >/dev/null; then
     if [ "$(id -u "$name")" -lt 1000 ]; then offen "$(txt '%s ist hier ein Systemkonto, nichts zurückgeholt' "$name")"; return 0; fi
     frage "$(txt 'Das Home von %s zurückholen? Gleichnamige Dateien dort werden ersetzt.' "$name")" || return 0
@@ -524,7 +576,7 @@ benutzer_zurueck() {      # benutzer_zurueck NAME QUELLE HOME NUMMER SHELL VOLLE
   opt=(--strip-components="$(tr -cd / <<< "$heim" | wc -c)")
   if restic dump --archive tar "$stand" "$heim" | sudo -u "$name" -- tar -x -p --acls --xattrs -C "$ziel" --no-same-owner --delay-directory-restore "${opt[@]}"; then
     sag 'Fertig: %s' "$ziel"
-    sag '  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich, es braucht nur mehr Platz.'
+    sag '  Hatte dort eine Datei mehrere Namen (Hardlinks), ist daraus jetzt je Name eine eigene Datei geworden. Der Inhalt ist gleich. Änderst du aber eine davon, ändern sich die anderen nicht mehr mit. Programme, die das brauchen, verhalten sich dann anders.'
   else offen "$(txt 'Beim Zurückholen des Homes von %s gab es Fehler' "$name")"; fi
   if command -v restorecon >/dev/null; then sudo restorecon -R "$ziel" 2>/dev/null; fi
 }

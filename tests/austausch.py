@@ -640,6 +640,20 @@ def einzelnes():
             pass
         f.weg()
 
+    for name, kopie in (("Zahl", 5), ("Ordner ist eine Zahl", {".config/a": 1, ".config/brc": {}}), ("Eintrag ist leer", {".config/a": {"x": []}, ".config/brc": {}}),
+                        ("Eintrag ist keine Liste", {".config/a": {"x": None}, ".config/brc": {"": 3}})):
+        f = Fall()
+        f.laufen()
+        t = a.Teil(f.ort["home"])
+        kopie = {**{p: {} for p in t.pfade}, **kopie} if isinstance(kopie, dict) else kopie
+        d.schreiben(t.in_("kopie.json"), kopie)
+        try:
+            t.sicher_pruefen()
+            sys.exit(f"Verzeichnis der Kopie, {name}: nicht bemerkt")
+        except a.Problem:
+            pass
+        f.weg()
+
     # Dasselbe Kennzeichen, aber anderer Inhalt, zum Beispiel von einer defekten Platte
     f = Fall()
     f.laufen()

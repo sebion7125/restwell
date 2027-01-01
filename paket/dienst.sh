@@ -38,6 +38,7 @@ TMP="$(mktemp -d)"
 PROBE=""; PROBE_ORT=/var/lib/sicherung/probe
 SCHON_GEPRUEFT=""
 VERGLICHEN=()  # Quellen, deren neuer Stand wirklich mit dem vorigen verglichen wurde
+LAUF="$(cat /proc/sys/kernel/random/uuid)"      # Was in einem Lauf entstand, gehört beim Zurückholen zusammen, siehe sichern
 UNVOLL=""      # Quellen, deren Stand in diesem Lauf unvollständig blieb
 LUECKE=""      # Quelle, der diesmal etwas fehlt, obwohl restic alles Übrige sichern konnte. Ihr Stand gilt als unvollständig
 ZWISCHEN_FERTIG=()  # Quellen, deren Zwischenstände der neue Stand ersetzt. Weg dürfen sie erst nach Vergleich und Prüfung
@@ -309,6 +310,8 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
   local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
+  # restic merkt sich zu jedem Stand die Ausschlüsse. Dieser trifft keine Datei, er nennt nur den Lauf. Ein Tag ginge nicht: Aufgeräumt wird nach Tags getrennt
+  tag+=(--exclude "/restwell-lauf-$LAUF")
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
   if [ -z "${TAG:-}" ] && [ -n "$VORSICHERUNG" ]; then tag+=(--tag vor-zurueckdrehen); fi      # diese Stände löscht aufraeumen nie
   # Vielleicht sind Einstellungen nur halb ausgetauscht. Der Grund steht gleich beim Anlegen im Stand, denn in der Cloud wird keiner nachträglich verändert
@@ -709,8 +712,12 @@ systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesa
       LUECKE=system
       hinweis "$(txt '⚠️ Die gesicherten Systemeinstellungen sind unvollständig, weil sich das nicht richtig lesen ließ: %s. Der letzte vollständige Sicherungsstand bleibt erhalten. Brauchst du diese Dateien nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein' "$(orte_nennen "$SYSTEMTEIL/luecken")")"
     fi
+    if [ -s "$SYSTEMTEIL/unstimmig" ]; then
+      LUECKE=system
+      hinweis "$(txt '⚠️ Diese Daten änderten sich, während Restwell sie las: %s. Sie sind gesichert, passen aber vielleicht nicht zusammen, und ein Programm kann sie dann womöglich nicht lesen. Der letzte einwandfreie Sicherungsstand bleibt deshalb erhalten. Beende das Programm dazu vor der Sicherung, oder trage die Daten in /etc/sicherung/system-ausnahmen.txt ein, wenn du sie nicht brauchst' "$(orte_nennen "$SYSTEMTEIL/unstimmig")")"
+    fi
     if [ -s "$SYSTEMTEIL/geaendert" ]; then
-      hinweis "$(txt 'ℹ️ Diese Dateien änderten sich, während Restwell sie las: %s. Sie sind gesichert, ihr Inhalt passt aber vielleicht nicht ganz zusammen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis' "$(orte_nennen "$SYSTEMTEIL/geaendert")")"
+      hinweis "$(txt 'ℹ️ In diese Protokolle wurde geschrieben, während Restwell sie las: %s. Sie sind gesichert, die letzten Zeilen können fehlen. Brauchst du sie nicht, trage sie in /etc/sicherung/system-ausnahmen.txt ein. Dann verschwindet dieser Hinweis' "$(orte_nennen "$SYSTEMTEIL/geaendert")")"
     fi
     "$1" system --ignore-ctime "$SYSTEMTEIL"
   else
@@ -741,7 +748,13 @@ liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem frühe
   namen="$(printf '%s, ' "${WEG[@]}" | sed 's/, $//')"
   da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
   if [ "$rc" = 0 ] && ! zuletzt_dabei "$1" alle "${WEG[@]}" <<< "$da"; then
-    hinweis "$(txt 'Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
+    # Die Vorlage nennt Ordner aus /etc, die nicht jede Distribution hat. Alles andere hat der Benutzer selbst gewählt, dann gilt es von Anfang an als Lücke
+    if [ "$1" = ausnahmen ] && ! printf '%s\n' "${WEG[@]}" | grep -qv '^/etc/'; then
+      hinweis "$(txt 'Nicht gesichert, weil es das nicht gibt: %s. Bitte prüfe die Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
+    fi
+    LUECKE="$1"
+    if [ ! -s "$TMP/$1" ]; then UNVOLL+=" $1 "; fi
+    hinweis "$(txt '⚠️ Das hast du zum Sichern ausgewählt, es ist aber nicht da: %s. Die Sicherung ist deshalb unvollständig. Ist es auf einem Laufwerk, das gerade nicht angeschlossen ist, schließe es an. Gibt es das nicht, nimm es aus der Liste %s' "$namen" "$KONF_DIR/$2")"; return 0
   fi
   LUECKE="$1"
   if [ ! -s "$TMP/$1" ]; then UNVOLL+=" $1 "; fi      # dann gibt es gar keinen neuen Stand, der das sagen könnte

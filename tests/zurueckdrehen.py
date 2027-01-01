@@ -288,6 +288,10 @@ def ablauf():
     aus, rc = still(z.herausholen, "1")
     da = bild(aus.splitlines()[0])
     gleich("Eine Datei fehlt: der Rest mit Warnung", (rc, da.get("config/katerc"), "config/kate/x" in da, "vielleicht nicht alles" in aus), (0, "heute", False, True))
+    for datei in "kopie.json", "inhalt.json", "sicher.json":
+        leg(f"{sicher}/../{datei}", '{".config/katerc": 7}')
+        aus, rc = still(z.herausholen, "1")
+        gleich(f"{datei} ist kein Verzeichnis mehr: der Rest mit Warnung", (rc, bild(aus.splitlines()[0]).get("config/katerc"), "vielleicht nicht alles" in aus), (0, "heute", True))
     shutil.rmtree(sicher)
     gleich("Die ganze Kopie fehlt: auch", "ist beschädigt" in str(still(z.herausholen, "1")), True)
 

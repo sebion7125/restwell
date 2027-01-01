@@ -237,10 +237,10 @@ class Teil:
 
     def _summen_ganz(self, kopie, summen):
         """Gibt es zu jeder Datei der geschützten Kopie eine Prüfsumme? Was keine hat, ließe sich nicht prüfen und gälte sonst stillschweigend als gut"""
-        if not isinstance(kopie, dict) or not isinstance(summen, dict) or not set(self.pfade) == kopie.keys() == summen.keys():
-            return False
-        return all(isinstance(summen[p], dict) and {x for x, w in kopie[p].items() if w[0] == "d"} == summen[p].keys() and
-                   all(isinstance(w, str) and w for w in summen[p].values()) for p in kopie)
+        def ganz(v, wert):
+            return isinstance(v, dict) and v.keys() == set(self.pfade) and all(isinstance(o, dict) and all(map(wert, o.values())) for o in v.values())
+        return ganz(kopie, lambda w: isinstance(w, list) and len(w) > 7 and isinstance(w[0], str)) and ganz(summen, lambda w: isinstance(w, str) and w != "") \
+            and all({x for x, w in kopie[p].items() if w[0] == "d"} == summen[p].keys() for p in kopie)
 
     def _summe(self, p, x):
         try:
