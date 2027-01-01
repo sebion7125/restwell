@@ -716,12 +716,16 @@ DOCKER_AUS=1; soll "  außer abgewählt" "$(docker_)" "||"; unset DOCKER_AUS; rm
 
 # Docker zurückholen: nur dorthin, wo Docker selbst seine Daten haben will
 dzurueck() { rm -rf "$T/dneu" "$T/volumes"; : > "$T/dstart"; ( S="$T/ds"; L="$T/lesen"; HOME="$T/lesen"; mkdir -p "$S"; command tar cf "$S/docker-volumes.tar" -C "$T/docker/volumes" .; echo "2026-11-01 03:45:00?" > "$S/docker-stand"
-  sudo() { "$@"; }; frage() { true; }; offen() { echo "OFFEN $*"; }; titel() { :; }; systemctl() { echo "$*" >> "$T/dstart"; }
-  docker() { case "$*" in --version) echo "$1$WER_" ;; *) [ "$GEHT" = ja ] || { [ "$GEHT" = spaet ] && grep -q "^start" "$T/dstart"; } || return 1; echo "$T/dneu" ;; esac; }
+  sudo() { "$@"; }; frage() { true; }; offen() { echo "OFFEN $*"; }; titel() { :; }; systemctl() { echo "$*" >> "$T/dstart"; case "$1" in stop) [ -z "${STOPP:-}" ] ;; is-active) [ "${STOPP:-}" = egal ] ;; start) [ -z "${START:-}" ] ;; esac; }
+  docker() { case "$*" in --version) echo "$1$WER_" ;; "ps -q") echo "${LAUFEN:-}"; [ -z "${PS:-}" ] ;; *) [ "$GEHT" = ja ] || { [ "$GEHT" = spaet ] && grep -q "^start" "$T/dstart"; } || return 1; echo "$T/dneu" ;; esac; }
   source <(sed -n '/^docker_ort()/,/^# --- 5 Home/p' "$PAKET/wiederherstellen.sh") ) 2>&1; echo "da:$(cat "$T/dneu/volumes/db/a" 2>/dev/null)"; }
 WER_=" Docker"; GEHT=ja; soll "Docker zurück, mit ungenauem Zeitpunkt" "$(dzurueck | grep -c '2026-11-01 03:45:00 oder von früher\|^da:x')" 2
 GEHT=spaet; soll "läuft noch nicht: wird gestartet" "$(dzurueck | tail -n 1)" "da:x"; GEHT=nein; soll "antwortet gar nicht: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker antwortet nicht\|^da:$') $(grep -c stop "$T/dstart")" "2 0"
-GEHT=ja; WER_=" podman"; soll "Podman statt Docker: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker-Daten: Docker installieren\|^da:$')" 2
+GEHT=ja; STOPP=nein; soll "lässt sich nicht anhalten: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker ließ sich nicht anhalten\|^da:$') $([ -e "$T/dneu" ] && echo angelegt) $(tail -n 1 "$T/dstart")" "2  start docker.service"; STOPP=""
+LAUFEN=c1; soll "Programme laufen noch: nichts entpacken, nichts anhalten" "$(dzurueck | grep -c 'OFFEN In Docker laufen noch\|^da:$') $(wc -l < "$T/dstart")" "2 0"; LAUFEN=""
+PS=kaputt; soll "  auch wenn das unbekannt ist" "$(dzurueck | grep -c 'OFFEN In Docker laufen noch\|^da:$')" 2; PS=""
+START=nein; soll "startet danach nicht: Daten da, aber gesagt" "$(dzurueck | grep -c 'OFFEN Docker ließ sich nicht wieder starten\|^da:x$')" 2; START=""
+WER_=" podman"; soll "Podman statt Docker: nichts entpacken, sondern sagen" "$(dzurueck | grep -c 'OFFEN Docker-Daten: Docker installieren\|^da:$')" 2
 
 # Zurückholen von /usr/local, /opt und /srv: Fehlende Ordner sind kein Fehler, ein volles Laufwerk schon
 sudo() { "$@"; }; offen() { echo "OFFEN $1"; }; S="$T/s"; A="$T/a2"; mkdir -p "$S" "$A" "$T/neu"; tar cf "$S/dateien.tar" -C "$W" opt etc

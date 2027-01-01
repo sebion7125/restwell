@@ -5,3 +5,4 @@
 #   /srv/fernwartung
 # Die Daten von Docker kommen nicht mit, wenn hier diese Zeile ohne # steht:
 #   /var/lib/docker
+# Liegen sie bei dir woanders, zum Beispiel unter /srv, trage diesen Ordner zusätzlich ein.

@@ -324,7 +324,8 @@ Nur von Hand gehen die Köderdateien (`KOEDER` in `sicherung.conf`).
 - `sicherung.conf`: Quellen, Platten, Cloud, Aufbewahrung, Grenzwerte
 - `ausschluss.txt`: was nicht gesichert wird
 - `trotzdem-sichern.txt`: Ausnahmen davon, z. B. ein bestimmtes GGUF (nicht in die Cloud)
-- `system-ausnahmen.txt`: was aus `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` nicht mitkommt. Mit der Zeile `/var/lib/docker` bleiben die Daten von Docker draußen
+- `system-ausnahmen.txt`: was aus `/etc`, `/usr/local`, `/opt`, `/root` und `/srv` nicht mitkommt. Mit der Zeile `/var/lib/docker` bleiben die Daten von Docker draußen.
+  Hast du Docker einen anderen Ordner gegeben, zum Beispiel unter `/srv`, trage ihn zusätzlich ein
 - `container.txt`: VeraCrypt-Container, werden immer komplett eingelesen. Vor der
   Sicherung aushängen, sonst kann der Stand unstimmig sein. Virtuelle Maschinen
   ebenfalls möglichst vorher herunterfahren.

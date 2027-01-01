@@ -7029,6 +7029,18 @@ msgid "Docker antwortet nicht, seine Daten wurden nicht zurückgeholt. Docker st
 msgstr "Docker does not respond, its data was not restored. Start Docker (sudo systemctl start docker) and run this script again. It is also in %s"
 
 #: wiederherstellen.sh
+msgid "In Docker laufen noch Programme, deshalb wurden die Docker-Daten nicht zurückgeholt. Beende sie (docker ps zeigt sie, docker stop NAME beendet eines) und starte dieses Skript noch einmal. Die Daten liegen auch in %s"
+msgstr "Programs are still running in Docker, so the Docker data was not restored. Stop them (docker ps lists them, docker stop NAME stops one) and run this script again. The data is also in %s"
+
+#: wiederherstellen.sh
+msgid "Docker ließ sich nicht anhalten, deshalb wurden seine Daten nicht zurückgeholt. Starte den Rechner neu und danach dieses Skript noch einmal. Die Daten liegen auch in %s"
+msgstr "Docker could not be stopped, so its data was not restored. Restart the computer and then run this script again. The data is also in %s"
+
+#: wiederherstellen.sh
+msgid "Docker ließ sich nicht wieder starten: sudo systemctl start docker"
+msgstr "Docker could not be started again: sudo systemctl start docker"
+
+#: wiederherstellen.sh
 msgid "Docker-Volumes prüfen"
 msgstr "Check the Docker volumes"
 

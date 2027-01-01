@@ -548,13 +548,18 @@ else
     if ! wo="$(docker_ort)"; then sudo systemctl start docker.service; wo="$(docker_ort)" || wo=""; fi
     if [ -z "$wo" ]; then
       offen "$(txt 'Docker antwortet nicht, seine Daten wurden nicht zurückgeholt. Docker starten (sudo systemctl start docker) und dieses Skript noch einmal starten. Sie liegen auch in %s' "$S/docker-volumes.tar")"
+    # Mit der Einstellung live-restore laufen Programme weiter, auch wenn der Dienst steht. Deshalb darf vorher keines laufen
+    elif ! z="$(sudo docker ps -q)" || [ -n "$z" ]; then
+      offen "$(txt 'In Docker laufen noch Programme, deshalb wurden die Docker-Daten nicht zurückgeholt. Beende sie (docker ps zeigt sie, docker stop NAME beendet eines) und starte dieses Skript noch einmal. Die Daten liegen auch in %s' "$S/docker-volumes.tar")"
+    elif ! sudo systemctl stop docker.socket docker.service || sudo systemctl is-active --quiet docker.service; then
+      offen "$(txt 'Docker ließ sich nicht anhalten, deshalb wurden seine Daten nicht zurückgeholt. Starte den Rechner neu und danach dieses Skript noch einmal. Die Daten liegen auch in %s' "$S/docker-volumes.tar")"
+      sudo systemctl start docker.service || offen "$(txt 'Docker ließ sich nicht wieder starten: sudo systemctl start docker')"
     else
       wo="$wo/volumes"
-      sudo systemctl stop docker.socket docker.service
       sudo mkdir -p "$wo"
       sudo tar xpf "$S/docker-volumes.tar" -C "$wo" --acls --xattrs --skip-old-files --exclude=./metadata.db \
         || offen "$(txt 'Docker-Volumes prüfen')"
-      sudo systemctl start docker.service
+      sudo systemctl start docker.service || offen "$(txt 'Docker ließ sich nicht wieder starten: sudo systemctl start docker')"
       cp "$L/docker-container.json" "$HOME/docker-container-alt.json" 2>/dev/null
       offen "$(txt 'Docker-Container neu anlegen. Die alten Startdaten stehen in ~/docker-container-alt.json')"
     fi
