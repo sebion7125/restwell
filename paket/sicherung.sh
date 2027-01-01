@@ -345,10 +345,13 @@ status() {   # status [cloud]: JSON für die Oberfläche. Liest nur, was der Die
   # Freier Platz jedes Mal frisch. Ein Laufwerk, das der Helfer einhängt (PARTUUID), ist für dich nicht
   # erreichbar, dort bleibt der Wert vom letzten Auffrischen stehen.
   local frei=""; [ "${1:-}" = cloud ] || frei="$(platz_intern)"
-  python3 -I - "$d" "${1:-h}" "$da_innen" "$frei" "$ANZEIGE/alarm" "$([ -s "$KONF_DIR/passwort" ] && echo 1)" "${da[@]}" <<'PY'
-import json, os, sys
-datei, was, h_da, frei, alarm, passwort, *da = sys.argv[1:]
+  # Immer noch alt, obwohl der Dienst gerade hätte auffrischen sollen: Das muss man der Übersicht ansehen
+  local alt=""; if [ -e "$d" ] && ! frisch "$d" "$minuten"; then alt=1; fi
+  python3 -I - "$d" "${1:-h}" "$da_innen" "$frei" "$ANZEIGE/alarm" "$([ -s "$KONF_DIR/passwort" ] && echo 1)" "$alt" "${da[@]}" <<'PY'
+import datetime, json, os, sys
+datei, was, h_da, frei, alarm, passwort, alt, *da = sys.argv[1:]
 s = json.load(open(datei, encoding="utf-8"))
+s["veraltet"] = datetime.datetime.fromtimestamp(os.stat(datei).st_mtime).isoformat(timespec="seconds") if alt else ""
 if was == "h" and not h_da:
     s["erreichbar"] = False      # inzwischen ausgehängt
 if was == "h" and frei and s["erreichbar"]:

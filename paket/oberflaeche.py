@@ -900,7 +900,9 @@ class Uebersicht(QWidget):
             self.externe.pop(n).deleteLater()
         self.lagen()
         t = zeit(s["system"])
-        self.fuss.setText(txt("Systemeinstellungen eingesammelt: {0}.  ").format(zeit_kurz(t))
+        alt = zeit(s.get("veraltet"))
+        self.fuss.setText((txt("⚠️ Diese Übersicht ist von {0}. Restwell konnte sie seitdem nicht erneuern, meist weil die Systemplatte voll ist.").format(zeit_kurz(alt)) + "\n" if alt else "")
+                          + txt("Systemeinstellungen eingesammelt: {0}.  ").format(zeit_kurz(t))
                           + (txt("Telegram ist eingerichtet.") if s["telegram"] else txt("Telegram ist nicht eingerichtet.")))
         self.f.ampel()
         self.f.einst.anzeigen()
@@ -939,6 +941,10 @@ class Uebersicht(QWidget):
             if s.get("grund") == "liste":      # die lesbaren Stände stimmen, aber es kann weitere geben
                 self.cloud.setze(GELB if self.cloud.farbe == GRUEN else self.cloud.farbe, txt("Nicht ganz lesbar") if self.cloud.farbe == GRUEN else self.cloud.urteil.text(),
                                  self.cloud.text.text() + "\n" + LISTE_HALB)
+        alt = zeit(s.get("veraltet"))
+        if alt and s["eingerichtet"]:
+            self.cloud.setze(GELB if self.cloud.farbe == GRUEN else self.cloud.farbe, self.cloud.urteil.text(),
+                             (self.cloud.text.text() + "\n" + txt("⚠️ Diese Angaben sind von {0}. Restwell konnte sie seitdem nicht erneuern.").format(zeit_kurz(alt))).strip())
         self.f.ampel()
 
     def cloud_warten(self):

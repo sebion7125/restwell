@@ -8,7 +8,7 @@ printf '#!/bin/bash\necho "$*" >> "$T/restic"\n[ ! -e "$T/restic-haengt" ] || sl
 printf '#!/bin/bash\n[ ! -e "$T/ssh-haengt" ] || sleep 30\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
 # shellcheck source=/dev/null
-source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da cloud_vorbereiten cloud_wirt cloud_platz; funktion gemeinsam.sh restic_grund)
+source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da zuletzt teilweise cloud_vorbereiten cloud_wirt cloud_platz; funktion gemeinsam.sh restic_grund)
 platz() { cat > /dev/null; echo platz; }; staende_zeiten() { echo '{"quellen": {}, "unvollstaendig": {}}'; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 # shellcheck disable=SC2034
 { TMP="$T/tmp"; KONF_DIR="$T/konf"; STATUS_DIR="$T"; QUELLEN=(); EXTERNE=(); ALARM="$T/alarm"; SYSTEMTEIL="$T"; TELEGRAM_KONF="$T/tg"; I_NAME=""; I_ART=""; I_WO=""; I_QUELLEN=""; RCLONE_ORT="$T/rclone"; }
@@ -38,7 +38,17 @@ rm "$T/restic-haengt"; unset CLOUD_FRIST
 fall "danach wieder erreichbar" 0 '[]' "" "True - platz $W"
 # Kein Platz mehr für die Zwischendateien: lieber die vorige Übersicht als ein falsches „nicht erreichbar“
 ( trap '' XFSZ; ulimit -f 0; status cloud 2>/dev/null; [ "$?" != 0 ] || echo "FEHLER gilt als gelungen" ) | grep . && { echo "FEHLER ohne Platz entsteht trotzdem eine Übersicht"; exit 1; }
-if ( arbeitsplatz_da() { return 1; }; status cloud > /dev/null ); then echo "FEHLER Platz nur kurz weg: Übersicht gilt als gelungen"; exit 1; fi
+# Jede Zwischendatei einzeln: Nur beim Schreiben dieser einen ist kein Platz
+# shellcheck disable=SC2034
+EXTERNE=("platte|x|home")
+for d in snap platz wirt quellen externe zeiten beschaedigt zugang; do
+  rm -f "${TMP:?}"/*; ln -s "$T/gibtesnicht/x" "$TMP/$d"; ( rm() { :; }; status cloud > "$T/ueber" 2>/dev/null ); rc=$?
+  if [ "$rc" = 0 ] || [ -s "$T/ueber" ]; then echo "FEHLER $d nicht geschrieben: Die Übersicht gilt trotzdem"; exit 1; fi
+done; rm -f "${TMP:?}"/*
+# Erst mitten in der Liste der externen Platten ist kein Platz mehr. Sonst fehlte dort einfach eine
+if ( zuletzt() { ln -sfn "$T/gibtesnicht/x" "$TMP/externe"; }; status cloud > /dev/null 2>&1 ); then echo "FEHLER externe Platte fehlt in der Übersicht"; exit 1; fi; rm -f "${TMP:?}"/*
+# Ohne den Grund von restic wird keiner geraten
+echo 12 > "$T/rc"; ln -s "$T/gibtesnicht/x" "$TMP/cloud-rc"; if ( rm() { :; }; status cloud > /dev/null 2>&1 ); then echo "FEHLER Grund geraten"; exit 1; fi; command rm -f "${TMP:?}"/*; echo 0 > "$T/rc"
 grep -q 'ConnectTimeout=20 snapshots --json --no-lock' "$T/restic" || { echo "FEHLER ohne Zeitgrenze beim Verbinden: $(tail -n 1 "$T/restic")"; exit 1; }
 printf '[andere]\ntype = dropbox\n[meine]\nclient_secret = geheim\ntype = drive\n' > "$T/konf/rclone.conf"
 CLOUD_ARCHIV=rclone:meine:ordner; [ "$(cloud_wirt)" = www.googleapis.com ] || { echo "FEHLER Google Drive: $(cloud_wirt)"; exit 1; }
@@ -54,3 +64,12 @@ status() { echo "anfang $WER"; sleep "$DAUER"; echo "ende $WER"; }
 WER=dritter DAUER=0 status_ablegen cloud; grep -q "ende dritter" "$ANZEIGE/status-cloud.json" || { echo "FEHLER danach"; exit 1; }
 echo 4000000000000000000 > "$STATUS_DIR/status-beginn-cloud"; WER=uhr DAUER=0 status_ablegen cloud; grep -q "ende uhr" "$ANZEIGE/status-cloud.json" || { echo "FEHLER Uhr zurückgestellt"; exit 1; }
 status() { echo halb; return 1; }; if status_ablegen cloud; then echo "FEHLER Misslungenes gilt als abgelegt"; exit 1; fi; grep -q "ende uhr" "$ANZEIGE/status-cloud.json" || { echo "FEHLER Halbes abgelegt"; exit 1; }
+
+# Ein neuer rclone-Zugang gilt erst als übernommen, wenn er wirklich da ist. Sonst ginge alles weiter in den alten Cloudspeicher
+CLOUD_ARCHIV=rclone:meine:ordner; zugang() { ( cloud_vorbereiten ) 2>/dev/null; echo "$? $(cat "$RCLONE_ORT/rclone.conf") $(find "$RCLONE_ORT" -name 'neu.*' | wc -l)"; }
+rm -rf "${RCLONE_ORT:?}"; echo alt > "$KONF_DIR/rclone.conf"; [ "$(zugang)" = "0 alt 0" ] || { echo "FEHLER Zugang übernehmen: $(zugang)"; exit 1; }
+sleep .1; echo neu > "$KONF_DIR/rclone.conf"
+for was in mktemp cat sync mv; do ist="$(eval "$was() { if [[ \"\$*\" == *rclone* ]]; then return 1; fi; command $was \"\$@\"; }"; ( cloud_vorbereiten ) 2>/dev/null; echo "$?")"
+  [ "$ist $(command cat "$RCLONE_ORT/rclone.conf") $(find "$RCLONE_ORT" -name 'neu.*' | wc -l)" = "1 alt 0" ] || { echo "FEHLER Zugang, $was scheitert: $ist"; exit 1; }; done
+[ "$(zugang)" = "0 neu 0" ] || { echo "FEHLER danach nicht nachgeholt: $(zugang)"; exit 1; }
+echo erneuert > "$RCLONE_ORT/rclone.conf"; [ "$(zugang)" = "0 erneuert 0" ] || { echo "FEHLER Von rclone Erneuertes überschrieben"; exit 1; }

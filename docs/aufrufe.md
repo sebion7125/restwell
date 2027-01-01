@@ -6,6 +6,23 @@ Was passiert, wenn ein anderes Programm scheitert, nur halb antwortet oder Erfol
 - **Offen**: nur beim Zurückholen. Steht am Ende unter „Noch offen“.
 - **Verzichtbar**: Ein Fehler darf still bleiben. Hier steht, warum.
 
+## Wenn sich etwas nicht schreiben lässt
+**Ein gescheitertes Schreiben darf nie dazu führen, dass Restwell weniger vorsichtig entscheidet als nach einem gelungenen.** Entscheidend ist, was danach auf der Platte steht,
+denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, dass das Schreiben davor gelungen ist.
+
+| Was sich nicht schreiben ließ | Was dann gilt |
+|---|---|
+| Liste, die zum Sichern nötig ist | Es wird nicht gesichert, sondern später nachgeholt |
+| Vergleich vormerken (Trojaner-Alarm) | Es entsteht kein neuer Stand |
+| Sperre vor der Archivprüfung | Es wird nicht geprüft und auf externen Platten nicht gelöscht |
+| Schaden im Archiv | Die Sperre von vor der Prüfung bleibt liegen |
+| Neuer Stand, zum Beispiel weil die Platte mit dem Archiv voll ist | Auf diesem Ziel wird nichts gelöscht |
+| Zurückgeholte Datei | Das Original bleibt |
+| Zurückholen abschließen | Der Vorgang gilt als nicht abgeschlossen |
+| Neuer Cloud-Zugang | Die Cloud wird nicht benutzt, bis er übernommen ist |
+| Übersicht, Zeitpunkt der letzten Sicherung | Das Vorige bleibt ganz stehen |
+| Fortschritt, Merkzettel zum Nachholen, aufgehobene Telegram-Nachricht | Es geht weiter. Versprochen wird nur, was wirklich gespeichert ist |
+
 ## Stand
 | Datei | Bewertet |
 |---|---|

@@ -9,6 +9,12 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Behoben: Sind Einträge in einem Archiv beschädigt, löscht Restwell dort keine alten Sicherungsstände. Ohne freien Platz fiel ein solcher Schaden vielleicht nicht auf
 - Neu: Ist die Platte mit dem Archiv voll, steht das so in der Meldung, statt nur „restic-Fehler“ und eine Zahl. Dabei steht auch, was du tun kannst
 - Behoben: Der Zeitpunkt der letzten Sicherung geht nicht mehr verloren, wenn sich der neue nicht speichern lässt
+- Behoben: Findet eine Archivprüfung einen Schaden, löscht Restwell dort keine alten Sicherungsstände mehr. War die Systemplatte voll, vergaß es das bis zur nächsten Sicherung.
+  Jetzt liegt die Sperre schon vor der Prüfung da und wird erst aufgehoben, wenn nichts gefunden wurde. Fällt dabei der Strom aus, bleibt sie, bis eine neue Prüfung gelingt
+- Neu: Ist eine Sicherung gescheitert, löscht Restwell auf diesem Ziel keinen alten Sicherungsstand
+- Behoben: Kann sich Restwell vor einer Sicherung nicht merken, womit es sie vergleichen muss, sichert es erst, wenn das wieder geht. Der Vergleich gehört zum Schutz vor Trojanern
+- Behoben: Ein neu eingerichteter Zugang zu Google Drive und ähnlichen Diensten galt manchmal als übernommen, obwohl das gescheitert war. Dann ging die Sicherung weiter in den alten Speicher
+- Neu: Kann Restwell die Übersicht nicht erneuern, steht dabei, von wann sie ist
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

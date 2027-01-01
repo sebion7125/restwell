@@ -57,6 +57,8 @@
   - Geprüft ist: Zurückdrehen, Platte voll bei einzelnen Schreibschritten des Austauschs (`tests/austausch.py`). Merkdateien der Sicherung nicht schreibbar: gesichert wird,
     gelöscht nichts (`tests/staende.sh`)
   - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
+  - Bekannt: Wird eine Stichprobe der Archivprüfung durch einen Stromausfall unterbrochen, bleibt das Löschen alter Stände gesperrt, bis das ganze Archiv geprüft ist. Ob restic schon
+    etwas gefunden hatte, ist nicht mehr festzustellen. Beim Herunterfahren passiert das nicht
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
     Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
   - Zu prüfen: dauerhaft volle Platte beim Zurückdrehen und bei der Rückabwicklung, Inodes und Quoten, Einsammeln des Systems, `wiederherstellen.sh` samt halb installierten

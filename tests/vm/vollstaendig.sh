@@ -47,7 +47,7 @@ soll "bei Nein: gewarnt, und die Daten sind genannt" "$n" "Der Inhalt passt viel
 
 echo "--- Kein Systemteil"
 mv /var/lib/sicherung-system/fertig /root/fertig.weg; systemctl start sicherung-taeglich.service
-soll "gemeldet und nicht vollständig" "$(nennt 'fehlen die Systemeinstellungen' 'noch nie einsammeln konnte') $(cat /var/lib/sicherung/status/teilweise-taeglich 2>&1)" "genannt  system"
+soll "gemeldet und nicht vollständig" "$(nennt 'fehlen die Systemeinstellungen' 'noch nie einsammeln konnte') $(tail -n 1 /var/lib/sicherung/status/zuletzt-taeglich 2>&1)" "genannt  system"
 rm -rf /var/lib/sicherung-system/fertig; mv /root/fertig.weg /var/lib/sicherung-system/fertig; cp /root/container.alt /etc/sicherung/container.txt; rm -rf "$C"
 # Das Einsammeln scheitert seit Tagen, gesichert wird trotzdem: derselbe Lauf, aber alter Inhalt
 touch -d '5 days ago' /var/lib/sicherung-system/fertig/stand; systemctl start sicherung-taeglich.service

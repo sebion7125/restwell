@@ -3213,10 +3213,6 @@ msgid "Noch nie gesichert"
 msgstr "Never backed up"
 
 #: oberflaeche.py
-msgid "Systemeinstellungen eingesammelt: {0}.  "
-msgstr "System settings collected: {0}.  "
-
-#: oberflaeche.py
 msgid "Erster Upload"
 msgstr "First upload"
 
@@ -3379,6 +3375,10 @@ msgstr "Last backup: {0}\nBacked up: "
 #: oberflaeche.py
 msgid "Bitte einstecken"
 msgstr "Please connect"
+
+#: oberflaeche.py
+msgid "Systemeinstellungen eingesammelt: {0}.  "
+msgstr "System settings collected: {0}.  "
 
 #: oberflaeche.py
 msgid "Noch nicht vollständig."
@@ -3583,6 +3583,14 @@ msgstr "Confirmation missing"
 #: oberflaeche.py
 msgid "In Ordnung"
 msgstr "OK"
+
+#: oberflaeche.py
+msgid "⚠️ Diese Übersicht ist von {0}. Restwell konnte sie seitdem nicht erneuern, meist weil die Systemplatte voll ist."
+msgstr "⚠️ This overview is from {0}. Restwell has not been able to refresh it since then, usually because the system drive is full."
+
+#: oberflaeche.py
+msgid "⚠️ Diese Angaben sind von {0}. Restwell konnte sie seitdem nicht erneuern."
+msgstr "⚠️ This information is from {0}. Restwell has not been able to refresh it since then."
 
 #: oberflaeche.py
 msgid "vollständig {0}, danach nur unvollständig: {1}"
@@ -4493,6 +4501,10 @@ msgid "Telegram nicht erreichbar, Nachricht wird später nachgereicht."
 msgstr "Telegram not reachable, the message will be sent later."
 
 #: dienst.sh
+msgid "Telegram nicht erreichbar, und die Nachricht ließ sich auch nicht aufheben, meist weil die Systemplatte voll ist. Sie wird nicht nachgereicht und steht nur hier im Protokoll."
+msgstr "Telegram cannot be reached, and the message could not be kept either, usually because the system drive is full. It will not be sent later and is only recorded here in the log."
+
+#: dienst.sh
 msgid "Restwell holt gerade schon etwas anderes aus einem Archiv. Ich warte, höchstens 30 Minuten."
 msgstr "Restwell is already fetching something else from an archive. Waiting, 30 minutes at most."
 
@@ -4545,8 +4557,8 @@ msgid "⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Sys
 msgstr "⚠️ Restwell could not save its internal state. Is the system disk full? Old snapshots are therefore not deleted this time"
 
 #: dienst.sh
-msgid "Restwell kann gerade nicht arbeiten, weil es keine Zwischendateien mehr anlegen kann. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb."
-msgstr "Restwell cannot work at the moment because it can no longer create temporary files. Usually the system drive is full. Your existing backups are not affected. Free up space on the system drive, for example in the trash."
+msgid "Restwell musste abbrechen, weil es sich etwas Nötiges nicht merken konnte. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb."
+msgstr "Restwell had to stop because it could not make a note of something it needs. Usually the system drive is full. Your existing backups are not affected. Free up space on the system drive, for example in the trash."
 
 #: dienst.sh
 msgid "Starte den Vorgang danach noch einmal."
@@ -4561,6 +4573,10 @@ msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
 #: dienst.sh
+msgid "Die Sicherung ist nicht gelungen. Alte Stände bleiben deshalb alle stehen."
+msgstr "The backup did not succeed. All old snapshots are therefore kept."
+
+#: dienst.sh
 msgid "⚠️ Ein früherer Austausch von Einstellungen wurde vielleicht nicht fertig. Bis du bestätigst, dass alles in Ordnung ist, werden keine alten Stände gelöscht. Das geht in Restwell unter „Zurückholen“ mit „Einstellungen sind in Ordnung“"
 msgstr "⚠️ An earlier swap of settings may not have been completed. Until you confirm that everything is in order, no old snapshots are deleted. You can do that in Restwell under “Restore” with “Settings are in order”"
 
@@ -4571,6 +4587,10 @@ msgstr "⚠️ A swap of settings was not completed properly. Until that is fixe
 #: dienst.sh
 msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
 msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
+
+#: dienst.sh
+msgid "⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Kommt dieser Hinweis wieder, prüfe in Restwell das ganze Archiv"
+msgstr "⚠️ A check of the archive is still running or was interrupted. It is therefore not certain whether the archive is in order, and old snapshots are not deleted. If this note comes back, check the whole archive in Restwell"
 
 #: dienst.sh
 msgid "⚠️ Ein neuer Stand ist noch nicht als vollständig bestätigt. Alte Stände werden deshalb diesmal nicht gelöscht"
@@ -4593,12 +4613,16 @@ msgid "ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell
 msgstr "ARCHIVE DAMAGED: %s. The check found damage. Restwell no longer deletes old snapshots there. Please do not delete anything old yourself either, and check the whole archive in Restwell."
 
 #: dienst.sh
-msgid "Die Verbindung zum Archiv ist abgebrochen."
-msgstr "The connection to the archive was lost."
+msgid "Dieses Archiv wird gerade schon geprüft."
+msgstr "This archive is already being checked."
 
 #: dienst.sh
-msgid "⚠️ Im Archiv ist ein Schaden, aber Restwell konnte sich das nicht merken, wahrscheinlich ist die Systemplatte voll. Schaffe dort gleich Platz und prüfe danach das ganze Archiv. Sonst löscht die nächste Sicherung vielleicht alte Stände, die du noch brauchst"
-msgstr "⚠️ The archive is damaged, but Restwell could not make a note of that, probably because the system drive is full. Free up space there right away and then check the whole archive. Otherwise the next backup may delete old snapshots that you still need"
+msgid "Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz."
+msgstr "Restwell would not be able to save the result. Usually the system drive is full, please free up space there."
+
+#: dienst.sh
+msgid "Die Verbindung zum Archiv ist abgebrochen."
+msgstr "The connection to the archive was lost."
 
 #: dienst.sh
 msgid "Passwortdatei fehlt, bitte install.sh ausführen."
@@ -4701,8 +4725,8 @@ msgid "Köder fehlt noch: %s"
 msgstr "Decoy file still missing: %s"
 
 #: dienst.sh
-msgid "⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder"
-msgstr "⚠️ Restwell could not record the decoy files it uses to notice trojans. Is the system drive full? The next backup tries again"
+msgid "⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Bis das klappt, fehlt dieser Teil des Schutzes. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder"
+msgstr "⚠️ Restwell could not record the decoy files it uses to notice trojans. Until that works, this part of the protection is missing. Is the system drive full? The next backup tries again"
 
 #: dienst.sh
 msgid "Köderdatei verändert oder verschwunden:"
@@ -4837,6 +4861,10 @@ msgid "Kein Cloudspeicher eingerichtet (CLOUD_ARCHIV ist leer)."
 msgstr "No cloud storage set up (CLOUD_ARCHIV is empty)."
 
 #: dienst.sh
+msgid "Der eingerichtete Cloud-Zugang ließ sich nicht übernehmen, meist weil die Systemplatte voll ist. Schaffe dort Platz und versuche es noch einmal."
+msgstr "The cloud access you set up could not be adopted, usually because the system drive is full. Free up space there and try again."
+
+#: dienst.sh
 msgid "Noch kein Archiv auf diesem Ziel."
 msgstr "No archive on this destination yet."
 
@@ -4925,6 +4953,10 @@ msgid "⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden 
 msgstr "⚠️ Sample without errors (%s read), but damage was found on %s. Please check the whole archive"
 
 #: dienst.sh
+msgid "⚠️ Stichprobe ohne Fehler (%s gelesen), eine frühere Prüfung wurde aber unterbrochen, und ihr Ergebnis ist unbekannt. Bitte das ganze Archiv prüfen"
+msgstr "⚠️ Sample without errors (%s read), but an earlier check was interrupted and its result is unknown. Please check the whole archive"
+
+#: dienst.sh
 msgid "✅ Prüfung bestanden (%s gelesen)"
 msgstr "✅ Check passed (%s read)"
 
@@ -4963,6 +4995,10 @@ msgstr ", not yet confirmed as complete. The next backup will catch up on this"
 #: dienst.sh
 msgid ", ARCHIV BESCHÄDIGT (festgestellt am %s). Bitte nichts Altes löschen und das ganze Archiv prüfen"
 msgstr ", ARCHIVE DAMAGED (found on %s). Please do not delete anything old and check the whole archive"
+
+#: dienst.sh
+msgid "❌ Cloud: Der eingerichtete Zugang ließ sich nicht übernehmen. Meist ist die Systemplatte voll"
+msgstr "❌ Cloud: The access you set up could not be adopted. Usually the system drive is full"
 
 #: dienst.sh
 msgid "%s Systemteil: %s"

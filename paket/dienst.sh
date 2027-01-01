@@ -91,8 +91,8 @@ telegram() {   # Nachricht schicken; ohne Netz aufheben und beim nächsten Mal n
       --data-urlencode "text@-" >/dev/null 2>&1; then
     rm -f "$TELEGRAM_OFFEN"; return 0
   fi
-  log "$(txt 'Telegram nicht erreichbar, Nachricht wird später nachgereicht.')"
-  printf '%s  %s\n' "$(date '+%d.%m. %H:%M')" "$1" >> "$TELEGRAM_OFFEN"
+  if { printf '%s  %s\n' "$(date '+%d.%m. %H:%M')" "$1" >> "$TELEGRAM_OFFEN"; } 2>/dev/null; then log "$(txt 'Telegram nicht erreichbar, Nachricht wird später nachgereicht.')"
+  else log "$(txt 'Telegram nicht erreichbar, und die Nachricht ließ sich auch nicht aufheben, meist weil die Systemplatte voll ist. Sie wird nicht nachgereicht und steht nur hier im Protokoll.')"; fi
   return 1
 }
 
@@ -129,6 +129,7 @@ probe_ende() {
 ende() {
   local rc=$?
   trap - EXIT
+  pruefung_ende
   if [ -n "$FORT" ]; then rm -f "$FORT" "$FORT.neu"; fi
   rm -rf "$TMP"
   if [ -n "$PROBE" ]; then probe_weg "$PROBE"; fi
@@ -202,7 +203,7 @@ ablegen() {   # ablegen DATEI TEXT: ganz oder gar nicht schreiben, das Bisherige
   # Cloud und Platten sichern gleichzeitig, deshalb jedes Mal eine eigene Zwischendatei. Sonst landete der Inhalt der einen in der anderen
   local neu
   neu="$(mktemp "$STATUS_DIR/.merken.XXXXXX" 2>/dev/null)" || return 1
-  if { printf '%s\n' "$2" > "$neu" && sync "$neu" && mv "$neu" "$1"; } 2>/dev/null; then return 0; fi
+  if { printf '%s\n' "$2" > "$neu" && sync "$neu" && mv "$neu" "$1" && sync "${1%/*}"; } 2>/dev/null; then return 0; fi
   rm -f "$neu"; return 1
 }
 
@@ -218,12 +219,13 @@ arbeitsplatz_da() {   # Lässt sich im Arbeitsordner noch schreiben? Ein anderes
   rm -f "$TMP/platzprobe"
 }
 
-platz_fehlt() {   # Ohne vollständige Arbeitslisten lieber gar nicht sichern als Lückenhaftes mit falschem Grund. Der Takt holt es nach, gemeldet wird einmal am Tag
+platz_fehlt() {   # Etwas Nötiges ließ sich nicht schreiben: lieber gar nicht sichern als Lückenhaftes oder zu viel. Der Takt holt es nach, gemeldet wird einmal am Tag
   local marke="$STATUS_DIR/wartet-platz" text
-  text="$(txt 'Restwell kann gerade nicht arbeiten, weil es keine Zwischendateien mehr anlegen kann. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb.')"
-  if [ -z "$OFFEN" ]; then melden fehler "$text $(txt 'Starte den Vorgang danach noch einmal.')"; exit 1; fi
+  text="$(txt 'Restwell musste abbrechen, weil es sich etwas Nötiges nicht merken konnte. Meist ist die Systemplatte voll. Deine bisherigen Sicherungen sind davon nicht betroffen. Schaffe auf der Systemplatte Platz, zum Beispiel im Papierkorb.')"
+  # Nachgeholt wird nur, wenn der Merkzettel wirklich daliegt. Sonst nichts versprechen, und jedes Mal melden
+  if [ -n "$OFFEN" ]; then touch "$OFFEN" 2>/dev/null; fi
+  if [ -z "$OFFEN" ] || [ ! -e "$OFFEN" ]; then melden fehler "$text $(txt 'Starte den Vorgang danach noch einmal.')"; exit 1; fi
   text+=" $(txt 'Die Sicherung holt Restwell danach von selbst nach.')"
-  touch "$OFFEN" 2>/dev/null
   if [ -n "$(find "$marke" -mmin -1440 2>/dev/null)" ]; then log "$text"; else touch "$marke" 2>/dev/null; melden fehler "$text"; fi
   exit 1
 }
@@ -235,7 +237,7 @@ staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = 
   # Bis 0.19 überspringt restic einen beschädigten Eintrag, ab 0.20 bricht es ab. Sind die Namen aller Einträge trotzdem lesbar, steht die
   # Verbindung, und es liegt an einzelnen. Dann kommt eine leere Liste mit Rückgabe 2, sonst hielte ein Schaden jede Cloudsicherung auf.
   { meldung="$(restic snapshots --json "$@" 2>&1 >&4)" || rc=1; } 4>&1
-  { printf '%s\n' "$meldung" > "$f"; } 2>/dev/null      # nur für die Fehlermeldung
+  { printf '%s\n' "$meldung" > "$f" || rm -f "$f"; } 2>/dev/null      # nur für die Begründung, und dafür ganz oder gar nicht
   meldung=$'\n'"$meldung"
   # Nur wenn restic auch die Namen ohne Fehler geliefert hat, eine abgerissene Verbindung kann mittendrin aufhören.
   if [ "$rc" = 1 ] && namen="$(restic list snapshots --no-lock 2>/dev/null)" && [ -n "$namen" ]; then echo '[]'; return 2; fi
@@ -258,6 +260,8 @@ hinweis() {   # in Meldung und Protokoll, je Lauf nur einmal
 
 loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweifel bleibt alles stehen.
   if [ -e "$ALARM" ]; then log "$(txt 'Alarm ist offen: Es werden keine alten Stände gelöscht.')"; return 1; fi
+  # Ohne neuen Stand sind die alten alles, was der Benutzer hat
+  if [ ${#FEHLER[@]} -gt 0 ]; then log "$(txt 'Die Sicherung ist nicht gelungen. Alte Stände bleiben deshalb alle stehen.')"; return 1; fi
   if [ -e "$ZURUECK_ABLAGE/unklar" ]; then
     hinweis "$(txt '⚠️ Ein früherer Austausch von Einstellungen wurde vielleicht nicht fertig. Bis du bestätigst, dass alles in Ordnung ist, werden keine alten Stände gelöscht. Das geht in Restwell unter „Zurückholen“ mit „Einstellungen sind in Ordnung“')"
     return 1
@@ -269,6 +273,9 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
   if [ -e "$(schaden_marke)" ]; then
     hinweis "$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")"
     return 1
+  fi
+  if pruefung_offen; then
+    hinweis "$(txt '⚠️ Eine Prüfung des Archivs läuft noch oder wurde unterbrochen. Ob das Archiv in Ordnung ist, steht deshalb nicht fest, und alte Stände werden nicht gelöscht. Kommt dieser Hinweis wieder, prüfe in Restwell das ganze Archiv')"; return 1
   fi
   # Beides steht in Dateien und gilt damit auch über Läufe hinweg, in denen die Quelle gar nicht an der Reihe war
   if [ -s "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" ]; then
@@ -290,13 +297,50 @@ schaden_melden() {   # sofort auf den Bildschirm und per Telegram, ohne Netz wir
   melden fehler "$(txt 'ARCHIV BESCHÄDIGT: %s. Die Prüfung hat einen Schaden gefunden. Restwell löscht dort keine alten Stände mehr. Bitte selbst auch nichts Altes löschen und in Restwell das ganze Archiv prüfen.' "$wo")"
 }
 
+# Die Sperre gegen das Löschen liegt schon da, bevor restic zu prüfen beginnt, und wird nur aufgehoben, wenn die Prüfung nichts gefunden hat. So kann weder eine volle
+# Platte noch ein Stromausfall einen gefundenen Schaden verschwinden lassen. Der Name sagt, was geprüft wurde: „struktur“ widerlegt jede spätere gelungene Prüfung,
+# „daten“ nur die des ganzen Archivs, denn eine andere Stichprobe liest andere Daten
+pruefung_offen() { compgen -G "$STATUS_DIR/pruefung-offen-$(archiv_kurz).*" >/dev/null; }
+
+pruefung_ende() {   # Auch wenn der Benutzer abbricht oder den Rechner herunterfährt. Hat restic bis dahin nichts Auffälliges gemeldet, war nichts
+  local da
+  [ -n "${PRUEF_OFFEN:-}" ] || return 0
+  da="$(printf '%s\n' "${PRUEF_TEXT,,}" | sed '/context canceled/d')"
+  if ! [[ "$da" =~ unbekannt|error|damaged|corrupt|not\ match|missing|failed|invalid|not\ found|not\ exist ]]; then rm -f "$PRUEF_OFFEN"; fi
+  PRUEF_OFFEN=""
+}
+
 archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädigt, 2 = Prüfung nicht möglich, Grund in PRUEF_GRUND
+  local rc art=struktur sperre; sperre="$STATUS_DIR/pruefung-sperre-$(archiv_kurz)"; PRUEF_GRUND=""; PRUEF_TEXT=""; PRUEF_OFFEN=""
+  if [[ " $* " == *" --read-data"* ]]; then art=daten; fi
+  # Nacheinander, sonst höbe die eine die Sperre der anderen auf
+  if { exec 5>> "$sperre"; } 2>/dev/null; then
+    if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
+  else art=""; fi
+  if [ -n "$art" ] && [ ! -e "$(schaden_marke)" ]; then
+    PRUEF_OFFEN="$STATUS_DIR/pruefung-offen-$(archiv_kurz).$art.$LAUF"; PRUEF_TEXT=unbekannt
+    while [ -e "$PRUEF_OFFEN" ]; do PRUEF_OFFEN+=x; done      # nie die einer früheren Prüfung nehmen, sie würde mit dieser aufgehoben
+    if ! ablegen "$PRUEF_OFFEN" "$(date '+%F %H:%M')"; then rm -f "$PRUEF_OFFEN"; PRUEF_OFFEN=""; art=""; fi
+  fi
+  if [ -z "$art" ]; then      # Was sich nicht merken lässt, wäre beim nächsten Lauf vergessen
+    exec 5>&-; PRUEF_GRUND="$(txt 'Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz.')"; return 2
+  fi
+  if [ "$BASH_SUBSHELL" -gt 0 ]; then trap pruefung_ende EXIT; trap 'exit 130' INT TERM; fi      # dort gilt das trap von oben nicht
+  archiv_pruefen_jetzt "$@"; rc=$?
+  if [ -n "$PRUEF_OFFEN" ]; then rm -f "$PRUEF_OFFEN"; PRUEF_OFFEN=""; fi      # kein Schaden. Bei einem steht hier nichts mehr
+  exec 5>&-
+  return "$rc"
+}
+
+archiv_pruefen_jetzt() {
   # "Beschädigt" nur, wenn restic das selbst sagt. Sperre, Passwort oder Verbindung sagen nichts über den Zustand.
-  local rc marke; marke="$(schaden_marke)"; PRUEF_GRUND=""
-  { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
+  local rc marke kurz; marke="$(schaden_marke)"; kurz="$(archiv_kurz)"
+  # Wer liest, lässt sich nicht beenden. So fehlt auch beim Herunterfahren nichts von dem, was restic noch gesagt hat
+  { PRUEF_TEXT="$(restic check --retry-lock 10m "$@" 2>&1 | { trap '' INT TERM; while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "$z" >&4; printf '%s\n' "$z"; done; }; exit "${PIPESTATUS[0]}")"; rc=$?; } 4>&1
   if [ "$rc" = 0 ]; then
+    rm -f "$STATUS_DIR/pruefung-offen-$kurz.struktur."*
     # Eine Stichprobe widerlegt keinen früheren Fund, das kann nur die Prüfung des ganzen Archivs
-    if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke"; fi
+    if [[ " $* " == *" --read-data "* ]]; then rm -f "$marke" "$STATUS_DIR/pruefung-offen-$kurz."*; fi
     return 0
   fi
   PRUEF_GRUND="$(printf '%s\n' "$PRUEF_TEXT" | sed -nE '/already locked by|^Fatal/p' | sed -n 1p | cut -c1-300)"; PRUEF_GRUND="${PRUEF_GRUND:-restic: $rc}"
@@ -304,13 +348,13 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
     # Reißt mittendrin die Verbindung ab oder verschwindet die Platte, zählt restic das auch als Fehler im Archiv
     if ! restic cat config --no-lock >/dev/null 2>&1; then PRUEF_GRUND="$(txt 'Die Verbindung zum Archiv ist abgebrochen.')"; return 2; fi
     if [[ "$RESTIC_REPOSITORY" != /* ]] && ! [[ "${PRUEF_TEXT,,}" =~ does\ not\ match|invalid\ data|ciphertext\ verification|does\ not\ exist|not\ found|missing ]]; then return 2; fi
-    local neu=""; [ -e "$marke" ] || neu=1
-    if ! ablegen "$marke" "$(date '+%F %H:%M')" && ! { : >> "$marke"; } 2>/dev/null; then
-      MERKEN_KAPUTT=1
-      hinweis "$(txt '⚠️ Im Archiv ist ein Schaden, aber Restwell konnte sich das nicht merken, wahrscheinlich ist die Systemplatte voll. Schaffe dort gleich Platz und prüfe danach das ganze Archiv. Sonst löscht die nächste Sicherung vielleicht alte Stände, die du noch brauchst')"
+    if [ -n "$PRUEF_OFFEN" ]; then      # sonst ist der Schaden schon vermerkt
+      # Umbenennen braucht keinen freien Platz. Ginge nicht einmal das, bliebe die Sperre von oben liegen
+      if ! { mv "$PRUEF_OFFEN" "$marke" && sync "$STATUS_DIR"; } 2>/dev/null; then MERKEN_KAPUTT=1; fi
+      PRUEF_OFFEN=""
+      # Sicherungsläufe melden den Schaden selbst als Fehler. Bericht und Prüfung von Hand tun das nicht, deshalb hier, je Schaden einmal
+      if [ -z "$FERN" ]; then schaden_melden; fi
     fi
-    # Sicherungsläufe melden den Schaden selbst als Fehler. Bericht und Prüfung von Hand tun das nicht, deshalb hier, je Schaden einmal
-    if [ -n "$neu" ] && [ -z "$FERN" ]; then schaden_melden; fi
     return 1
   fi
   return 2
@@ -324,7 +368,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
     fi
     log "$(txt 'Lege neues Archiv an: %s' "$RESTIC_REPOSITORY")"
     restic init || abbruch "$(txt 'Archiv konnte nicht angelegt werden.')"
-    rm -f "$(schaden_marke)" "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*      # gehörte zu einem anderen Archiv
+    rm -f "$(schaden_marke)" "$STATUS_DIR/pruefung-offen-$(archiv_kurz)."* "$STATUS_DIR/$(archiv_kurz)-unbestaetigt" "$STATUS_DIR/vergleich-offen-$(archiv_kurz)-"*      # gehörte zu einem anderen Archiv
   fi
   restic cat config >/dev/null || abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"
   sperren_weg
@@ -536,7 +580,8 @@ print(alt["id"] if alt else "", neu["id"], sep="\n")' "$1" "$2" "$NEU_STAND" "$(
 
 vergleich_merken() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, damit auch ein Ausfall danach den Vergleich nicht verschluckt
   local offen; offen="$STATUS_DIR/vergleich-offen-$(archiv_kurz)-$1"
-  if [ -n "$2" ] && [ ! -e "$offen" ]; then merken "$offen" "$2"; fi      # ein älterer, noch offener Vergleich geht vor
+  # Ein älterer, noch offener Vergleich geht vor. Rückgabe 1: nicht vorgemerkt, dann darf es keinen neuen Stand geben, sonst wüsste später niemand vom Vergleich
+  if [ -n "$2" ] && [ ! -e "$offen" ]; then ablegen "$offen" "$2"; fi
 }
 
 vergleiche_nachholen() {   # für Quellen, die diesmal nicht an der Reihe waren oder gar nicht mehr gesichert werden
@@ -553,14 +598,16 @@ unverglichen() {
 }
 
 koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
-  local k neu; neu="$(mktemp "$KOEDER_SUMMEN.XXXXXX")" || return 0      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
-  for k in "${KOEDER[@]}"; do
-    if [ ! -f "$k" ]; then log "$(txt 'Köder fehlt noch: %s' "$k")"
-    elif ! sha256sum "$k" >> "$neu"; then      # Eine halbe Liste bliebe für immer so, und die übrigen Köder wären unbewacht
-      rm -f "$neu"; hinweis "$(txt '⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder')"; return 0
-    fi
-  done
-  mv "$neu" "$KOEDER_SUMMEN"
+  local k neu      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
+  if neu="$(mktemp "$KOEDER_SUMMEN.XXXXXX" 2>/dev/null)"; then
+    for k in "${KOEDER[@]}"; do
+      if [ ! -f "$k" ]; then log "$(txt 'Köder fehlt noch: %s' "$k")"
+      elif ! sha256sum "$k" >> "$neu"; then rm -f "$neu"; neu=""; break; fi      # Eine halbe Liste bliebe für immer so, und die übrigen Köder wären unbewacht
+    done
+    if [ -n "$neu" ] && sync "$neu" && mv "$neu" "$KOEDER_SUMMEN"; then return 0; fi
+    if [ -n "$neu" ]; then rm -f "$neu"; fi
+  fi
+  hinweis "$(txt '⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Bis das klappt, fehlt dieser Teil des Schutzes. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder')"
 }
 
 koeder_pruefen() {
@@ -696,7 +743,7 @@ normal() {   # Quelle mit Ausschlussliste und ohne Container
   vorher="$(letzter_stand "$name")" || vorher=unbekannt
   # Auf der externen Platte kann der letzte Stand Monate alt sein. Was schon beim
   # Lauf auf die interne Platte geprüft wurde, hier nicht noch einmal vergleichen.
-  if [[ " $SCHON_GEPRUEFT " != *" $name "* ]]; then vergleich_merken "$name" "$vorher"; fi
+  if [[ " $SCHON_GEPRUEFT " != *" $name "* ]]; then vergleich_merken "$name" "$vorher" || platz_fehlt; fi
   printf '%s\n' "${@: -1}" > "$TMP/wurzel"
   FEHLER=()      # Fehler einer anderen Quelle sollen diese nicht aufhalten
   if zwischenstaende "$name" "${ETAPPE_PLATTE:-21474836480}" "$TMP/wurzel" sichern "${opt[@]}"; then sichern "$name" "${opt[@]}"; fi
@@ -883,8 +930,9 @@ abschluss() {   # abschluss NAME
     text="$(txt '%s FEHLGESCHLAGEN:' "$1")"$'\n'"$(printf '%s\n' "${FEHLER[@]}" "${HINWEISE[@]}")"
     melden fehler "$text"; return 1
   fi
-  # Zuerst, was fehlt, dann der Zeitpunkt: Bricht es dazwischen ab, sieht eine lückenhafte Sicherung nie wie eine vollständige aus
-  if ! { if [ -n "$UNVOLL" ]; then ablegen "$STATUS_DIR/teilweise-$2" "$UNVOLL"; else rm -f "$STATUS_DIR/teilweise-$2"; fi; } || ! ablegen "$STATUS_DIR/zuletzt-$2" "$(date '+%F %T')"; then
+  # Beides in einer Datei, damit Zeitpunkt und was fehlt immer zum selben Lauf gehören. Erste Zeile: wann, zweite: was fehlt
+  if ablegen "$STATUS_DIR/zuletzt-$2" "$(date '+%F %T')"$'\n'"$UNVOLL"; then rm -f "$STATUS_DIR/teilweise-$2"
+  else
     hinweis "$(txt '⚠️ Die Sicherung ist gelaufen, aber Restwell konnte sich den Zeitpunkt nicht merken. In Übersicht und Bericht steht vielleicht noch der vorige. Meist ist die Systemplatte voll, schaffe dort bitte Platz')"
   fi
   gesichert_vermerken
@@ -900,6 +948,13 @@ abschluss() {   # abschluss NAME
   return 0
 }
 
+zuletzt() { head -n 1 "$STATUS_DIR/zuletzt-$1" 2>/dev/null; }   # zuletzt ZIEL: wann dort zuletzt gesichert wurde
+
+teilweise() {   # teilweise ZIEL: was dabei fehlte. Bis Testversion 36 stand das in einer eigenen Datei
+  local zeilen; mapfile -t zeilen < <(cat "$STATUS_DIR/zuletzt-$1" 2>/dev/null)
+  if [ ${#zeilen[@]} -ge 2 ]; then echo "${zeilen[1]}"; else cat "$STATUS_DIR/teilweise-$1" 2>/dev/null; fi
+}
+
 extern_waehlen() {   # setzt EXTERN_NAME und EXTERN_QUELLEN
   platte_lesen "${1:-}" || abbruch "$(txt 'Platte "%s" ist nicht eingetragen.' "${1:-}")"
   EXTERN_NAME="$1"; EXTERN_QUELLEN="$P_QUELLEN"
@@ -907,7 +962,7 @@ extern_waehlen() {   # setzt EXTERN_NAME und EXTERN_QUELLEN
     || abbruch "$(txt 'Platte "%s" ist nicht eingehängt.' "$EXTERN_NAME")"
 }
 
-cloud_vorbereiten() {
+cloud_vorbereiten() {   # Rückgabe 1: Der eingerichtete Zugang ließ sich nicht übernehmen. Dann nichts mit der Cloud anfangen
   [ -n "${CLOUD_ARCHIV:-}" ] || abbruch "$(txt 'Kein Cloudspeicher eingerichtet (CLOUD_ARCHIV ist leer).')"
   if [ -f "$KONF_DIR/cloud.env" ]; then
     set -a
@@ -925,8 +980,10 @@ cloud_vorbereiten() {
       if [ -s "$KONF_DIR/rclone.conf" ]; then
         ( umask 077; mkdir -p "$RCLONE_ORT" )
         if [ ! -s "$RCLONE_ORT/rclone.conf" ] || [ "$KONF_DIR/rclone.conf" -nt "$RCLONE_ORT/uebernommen" ]; then
-          ( umask 077; cat "$KONF_DIR/rclone.conf" > "$RCLONE_ORT/neu" && mv "$RCLONE_ORT/neu" "$RCLONE_ORT/rclone.conf" )
-          touch "$RCLONE_ORT/uebernommen"
+          # Als übernommen gilt der Zugang erst, wenn er ganz da ist. Sonst ginge alles weiter in den alten Cloudspeicher
+          ( umask 077; neu="$(mktemp "$RCLONE_ORT/neu.XXXXXX")" || exit 1
+            if touch "$neu.zeit" && cat "$KONF_DIR/rclone.conf" > "$neu" && sync "$neu" && mv "$neu" "$RCLONE_ORT/rclone.conf" && mv "$neu.zeit" "$RCLONE_ORT/uebernommen"; then exit 0; fi
+            rm -f "$neu" "$neu.zeit"; exit 1 ) || return 1
         fi
         export RCLONE_CONFIG="$RCLONE_ORT/rclone.conf"
       fi
@@ -934,12 +991,13 @@ cloud_vorbereiten() {
       CLOUD_VERBINDUNG=(-o "rclone.args=serve restic --stdio --b2-hard-delete --drive-use-trash=false") ;;
   esac
   if [ ${#CLOUD_VERBINDUNG[@]} -gt 0 ]; then restic() { command restic "${CLOUD_VERBINDUNG[@]}" "$@"; }; fi
+  return 0
 }
 
 ziel() {   # Archiv für liste/probe/pruefen wählen; externe Platten hängt vorher der Helfer ein
   local z="${1:-$(standard_ziel)}"
   if ist_intern "$z"; then innen_pruefen; export RESTIC_REPOSITORY="$INNEN"
-  elif [ "$z" = cloud ]; then cloud_vorbereiten; return 0
+  elif [ "$z" = cloud ]; then cloud_vorbereiten || abbruch "$(txt 'Der eingerichtete Cloud-Zugang ließ sich nicht übernehmen, meist weil die Systemplatte voll ist. Schaffe dort Platz und versuche es noch einmal.')"; return 0
   else extern_waehlen "$z"; export RESTIC_REPOSITORY="$EXTERN_ORT/$ARCHIV_NAME"; fi
   [ -f "$RESTIC_REPOSITORY/config" ] || abbruch "$(txt 'Noch kein Archiv auf diesem Ziel.')"
 }
@@ -952,14 +1010,15 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
   flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
 }
 
-vorbereiten() {
+vorbereiten() {   # Jede Liste muss nachweislich ganz dastehen. Eine leere ist in Ordnung, eine gescheiterte nicht: Es fehlte etwas, oder es käme mit, was der Benutzer ausgenommen hat
   { liste_lesen container.txt > "$TMP/container" && liste_lesen trotzdem-sichern.txt > "$TMP/ausnahmen"; } || platz_fehlt
   # Eine eigene Kopie: Wer die Liste während einer langen Sicherung ändert, ändert sonst auch, was für den Vermerk zu diesem Stand gilt
-  if cat "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss-eigen"; then AUSSCHLUSS="$TMP/ausschluss-eigen"; fi
-  # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer. Klappt das nicht, bleibt es bei der Liste selbst
-  if python3 -I "$LIB/benutzer.py" ausschluss "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" > "$TMP/ausschluss" 2>/dev/null && [ -s "$TMP/ausschluss" ]; then AUSSCHLUSS="$TMP/ausschluss"; fi
-  fremde_mounts
-  arbeitsplatz_da || platz_fehlt
+  cat "$KONF_DIR/ausschluss.txt" > "$TMP/ausschluss-eigen" || platz_fehlt
+  # Was im eigenen Home nicht gesichert wird, gilt auch für mitgesicherte andere Benutzer
+  python3 -I "$LIB/benutzer.py" ausschluss "$TMP/ausschluss-eigen" > "$TMP/ausschluss" || platz_fehlt
+  AUSSCHLUSS="$TMP/ausschluss"
+  fremde_mounts || platz_fehlt
+  arbeitsplatz_da || platz_fehlt      # zusätzlich: Auch für das, was erst während der Sicherung geschrieben wird, soll Platz da sein
   touch -d @0 "$STATUS_DIR/wartet-platz"      # liegt so schon da, wenn einmal kein Platz mehr ist, und wird dann nur neu datiert
 }
 
@@ -1085,6 +1144,7 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
     archiv_pruefen --read-data-subset="$menge" >/dev/null
     case $? in
       0) if [ -e "$(schaden_marke)" ]; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), am %s wurde aber ein Schaden festgestellt. Bitte das ganze Archiv prüfen' "$menge" "$(cat "$(schaden_marke)")"
+        elif pruefung_offen; then sag '⚠️ Stichprobe ohne Fehler (%s gelesen), eine frühere Prüfung wurde aber unterbrochen, und ihr Ergebnis ist unbekannt. Bitte das ganze Archiv prüfen' "$menge"
         else sag '✅ Prüfung bestanden (%s gelesen)' "$menge"; fi ;;
       1) sag '❌ ARCHIV BESCHÄDIGT. Bitte nichts Altes löschen'; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
       *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
@@ -1108,11 +1168,12 @@ bericht_text() {
   if [ ${#EXTERNE[@]} -gt 0 ]; then echo; sag 'Externe Platten'; fi
   for e in "${EXTERNE[@]}"; do
     name="${e%%|*}"
-    z="$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)"
+    z="$(zuletzt "extern-$name")"
     alter "$z" "${ERINNERN_TAGE:-14}"
-    if [ -e "$STATUS_DIR/teilweise-extern-$name" ]; then
+    z="$(teilweise "extern-$name")"
+    if [ -n "$z" ]; then
       if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
-      ALTER+="$(txt ', unvollständig:%s' "$(tr -s ' ' < "$STATUS_DIR/teilweise-extern-$name")")"
+      ALTER+="$(txt ', unvollständig:%s' "$(tr -s ' ' <<< "$z")")"
     fi
     if [ -s "$STATUS_DIR/extern-$name-unbestaetigt" ]; then
       if [ "$ZEICHEN" = ✅ ]; then ZEICHEN="⚠️"; fi
@@ -1125,7 +1186,8 @@ bericht_text() {
   done
   if [ -n "${CLOUD_ARCHIV:-}" ]; then
     [ "$CLOUD_CONTAINER" = ja ] || container=()
-    ( cloud_vorbereiten; BERICHT_WARTEN=5
+    ( cloud_vorbereiten || { echo; sag '❌ Cloud: Der eingerichtete Zugang ließ sich nicht übernehmen. Meist ist die Systemplatte voll'; exit; }
+      BERICHT_WARTEN=5
       archiv_bericht "$(txt 'Cloud')" 3 -cloud 500M cloud "${container[@]}"
       cloud_platz )
   fi
@@ -1345,7 +1407,7 @@ print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].sta
 cloud_gewechselt() {   # anderer Anbieter oder Ordner: Was über das alte Archiv gemerkt ist, gilt für das neue nicht
   local merker="$STATUS_DIR/cloud-angelegt"
   [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
-  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud,vergleich-offen-cloud-cloud}
+  rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud,cloud-unbestaetigt,beschaedigt-cloud,vergleich-offen-cloud-cloud} "$STATUS_DIR/pruefung-offen-cloud."*
 }
 
 lauf_cloud() {
@@ -1353,7 +1415,7 @@ lauf_cloud() {
   if cloud_pausiert; then log "$(txt 'Die Cloudsicherung ist pausiert.')"; exit 3; fi   # 3: für botschaft.py
   rm -f "$ANZEIGE/cloud-pause"
   OFFEN="$ANZEIGE/cloud-unfertig"
-  cloud_vorbereiten
+  cloud_vorbereiten || platz_fehlt
   # Solange cloud-unfertig da ist, versucht es der Takt (sicherung-cloud-takt) weiter
   if [ -s "$ANZEIGE/cloud-wartet" ]; then   # schreibt der Helfer: Akkubetrieb oder getaktetes Netz
     log "$(txt 'Die Cloudsicherung wartet: %s.' "$(cat "$ANZEIGE/cloud-wartet")")"
@@ -1388,7 +1450,7 @@ lauf_cloud() {
   sperren_weg
   ablegen "$STATUS_DIR/cloud-angelegt" "$(cloud_kennung)" || true
   if [ -n "$neu" ]; then melden info "$(txt 'Sicherung in die Cloud läuft.')"; else log "$(txt 'Setze die Cloudsicherung fort.')"; fi
-  netz_mounts "$TMP/cloud" > "$TMP/netz" || arbeitsplatz_da || platz_fehlt      # sonst gingen eingehängte Netzordner mit in die Cloud
+  netz_mounts "$TMP/cloud" > "$TMP/netz" || platz_fehlt      # sonst gingen eingehängte Netzordner mit in die Cloud
   if [ -s "$TMP/netz" ]; then log "$(txt 'Nicht mit in die Cloud, weil selbst aus dem Netz: %s' "$(paste -sd ' ' "$TMP/netz")")"; fi
   CLOUD_OPT=(--exclude-caches --iexclude-file "${AUSSCHLUSS:-$KONF_DIR/ausschluss.txt}" --exclude-file "$TMP/container"
     --exclude-file "$TMP/netz" --exclude-file "$TMP/fuse")
@@ -1405,7 +1467,7 @@ lauf_cloud() {
   else zwischenstaende cloud "${CLOUD_ETAPPE:-5368709120}" "$TMP/cloud" cloud_sichern "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"; fi
   unset FORTSCHRITT_GESAMT FORTSCHRITT_BASIS FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR
   if [ ${#FEHLER[@]} -eq 0 ]; then
-    vergleich_merken cloud "$vorher"
+    vergleich_merken cloud "$vorher" || platz_fehlt
     cloud_sichern cloud ${CLOUD_TEIL:+--parent "$CLOUD_TEIL"} "${CLOUD_OPT[@]}" --files-from-verbatim "$TMP/cloud"
     if [ ${#FEHLER[@]} -eq 0 ]; then cloud_vergleichen "$vorher"; fi
   fi
@@ -1425,53 +1487,58 @@ lauf_cloud() {
   abschluss "$(txt 'Cloudsicherung')" cloud
 }
 
-status() {   # status [cloud]
-  local e name
-  echo '[]' > "$TMP/snap"; : > "$TMP/platz"; rm -f "$TMP/grund" "$TMP/wirt" "$TMP/cloud-rc"
+status() {   # status [cloud]. Rückgabe 1: Etwas ließ sich nicht zwischenspeichern. Dann bleibt die vorige Übersicht stehen, sonst hieße es zum Beispiel „nicht erreichbar“
+  local e name da marke rc=0
+  rm -f "$TMP/grund" "$TMP/wirt" "$TMP/cloud-rc" "$TMP/staende-fehler"
+  { echo '[]' > "$TMP/snap" && : > "$TMP/platz"; } || return 1
   if [ "${1:-}" = cloud ]; then
     if [ -n "${CLOUD_ARCHIV:-}" ]; then
       # Alles zusammen dauert höchstens etwa drei Minuten: 140 Sekunden für restic, 30 für den freien Platz. restic selbst versucht es ohne Netz eine
       # Viertelstunde lang, und so lange stünde in der Übersicht ein alter Zustand
-      ( cloud_vorbereiten; rc=0; frist=$((SECONDS + ${CLOUD_FRIST:-140})); opt=("${CLOUD_VERBINDUNG[@]}")
+      ( cloud_vorbereiten || exit 1; rc=0; frist=$((SECONDS + ${CLOUD_FRIST:-140})); opt=("${CLOUD_VERBINDUNG[@]}")
         if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
         # shellcheck disable=SC2033
         restic() { local rc=0 rest=$((frist - SECONDS)); [ "$rest" -gt 0 ] || return 124
           timeout -k 5 "$rest" restic "${opt[@]}" "$@" || rc=$?; [ -e "$TMP/cloud-rc" ] || echo "$rc" > "$TMP/cloud-rc"; return "$rc"; }
         # Warum es nicht ging, in der Übersicht steht dazu Verständliches. 2: Die Verbindung steht, einzelne Stände ließen sich nicht lesen
-        staende_lesen --no-lock --host "$(uname -n)" > "$TMP/snap" || rc=$?
-        if [ "$rc" = 2 ]; then echo liste > "$TMP/grund"; [ "$(head -c 3 "$TMP/snap")" = '[{"' ] || echo null > "$TMP/snap"; exit; fi
-        [ "$rc" != 0 ] || exit 0
+        da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?
+        if [ "$rc" = 0 ]; then printf '%s\n' "$da" > "$TMP/snap"; exit; fi
+        if [ "$rc" = 2 ]; then [ "${da:0:3}" = '[{"' ] || da=null; echo liste > "$TMP/grund" && printf '%s\n' "$da" > "$TMP/snap"; exit; fi
+        [ -s "$TMP/cloud-rc" ] && [ -s "$TMP/staende-fehler" ] || exit 1      # Ohne beides wäre der Grund geraten
         case "$(restic_grund "$(cat "$TMP/cloud-rc")" "$TMP/staende-fehler")" in
           10) echo '[]' > "$TMP/snap"; exit ;;      # noch kein Archiv
           12) echo passwort > "$TMP/grund" ;;
-          *) echo verbindung > "$TMP/grund" ;; esac
-        echo null > "$TMP/snap" )
+          *) echo verbindung > "$TMP/grund" ;; esac && echo null > "$TMP/snap" ) || return 1
       # Scheitert nur das, ist die Cloud trotzdem erreichbar
-      if [ "$(cat "$TMP/snap")" != null ]; then ( cloud_vorbereiten; PLATZ_FRIST=30; cloud_platz > "$TMP/platz" ); fi
-      cloud_wirt > "$TMP/wirt"
-    else echo '"aus"' > "$TMP/snap"; fi
-  elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap"
+      if [ "$(cat "$TMP/snap")" != null ]; then da="$(cloud_vorbereiten && PLATZ_FRIST=30 && cloud_platz)"; printf '%s\n' "$da" > "$TMP/platz" || return 1; fi
+      da="$(cloud_wirt)"; printf '%s\n' "$da" > "$TMP/wirt" || return 1
+    else echo '"aus"' > "$TMP/snap" || return 1; fi
+  elif [ -z "$I_NAME" ]; then echo '"aus"' > "$TMP/snap" || return 1
   elif innen_da; then
     if [ -f "$INNEN/config" ]; then
-      RESTIC_REPOSITORY="$INNEN" staende_lesen --no-lock > "$TMP/snap"; [ $? = 0 ] || [ "$(head -c 3 "$TMP/snap")" = '[{"' ] || echo null > "$TMP/snap"
+      da="$(RESTIC_REPOSITORY="$INNEN" staende_lesen --no-lock)" || rc=$?
+      if [ "$rc" != 0 ] && [ "${da:0:3}" != '[{"' ]; then da=null; fi
+      printf '%s\n' "$da" > "$TMP/snap" || return 1
     fi
-    df -h "$INNEN" | platz > "$TMP/platz"
-  else echo null > "$TMP/snap"; fi
+    da="$(df -h "$INNEN" | platz)"; printf '%s\n' "$da" > "$TMP/platz" || return 1
+  else echo null > "$TMP/snap" || return 1; fi
   # ob eine Platte gerade steckt, ergänzt sicherung.sh; der Dienst sieht keine Geräte
-  printf '%s\n' "${QUELLEN[@]}" > "$TMP/quellen"
-  : > "$TMP/externe"
-  staende_zeiten < "$TMP/snap" > "$TMP/zeiten" 2>/dev/null || echo '{"quellen": {}, "unvollstaendig": {}}' > "$TMP/zeiten"
+  { printf '%s\n' "${QUELLEN[@]}" > "$TMP/quellen" && : > "$TMP/externe"; } || return 1
+  da="$(staende_zeiten < "$TMP/snap" 2>/dev/null)" || da='{"quellen": {}, "unvollstaendig": {}}'
+  printf '%s\n' "$da" > "$TMP/zeiten" || return 1
   for e in "${EXTERNE[@]}"; do
     name="${e%%|*}"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(cut -d'|' -f2 <<< "$e")" "${e##*|}" "" \
-      "$(cat "$STATUS_DIR/zuletzt-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" \
-      "$(cat "$STATUS_DIR/teilweise-extern-$name" 2>/dev/null)" "$(cat "$STATUS_DIR/beschaedigt-extern-$name" 2>/dev/null)" \
-      "$([ ! -s "$STATUS_DIR/extern-$name-unbestaetigt" ] || echo ja)" >> "$TMP/externe"
+      "$(zuletzt "extern-$name")" "$(cat "$STATUS_DIR/platz-extern-$name" 2>/dev/null)" \
+      "$(teilweise "extern-$name")" "$(cat "$STATUS_DIR/beschaedigt-extern-$name" 2>/dev/null)" \
+      "$([ ! -s "$STATUS_DIR/extern-$name-unbestaetigt" ] || echo ja)" >> "$TMP/externe" || return 1
   done
-  cat "$STATUS_DIR/beschaedigt-$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)" > "$TMP/beschaedigt" 2>/dev/null
+  marke="$STATUS_DIR/beschaedigt-$([ "${1:-}" = cloud ] && echo cloud || echo taeglich)"
+  : > "$TMP/beschaedigt" || return 1
+  if [ -e "$marke" ]; then cat "$marke" > "$TMP/beschaedigt" || return 1; fi
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
-  awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" > "$TMP/zugang" 2>/dev/null
-  arbeitsplatz_da || return 1      # Fehlt oben etwas, hieße es sonst zum Beispiel „nicht erreichbar“. Dann bleibt lieber die vorige Übersicht stehen
+  da="$(awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" 2>/dev/null)"
+  printf '%s\n' "$da" > "$TMP/zugang" || return 1
   python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" "$STATUS_DIR" <<'PY'
 import json, os, sys
 t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen, merk = sys.argv[1:]
@@ -1553,7 +1620,7 @@ probe() {   # probe ZIEL [ORDNER]: Ordner zurückholen und mit dem Original verg
 
 cloud_test() {   # Verbindung prüfen, ohne etwas anzulegen
   local rc=0 opt
-  cloud_vorbereiten
+  cloud_vorbereiten || abbruch "$(txt 'Der eingerichtete Cloud-Zugang ließ sich nicht übernehmen, meist weil die Systemplatte voll ist. Schaffe dort Platz und versuche es noch einmal.')"
   opt=("${CLOUD_VERBINDUNG[@]}")
   if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
   # mit Zeitgrenze, restic selbst versucht es sonst eine Viertelstunde lang

@@ -11,6 +11,12 @@ This test version checks what happens when free space runs out while Restwell is
 - Fixed: If entries in an archive are damaged, Restwell does not delete old snapshots there. Without free space, such damage might have gone unnoticed
 - New: If the drive with the archive is full, the message says so instead of only “restic error” and a number. It also says what you can do
 - Fixed: The time of the last backup is no longer lost if the new one cannot be saved
+- Fixed: If an archive check finds damage, Restwell no longer deletes old snapshots there. If the system drive was full, it forgot this by the next backup.
+  Now the lock is in place before the check starts and is only lifted if nothing was found. If the power fails during the check, it stays until a new check succeeds
+- New: If a backup has failed, Restwell does not delete any old snapshot on that destination
+- Fixed: If Restwell cannot make a note before a backup of what to compare it with, it only backs up once that works again. The comparison is part of the protection against trojans
+- Fixed: A newly set up access to Google Drive and similar services sometimes counted as adopted although that had failed. The backup then kept going to the old storage
+- New: If Restwell cannot refresh the overview, it says what date it is from
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.
