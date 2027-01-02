@@ -66,6 +66,9 @@ This test version checks what happens when free space runs out while Restwell is
 - Fixed: If very many files that you selected one by one for the backup were missing at once, about a thousand or more, the backup still counted as complete. Now Restwell warns in that case too
 - Fixed: If a different drive was mounted where the archive on the internal drive is stored while the computer was running, Restwell kept backing up to the previous one until the next
   restart and still reported “done”. It now notices the change before every backup and uses the new drive
+- Improved: Under “Not included”, the overview also listed the folder holding the backup archive itself and folders you had deliberately deselected for a destination. That sounded like a
+  gap although there was nothing to do. The overview and the weekly report now only list what is unexpectedly not backed up anywhere. To see what you have deselected, open “More”,
+  “What is backed up? ...” for the drive
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

@@ -552,6 +552,9 @@ class PlatteAendern(Dialog):
         t = QLabel(txt("Wählst du etwas ab, wird es ab jetzt nicht mehr gesichert. Frühere Stände bleiben auf der Platte."))
         t.setWordWrap(True)
         v.addWidget(t)
+        t = QLabel(txt("Das Sicherungsarchiv selbst wird automatisch von der Sicherung ausgeschlossen."))
+        t.setWordWrap(True)
+        v.addWidget(t)
         k = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.ok = k.button(QDialogButtonBox.StandardButton.Save)
         self.ok.setText(txt("Speichern"))
@@ -704,7 +707,7 @@ class PlatteNeu(Dialog):
 
 
 def nicht_dabei(ziel):
-    """Eigene Laufwerke in den gesicherten Ordnern, die auf diesem Ziel fehlen. Kein Fehler: Vielleicht hat der Benutzer es so gewollt, er soll es nur sehen"""
+    """Eigene Laufwerke in den gesicherten Ordnern, die nirgends gesichert werden. Bewusst Abgewähltes und das eigene Archiv meldet der Dienst nicht"""
     orte = ziel.get("nicht_dabei") or []
     return "\n" + txt("Nicht dabei, weil eigenes Laufwerk oder abgetrennter Bereich: {0}. Ändern unter „Mehr“, „Was wird gesichert? ...“.").format(", ".join(orte)) if orte else ""
 

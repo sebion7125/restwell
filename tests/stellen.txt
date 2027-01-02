@@ -105,13 +105,15 @@ dienst.sh zwischenstaende_weg_jetzt: mapfile -t ids < <(python3 -Ic 'import json
     Liest nur eine Variable, die loeschliste geprüft hat. Scheitert das Auswerten, wird nichts gelöscht
 dienst.sh zwischenstaende_weg_jetzt: 2>/dev/null < <(printf '%s\n' "$LOESCH_LISTE") | grep .)
     Liest nur eine Variable, die loeschliste geprüft hat. Scheitert das Auswerten, wird nichts gelöscht
+dienst.sh ausgelassen_nennen: mapfile -t -O "${#hier[@]}" hier < <(eigenes_archiv)
+    Ohne interne Platte mit eigenem Ort leer, das ist richtig. Scheitert ls, gilt nur der Archivordner selbst als bekannt, und das Laufwerk drumherum wird genannt
 dienst.sh ausgelassen_nennen: if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${hier[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
     Der vorige Vermerk bleibt stehen. Gesichert wird gleich viel
 dienst.sh ausgelassen_orte: done < <(cat "$@" 2>/dev/null | sort -u)
     Verzichtbar: nur der Hinweis, was nicht dabei ist. Der nächste Lauf nennt es wieder
-dienst.sh ausgelassen_bericht: read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}")
+dienst.sh ausgelassen_bericht: if [ -n "$I_NAME" ]; then read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}"); fi
     Nur für den Bericht
-dienst.sh ausgelassen_bericht: name="${e%%|*}"; read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-$name" "${da[@]}"); orte+=("${da[@]}")
+dienst.sh ausgelassen_bericht: for e in "${EXTERNE[@]}"; do read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-${e%%|*}" "${da[@]}"); orte+=("${da[@]}"); done
     Nur für den Bericht
 dienst.sh zu_gross_nennen: done < <(cat "$SYSTEMTEIL/zu-gross" 2>/dev/null)
     Verzichtbar: nur der Hinweis. Die Datei gibt es nur, wenn etwas ausgelassen wurde

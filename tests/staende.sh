@@ -18,12 +18,12 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz archiv_ort gemerkt archiv_erkennen archiv_einrichten archiv_umziehen archiv_mitnehmen ziele_namen loeschliste weitere_vergleiche alter_auftrag alte_vermerke fremde_vermerke merk_allein merk_dazu merk_weg merk_erledigt merken_kaputt vergleich_merken_jetzt stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz archiv_ort gemerkt archiv_erkennen archiv_einrichten archiv_umziehen archiv_mitnehmen ziele_namen loeschliste weitere_vergleiche alter_auftrag alte_vermerke fremde_vermerke merk_allein merk_dazu merk_weg merk_erledigt merken_kaputt vergleich_merken_jetzt stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei eigenes_archiv ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
 log() { :; }; schritt() { :; }; phase() { :; }; melden() { :; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
-LAUF=probe; VORSICHERUNG=""; I_QUELLEN=""; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
+LAUF=probe; VORSICHERUNG=""; I_QUELLEN=""; I_ART=""; I_ORT=""; ARCHIV_NAME=restic-archiv; I_NAME=""; EXTERNE=(); UNMARKIERT=""; MERKEN_KAPUTT=""; QUELLEN=(); KONF_DIR="$T"; SYSTEMTEIL="$T/keiner"; LIB="$PAKET"; alarm_ausloesen() { echo x >> "$T/alarme"; }
 uname() { echo "$RECHNER"; }      # nur "uname -n" kommt vor
 # Rückgabe 3 (Dateien nicht lesbar) bzw. 1 (Fehler) nachstellen, alles andere ist echtes restic
 restic() {
@@ -877,10 +877,16 @@ soll "genannt werden nur Laufwerk und Unterlaufwerk, die keine Quelle sind" "$(p
 soll "der Stand gilt trotzdem als vollständig" "$UNVOLL" ""; soll "auch im Bericht" "$(ausgelassen_bericht | grep -c "Nicht mitgesichert: .*$W/platte, ")" 1
 # Dasselbe Laufwerk ist eine eigene Quelle, für dieses Ziel aber nicht ausgewählt: steht im Bericht, ohne bei jeder Sicherung zu warnen
 printf '%s\n' "$W/quelle" > "$T/zwischen-home/anders"; HINWEISE=(); I_QUELLEN=home; ausgelassen_nennen home
-soll "nicht ausgewählt: nur im Bericht" "$(cat "$STATUS_DIR/ausgelassen-taeglich-home") ${#HINWEISE[@]} $(ausgelassen_bericht | grep "$W/quelle\. " | grep -c 'innen. nicht dabei: ')" "$W/quelle 0 1"
+soll "abgewählt: kein Hinweis, auch nicht im Bericht" "$(cat "$STATUS_DIR/ausgelassen-taeglich-home") ${#HINWEISE[@]} $(ausgelassen_bericht | wc -l)" "$W/quelle 0 0"
 EXTERN_NAME=platte; EXTERN_QUELLEN="home daten"; EXTERNE=("platte|x|home daten"); ausgelassen_nennen home; soll "auf der anderen Platte ist es dabei" "$(find "$STATUS_DIR" -name "ausgelassen-extern*" | wc -l) $(ausgelassen_bericht | grep -c '„platte“')" "0 0"
 EXTERN_NAME=""; EXTERN_QUELLEN=""
 : > "$T/zwischen-home/anders"; HINWEISE=(); ausgelassen_nennen home; soll "danach verschwindet der Hinweis" "$([ -e "$STATUS_DIR/ausgelassen-taeglich-home" ] && echo da) ${#HINWEISE[@]}" " 0"
+# Das eigene Archiv sieht durch seine Abdeckung wie ein Laufwerk aus. Es ist keine Lücke, das Laufwerk drumherum schon, sobald dort noch etwas anderes liegt
+mkdir -p "$W/platte/$ARCHIV_NAME"; touch "$W/platte/$ARCHIV_NAME/LIESMICH.txt"; printf '%s\n' "$W/platte/$ARCHIV_NAME" "$W/platte" > "$T/zwischen-home/anders"; HINWEISE=(); I_ART=ort; I_ORT="$W/platte"
+findmnt() { printf '%s\n' "$ORT/platte ext4" "$ORT/platte/$ARCHIV_NAME ext4"; }
+ausgelassen_nennen home; soll "eigenes Archiv nie genannt, anderes auf dem Laufwerk schon" "$(cat "$STATUS_DIR/ausgelassen-taeglich-home") ${#HINWEISE[@]}" "$W/platte 1"
+echo "$W/platte/$ARCHIV_NAME" > "$STATUS_DIR/ausgelassen-taeglich-home"; soll "auch nicht aus einem älteren Vermerk" "$(ausgelassen_bericht | wc -l)" 0
+mv "$W/platte/x" "$T/x-weg"; HINWEISE=(); ausgelassen_nennen home; soll "Laufwerk nur für das Archiv: kein Hinweis" "$([ -e "$STATUS_DIR/ausgelassen-taeglich-home" ] && echo da) ${#HINWEISE[@]}" " 0"; I_ART=""; I_ORT=""
 fi
 
 if [ "$1" = gross ]; then      # Was dem Systemteil zu groß ist, wird genannt

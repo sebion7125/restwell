@@ -1713,6 +1713,10 @@ msgid "Wählst du etwas ab, wird es ab jetzt nicht mehr gesichert. Frühere Stä
 msgstr "Anything you deselect is no longer backed up from now on. Earlier snapshots stay on the drive."
 
 #: oberflaeche.py
+msgid "Das Sicherungsarchiv selbst wird automatisch von der Sicherung ausgeschlossen."
+msgstr "The backup archive itself is automatically excluded from the backup."
+
+#: oberflaeche.py
 msgid "Speichern"
 msgstr "Save"
 
@@ -5319,10 +5323,6 @@ msgstr "Removing interim snapshots: %s"
 #: dienst.sh
 msgid "Zwischenstände bleiben vorerst stehen."
 msgstr "The intermediate snapshots stay for now."
-
-#: dienst.sh
-msgid "ℹ️ Auf „%s“ nicht dabei: %s. Das ist ein eigener Ordner zum Sichern, den du für dieses Ziel nicht ausgewählt hast."
-msgstr "ℹ️ Not included on “%s”: %s. This is a separate folder to back up that you have not selected for this destination."
 
 #: dienst.sh
 msgid "ℹ️ Nicht mitgesichert: %s. Das ist ein eigenes Laufwerk oder ein abgetrennter Bereich (Btrfs-Unterlaufwerk), und so etwas sichert Restwell nur, wenn du es auswählst. Soll es mit, klicke in Restwell bei deiner Platte unter „Mehr“ auf „Was wird gesichert? ...“ und dort auf „Eigenen Ordner hinzufügen ...“ (im Terminal: sicherung.sh ordner-neu NAME PFAD, danach sicherung.sh platte-quellen). Soll es nicht mit, trage es in den Einstellungen in die Liste ein, was nicht gesichert wird. Dann verschwindet dieser Hinweis"

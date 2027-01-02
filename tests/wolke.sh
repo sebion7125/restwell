@@ -12,6 +12,7 @@ source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da 
 platz() { cat > /dev/null; echo platz; }; staende_zeiten() { echo '{"quellen": {}, "unvollstaendig": {}}'; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 # shellcheck disable=SC2034
 { TMP="$T/tmp"; KONF_DIR="$T/konf"; STATUS_DIR="$T"; QUELLEN=(); EXTERNE=(); ALARM="$T/alarm"; SYSTEMTEIL="$T"; TELEGRAM_KONF="$T/tg"; I_NAME=""; I_ART=""; I_WO=""; I_QUELLEN=""; RCLONE_ORT="$T/rclone"; }
+ARCHIV_NAME=restic-archiv
 export CLOUD_ARCHIV=sftp:storagebox:ordner
 printf 'Host storagebox\n  HostName box.example.org\n  User geheim\n  Port 23\n' > "$T/konf/ssh/config"
 fall() {   # fall WAS RC AUSGABE FEHLERTEXT SOLL
@@ -37,6 +38,10 @@ rm "$T/ssh-haengt"; touch "$T/restic-haengt"; SECONDS=0; export CLOUD_FRIST=1; f
 rm "$T/restic-haengt"
 # Frist schon vor der ersten Abfrage um: auch dann steht ein Grund da
 CLOUD_FRIST=0; fall "Frist schon um" 0 '[]' "" "False verbindung - $W"; unset CLOUD_FRIST
+# Übersicht: nur, was nirgends gesichert wird. Nicht das Abgewählte (eine Quelle) und nicht das eigene Archiv
+# shellcheck disable=SC2034
+( QUELLEN=("home|/h||1|auto" "daten|/h/daten||1|auto"); EXTERNE=("p|x|home"); I_ART=ort; I_WO=/h/platte; I_NAME=innen; printf '%s\n' /h/daten "/h/platte/$ARCHIV_NAME" /h/fremd > "$T/ausgelassen-extern-p-home"
+  ist="$(status cloud | python3 -Ic 'import json,sys; print(json.load(sys.stdin)["externe"][0]["nicht_dabei"])')"; [ "$ist" = "['/h/fremd']" ] || { echo "FEHLER nicht dabei: $ist"; exit 1; } ) || exit 1
 fall "danach wieder erreichbar" 0 '[]' "" "True - platz $W"
 # Kein Platz mehr für die Zwischendateien: lieber die vorige Übersicht als ein falsches „nicht erreichbar“
 ( trap '' XFSZ; ulimit -f 0; status cloud 2>/dev/null; [ "$?" != 0 ] || echo "FEHLER gilt als gelungen" ) | grep . && { echo "FEHLER ohne Platz entsteht trotzdem eine Übersicht"; exit 1; }

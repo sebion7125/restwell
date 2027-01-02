@@ -64,6 +64,9 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Behoben: Fehlten sehr viele Dateien auf einmal, die du einzeln zum Sichern ausgewählt hast, etwa tausend oder mehr, galt die Sicherung trotzdem als vollständig. Jetzt warnt Restwell auch dann
 - Behoben: Kam an den Ort, an dem das Archiv auf der internen Platte liegt, im laufenden Betrieb ein anderes Laufwerk, sicherte Restwell bis zum nächsten Neustart weiter auf das
   bisherige und meldete trotzdem „fertig“. Jetzt merkt es den Wechsel vor jeder Sicherung und benutzt das neue Laufwerk
+- Verbessert: Die Übersicht nannte unter „Nicht dabei“ auch den Ordner mit dem Sicherungsarchiv selbst und Ordner, die du für ein Ziel bewusst abgewählt hast. Das klang nach einer
+  Lücke, obwohl nichts zu tun war. Jetzt steht dort und im Wochenbericht nur noch, was unerwartet nirgends gesichert wird. Was du abgewählt hast, siehst du bei der Platte unter
+  „Mehr“, „Was wird gesichert? ...“
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

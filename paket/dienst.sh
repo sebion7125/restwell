@@ -943,26 +943,35 @@ print(*[s["id"] for s in json.load(sys.stdin) or [] if s.get("hostname") == sys.
   if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
+eigenes_archiv() {   # Der Ort des eigenen Archivs, in der Form einer Quelle. Es wird nie mitgesichert, und das ist keine Lücke, die jemand schließen müsste
+  # Über dem Archivordner liegt eine Abdeckung (helfer.sh), deshalb sieht er wie ein eigenes Laufwerk aus. Enthält das ganze Laufwerk nur das Archiv, gilt es als Ganzes
+  local z; [ "$I_ART" = ort ] || return 0
+  echo "archiv|$I_ORT/$ARCHIV_NAME||1|auto"
+  if z="$(ls -A "$I_ORT" 2>/dev/null)" && [ -z "$(grep -vxF -e "$ARCHIV_NAME" -e lost+found -e 'System Volume Information' -e '$RECYCLE.BIN' <<< "$z")" ]; then echo "archiv|$I_ORT||1|auto"; fi
+}
+
 ausgelassen_nennen() {   # ausgelassen_nennen NAME: Eigene Laufwerke und abgetrennte Bereiche (Btrfs-Unterlaufwerke) in einer Quelle lässt restic wegen
   # --one-file-system aus. Das ist gewollt, sonst käme jede angesteckte Platte mit. Der Benutzer muss es aber wissen
-  # Was für dieses Ziel nicht ausgewählt ist, fehlt hier, auch wenn es für ein anderes eine eigene Quelle ist. Das steht in der Übersicht und im
-  # Wochenbericht, gemeldet wird bei jeder Sicherung nur, was nirgends eine Quelle ist
+  # Was für dieses Ziel nicht ausgewählt ist, steht im Vermerk, auch wenn es für ein anderes eine eigene Quelle ist. Gemeldet wird in der Übersicht, im
+  # Wochenbericht und bei jeder Sicherung nur, was nirgends eine Quelle ist. Was der Benutzer abgewählt hat, zeigt ihm „Was wird gesichert?“ als leeres Kästchen
   local ziel=taeglich merk orte e hier=()
   if [ -n "${EXTERN_NAME:-}" ]; then ziel="extern-$EXTERN_NAME"; fi
   merk="$STATUS_DIR/ausgelassen-$ziel-$1"
   [ -e "$TMP/zwischen-$1/anders" ] || return 0      # diesmal nicht nachgesehen
   for e in "${QUELLEN[@]}"; do if [[ " ${EXTERN_QUELLEN:-$I_QUELLEN} " == *" ${e%%|*} "* ]]; then hier+=("$e"); fi; done
+  mapfile -t -O "${#hier[@]}" hier < <(eigenes_archiv)
   if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${hier[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
   if [ -s "$merk.neu" ]; then mv "$merk.neu" "$merk"; else rm -f "$merk.neu" "$merk"; return 0; fi
-  orte="$(ausgelassen_orte ohne "$merk")"
+  orte="$(ausgelassen_orte "$merk")"
   if [ -n "$orte" ]; then hinweis "$(ausgelassen_text "$orte")"; fi
 }
 
-ausgelassen_orte() {   # ausgelassen_orte ohne|quelle DATEI...: Orte, die nirgends eine Quelle sind, oder die nur für dieses Ziel nicht ausgewählt sind
-  local art="$1" z e ist orte=(); shift
+ausgelassen_orte() {   # ausgelassen_orte DATEI...: Orte, die nirgends eine Quelle sind
+  local z e ist orte=()
   while IFS= read -r z; do
-    ist=ohne; for e in "${QUELLEN[@]}"; do e="${e#*|}"; if [ "${e%%|*}" = "$z" ]; then ist=quelle; fi; done
-    if [ "$ist" = "$art" ]; then orte+=("$z"); fi
+    ist=""; for e in "${QUELLEN[@]}"; do e="${e#*|}"; if [ "${e%%|*}" = "$z" ]; then ist=quelle; fi; done
+    if [ "$I_ART" = ort ] && [ "$z" = "$I_ORT/$ARCHIV_NAME" ]; then ist=archiv; fi      # aus einem Vermerk von vor dem Update
+    if [ -z "$ist" ]; then orte+=("$z"); fi
   done < <(cat "$@" 2>/dev/null | sort -u)
   [ ${#orte[@]} -gt 0 ] || return 0
   z="$(printf '%s, ' "${orte[@]}")"; echo "${z%, }"
@@ -973,16 +982,10 @@ ausgelassen_dateien() {   # ausgelassen_dateien ZIEL QUELLE...: die Vermerke zu 
 }
 
 ausgelassen_bericht() {
-  local e z name orte=() da=()
-  if [ -n "$I_NAME" ]; then
-    read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}")
-    z="$(ausgelassen_orte quelle "${da[@]}" < /dev/null)"; if [ -n "$z" ]; then echo; sag 'ℹ️ Auf „%s“ nicht dabei: %s. Das ist ein eigener Ordner zum Sichern, den du für dieses Ziel nicht ausgewählt hast.' "$I_NAME" "$z"; fi
-  fi
-  for e in "${EXTERNE[@]}"; do
-    name="${e%%|*}"; read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-$name" "${da[@]}"); orte+=("${da[@]}")
-    z="$(ausgelassen_orte quelle "${da[@]}" < /dev/null)"; if [ -n "$z" ]; then echo; sag 'ℹ️ Auf „%s“ nicht dabei: %s. Das ist ein eigener Ordner zum Sichern, den du für dieses Ziel nicht ausgewählt hast.' "$name" "$z"; fi
-  done
-  z="$(ausgelassen_orte ohne "${orte[@]}" < /dev/null)"
+  local e z orte=() da=()
+  if [ -n "$I_NAME" ]; then read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}"); fi
+  for e in "${EXTERNE[@]}"; do read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-${e%%|*}" "${da[@]}"); orte+=("${da[@]}"); done
+  z="$(ausgelassen_orte "${orte[@]}" < /dev/null)"
   if [ -n "$z" ]; then echo; ausgelassen_text "$z"; echo; fi
 }
 
@@ -1846,12 +1849,14 @@ status() {   # status [cloud]. Rückgabe 1: Etwas ließ sich nicht zwischenspeic
   # Wohin der eingerichtete SFTP-Zugang führt (ohne Geheimnisse)
   da="$(awk '$1=="HostName"{h=$2} $1=="User"{u=$2} $1=="Port"{p=$2} END{if (h) print u, h, p}' "$KONF_DIR/ssh/config" 2>/dev/null)"
   printf '%s\n' "$da" > "$TMP/zugang" || return 1
-  python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" "$STATUS_DIR" <<'PY'
+  python3 - "$TMP" "$ALARM" "$SYSTEMTEIL/stand" "${ERINNERN_TAGE:-14}" "$TELEGRAM_KONF" "$I_NAME" "$I_ART" "$I_WO" "$I_QUELLEN" "$STATUS_DIR" "$ARCHIV_NAME" <<'PY'
 import json, os, sys
-t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen, merk = sys.argv[1:]
+t, alarm, stand, tage, tg, i_name, i_art, i_wo, i_quellen, merk, archiv_name = sys.argv[1:]
 lies = lambda p: open(p, encoding="utf-8", errors="replace").read() if os.path.exists(p) else ""
 snap = json.loads(lies(t + "/snap") or "null")
-fehlt = lambda ziel, quellen: sorted({z for q in quellen for z in lies(f"{merk}/ausgelassen-{ziel}-{q}").splitlines()})      # eigene Laufwerke, die dort nicht dabei sind
+# Eigene Laufwerke, die nirgends gesichert werden. Was eine Quelle ist, hat der Benutzer hier bewusst abgewählt. Das eigene Archiv kann noch in einem älteren Vermerk stehen
+egal = {z.split("|")[1] for z in lies(t + "/quellen").splitlines() if "|" in z} | ({i_wo.rstrip("/") + "/" + archiv_name} if i_art == "ort" else set())
+fehlt = lambda ziel, quellen: sorted({z for q in quellen for z in lies(f"{merk}/ausgelassen-{ziel}-{q}").splitlines()} - egal)
 zeiten = json.loads(lies(t + "/zeiten"))
 ext = []
 for z in lies(t + "/externe").splitlines():
