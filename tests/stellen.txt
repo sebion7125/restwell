@@ -235,6 +235,8 @@ helfer.sh innen_schuetzen: ort) mountpoint -q "$I_ORT" || exit 0 ;;
     Gilt als nicht da. Der Auftrag sieht selbst noch einmal nach und bricht ab
 helfer.sh innen_schuetzen: if ! mountpoint -q "$I_ORT"; then
     Gilt als nicht da: Das Einhängen scheitert dann mit einer Meldung
+helfer.sh innen_schuetzen: if mountpoint -q "$RUN/h" && [ "$(stat -c %d "$RUN/h")" != "$h" ]; then leeren "$RUN/h" || exit 1; fi
+    Lässt sich eines nicht abfragen, sind beide verschieden: Der Zugang wird neu eingerichtet, und die Prüfung danach lässt nur gleiche, lesbare Laufwerke gelten
 helfer.sh innen_schuetzen: if ! mountpoint -q "$RUN/h"; then
     Es wird höchstens noch einmal eingehängt. Danach wird verglichen, ob die richtige Platte dort liegt
 helfer.sh innen_schuetzen: if ! mountpoint -q "$RUN/h" || [ "$(stat -c %d "$RUN/h")" != "$h" ] || [ "$(stat -c %d "$ort")" = "$h" ]; then

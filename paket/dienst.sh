@@ -1805,7 +1805,7 @@ status() {   # status [cloud]. Rückgabe 1: Etwas ließ sich nicht zwischenspeic
       ( cloud_vorbereiten || exit 1; rc=0; frist=$((SECONDS + ${CLOUD_FRIST:-140})); opt=("${CLOUD_VERBINDUNG[@]}")
         if [[ "$CLOUD_ARCHIV" == sftp:* ]]; then opt=(-o "sftp.args=-F $KONF_DIR/ssh/config -o BatchMode=yes -o ConnectTimeout=20"); fi
         # shellcheck disable=SC2033
-        restic() { local rc=0 rest=$((frist - SECONDS)); [ "$rest" -gt 0 ] || return 124
+        restic() { local rc=0 rest=$((frist - SECONDS)); [ "$rest" -gt 0 ] || { [ -e "$TMP/cloud-rc" ] || echo 124 > "$TMP/cloud-rc"; return 124; }
           timeout -k 5 "$rest" restic "${opt[@]}" "$@" || rc=$?; [ -e "$TMP/cloud-rc" ] || echo "$rc" > "$TMP/cloud-rc"; return "$rc"; }
         # Warum es nicht ging, in der Übersicht steht dazu Verständliches. 2: Die Verbindung steht, einzelne Stände ließen sich nicht lesen
         da="$(staende_lesen --no-lock --host "$(uname -n)")" || rc=$?

@@ -35,13 +35,13 @@ soll "der fehlende Container kommt unversehrt zurück" "$(sha256sum < "/root/hol
 
 echo "--- Alles zurückholen, mit dem echten Skript"
 rm -rf "$D" "$A/Dokumente" ~test/zurueck2
-a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"; echo "$a" > /root/vollstaendig.aus
+a="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes ja | head -n 40; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"; echo "$a" > /root/vollstaendig.aus
 soll "Skript läuft durch" "$a" "=== Fertig ==="; soll "bietet den vollständigen an" "$a" "ist unvollständig. Der letzte vollständige ist älter"
 soll "Systemteil: genau die früheren Daten" "$(cd / && sed 1d /root/summen | sha256sum -c 2>&1 | paste -sd ' ')" "$D/datenbank: OK $D/einstellung: OK"
 soll "Anna: alle Inhalte" "$(cd "$A" && sha256sum --quiet -c /root/anna 2>&1 && echo gleich)" gleich
 soll "Anna: Besitzer und Zugriffsrechte" "$(find "$A/Dokumente" ! -user anna | wc -l) $(stat -c %a "$A/Dokumente/privat") $(acl "$A/Dokumente/geteilt" pruefen)" "0 600 gleich"
 # Dasselbe noch einmal mit Nein: der unvollständige, mit Warnung und Liste
-n="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes nein; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
+n="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes nein | head -n 40; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
 soll "bei Nein: gewarnt, und die Daten sind genannt" "$n" "Der Inhalt passt vielleicht nicht zusammen, prüfe es nach dem Zurückholen:
   $D/datenbank"
 
@@ -51,7 +51,7 @@ soll "gemeldet und nicht vollständig" "$(nennt 'fehlen die Systemeinstellungen'
 rm -rf /var/lib/sicherung-system/fertig; mv /root/fertig.weg /var/lib/sicherung-system/fertig; cp /root/container.alt /etc/sicherung/container.txt; rm -rf "$C"
 # Das Einsammeln scheitert seit Tagen, gesichert wird trotzdem: derselbe Lauf, aber alter Inhalt
 touch -d '5 days ago' /var/lib/sicherung-system/fertig/stand; systemctl start sicherung-taeglich.service
-n="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes nein; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
+n="$(runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck2; { echo; yes nein | head -n 40; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1)"
 soll "alter Inhalt im selben Lauf: Datum und Warnung" "$(grep -c "darin am $(date -d '5 days ago' +%d.%m.%Y)\|deutlich älter als das gewählte Home" <<< "$n")" 2
 soll "danach wieder alles vollständig" "$(sichern) $(staende system | tail -n 1 | cut -d' ' -f2)" "success ganz"
 echo "ENDE rc $rc"; exit "$rc"

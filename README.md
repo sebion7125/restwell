@@ -48,7 +48,14 @@ Einige Beispiele:
 
 Die festen Regeln stehen in [CLAUDE.md](CLAUDE.md), die Zusagen an eigene Skripte in [docs/schnittstellen.md](docs/schnittstellen.md).
 
-**Was das nicht heißt:** Ich habe nicht jede Zeile Code selbst gelesen, und auch die Prüfungen des Codes kamen bisher von KI.
+**Wer den Code prüft:** Claude prüft sich nicht nur selbst. Regelmäßig sieht sich ChatGPT Astra von OpenAI den Code an, seltener und als
+zusätzlicher Blick auch Qwen Flash Next 3.8 von Alibaba. Beide suchen Fehler, schreiben aber nicht am Programm mit. Die Funde von Qwen
+fasst meist ChatGPT mit den eigenen zusammen. Was gefunden wird, prüft Claude
+nach und behebt es, möglichst mit einem Test, der ohne die Korrektur scheitert. Diese Prüfungen (Reviews) sind damit zumindest teilweise
+unabhängig: Die Prüfer haben den Code nicht geschrieben. Ganz unabhängig sind sie nicht, denn auch sie sind KI und können dasselbe
+übersehen, und die Aufträge und Zusammenfassungen dafür kommen zum Teil von Claude und mir.
+
+**Was das nicht heißt:** Ich habe nicht jede Zeile Code selbst gelesen, und eine Prüfung durch Fachleute gab es bisher nicht.
 Deshalb wird viel ausprobiert, auch der Ernstfall: Abbrüche mitten im Upload, falsche Passwörter, ein frisches System aus der Sicherung.
 Was geprüft ist und was nicht, steht in [docs/abnahme.md](docs/abnahme.md), die Tests liegen in [tests/](tests). Über Hinweise von
 Leuten, die den Code lesen, freue ich mich, besonders zu Rechten, Löschen und Wiederherstellen.

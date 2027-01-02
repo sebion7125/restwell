@@ -56,7 +56,7 @@ systemctl unmask --runtime docker.socket docker.service > /dev/null 2>&1; system
 echo "--- Zurückholen aus dem Archiv"
 k="$(restic -r "$R" snapshots --no-lock --json --tag system | python3 -Ic 'import json,sys; print(max((s for s in json.load(sys.stdin) if "unvollstaendig" not in s["tags"]), key=lambda s: s["time"])["id"])')"
 rm -rf /root/hol; restic -r "$R" restore --no-lock "$k" --target /root/hol > /dev/null 2>&1; soll "im Archiv liegen genau die Daten von damals" "$(tar xOf /root/hol$F/docker-volumes.tar ./daten/_data/zahlen | sha256sum)" "$zahl"
-zurueck() { runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck3; { echo; yes ja; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1; }
+zurueck() { runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck3; { echo; yes ja | head -n 40; } | bash /usr/local/lib/sicherung/wiederherstellen.sh $R" 2>&1; }
 # Ein Programm läuft noch: Seine Daten fasst das Skript nicht an
 docker volume rm daten > /dev/null; docker run -d --name laeuft -v daten:/daten --entrypoint /bin/bash probe -c 'echo neu > /daten/zahlen; exec 3<> <(:); while :; do read -rt 5 -u 3; done' > /dev/null; sleep 2
 soll "Programm läuft noch: gesagt" "$(zurueck)" "In Docker laufen noch Programme"; soll "und nichts verändert" "$(cat "$wo") $(docker inspect -f '{{.State.Running}}' laeuft)" "neu true"; docker rm -f laeuft > /dev/null

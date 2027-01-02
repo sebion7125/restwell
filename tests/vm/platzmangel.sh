@@ -21,10 +21,10 @@ frei() { rm -rf "${1:?}/.fueller"; sync; }
 sobald() { for _ in {1..3000}; do if compgen -G "$1" > /dev/null; then return 0; fi; sleep 0.02; done; return 1; }
 # Nebenher läuft das im Hintergrund, deshalb steht das Ergebnis in einer Datei. Es zählt nur, wenn danach wirklich nichts mehr frei ist und der Vorgang dabei noch lief
 nebenher() {   # nebenher MUSTER ORDNER VORGANG: füllt ORDNER, sobald es MUSTER gibt. VORGANG ist ein Dienst oder ein Programm
-  rm -f /root/nebenher; { if ! sobald "$1"; then echo "$1 erschien nicht"; else voll "$2"
-    if [ "$(df -k --output=avail "$2" | tail -n 1)" -gt 200 ]; then echo "nicht voll geworden"; elif systemctl is-active "$3" 2>/dev/null | grep -x activating > /dev/null || pgrep -f "$3" > /dev/null; then echo währenddessen; else echo "Vorgang war schon zu Ende"; fi; fi > /root/nebenher; } &
+  rm -f /run/restwell-nebenher; { if ! sobald "$1"; then echo "$1 erschien nicht"; else voll "$2"
+    if [ "$(df -k --output=avail "$2" | tail -n 1)" -gt 200 ]; then echo "nicht voll geworden"; elif systemctl is-active "$3" 2>/dev/null | grep -x activating > /dev/null || pgrep -f "$3" > /dev/null; then echo währenddessen; else echo "Vorgang war schon zu Ende"; fi; fi > /run/restwell-nebenher; } &
 }
-traf() { wait; soll "  der Platz ging wirklich währenddessen aus" "$(cat /root/nebenher)" währenddessen; }
+traf() { wait; soll "  der Platz ging wirklich währenddessen aus" "$(cat /run/restwell-nebenher)" währenddessen; }
 sammlung() { find "$M/fertig" -type f -exec sha256sum {} + | sort | sha256sum; }
 lesbar() { local f n=0 k=0; for f in "$M"/fertig/*.tar; do n=$((n + 1)); tar tf "$f" > /dev/null 2>&1 || k=$((k + 1)); done; if [ "$n" = 0 ]; then echo "keine Pakete da"; else echo "kaputt $k von $n"; fi; }
 inhalt() {   # Namen aller Dateien der Sammlung, dazu jede Datei in den Paketen mit Rechten und Prüfsumme. Ohne Zeiten, die sind bei jedem Einsammeln andere
@@ -33,6 +33,8 @@ import glob, hashlib, os, sys, tarfile
 for p in sorted(glob.glob(sys.argv[1] + "/*.tar")):
     with tarfile.open(p) as t:
         for m in sorted(t.getmembers(), key=lambda m: m.name):
+            if m.name.removeprefix("./") == "usr/local/lib/sicherung/sammeln.sh":      # Für die Haltestellen ändert dieser Test sie selbst
+                continue
             print(os.path.basename(p), m.name, oct(m.mode), m.uid, m.gid, m.linkname, hashlib.sha256(t.extractfile(m).read()).hexdigest() if m.isfile() else "")
 PY
 }
@@ -40,7 +42,7 @@ trap 'frei "$M"; frei "$A"; frei /var/tmp; umount "$M" "$A" "$H" 2>/dev/null; ch
 ruhig; systemctl stop 'sicherung-*.timer'
 
 echo "--- Einsammeln: Laufwerk voll"
-head -c 30000000 /dev/urandom > /etc/gross-zum-testen; rm -rf "${M:?}/fehler"*; klein "$M" 1500M      # sammeln.sh lässt immer 500 MB frei
+head -c 30000000 /dev/urandom > /etc/gross-zum-testen; rm -rf "${M:?}/fehler"*; klein "$M" 4G      # sammeln.sh lässt immer 500 MB frei
 soll "mit Platz gelingt es" "$(starten system)" success; vorher="$(sammlung)"; echo neu > /etc/neu-zum-testen
 voll "$M"; r="$(starten system)"; soll "schon vorher voll: gescheitert, vorige Sammlung unverändert" "$r $([ "$(sammlung)" = "$vorher" ] && echo gleich)" "exit-code gleich"; frei "$M"
 nebenher "$M/lauf.*/*" "$M" sicherung-system; r="$(starten system)"; traf; soll "unterwegs voll: gescheitert, vorige Sammlung unverändert" "$r $([ "$(sammlung)" = "$vorher" ] && echo gleich)" "exit-code gleich"; frei "$M"
@@ -55,7 +57,7 @@ assert t.count(stelle) == 1
 open("/usr/local/lib/sicherung/sammeln.sh", "w", encoding="utf-8").write(t.replace(stelle, f': > "{sys.argv[2]}/halt"; while [ ! -e "{sys.argv[2]}/.fueller/rest" ]; do sleep 0.05; done; sleep 1\n' + stelle))
 PY
 }
-klein "$M" 1500M; soll "mit Platz gelingt es" "$(starten system)" success
+klein "$M" 4G; soll "mit Platz gelingt es" "$(starten system)" success
 for stelle in vor nach; do
   echo "$stelle" > /etc/neu-zum-testen; vorher="$(sammlung)"; rm -f "$M/halt"; halt_bei "$stelle"; nebenher "$M/halt" "$M" sicherung-system; r="$(starten system)"; traf; cp -p /root/sammeln.echt "$P/sammeln.sh"
   jetzt="$(tar xOf "$M/fertig/dateien.tar" --wildcards '*etc/neu-zum-testen' 2>&1)"
@@ -63,10 +65,10 @@ for stelle in vor nach; do
   # Vergleich mit dem, was erwartet wird: das Alte unverändert, oder derselbe Inhalt wie bei einer Sammlung mit genug Platz
   if [ "$(sammlung)" = "$vorher" ]; then echo "ok        ganz die alte"; erwartet=""; else soll "  nicht die alte, also mit der neuen Datei" "$jetzt" "$stelle"; erwartet=neu; fi
   frei "$M"; rm -f "$M/halt"; soll "  wieder Platz: gelingt, keine Reste" "$(starten system) $(tar xOf "$M/fertig/dateien.tar" --wildcards '*etc/neu-zum-testen') $(find "$M" -maxdepth 1 \( -name 'lauf.*' -o -name neu -o -name alt \) | wc -l)" "success $stelle 0"
-  if [ -n "$erwartet" ]; then soll "  die neue war schon vollständig, sie enthielt dasselbe" "$([ "$da" = "$(inhalt)" ] && echo gleich || diff <(echo "$da") <(inhalt) | head -n 5)" gleich; fi
+  if [ -n "$erwartet" ]; then soll "  die neue war schon vollständig, sie enthielt dasselbe" "$([ "$da" = "$(inhalt)" ] && echo gleich || diff <(echo "$da") <(inhalt) | head -n 20)" gleich; fi
 done; umount "$M"
 echo "--- Einsammeln: keine neue Datei mehr möglich"
-klein "$M" 1500M -N 200; vorher="$(sammlung)"; echo nochmal > /etc/neu-zum-testen; mkdir "$M/.fueller"; n=0; while touch "$M/.fueller/$n" 2>/dev/null; do n=$((n + 1)); done
+klein "$M" 4G -N 200; vorher="$(sammlung)"; echo nochmal > /etc/neu-zum-testen; mkdir "$M/.fueller"; n=0; while touch "$M/.fueller/$n" 2>/dev/null; do n=$((n + 1)); done
 soll "gescheitert, vorige Sammlung unverändert" "$(starten system) $([ "$(sammlung)" = "$vorher" ] && echo gleich)" "exit-code gleich"; frei "$M"; soll "danach gelingt es" "$(starten system)" success; umount "$M"; rm -f /etc/gross-zum-testen /etc/neu-zum-testen
 
 echo "--- Sichern: Laufwerk mit dem Archiv wird unterwegs voll"

@@ -183,6 +183,8 @@ innen_schuetzen() (   # Archiv der internen Platte für den Dienst nach $RUN/h h
   esac
   h="$(stat -c %d "$I_ORT")"
   if [ "$I_ART" != ort ]; then   # liegt schon an einem Ort, an den niemand sonst kommt: nur bereitstellen
+    # Kam an diesem Ort inzwischen ein anderes Laufwerk dazu, zeigt $RUN/h noch auf das alte. Dort weiterzusichern und „fertig“ zu melden wäre falsch
+    if mountpoint -q "$RUN/h" && [ "$(stat -c %d "$RUN/h")" != "$h" ]; then leeren "$RUN/h" || exit 1; fi
     if ! mountpoint -q "$RUN/h"; then
       archiv_vorbereiten "$ort"
       mount --bind "$ort" "$RUN/h" && mount --make-private "$RUN/h" || exit 1

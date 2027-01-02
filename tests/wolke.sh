@@ -8,7 +8,7 @@ printf '#!/bin/bash\necho "$*" >> "$T/restic"\n[ ! -e "$T/restic-haengt" ] || sl
 printf '#!/bin/bash\n[ ! -e "$T/ssh-haengt" ] || sleep 30\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/^}/{p;b};ba}" "$1"; done; }
 # shellcheck source=/dev/null
-source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da zuletzt teilweise cloud_vorbereiten cloud_wirt cloud_platz; funktion gemeinsam.sh restic_grund)
+source <(funktion dienst.sh status status_ablegen staende_lesen arbeitsplatz_da zuletzt teilweise cloud_vorbereiten cloud_wirt cloud_platz gemerkt; funktion gemeinsam.sh restic_grund)
 platz() { cat > /dev/null; echo platz; }; staende_zeiten() { echo '{"quellen": {}, "unvollstaendig": {}}'; }; abbruch() { echo "ABBRUCH $*"; exit 1; }
 # shellcheck disable=SC2034
 { TMP="$T/tmp"; KONF_DIR="$T/konf"; STATUS_DIR="$T"; QUELLEN=(); EXTERNE=(); ALARM="$T/alarm"; SYSTEMTEIL="$T"; TELEGRAM_KONF="$T/tg"; I_NAME=""; I_ART=""; I_WO=""; I_QUELLEN=""; RCLONE_ORT="$T/rclone"; }
@@ -34,7 +34,9 @@ fall "alle übersprungen" 0 '[]' 'Ignoring "abc": load error' "False liste - $W"
 # shellcheck source=/dev/null
 source <(funktion dienst.sh status | sed 's/PLATZ_FRIST=30/PLATZ_FRIST=1/'); touch "$T/ssh-haengt"; SECONDS=0; fall "freier Platz hängt" 0 '[]' "" "True - platz $W"; [ "$SECONDS" -lt 8 ] || { echo "FEHLER freier Platz: $SECONDS s"; exit 1; }
 rm "$T/ssh-haengt"; touch "$T/restic-haengt"; SECONDS=0; export CLOUD_FRIST=1; fall "restic hängt" 0 '[]' "" "False verbindung - $W"; [ "$SECONDS" -lt 8 ] || { echo "FEHLER restic: $SECONDS s"; exit 1; }
-rm "$T/restic-haengt"; unset CLOUD_FRIST
+rm "$T/restic-haengt"
+# Frist schon vor der ersten Abfrage um: auch dann steht ein Grund da
+CLOUD_FRIST=0; fall "Frist schon um" 0 '[]' "" "False verbindung - $W"; unset CLOUD_FRIST
 fall "danach wieder erreichbar" 0 '[]' "" "True - platz $W"
 # Kein Platz mehr für die Zwischendateien: lieber die vorige Übersicht als ein falsches „nicht erreichbar“
 ( trap '' XFSZ; ulimit -f 0; status cloud 2>/dev/null; [ "$?" != 0 ] || echo "FEHLER gilt als gelungen" ) | grep . && { echo "FEHLER ohne Platz entsteht trotzdem eine Übersicht"; exit 1; }

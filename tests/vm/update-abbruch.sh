@@ -49,8 +49,11 @@ PY
   vergessen) rm -f /etc/sicherung-ablage/wartet; sync ;;
   fuellen) n=0; mkdir -p /var/tmp/.fueller; for g in 1G 100M 10M 1M 64K 4K; do while fallocate -l "$g" "/var/tmp/.fueller/$((++n))" 2>/dev/null; do :; done; done; dd if=/dev/zero of=/var/tmp/.fueller/rest bs=4k 2>/dev/null; sync; df -k --output=avail / | tail -n 1 ;;
   leeren) rm -rf /var/tmp/.fueller; sync ;;
-  lage) ruhe; echo "Programme $(tail -qn 1 "$P"/*.{sh,py} | grep -o 'Kennzeichen .*' | sort -u | paste -sd ,), Dienste $(sed -n 's/^Description=Restwell: \([0-9]*\) .*/\1/p' "$U"/{sicherung,datensicherung}-*.{service,timer} 2>/dev/null | sort -u | paste -sd ,)"
-    echo "offen: $(find "$P/unfertig" "$P/dienste-offen" "$P.alt" "$P.neu" "$P".bisher-* -maxdepth 0 2>/dev/null | wc -l)" ;;
+  # Ohne datensicherung-abschliessen.service: Er bringt ein unterbrochenes Update zu Ende und liegt deshalb als Einziger schon vor dem Umschalten bereit
+  lage) ruhe; echo "Programme $(tail -qn 1 "$P"/*.{sh,py} | grep -o 'Kennzeichen .*' | sort -u | paste -sd ,), Dienste $(sed -n 's/^Description=Restwell: \([0-9]*\) .*/\1/p' $(find "$U" -maxdepth 1 \( -name 'sicherung-*.service' -o -name 'sicherung-*.timer' -o -name 'datensicherung-*.service' \) ! -name datensicherung-abschliessen.service) 2>/dev/null | sort -u | paste -sd ,)"
+    echo "offen: $(find "$P/unfertig" "$P/dienste-offen" "$P.alt" "$P".bisher-* -maxdepth 0 2>/dev/null | wc -l)" ;;
+  # Was ein Update vorbereitet hat, ehe der Strom weg war, gilt noch nicht und stört nicht. Das nächste Update räumt es weg
+  reste) echo "Reste $(find "$P.neu" "$U" -maxdepth 1 \( -path "$P.neu" -o -name '*.neu' \) 2>/dev/null | wc -l)" ;;
   sichern) systemctl reset-failed sicherung-taeglich 2>/dev/null; systemctl start sicherung-taeglich; echo "Ergebnis $(systemctl show -p Result --value sicherung-taeglich)"; restic -r "$A" check --no-lock 2>&1 | tail -n 1 ;;
   staende) restic -r "$A" snapshots --no-lock --json | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)))' ;;
 esac
@@ -65,7 +68,7 @@ while IFS='|' read -r stelle zustand danach; do
   neu=$((k + 1)); in_vm vor "$neu" < /dev/null; a="$(in_vm bis "$stelle" < /dev/null)"; soll "Update hält an: $stelle" "$a" steht; soll "  Zustand dort" "$(in_vm stand "$neu" < /dev/null)" "$zustand"
   strom_weg < /dev/null; a="$(in_vm lage < /dev/null)"; w=$k; [ "$danach" = alt ] || w=$neu; soll "  Strom weg, danach ganz die Fassung $danach, nichts offen" "$a" "Programme Kennzeichen $w, Dienste $w"$'\n'"offen: 0"
   a="$(in_vm sichern < /dev/null)"; soll "  danach wird gesichert" "$a" "Ergebnis success"; soll "  Archiv in Ordnung" "$a" "no errors were found"
-  soll "  zweiter Anlauf: wird fertig" "$(in_vm los < /dev/null)$(in_vm lage < /dev/null)" "Programme Kennzeichen $neu, Dienste $neu"$'\n'"offen: 0"; k=$neu
+  soll "  zweiter Anlauf: wird fertig" "$(in_vm los < /dev/null)$(in_vm lage < /dev/null)" "Programme Kennzeichen $neu, Dienste $neu"$'\n'"offen: 0"; soll "  nichts Vorbereitetes bleibt liegen" "$(in_vm reste < /dev/null)" "Reste 0"; k=$neu
 done <<'L'
 ordner-bereit|ordner da neu 0 unfertig nein dienste nein|alt
 alles-bereit|ordner da neu 0 unfertig nein dienste nein bereit ja|alt

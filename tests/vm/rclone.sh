@@ -13,6 +13,7 @@ printf '[wolke]\ntype = sftp\nhost = 127.0.0.1\nuser = wolke\nkey_file = %s\nshe
 einstellen() { sed -i "/^$1=/d" "$K/sicherung.conf"; echo "$1=\"$2\"" >> "$K/sicherung.conf"; }
 einstellen CLOUD_ARCHIV rclone:wolke:restic-rclone; einstellen CLOUD_LIMIT 50000; einstellen CLOUD_LIMIT_ZWEI ""; echo "$H/Dokumente" > "$K/cloud.txt"
 wolke() { restic -r "$R" --no-lock "$@"; }; sperren() { find "$R/locks" -type f | wc -l; }; laeuft() { [ "$(systemctl show -p ActiveState --value "$1")" = activating ]; }
+uebrig() { local n; for _ in {1..30}; do n="$(ps -u sicherung -o stat=,comm= | grep -v '^Z' | grep -cE ' (rclone|restic)$')"; [ "$n" != 0 ] || break; sleep .1; done; echo "$n"; }      # Was gerade zu Ende geht, steht noch einen Augenblick in der Liste
 fertig() { for _ in {1..300}; do laeuft "$1" || return 0; sleep 1; done; }
 ruhe() { for _ in {1..90}; do [ "$(systemctl list-units --plain --no-legend --state=active,activating 'sicherung-*.service' | grep -vc 'aufgewacht\|sicherung-cloud.service')" != 0 ] || return 0; sleep 2; done; }
 hochladen() { local b; b="$(wolke list packs 2>/dev/null | wc -l)"; systemctl start --no-block sicherung-cloud; for _ in {1..600}; do if [ "$(wolke list packs 2>/dev/null | wc -l)" -gt "$b" ] && pgrep -u sicherung -x rclone > /dev/null; then echo mittendrin; return; fi; sleep .2; done; echo "nicht erwischt"; }
@@ -30,7 +31,7 @@ soll "  Archiv in Ordnung" "$(wolke check 2>&1)" "no errors were found"
 
 echo "--- Upload abbrechen"
 head -c 120000000 /dev/urandom > "$H/Dokumente/neu-rclone.bin"; ruhe; soll "Upload läuft" "$(hochladen)" mittendrin; vorher="$(wolke snapshots --json | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)))')"
-systemctl stop sicherung-cloud; soll "angehalten: kein rclone und kein restic übrig" "übrig $(pgrep -u sicherung -x 'rclone|restic' | wc -l)" "übrig 0"; echo "        Sperren danach: $(sperren)"
+systemctl stop sicherung-cloud; soll "angehalten: kein rclone und kein restic übrig" "übrig $(uebrig)" "übrig 0"; echo "        Sperren danach: $(sperren)"
 einstellen CLOUD_LIMIT 50000; a="$(date '+%F %T')"; systemctl reset-failed sicherung-cloud 2>/dev/null; systemctl start sicherung-cloud; soll "  der nächste Lauf wird fertig" "$(journalctl -u sicherung-cloud --since "$a" -o cat --no-pager)" "Cloudsicherung fertig"
 jetzt=" $(wolke snapshots --json | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)))') "; n=0; for s in $vorher; do [[ "$jetzt" == *" $s "* ]] || n=$((n + 1)); done; soll "  jeder frühere Stand ist noch da" "fehlen $n von $(wc -w <<< "$vorher")" "fehlen 0 von "
 soll "  Archiv in Ordnung, keine Sperre" "$(wolke check 2>&1) Sperren $(sperren)" "no errors were found"; soll "  keine Sperre" "Sperren $(sperren)" "Sperren 0"
@@ -57,7 +58,7 @@ export HOME="$H"; D="$H/RcloneZiel"; rm -rf "$D"; install -d -o test "$D"; holen
 da=""; for _ in {1..2400}; do if [ -n "$(find "$D" -type f -size +1M 2>/dev/null)" ] && laeuft sicherung-abfrage || [ -n "$(find "$D" -type f -size +1M 2>/dev/null)" ]; then da=ja; break; fi; sleep .05; done
 soll "holt gerade, mit rclone und Sperre" "$da rclone $(pgrep -u sicherung -x rclone | wc -l | sed 's/^[1-9].*/ja/') Sperre $(sperren | sed 's/^[1-9].*/ja/')" "ja rclone ja Sperre ja"; cat /root/holen.txt | cut -c1-300
 b=$SECONDS; runuser -l test -c "RESTWELL_SPRACHE=de sicherung.sh abbrechen abfrage" < /dev/null 2>&1 | tail -n 1; wait "$p"; soll "Abbruch dauert nicht zu lange" "$([ $((SECONDS - b)) -lt 60 ] && echo ja) $((SECONDS - b)) s" ja
-soll "  keine Sperre bleibt im Archiv" "Sperren $(sperren)" "Sperren 0"; soll "  nichts läuft weiter" "übrig $(pgrep -u sicherung -x 'rclone|restic' | wc -l)" "übrig 0"; soll "  als unfertig gekennzeichnet" "$(ls "$D")" "Probe (unfertig)"
+soll "  keine Sperre bleibt im Archiv" "Sperren $(sperren)" "Sperren 0"; soll "  nichts läuft weiter" "übrig $(uebrig)" "übrig 0"; soll "  als unfertig gekennzeichnet" "$(ls "$D")" "Probe (unfertig)"
 rm -rf "${D:?}"; install -d -o test "$D"; soll "  noch einmal, ohne Abbruch: alles da" "$(holen "$D" 2>&1)" '"ganz": true'; soll "  danach keine Sperre" "Sperren $(sperren)" "Sperren 0"; cmp "$H/Dokumente/neu-rclone.bin" "$(find "$D" -name neu-rclone.bin | head -n 1)" && echo "ok        Inhalt gleich" || { echo "FEHLER    Inhalt verschieden"; rc=1; }
 
 if [ -n "${2:-}" ]; then
@@ -69,7 +70,7 @@ if [ -n "${2:-}" ]; then
   einstellen CLOUD_LIMIT 1500; head -c 120000000 /dev/urandom > "$H/Dokumente/neu-rclone.bin"; chown test: "$H/Dokumente/neu-rclone.bin"; ids() { wolke snapshots --json | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)))'; }; vorher="$(ids)"
   ruhe; a="$(date '+%F %T')"; soll "Upload von Testversion 36 läuft" "$(hochladen)" mittendrin; lauf="$(systemctl show -p InvocationID --value sicherung-cloud)"
   soll "Update gelingt" "$(installieren "$1")" "Installiert: "; soll "  derselbe Upload läuft noch" "$(systemctl show -p InvocationID --value sicherung-cloud) $(laeuft sicherung-cloud && echo ja)" "$lauf ja"
-  b="$(runuser -l test -c 'RESTWELL_SPRACHE=de sicherung.sh pruefen cloud' < /dev/null 2>&1)"; soll "  so lange keine Prüfung, mit Grund" "$b" "vor dem letzten Update"; soll "  der Vermerk liegt, wo der alte ihn sucht" "$(cat "$Z/beschaedigt-cloud") $(laeuft sicherung-cloud && echo ja)" "2027-01-01 10:00 ja"
+  b="$(runuser -l test -c 'export RESTWELL_SPRACHE=de PATH=/usr/local/bin:$PATH; python3 -c "import pty; pty.spawn([\"sicherung.sh\", \"pruefen\", \"cloud\"])"' < /dev/null 2>&1)"; soll "  so lange keine Prüfung, mit Grund" "$b" "vor dem letzten Update"; soll "  der Vermerk liegt, wo der alte ihn sucht" "$(cat "$Z/beschaedigt-cloud") $(laeuft sicherung-cloud && echo ja)" "2027-01-01 10:00 ja"
   fertig sicherung-cloud; soll "  der Upload wird fertig" "$(journalctl -u sicherung-cloud --since "$a" -o cat --no-pager)" "Cloudsicherung fertig"
   a="$(date '+%F %T')"; einstellen CLOUD_LIMIT 50000; systemctl start sicherung-cloud; soll "der nächste Upload auch" "$(journalctl -u sicherung-cloud --since "$a" -o cat --no-pager)" "Cloudsicherung fertig"
   jetzt=" $(ids) "; n=0; for s in $vorher; do [[ "$jetzt" == *" $s "* ]] || n=$((n + 1)); done; soll "  trotz eingeschaltetem Aufräumen wurde nichts gelöscht" "fehlen $n von $(wc -w <<< "$vorher")" "fehlen 0 von "

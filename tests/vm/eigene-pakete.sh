@@ -99,7 +99,7 @@ else
   if hat pacman; then printf '#!/bin/sh\nexec /usr/bin/pacman --noconfirm "$@"\n' > /usr/local/bin/pacman; chmod 755 /usr/local/bin/pacman; fi
   if hat zypper; then printf 'Defaults secure_path="/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' > /etc/sudoers.d/test-pfad; chmod 440 /etc/sudoers.d/test-pfad; printf '#!/bin/sh\nexec /usr/bin/zypper --non-interactive "$@"\n' > /usr/local/bin/zypper; chmod 755 /usr/local/bin/zypper; fi
   if [ -e /etc/dnf/dnf.conf ]; then echo 'assumeyes=True' >> /etc/dnf/dnf.conf; fi
-  runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja; } | bash paket/restwell-main/paket/wiederherstellen.sh \$HOME/archiv/restic-archiv" > /root/zurueck.log 2>&1
+  runuser -l test -c "export RESTWELL_SPRACHE=de RESTIC_PASSWORD=geheim-nur-test ARBEIT=\$HOME/zurueck; { echo; yes ja | head -n 40; } | bash paket/restwell-main/paket/wiederherstellen.sh \$HOME/archiv/restic-archiv" > /root/zurueck.log 2>&1
   soll "bis zum Ende" "$(cat /root/zurueck.log)" "=== Fertig ==="; o="$(cat "$H/wiederherstellung-offen.txt" 2>&1)"; echo "--- offen:"; echo "$o"; echo "---"
   a="$(diff "$S/heim" <(heim))"; [ -s "$S/heim" ] && [ -z "$a" ] && echo "ok      Home gleich ($(wc -l < "$S/heim") Dateien)" || { echo "FEHLER  Home anders: $(grep -c '^[<>]' <<< "$a")"; head -n 5 <<< "$a"; rc=1; }
   [[ "$o" != *"Zurückspielen des Home"* ]] || { echo "FEHLER  Home meldet Fehler"; rc=1; }

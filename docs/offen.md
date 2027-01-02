@@ -85,3 +85,6 @@
 - **Verlorene Bestätigung nachholen** (P2). Lässt sich nach einer Sicherung nicht merken, dass sie vollständig war (Systemplatte voll), bleibt dieser Stand dauerhaft unbestätigt. Gelöscht wird
   dadurch nichts, und der nächste vollständige löst ihn ab. Nachträglich bestätigen darf Restwell ihn nur mit einem eigenen Nachweis. Alter, ein neuerer Stand oder ein lesbares Archiv
   genügen nicht. Zu testen über zwei Läufe, dazwischen ist wieder Platz
+- **Nach dem Zurückholen: fremd klingende Zeilen in den Startmeldungen** (P3). `wiederherstellen.sh` hebt vorhandene Dateien unter `/etc` als `NAME.vor-wiederherstellung` auf. Liegen sie bei
+  den Diensten von systemd, nennt es sie bei jedem Neuladen „not a valid unit name, ignoring“. Das schadet nicht, versteht aber niemand, und jedes weitere Zurückholen macht daraus mehr.
+  Besser an einem Ort außerhalb aufheben. Löschen darf Restwell davon nur, was genau gleich geblieben ist

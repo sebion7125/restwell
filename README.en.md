@@ -48,7 +48,14 @@ Some examples:
 The fixed rules are in [CLAUDE.md](CLAUDE.md), the guarantees for custom scripts in [docs/schnittstellen.md](docs/schnittstellen.md)
 (both in German).
 
-**What this does not mean:** I have not read every line of code myself, and the code reviews so far were done by AI as well. That is why a
+**Who reviews the code:** Claude does not only check its own work. ChatGPT Astra by OpenAI regularly looks at the code. Less often, as an
+extra pair of eyes, so does Qwen Flash Next 3.8 by Alibaba. Both look for errors but do not write any of the program. ChatGPT usually
+combines Qwen's findings with its own. Claude verifies what is found
+and fixes it, where possible with a test that fails without the fix. That makes these reviews at least partly independent: the reviewers
+did not write the code. They are not fully independent, because the reviewers are AIs too and may overlook the same things, and some of
+the instructions and summaries they work from come from Claude and me.
+
+**What this does not mean:** I have not read every line of code myself, and there has been no review by human experts so far. That is why a
 lot is tried out, including when things go wrong: interrupted uploads, wrong passwords, a fresh system restored from the backup. What has
 been tested and what has not is listed in [docs/abnahme.en.md](docs/abnahme.en.md), and the tests are in [tests/](tests). I welcome
 feedback from people who read the code, especially on permissions, deletion and restoring.
