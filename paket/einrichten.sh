@@ -24,7 +24,7 @@ flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. W
 # --- Wenn der Platz ausgeht oder der Strom -----------------------------------------------------------
 # Zuerst wird alles vollständig danebengelegt: der ganze Programmordner als $NEU, alles andere als DATEI.neu. Dann tauscht umschalten() den Ordner in einem Schritt. Vorher gilt
 # überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
-NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); declare -A SOLL=(); VORZEITIG=""; TAKT=""
+NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); declare -A SOLL=() MODUS=(); ORDNER=(); ORDNER_SUMMEN=""; ORDNER_RECHTE=""; VORZEITIG=""; TAKT=""
 NR=""; umgeschaltet() { [ -n "$NR" ] && [ "$(stat -c %i "$LIB" 2>/dev/null)" = "$NR" ]; }      # Gilt schon der Ordner dieses Updates?
 wert() {   # Prüfsumme des Inhalts, bei einer Verknüpfung ihres Ziels, in WERT
   WERT=""; if [ -L "$1" ]; then WERT="$(readlink "$1" | sha256sum)"; else WERT="$(sha256sum < "$1")"; fi 2>/dev/null || { WERT=""; return 1; }
@@ -93,6 +93,7 @@ if [ -e "$KONF/sicherung.conf" ] && ! grep -q '^QUELLEN=(' "$KONF/sicherung.conf
   UMGESTELLT="$ARBEIT/umgestellt"
   python3 -I konfig.py "$KONF/sicherung.conf" umstellen "$UMGESTELLT" \
     || { sag 'Es wurde nichts geändert, Fassung 18 läuft weiter wie bisher.'; exit 1; }
+  wert "$UMGESTELLT"; UMGESTELLT_SUMME="$WERT"
 fi
 # Der Takt darf nicht mitten im Austausch der Programme loslaufen. dienste.sh schaltet ihn wieder ein.
 systemctl stop sicherung-cloud-takt.timer 2>/dev/null || true
@@ -126,24 +127,29 @@ fi
 # Erst alles in einen neuen Ordner. Ein laufender Upload arbeitet mit seiner alten dienst.sh weiter, bash liest das Skript nämlich nach und nach.
 hinlegen() {   # hinlegen RECHTE DATEI ZIEL: für alles außerhalb des Programmordners. Gültig wird es erst mit dem Umschalten
   # Die Prüfsumme kommt von der Vorlage. Umgeschaltet wird nur, wenn dann noch genau das daliegt
-  if [ -z "${SOLL[$3]:-}" ]; then BEREIT+=("$3"); fi
-  wert "$2"; SOLL[$3]="$WERT"; install -m "$1" "$2" "$3.neu"
+  BEREIT+=("$3"); wert "$2"; SOLL[$3]="$WERT"; MODUS[$3]="$1"; install -m "$1" "$2" "$3.neu"
+}
+einlegen() {   # einlegen RECHTE ORDNER DATEI...: in den neuen Programmordner, ORDNER leer oder mit / am Ende. Was dort liegen muss, steht danach in ORDNER_RECHTE und ORDNER_SUMMEN
+  local m="$1" o="$2" z summen; shift 2
+  summen="$(sha256sum -- "$@")"; install -m "$m" "$@" "$NEU/$o"
+  while IFS= read -r z; do
+    ORDNER+=("$o${z##*[ /]}"); ORDNER_SUMMEN+="${z%%  *}  $o${z##*[ /]}"$'\n'; ORDNER_RECHTE+="$m $o${z##*[ /]}"$'\n'
+  done < <(printf '%s\n' "$summen")
 }
 rm -rf --one-file-system "$NEU"
 install -d -o root -g root -m 755 "$NEU" "$NEU/gesperrt" "$NEU/sprachen" "$NEU/paket" "$NEU/paket/gesperrt" "$NEU/paket/sprachen"
-install -m 644 sprachen/*.po "$NEU/sprachen/"
-install -m 755 abschliessen.sh antwort.sh dienst.sh dienste.sh helfer.sh sammeln.sh sicherung.sh verwalten.sh wiederherstellen.sh deinstallieren.sh \
-  eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py "$NEU/"
-install -m 644 sprache.py texte.sh gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py austausch.py dateien.py schritte.py rechner.py staendewahl.py \
-  etappen.py netz.py sitzung.py botschaft.py haertung.conf LIESMICH.md "$NEU/"
-install -m 644 gesperrt/LIESMICH.txt "$NEU/gesperrt/"
+einlegen 644 sprachen/ sprachen/*.po
+einlegen 755 "" abschliessen.sh antwort.sh dienst.sh dienste.sh helfer.sh sammeln.sh sicherung.sh verwalten.sh wiederherstellen.sh deinstallieren.sh \
+  eingabe.py oberflaeche.py einrichtung.py assistent.py passwort.py update.py
+einlegen 644 "" sprache.py texte.sh gemeinsam.sh auffaellig.py fortschritt.py konfig.py einstellen.py benutzer.py zurueckdrehen.py austausch.py dateien.py schritte.py rechner.py staendewahl.py \
+  etappen.py netz.py sitzung.py botschaft.py haertung.conf LIESMICH.md
+einlegen 644 gesperrt/ gesperrt/LIESMICH.txt
 # Kopie des ganzen Pakets, damit es nach einer Wiederherstellung gleich da ist und sich eine unfertige Einrichtung auch ohne Netz wiederholen lässt
-dateien=(); for f in *; do if [ -f "$f" ]; then dateien+=("$f"); fi; done; install -m 644 "${dateien[@]}" "$NEU/paket/"
-install -m 644 gesperrt/LIESMICH.txt "$NEU/paket/gesperrt/"
-install -m 644 sprachen/*.po sprachen/*.md "$NEU/paket/sprachen/"
+dateien=(); for f in *; do if [ -f "$f" ]; then dateien+=("$f"); fi; done; einlegen 644 paket/ "${dateien[@]}"
+einlegen 644 paket/gesperrt/ gesperrt/LIESMICH.txt
+einlegen 644 paket/sprachen/ sprachen/*.po sprachen/*.md
 if [ -n "$UMGESTELLT" ]; then
   if [ ! -e "$KONF/sicherung.conf.fassung-18.bak" ]; then ganz "$KONF/sicherung.conf" "$KONF/sicherung.conf.fassung-18.bak"; fi
-  hinlegen 644 "$UMGESTELLT" "$KONF/sicherung.conf"
 fi
 # Die drei Befehle verweisen nur auf den Programmordner. So wechseln sie mit ihm die Fassung
 for z in helfer:/usr/local/sbin/sicherung-helfer verwalten:/usr/local/sbin/sicherung-verwalten sicherung:/usr/local/bin/sicherung.sh; do
@@ -219,12 +225,13 @@ for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.
   if [ "$f" = sicherung.conf ] && [ ! -e "$KONF/$f" ] && grep -qx Battery /sys/class/power_supply/*/type 2>/dev/null; then
     sed -i -e 's/^CLOUD_AKKU="ja"/CLOUD_AKKU="nein"/' -e 's/^CLOUD_GETAKTET="ja"/CLOUD_GETAKTET="nein"/' "$neu"
   fi
-  da="$KONF/$f"; if [ "$f" = sicherung.conf ] && [ -n "$UMGESTELLT" ]; then da="$da.neu"; fi      # umgestellt gilt sie erst mit den neuen Programmen
+  da="$KONF/$f"; if [ "$f" = sicherung.conf ] && [ -n "$UMGESTELLT" ]; then da="$UMGESTELLT"; fi      # umgestellt gilt sie erst mit den neuen Programmen
   if [ ! -e "$KONF/$f" ]; then ganz "$neu" "$KONF/$f"; sag 'angelegt: %s' "$KONF/$f"      # nie halb, sonst gälte der Rest beim nächsten Mal als deine Liste
   elif ! cmp -s "$neu" "$KONF/$f"; then sag 'behalten: deine %s' "$f"; fi
   if [ "$f" = sicherung.conf ]; then   # neue Einstellungen ergänzen, vorhandene nicht anfassen
     # Die Datei, die gerade gilt, bleibt unberührt. Auch die ergänzte gilt erst mit dem Umschalten, und nur, wenn bis dahin niemand etwas geändert hat
     cp -p "$da" "$ARBEIT/ergaenzt"; if [ -z "$VORHER" ]; then VORHER="$(sha256sum < "$ARBEIT/ergaenzt")"; fi
+    if [ -n "$UMGESTELLT" ]; then wert "$ARBEIT/ergaenzt"; [ "$WERT" = "$UMGESTELLT_SUMME" ]; fi      # noch genau das, was die Umstellung ergab
     zeilen="$(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")"
     while IFS= read -r z; do
       if ! grep -q "^${z%%=*}=" "$ARBEIT/ergaenzt"; then printf '%s\n' "$z" >> "$ARBEIT/ergaenzt"; sag 'ergänzt: %s' "${z%%=*}"; fi
@@ -321,20 +328,30 @@ if ! RESTWELL_EINSTELLUNGEN="$EINSTELLUNGEN" "$NEU/dienste.sh" "$WER" bereitlege
   rm -f /etc/systemd/system/{sicherung,datensicherung}-*.neu
   sag 'Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1
 fi
-zeilen="$(cat "$ARBEIT/dienste")"; [ -n "$zeilen" ]
-while IFS= read -r z; do BEREIT+=("${z#*  }"); SOLL[${z#*  }]="${z%%  *}"; done < <(printf '%s\n' "$zeilen")
+zeilen="$(cat "$ARBEIT/dienste")"; n=0
+while IFS= read -r z; do
+  if [[ "$z" == ganz\ * ]]; then break; fi
+  BEREIT+=("${z#*  }"); SOLL[${z#*  }]="${z%%  *}"; MODUS[${z#*  }]=644; n=$((n + 1))
+done < <(printf '%s\n' "$zeilen")
+if [ "${zeilen##*$'\n'}" != "ganz $n" ]; then
+  rm -f /etc/systemd/system/{sicherung,datensicherung}-*.neu
+  sag 'Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1
+fi
 # Dieser Dienst hilft nach einem Stromausfall, deshalb muss es ihn schon vorher geben. Ohne etwas Unfertiges tut er nichts
 f=/etc/systemd/system/datensicherung-abschliessen.service
 mv -fT "$f.neu" "$f"; VORZEITIG="$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
 umschalten() {
-  local nr bisher z da alle=() erwartet=""
+  local nr bisher z da alle=() erwartet="" rechte=""
   # Erst nachsehen, ob noch alles so daliegt, wie es hingelegt wurde. Fehlt etwas oder ist es beschädigt, wird gar nicht umgeschaltet. Dass am Ziel schon etwas steht, genügt
   # nicht, das ist das Bisherige. Die eine Ausnahme ist der Dienst, der schon vorher eingerichtet wurde
   for z in "${BEREIT[@]}"; do
     da="$z.neu"; if [ "$z" = "$VORZEITIG" ]; then da="$z"; fi
     if [ -L "$da" ]; then wert "$da" && [ "$WERT" = "${SOLL[$z]}" ] || return 1
-    else alle+=("$da"); erwartet+="${SOLL[$z]}  $da"$'\n'; fi
+    else alle+=("$da"); erwartet+="${SOLL[$z]}  $da"$'\n'; rechte+="${MODUS[$z]} $da"$'\n'; fi
   done
+  # Genauso der Programmordner selbst: jede Datei, mit Inhalt und Rechten. Ohne das Recht zum Ausführen startete kein Dienst
+  [ "$(cd "$NEU" && sha256sum -- "${ORDNER[@]}")" = "${ORDNER_SUMMEN%$'\n'}" ] && [ "$(cd "$NEU" && stat -c '%a %n' -- "${ORDNER[@]}")" = "${ORDNER_RECHTE%$'\n'}" ] || return 1
+  [ "$(stat -c '%a %n' "${alle[@]}")" = "${rechte%$'\n'}" ] || return 1
   [ "$(sha256sum "${alle[@]}")" = "${erwartet%$'\n'}" ] || return 1
   if [ -n "${SOLL[$KONF/sicherung.conf]:-}" ]; then echo "${VORHER%% *}" > "$NEU/conf-vorher" || return 1; fi      # für abschliessen.sh: was galt, als die neue entstand
   { for z in "${BEREIT[@]}"; do printf '%s  %s\n' "${SOLL[$z]}" "$z" || return 1; done; echo ganz; } > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \

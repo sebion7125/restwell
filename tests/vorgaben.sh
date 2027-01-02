@@ -7,7 +7,7 @@ T="$(mktemp -d)"; trap 'rm -rf "${T:?}"' EXIT
 sed -n '/^for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do$/,/^done$/p' einrichten.sh > "$T/teil.sh"
 grep -q 'angelegt' "$T/teil.sh" || { echo "Abschnitt in einrichten.sh nicht gefunden"; exit 1; }
 sed -n '/^ganz() {/,/^}/p' einrichten.sh > "$T/ganz.sh"; sed -n '/^hinlegen() {/,/^}/p;/^wert() {/,/^}/p' einrichten.sh >> "$T/ganz.sh"
-sed -i "1i source $PWD/texte.sh; source $PWD/gemeinsam.sh; source $T/ganz.sh; BEREIT=(); declare -A SOLL=(); ARBEIT=\"\$(mktemp -d -p $T)\"" "$T/teil.sh"
+sed -i "1i source $PWD/texte.sh; source $PWD/gemeinsam.sh; source $T/ganz.sh; BEREIT=(); declare -A SOLL=() MODUS=(); if [ -n \"\$UMGESTELLT\" ]; then wert \"\$UMGESTELLT\"; UMGESTELLT_SUMME=\"\$WERT\"; fi; ARBEIT=\"\$(mktemp -d -p $T)\"" "$T/teil.sh"
 # Die ergänzte gilt erst mit dem Umschalten
 # shellcheck disable=SC2016
 echo 'if [ -z "$UMGESTELLT" ] && [ -e "$KONF/sicherung.conf.neu" ]; then mv "$KONF/sicherung.conf.neu" "$KONF/sicherung.conf"; fi' >> "$T/teil.sh"
@@ -26,7 +26,7 @@ lauf "$T/alt" >/dev/null; lauf "$T/alt" >/dev/null
 grep -qx 'CLOUD_LIMIT=123' "$T/alt/sicherung.conf" || { echo "eigene Einstellung verloren"; exit 1; }
 [ "$(grep -c '^CLOUD_ARCHIV=' "$T/alt/sicherung.conf")" = 1 ] || { echo "neue Einstellung nicht genau einmal ergänzt"; exit 1; }
 # Aus Fassung 18 umgestellt: Die neue liegt bis zum Umschalten daneben, nur sie wird ergänzt. Die alte gilt so lange unverändert weiter
-mkdir -p "$T/um/.paket"; printf 'alt=1\n' > "$T/um/sicherung.conf"; printf 'BENUTZER="test"\n' > "$T/um/sicherung.conf.neu"; lauf "$T/um" "" ja >/dev/null
+mkdir -p "$T/um/.paket"; printf 'alt=1\n' > "$T/um/sicherung.conf"; printf 'BENUTZER="test"\n' > "$T/umgestellt"; lauf "$T/um" "" "$T/umgestellt" >/dev/null
 [ "$(cat "$T/um/sicherung.conf")" = "alt=1" ] && grep -q '^CLOUD_ARCHIV=' "$T/um/sicherung.conf.neu" && grep -qx 'BENUTZER="test"' "$T/um/sicherung.conf.neu" || { echo "umgestellte sicherung.conf zu früh ersetzt oder nicht ergänzt"; exit 1; }
 # Englisches System: die Ordner heißen anders
 mkdir -p "$T/heim/.config" "$T/en/.paket"

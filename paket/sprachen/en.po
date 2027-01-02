@@ -5093,6 +5093,10 @@ msgid "Die Sicherung holt Restwell danach von selbst nach."
 msgstr "Restwell will then make up for the backup by itself."
 
 #: dienst.sh
+msgid "⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen"
+msgstr "⚠️ The list of snapshots is not completely readable. Old snapshots are therefore not deleted this time. If this persists, please check the whole archive"
+
+#: dienst.sh
 msgid "Alarm ist offen: Es werden keine alten Stände gelöscht."
 msgstr "An alarm is open: no old snapshots are deleted."
 
@@ -5215,6 +5219,10 @@ msgstr "%s: A swap of settings was not completed properly. The new snapshot ther
 #: dienst.sh
 msgid "%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen"
 msgstr "%s: Snapshot is incomplete, some files could not be read or disappeared in the meantime"
+
+#: dienst.sh
+msgid "%s: Die Grenze ist erreicht, wie viel Speicher hier belegt werden darf (Quota), am Ort des Archivs oder auf der Systemplatte. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder lass die Grenze erhöhen"
+msgstr "%s: The limit for how much storage may be used here has been reached (quota), either where the archive is stored or on the system drive. The new backup was not completed, the earlier ones are still there unchanged. Free up space there, or have the limit raised"
 
 #: dienst.sh
 msgid "%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder nimm eine größere Platte"
@@ -5371,10 +5379,6 @@ msgstr "⚠️ This is missing from the backup this time but was included before
 #: dienst.sh
 msgid "Räume alte Sicherungsstände auf"
 msgstr "Cleaning up old snapshots"
-
-#: dienst.sh
-msgid "⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen"
-msgstr "⚠️ The list of snapshots is not completely readable. Old snapshots are therefore not deleted this time. If this persists, please check the whole archive"
 
 #: dienst.sh
 msgid "Aufräumen alter Stände"

@@ -107,7 +107,7 @@ if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch
   for p in alt neu; do
     { "$(type -P sed)" '/^# --- Ab hier steht die Fassung fest/q' "$T/$p-p/dienst.sh"; echo ": > \"$T/lauf-\$1\"; for _ in {1..600}; do [ ! -e \"$T/los-\$1\" ] || break; $(type -P sleep) .05; done"; echo "echo \"\$1 $p \$(python3 -I \"\$LIB/marke.py\") \$(< \"\$LIB/fassung-probe\")\" >> \"$T/sagt\""; } > "$T/d"; cat "$T/d" > "$T/$p-p/dienst.sh"
     printf 'import os, sys\nsys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))\nimport marke2\nprint(marke2.x)\n' > "$T/$p-p/marke.py"; echo "x = '$p'" > "$T/$p-p/marke2.py"; echo "$p" > "$T/$p-p/fassung-probe"
-    "$(type -P sed)" -i 's#^install -m 644 gesperrt/LIESMICH.txt "$NEU/gesperrt/"#install -m 644 marke.py marke2.py fassung-probe "$NEU/"\n&#' "$T/$p-p/einrichten.sh"
+    "$(type -P sed)" -i 's#^einlegen 644 gesperrt/ gesperrt/LIESMICH.txt#einlegen 644 "" marke.py marke2.py fassung-probe\n&#' "$T/$p-p/einrichten.sh"
   done
   dienst() { ( export ATTRAPPEN="$T/schnell"; unset RESTWELL_GEWARTET; exec "$L/dienst.sh" "$1" ) & }
   frisch; einrichten alt-p 0 || { fehler "vorige Fassung lässt sich nicht einrichten"; tail -5 "$T/aus"; }
@@ -148,7 +148,7 @@ if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch
   cp -a "$T/neu-p" "$T/gestoert-p"; K="$W/etc/sicherung/sicherung.conf"; "$(type -P python3)" - "$T/gestoert-p/einrichten.sh" "$T" <<'P'
 import sys
 p, t = sys.argv[1:]; s = open(p).read()
-for a, wo, davor in (("umschalten || { sag", "bereit", True), ("    zeilen=\"$(grep -E", "kopiert", False)):
+for a, wo in (("umschalten || { sag", "bereit"), ("    zeilen=\"$(grep -E", "kopiert"), ("    cp -p \"$da\" \"$ARBEIT/ergaenzt\"", "umgestellt"), ('zeilen="$(cat "$ARBEIT/dienste")"', "dienste")):
     assert s.count(a) == 1, a
     s = s.replace(a, f'if [ -e {t}/stoer-{wo} ]; then source {t}/stoer-{wo}; fi\n' + a)
 open(p, "w").write(s)
@@ -157,9 +157,14 @@ P
   lage() { n="$(stat -c %i "$L")"; einrichten gestoert-p 0; echo "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo alt || echo neu) $([ ! -e "$L/unfertig" ] && [ ! -e "$L/dienste-offen" ] && echo fertig) $(find "$W/etc" "$W/usr" -name '*.neu' | wc -l)"; }
   ausgang 18; soll "Fassung 18 ohne Störung: umgestellt" "$(lage) $(grep -c '^QUELLEN=(' "$K")" "0 neu fertig 0 1"
   D="$W/etc/systemd/system/sicherung-taeglich.service"; B="$W/usr/local/bin/sicherung.sh"; O="$W/usr/local/bin/sicherung-oberflaeche"
-  for was in "rm -f $K.neu" "echo kaputt > $K.neu" "rm -f $D.neu" "echo kaputt > $D.neu" "rm -f $B.neu" "rm -f $O.neu" "ln -sfT /falsch $O.neu"; do
+  for was in "rm -f $K.neu" "echo kaputt > $K.neu" "rm -f $D.neu" "echo kaputt > $D.neu" "rm -f $B.neu" "rm -f $O.neu" "ln -sfT /falsch $O.neu" \
+    "rm -f $L.neu/dienst.sh" "rm -f $L.neu/netz.py" "echo kaputt > $L.neu/konfig.py" "$(type -P chmod) 644 $L.neu/helfer.sh" "$(type -P chmod) 644 $B.neu" "rm -f $L.neu/paket/install.sh"; do
     ausgang 18; vorher="$(sha256sum "$K" "$D" "$B")"; echo "$was" > "$T/stoer-bereit"; soll "vor dem Umschalten: ${was//"$W"/}: nicht umgeschaltet, alles wie vorher" "$(lage) $([ "$(sha256sum "$K" "$D" "$B")" = "$vorher" ] && echo unverändert)" "1 alt fertig 0 unverändert"
     rm "$T/stoer-bereit"; soll "  der nächste Anlauf gelingt" "$(lage) $(grep -c '^QUELLEN=(' "$K")" "0 neu fertig 0 1"
+  done
+  for was in "umgestellt $(type -P sed) -i s/^CLOUD_LIMIT=.*/CLOUD_LIMIT=1245/ \"\$UMGESTELLT\"" "dienste $(type -P sed) -i /sicherung-taeglich.timer/d \"\$ARBEIT/dienste\"" "dienste $(type -P sed) -i \\\$d \"\$ARBEIT/dienste\""; do
+    ausgang 18; vorher="$(sha256sum "$K" "$D" "$B")"; echo "${was#* }" > "$T/stoer-${was%% *}"; soll "zwischendurch verändert ($(echo "${was##* -i }" | cut -c1-40)): nicht umgeschaltet" "$(lage) $([ "$(sha256sum "$K" "$D" "$B")" = "$vorher" ] && echo unverändert)" "1 alt fertig 0 unverändert"
+    rm "$T"/stoer-*; soll "  der nächste Anlauf gelingt" "$(lage) $(grep -c '^QUELLEN=(' "$K")" "0 neu fertig 0 1"
   done
   # Jemand ändert die Einstellungen genau dann, wenn das Update sie gerade kopiert hat. Einmal ist nichts zu ergänzen, einmal fehlt eine Einstellung
   for fall in ganz fehlt; do

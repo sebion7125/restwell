@@ -101,8 +101,10 @@ dienst.sh fremde_mounts: findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs
     Rückgabe ungleich 0 (pipefail), vorbereiten bricht ab
 dienst.sh zwischenstaende: if offen="$(cat "$f.json")"; then printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$offen" > "$merk.neu" && mv "$merk.neu" "$merk"; fi
     Der vorige Zwischenstand bleibt vermerkt. Beim Fortsetzen wird höchstens etwas doppelt angesehen
-dienst.sh zwischenstaende_weg_jetzt: mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
-    Leer: Es wird kein Zwischenstand gelöscht
+dienst.sh zwischenstaende_weg_jetzt: mapfile -t ids < <(python3 -Ic 'import json,sys
+    Liest nur eine Variable, die loeschliste geprüft hat. Scheitert das Auswerten, wird nichts gelöscht
+dienst.sh zwischenstaende_weg_jetzt: 2>/dev/null < <(printf '%s\n' "$LOESCH_LISTE") | grep .)
+    Liest nur eine Variable, die loeschliste geprüft hat. Scheitert das Auswerten, wird nichts gelöscht
 dienst.sh ausgelassen_nennen: if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${hier[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
     Der vorige Vermerk bleibt stehen. Gesichert wird gleich viel
 dienst.sh ausgelassen_orte: done < <(cat "$@" 2>/dev/null | sort -u)
@@ -149,8 +151,8 @@ dienst.sh cloud_etappen: read -r FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR < <(cloud_
     Nur für die geschätzte Restzeit
 dienst.sh cloud_aufbewahren_jetzt: mapfile -t ids < <(python3 -Ic 'import json,sys
     Leer: Es wird kein Vermerk gelöscht
-dienst.sh cloud_aufbewahren_jetzt: 2>/dev/null < <(printf '%s\n' "$da") | grep .)
-    Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh cloud_aufbewahren_jetzt: 2>/dev/null < <(printf '%s\n' "$LOESCH_LISTE") | grep .)
+    Liest nur eine Variable, die loeschliste geprüft hat. Scheitert das Auswerten, wird nichts gelöscht
 dienst.sh status: if [ "$(cat "$TMP/snap")" != null ]; then da="$(cloud_vorbereiten && PLATZ_FRIST=30 && cloud_platz)"; printf '%s\n' "$da" > "$TMP/platz" || return 1; fi
     Es wird höchstens einmal mehr nach dem Platz gefragt
 dienst.sh zugriff: done < <( (for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung) | awk '!da[$0]++')
@@ -179,10 +181,12 @@ einrichten.sh allein: rc=0; beschaeftigt || rc=$?
     Nur ein sicheres Nein (1) lässt weitermachen, und zwar schon unter der Sperre
 einrichten.sh allein: flock -u 8
     Gibt nur frei
+einrichten.sh einlegen: done < <(printf '%s\n' "$summen")
+    Liest nur eine Variable, das Rechnen davor ist geprüft
 einrichten.sh -: done < <(printf '%s\n' "$zeilen")
     Liest nur eine Variable. Scheitert das Lesen davor, endet das Update (set -e)
-einrichten.sh -: while IFS= read -r z; do BEREIT+=("${z#* }"); SOLL[${z#* }]="${z%% *}"; done < <(printf '%s\n' "$zeilen")
-    Liest nur eine Variable, die vorher geprüft wurde. Fehlte darin etwas, käme es beim Umschalten nicht mit, deshalb darf sie nicht leer sein
+einrichten.sh -: done < <(printf '%s\n' "$zeilen")   #2
+    Liest nur eine Variable. Ob sie vollständig ist, zeigt die Zahl in der letzten Zeile
 einrichten.sh -: while rc=0; beschaeftigt || rc=$?; [ "$rc" != 1 ]; do
     Nur ein sicheres Nein (1) lässt weitermachen. Was danach noch beginnt, hält abschliessen.sh fest
 einrichten.sh schritte_zeigen: local z=(); if [ -e "$SCHRITTE" ]; then mapfile -t z < "$SCHRITTE"; fi

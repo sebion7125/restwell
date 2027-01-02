@@ -3,7 +3,7 @@
 # schaltet sie ein oder aus. Läuft als root, gestartet von einrichten.sh und einstellen.py.
 # Aufruf: dienste.sh BENUTZER. Rückgabe 3: Im Zeitplan stimmt etwas nicht, oder etwas startet nicht. Alles andere: nicht fertig geworden.
 # Solange es nicht ganz geklappt hat, liegt dienste-offen im Programmordner. Dann holt es der nächste Neustart nach, und das Update bietet an, es fertigzustellen.
-#   dienste.sh BENUTZER bereitlegen    nur für einrichten.sh: alles als DATEI.neu danebenlegen und je Datei Prüfsumme und Ort nennen, nichts einschalten
+#   dienste.sh BENUTZER bereitlegen    nur für einrichten.sh: alles als DATEI.neu danebenlegen und je Datei Prüfsumme und Ort nennen, am Ende „ganz“ und wie viele es sind, nichts einschalten
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
@@ -241,6 +241,7 @@ if [ -n "$NUR" ]; then
   summen="$(cd "$FERTIG" && sha256sum -- *)"
   for f in "$FERTIG"/*; do mv -fT "$f" "$UNITS/${f##*/}.neu"; done
   while IFS= read -r z; do printf '%s  %s\n' "${z%%  *}" "$UNITS/${z#*  }"; done < <(printf '%s\n' "$summen")
+  echo "ganz $(grep -c . <<< "$summen")"      # So fällt auf, wenn davon etwas verloren geht
   sync -f "$UNITS"; exit 0
 fi
 sync -f "$FERTIG"; mv -f "$FERTIG"/* "$UNITS/"

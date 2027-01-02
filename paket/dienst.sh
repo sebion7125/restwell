@@ -293,6 +293,14 @@ staende_lesen() {   # staende_lesen [Optionen]: Stände als JSON. Rückgabe 0 = 
   return "$rc"
 }
 
+loeschliste() {   # loeschliste [Optionen]: alle Stände als JSON in LOESCH_LISTE. Jede Entscheidung, was gelöscht wird, beruht auf dieser Liste und keiner anderen
+  # Ohne Zwischenspeicher: Daraus nennt restic einen Stand auch dann noch ohne Fehler, wenn er im Archiv beschädigt ist. Aufgeräumt würde dann der lesbare, und der kaputte bliebe
+  # War sie auch nur einmal nicht ganz zu lesen, löscht dieser Lauf in diesem Archiv nichts mehr (loeschen_erlaubt), auch wenn es danach wieder klappt
+  if LOESCH_LISTE="$(staende_lesen --no-cache "$@")"; then return 0; fi
+  LOESCH_LISTE=""; LISTE_LUECKE="$RESTIC_REPOSITORY"
+  hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 1
+}
+
 archiv_kurz() {   # Name des gewählten Archivs für Merkdateien
   if in_der_cloud; then echo cloud
   elif [ "$RESTIC_REPOSITORY" = "${INNEN:-}" ]; then echo taeglich
@@ -330,6 +338,7 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
     return 1
   fi
   if [ ! -d "$(archiv_ort)" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi      # Welches Archiv das ist, steht nicht fest
+  if [ -n "${LISTE_LUECKE:-}" ] && [ "$LISTE_LUECKE" = "$RESTIC_REPOSITORY" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi      # siehe loeschliste
   # Dasselbe Archiv kann auch unter einem anderen Ziel eingetragen sein. Dort liegen vielleicht noch Vermerke, die für dieses hier gelten
   if alter_auftrag; then log "$(txt 'Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Bis er fertig ist, werden keine alten Stände gelöscht.')"; return 1; fi
   if fremde_vermerke; then
@@ -659,8 +668,10 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
       fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
-    *) if grep -qiE 'no space left on device|disk quota exceeded|not enough space' "$TMP/restic-sagt" 2>/dev/null; then knapp=sicher; fi
-      if [ -n "$knapp" ] && ziel_voll; then
+    *) knapp="$(grep -iE 'no space left on device|disk quota exceeded|not enough space' "$TMP/restic-sagt" 2>/dev/null)"
+      if [[ "${knapp,,}" == *quota* ]]; then
+        FEHLER+=("$(txt '%s: Die Grenze ist erreicht, wie viel Speicher hier belegt werden darf (Quota), am Ort des Archivs oder auf der Systemplatte. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder lass die Grenze erhöhen' "$name")")
+      elif [[ "$RESTIC_REPOSITORY" == /* ]] && [[ "$knapp" == *"$RESTIC_REPOSITORY/"* ]]; then      # Nur wenn restic den Ort nennt, steht er fest
         FEHLER+=("$(txt '%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder nimm eine größere Platte' "$name")")
       elif [ -n "$knapp" ]; then
         FEHLER+=("$(txt '%s: Beim Sichern ging der Platz aus, am Ort des Archivs oder auf der Systemplatte. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz' "$name")")
@@ -921,12 +932,14 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
 
 zwischenstaende_weg() { mit_pruefsperre zwischenstaende_weg_jetzt "$@"; }
 
-zwischenstaende_weg_jetzt() {   # zwischenstaende_weg NAME: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
-  # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
-  local ids da
+zwischenstaende_weg_jetzt() {   # zwischenstaende_weg NAME [gelesen]: Der vollständige Stand enthält alles. Entfernt werden nur Einträge, Daten löscht das keine.
+  # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie. gelesen: LOESCH_LISTE ist schon da
+  local ids
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
-  da="$(staende_lesen --no-cache --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0      # ohne Zwischenspeicher, siehe aufraeumen
-  mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
+  if [ -z "${2:-}" ]; then loeschliste --no-lock || return 0; fi
+  mapfile -t ids < <(python3 -Ic 'import json,sys
+print(*[s["id"] for s in json.load(sys.stdin) or [] if s.get("hostname") == sys.argv[1] and sys.argv[2] in (s.get("tags") or [])], sep="\n")' "$(uname -n)" "$1-teil" \
+    2>/dev/null < <(printf '%s\n' "$LOESCH_LISTE") | grep .)
   if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
 
@@ -1129,11 +1142,8 @@ aufraeumen_jetzt() {   # aufraeumen NAME AUFBEWAHRUNG...
   vergleiche_nachholen
   loeschen_erlaubt || return 0
   phase "$(txt 'Räume alte Sicherungsstände auf')"
-  # Ohne Zwischenspeicher: Daraus nennt restic einen Stand auch dann noch ohne Fehler, wenn er im Archiv beschädigt ist. Aufgeräumt würde dann der lesbare, und der kaputte bliebe
-  if ! staende_lesen --no-cache --retry-lock 10m >/dev/null; then
-    hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 0
-  fi
-  for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z"; done
+  loeschliste --retry-lock 10m || return 0
+  for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z" gelesen; done
   if [ ! -e "$marke" ]; then touch "$marke"
   elif [ -n "$(find "$marke" -mtime +"$AUFRAEUMEN_TAGE")" ]; then opt=(--prune); fi
   # Was der Benutzer ausdrücklich vor einem Zurückdrehen gesichert hat, bleibt immer
@@ -1636,9 +1646,13 @@ cloud_unterbrochen() {   # Netz weg o. Ä.: der Takt versucht es weiter, gemelde
   exit 1
 }
 
-weitere_vergleiche() {   # weitere_vergleiche GRENZE: für die Cloud, was beim Umzug der Merkdateien eigenständig blieb (archiv_umziehen). Platten erledigen das in vergleiche_nachholen
-  local f NEU_STAND="" NACHHOLEN=1
-  for f in "$(archiv_ort)/vergleich-offen-weitere"*-cloud; do if [ -e "$f" ]; then vergleichen cloud "" "$1" "$f"; fi; done
+weitere_vergleiche() {   # weitere_vergleiche GRENZE: für die Cloud alles außer ihrem eigenen Vergleich: was beim Umzug eigenständig blieb (archiv_umziehen) und was sie von Platten
+  # übernahm (archiv_mitnehmen), auch unter deren Quellnamen. Platten erledigen das in vergleiche_nachholen
+  local f q NEU_STAND="" NACHHOLEN=1
+  for f in "$(archiv_ort)/vergleich-offen-"*; do
+    if [ ! -e "$f" ] || [ "${f##*/}" = vergleich-offen-cloud ]; then continue; fi
+    q="${f##*-}"; vergleichen "$q" "" "$([ "$q" != cloud ] || echo "$1")" "$f"
+  done
 }
 
 cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie bei Platten, Grenze der großzügigsten Quelle
@@ -1681,13 +1695,13 @@ cloud_aufbewahren_jetzt() {   # nur wenn ausdrücklich eingestellt, sonst wird i
   [ ${#CLOUD_BEHALTEN[@]} -gt 0 ] || return 0
   aufraeumen cloud "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
-  local ids da
-  da="$(staende_lesen --no-cache --no-lock)" || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
+  local ids
+  loeschen_erlaubt && loeschliste --no-lock || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
   mapfile -t ids < <(python3 -Ic 'import json,sys
 alle = json.load(sys.stdin) or []
 da = {s["id"] for s in alle}
 print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].startswith("vollstaendig-") and t[0][13:] not in da], sep="\n")' \
-    2>/dev/null < <(printf '%s\n' "$da") | grep .)
+    2>/dev/null < <(printf '%s\n' "$LOESCH_LISTE") | grep .)
   if [ ${#ids[@]} -gt 0 ] && loeschen_erlaubt; then restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Alte Vermerke bleiben vorerst stehen.')"; fi
 }
 

@@ -44,7 +44,7 @@ This test version checks what happens when free space runs out while Restwell is
   because a copy of the details on your computer was still fine. Restwell now looks into the archive itself before every deletion, and deletes nothing when in doubt
 - Fixed: If the same archive is entered in two ways, for example as cloud and as a drive, and one of them was replaced by a new archive, the lock against deletion after damage
   had been found could get lost. Now it stays until a check of the whole archive finishes without errors
-- Fixed: If a prepared file got lost during an update, the update could still count as successful. Now every single one is checked first, and otherwise everything stays as it was
+- Fixed: If a prepared file got lost during an update, the update could still count as successful. Now every single one is checked first, including every program of Restwell, and otherwise everything stays as it was
 - Fixed: If you changed settings exactly during an update, the change could get lost. Now the update stops and your change stays
 - Fixed: If the list of remaining steps of an interrupted update got damaged, the update could count as finished although old parts were still there. Restwell now verifies each step.
   If something cannot be completed, the next update sets everything up again completely

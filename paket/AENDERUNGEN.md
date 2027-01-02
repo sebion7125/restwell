@@ -42,7 +42,7 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   fiel nicht auf, weil eine Kopie der Angaben auf deinem Rechner noch in Ordnung war. Jetzt sieht Restwell vor jedem Löschen im Archiv selbst nach und löscht im Zweifel nichts
 - Behoben: Ist dasselbe Archiv über zwei Wege eingetragen, zum Beispiel als Cloud und als Platte, und wurde eines davon durch ein neues Archiv ersetzt, konnte die Löschsperre nach einem
   gefundenen Schaden verloren gehen. Jetzt bleibt sie, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft
-- Behoben: Ging während eines Updates eine vorbereitete Datei verloren, konnte das Update trotzdem als gelungen gelten. Jetzt wird jede einzelne vorher geprüft, und sonst bleibt alles wie es war
+- Behoben: Ging während eines Updates eine vorbereitete Datei verloren, konnte das Update trotzdem als gelungen gelten. Jetzt wird jede einzelne vorher geprüft, auch jedes Programm von Restwell, und sonst bleibt alles wie es war
 - Behoben: Hast du genau während eines Updates Einstellungen geändert, konnte die Änderung verloren gehen. Jetzt bricht das Update ab, und deine Änderung bleibt
 - Behoben: Ging bei einem unterbrochenen Update die Liste der offenen Schritte kaputt, konnte es als fertig gelten, obwohl noch alte Teile da waren. Jetzt prüft Restwell jeden Schritt
   einzeln nach. Lässt sich etwas nicht zu Ende bringen, richtet das nächste Update alles noch einmal vollständig ein

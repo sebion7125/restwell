@@ -26,7 +26,8 @@ Mehrere Sperren nimmt ein Auftrag immer in dieser Reihenfolge: Umschalten (`/run
 Nach einer Korrektur wird die Korrektur mit ihren Auswirkungen geprüft und nicht jedes Mal das ganze Programm von vorn. Fehlerfrei ist kein erreichbares Ziel, eingehaltene Garantien schon.
 
 ## Bekannte Lücken
-- G4: Vor dem Löschen liest Restwell die Liste der Stände ohne Zwischenspeicher direkt aus dem Archiv, denn aus dem Zwischenspeicher nennt restic auch beschädigte ohne Fehler. Schäden an den
+- G4: Vor dem Löschen liest Restwell die Liste der Stände ohne Zwischenspeicher direkt aus dem Archiv, denn aus dem Zwischenspeicher nennt restic auch beschädigte ohne Fehler. War sie auch
+  nur einmal nicht ganz zu lesen, löscht dieser Lauf in diesem Archiv nichts mehr (`loeschliste`). Schäden an den
   Dateien selbst findet erst eine Prüfung
 - G5: Ändert jemand `sicherung.conf` mit einem Editor in dem winzigen Augenblick zwischen dem letzten Vergleich und dem Umbenennen, geht das verloren. Die eigenen Programme kann das nicht
   treffen, sie warten auf die Sperre
