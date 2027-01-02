@@ -182,6 +182,8 @@ def aendern(was, name):
         _, innen = konfig.intern(zeilen)
         _, _, platten = konfig.eintraege(zeilen, "EXTERNE")
         ort, art = konfig.einhaengeort(b["heim"])
+        if not ort or not art:
+            konfig.raus(txt("Auf welchem Laufwerk dieser Ordner liegt, ließ sich nicht feststellen. Es wurde nichts geändert. Versuche es noch einmal."))
         if konfig.NETZ.fullmatch(art):
             konfig.raus(txt("Das ist ein Ordner aus dem Netz oder aus einer Cloud. Der lässt sich nicht als Quelle nehmen."))
         eigenes = quellen["home"][1].split("|")[0] if "home" in quellen else "/"

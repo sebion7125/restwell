@@ -8,14 +8,17 @@ set -uo pipefail
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 LIB="$(dirname "$(readlink -f "$0")")"
-# Schaltet gerade ein Update um, erst danach beginnen, und zwar mit der Fassung, die dann gilt
-if { exec 12< /run/restwell-umschalten; } 2>/dev/null; then flock -s -w 120 12; fi
-if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -x "$LIB/dienst.sh" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/dienst.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/dienst.sh" "$@"; fi
+# Diese Sperre hält jeder Auftrag bis zu seinem Ende, ein Update braucht sie für sich allein (einrichten.sh). Läuft gerade eines, erst danach beginnen, und zwar mit der
+# Fassung, die dann gilt. Gibt es die Datei nicht, gab es seit dem Hochfahren kein Update, und ein neues sieht diesen Dienst in der Liste von systemd
+GESPERRT=""; UNGEBUNDEN=""
+if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -e /run/restwell-umschalten ]; then { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1; fi
+if [ -z "$GESPERRT" ] && [ -z "${RESTWELL_GEWARTET:-}" ] && [ -x "$LIB/dienst.sh" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/dienst.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/dienst.sh" "$@"; fi
 unset RESTWELL_GEWARTET
-# Ein Lauf bleibt bis zum Ende bei seiner Fassung, auch wenn ein Update währenddessen den Ordner austauscht (ein Upload kann Tage dauern). Deshalb hält er seinen eigenen Ordner
-# offen und ruft alles über ihn auf, auch die Programme, die er startet, erben ihn. Solange er gesperrt ist, löscht einrichten.sh ihn nicht
-if { exec 13< "$LIB"; } 2>/dev/null && flock -s -n 13; then LIB=/proc/self/fd/13; fi
-exec 12<&-
+# Nur ein Upload darf während eines Updates weiterlaufen, er kann Tage dauern. Dafür bleibt er bis zum Ende bei seiner Fassung: Er hält seinen eigenen Ordner offen und ruft
+# alles über ihn auf, auch die Programme, die er startet, erben ihn. Solange er gesperrt ist, löscht abschliessen.sh ihn nicht
+if { exec 13< "$LIB"; } 2>/dev/null && flock -s -n 13; then LIB=/proc/self/fd/13; else UNGEBUNDEN=1; fi
+if [ "${1:-}" = cloud ]; then exec 12<&-; fi
+# --- Ab hier steht die Fassung fest
 KONF_DIR=/etc/sicherung
 AUSSCHLUSS=""      # um andere Benutzer ergänzte ausschluss.txt, siehe vorbereiten
 STATUS_DIR=/var/lib/sicherung/status      # nur für den Dienst
@@ -29,6 +32,9 @@ if [ -z "${RESTWELL_SPRACHE:-}" ] && read -r RESTWELL_SPRACHE 2>/dev/null < "$KO
 source "$LIB/texte.sh"
 if [ -e "$LIB/unfertig" ]; then      # siehe abschliessen.sh
   sag 'Ein Update von Restwell wurde unterbrochen. Bis es fertig ist, wird nichts gesichert. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update' >&2; exit 1
+fi
+if [ -n "$GESPERRT" ] || { [ -n "$UNGEBUNDEN" ] && [ "${1:-}" = cloud ]; }; then
+  sag 'Restwell wird gerade aktualisiert, und das dauert länger als üblich. Deshalb beginnt jetzt nichts Neues. Versuche es in ein paar Minuten noch einmal. Bleibt das so, starte den Rechner neu.' >&2; exit 1
 fi
 # shellcheck source=sicherung.conf
 source "$KONF_DIR/sicherung.conf" || { sag 'Konfiguration fehlt: %s' "$KONF_DIR" >&2; exit 1; }
@@ -219,10 +225,40 @@ ablegen() {   # ablegen DATEI TEXT: ganz oder gar nicht schreiben, das Bisherige
 }
 
 merken() {   # merken DATEI TEXT: Rückgabe 1: ging nicht, dann wird in diesem Lauf nichts gelöscht
-  if ablegen "$1" "$2"; then return 0; fi
+  ablegen "$1" "$2" || merken_kaputt
+}
+merken_kaputt() {
   MERKEN_KAPUTT=1
   hinweis "$(txt '⚠️ Restwell konnte sich einen Zwischenstand nicht merken. Ist die Systemplatte voll? Alte Stände werden deshalb diesmal nicht gelöscht')"
   return 1
+}
+
+merk_allein() {   # merk_allein BEFEHL...: Merkdateien lesen und danach ändern darf immer nur einer. Zwei Ziele können dasselbe Archiv sein, und Cloud und Platten laufen zugleich
+  local rc; if [ -n "${MERK_GESPERRT:-}" ]; then "$@"; return; fi
+  if ! { exec 14< "$STATUS_DIR"; } 2>/dev/null || ! flock -w "${MERK_WARTEN:-60}" 14; then exec 14<&-; merken_kaputt; return 1; fi
+  MERK_GESPERRT=1; "$@"; rc=$?; MERK_GESPERRT=""; exec 14<&-
+  return "$rc"
+}
+
+merk_dazu() {   # merk_dazu DATEI ZEILE [vorhanden]: eine Zeile anhängen, mit „vorhanden“ nur an eine, die es schon gibt. Nur über merk_allein aufrufen
+  # Lässt sich das Bisherige nicht ganz lesen, bleibt es, wie es ist
+  local da=""
+  if [ -e "$1" ]; then da="$(cat "$1" 2>/dev/null)" || { merken_kaputt; return 1; }
+  elif [ -n "${3:-}" ]; then return 0; fi
+  merken "$1" "${da:+$da$'\n'}$2"
+}
+
+merk_weg() {   # merk_weg DATEI ZEILE: eine Zeile entfernen, mit der letzten auch die Datei. Nur über merk_allein aufrufen
+  local da rest="" z; [ -e "$1" ] || return 0
+  da="$(cat "$1" 2>/dev/null)" || { merken_kaputt; return 1; }
+  while IFS= read -r z; do if [ -n "$z" ] && [ "$z" != "$2" ]; then rest+="${rest:+$'\n'}$z"; fi; done < <(printf '%s\n' "$da")
+  if [ -n "$rest" ]; then merken "$1" "$rest"; else rm -f "$1"; fi
+}
+
+merk_erledigt() {   # merk_erledigt DATEI INHALT: entfernen, aber nur, wenn inzwischen nichts dazukam. Nur über merk_allein aufrufen
+  local da; [ -e "$1" ] || return 0
+  da="$(cat "$1" 2>/dev/null)" || return 1
+  if [ "$da" = "$2" ]; then rm -f "$1"; fi
 }
 
 arbeitsplatz_da() {   # Lässt sich im Arbeitsordner noch schreiben? Ein anderes Programm kann den Platz jederzeit belegen
@@ -374,17 +410,36 @@ stichprobe_weiter() {   # stichprobe_weiter N T: Dieser Teil ist in Ordnung. War
 }
 
 archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das ist. neu: eben erst angelegt
-  # Rückgabe 1: nicht zu öffnen oder ohne Kennung, Grund in $TMP/fehler. 2: Restwell kann sich dazu nichts merken. In beiden Fällen gilt nichts, und gelöscht wird nichts
-  local k id ort konf f
+  # Rückgabe 1: nicht zu öffnen oder ohne Kennung, Grund in $TMP/fehler. 2: Restwell kann sich dazu nichts merken. 3: Ein Upload der vorigen Fassung läuft noch.
+  # In allen drei Fällen gilt nichts, und gelöscht wird nichts
+  local k id ort konf f=""
   ARCHIV_ORT=""; ARCHIV_FUER=""; k="$(archiv_kurz)"
   # Erst in den Speicher: Ohne freien Platz ließe sich $TMP/fehler nicht anlegen
   if ! konf="$(restic cat config --no-lock 2>&1)"; then { printf '%s\n' "$konf" > "$TMP/fehler"; } 2>/dev/null; return 1; fi
   { : > "$TMP/fehler"; } 2>/dev/null
   [[ "$konf" =~ \"id\":\ *\"([0-9a-f]{64})\" ]] || return 1
   id="${BASH_REMATCH[1]}"; ort="$STATUS_DIR/archive/$id"
+  if [ "$k" = cloud ] && alter_upload; then return 3; fi
+  if [ ! -d "$ort" ] && [ "${1:-}" != neu ]; then f="$(restic list snapshots --no-lock 2>"$TMP/fehler")" || return 1; fi
+  merk_allein archiv_einrichten "$k" "$id" "$ort" "$f" || return 2
+  ARCHIV_ORT="$ort"; ARCHIV_FUER="$RESTIC_REPOSITORY"
+}
+
+# Ein Upload, der vor dem Update auf Testversion 37 begann, läuft danach weiter und kennt nur die Merkdateien mit den alten Namen. Zögen sie um, sähe er seine eigenen Sperren nicht
+# mehr. Bis er fertig ist, bleibt deshalb alles liegen, und das Cloud-Archiv wird weder geprüft noch aufgeräumt. Erkennbar ist er an der Sperre der Cloud: Wer sie heute
+# nimmt, schreibt etwas hinein (cloud_sperre_meine), früher blieb sie leer
+cloud_sperre_meine() { CLOUD_SPERRE=1; { echo 37 > "$STATUS_DIR/sperre-cloud"; } 2>/dev/null || true; }
+alter_upload() {
+  local f="$STATUS_DIR/sperre-cloud"
+  if [ -n "${CLOUD_SPERRE:-}" ] || [ ! -e "$f" ]; then return 1; fi
+  if ( exec 8< "$f" && flock -s -n 8 ) 2>/dev/null; then return 1; fi      # Niemand lädt hoch
+  [ ! -s "$f" ]
+}
+
+archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil von archiv_erkennen, nur über merk_allein aufrufen
+  local k="$1" id="$2" ort="$3" f="$4"
   if [ ! -d "$ort" ]; then
     # Zum ersten Mal hier. Ist noch kein Stand darin, kann auch nichts von früher gemeint sein. Der Ordner erscheint erst, wenn das mit darin steht
-    if [ "${1:-}" != neu ]; then f="$(restic list snapshots --no-lock 2>"$TMP/fehler")" || return 1; else f=""; fi
     { rm -rf "${ort:?}.neu" && mkdir -p "$ort.neu" && { [ -n "$f" ] || : > "$ort.neu/von-anfang"; } && sync "$ort.neu" && { mv -T "$ort.neu" "$ort" || [ -d "$ort" ]; } && sync "$STATUS_DIR/archive"; } 2>/dev/null || return 2
   fi
   # Merkdateien bis Testversion 36 hießen nach Platte oder Cloud und nicht nach dem Archiv. Jede einzelne zieht hierher um, und solange noch eine übrig ist, gilt das Archiv
@@ -401,11 +456,10 @@ archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das i
     fi
     ablegen "$STATUS_DIR/archiv-$k" "$id" 2>/dev/null || return 2
   fi
-  ARCHIV_ORT="$ort"; ARCHIV_FUER="$RESTIC_REPOSITORY"
 }
 
-archiv_umziehen() {   # archiv_umziehen DATEI ORDNER NAME
-  local z="${1##*/}"
+archiv_umziehen() {   # archiv_umziehen DATEI ORDNER NAME: nur über merk_allein aufrufen
+  local z="${1##*/}" hier dort
   case "$z" in
     beschaedigt-*) z=beschaedigt ;;
     *-unbestaetigt) z=unbestaetigt ;;
@@ -413,7 +467,11 @@ archiv_umziehen() {   # archiv_umziehen DATEI ORDNER NAME
     *) z="vergleich-offen-${z#"vergleich-offen-$3-"}" ;;
   esac
   # Gibt es dort schon eine, kam die alte von einem Lauf, den das Update nicht unterbrochen hat. Dann gilt beides
-  if [ -s "$2/$z" ]; then ablegen "$2/$z" "$(cat "$2/$z" "$1")" 2>/dev/null && rm -f "$1" && [ ! -e "$1" ]; return; fi
+  # Erst müssen beide ganz gelesen sein, dann muss das Ergebnis auf der Platte stehen, und erst dann darf die alte weg
+  if [ -s "$2/$z" ]; then
+    { dort="$(cat "$2/$z")" && hier="$(cat "$1")"; } 2>/dev/null || return 1
+    ablegen "$2/$z" "$dort"$'\n'"$hier" 2>/dev/null && rm -f "$1" && [ ! -e "$1" ]; return
+  fi
   mv -f "$1" "$2/$z" 2>/dev/null && sync "$2" && [ ! -e "$1" ]
 }
 
@@ -425,6 +483,7 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
   if [ "$rc" = 1 ]; then
     PRUEF_TEXT="$(cat "$TMP/fehler" 2>/dev/null)"; PRUEF_GRUND="$(sed -nE '/already locked by|^Fatal/p' <<< "$PRUEF_TEXT" | sed -n 1p | cut -c1-300)"
     PRUEF_GRUND="${PRUEF_GRUND:-$(txt 'Das Archiv lässt sich gerade nicht öffnen.')}"; return 2
+  elif [ "$rc" = 3 ]; then PRUEF_GRUND="$(txt 'Ein Upload in die Cloud läuft noch, der vor dem letzten Update von Restwell begonnen hat. Geprüft wird erst danach.')"; return 2
   elif [ "$rc" != 0 ]; then PRUEF_GRUND="$(txt 'Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz.')"; return 2; fi
   sperre="$(archiv_ort)/pruefung-sperre"
   # Nacheinander, sonst höbe die eine die Sperre der anderen auf
@@ -498,7 +557,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc offen tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
+  local name="$1" rc tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
   # restic merkt sich zu jedem Stand die Ausschlüsse. Dieser trifft keine Datei, er nennt nur den Lauf. Ein Tag ginge nicht: Aufgeräumt wird nach Tags getrennt
   tag+=(--exclude "/restwell-lauf-$LAUF")
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
@@ -526,8 +585,7 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   set -- --force "$@"
   done
   if [ -z "${TAG:-}" ] && [ -n "$NEU_STAND" ]; then      # Was seit dem Vergleichsstand dazukam, gehört zum offenen Vergleich
-    offen="$(archiv_ort)/vergleich-offen-$name"
-    if [ -e "$offen" ]; then merken "$offen" "$(cat "$offen")"$'\n'"$NEU_STAND"; fi
+    merk_allein merk_dazu "$(archiv_ort)/vergleich-offen-$name" "$NEU_STAND" vorhanden
   fi
   listen_vermerken "$name"
   case $rc in
@@ -591,16 +649,17 @@ sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:
 # Jeder neue Stand ist zuerst "unbestaetigt". Erst der Vermerk danach macht ihn vollständig. Fällt der Rechner
 # dazwischen aus, hält ihn so auch ein neuer Rechner nicht für vollständig. Ältere Stände ohne das Tag gelten wie bisher.
 bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzten Mal nicht mehr ging
-  local id offen rest; offen="$(archiv_ort)/unbestaetigt"
+  local id offen; offen="$(archiv_ort)/unbestaetigt"
   if [ -n "${1:-}" ]; then
     # Ohne Kennung nicht raten: Der Stand bleibt unbestätigt, der nächste vollständige löst ihn ab
     if [ -z "$NEU_STAND" ]; then
       UNMARKIERT=1; UNVOLL+=" $1 "; hinweis "$(txt '⚠️ %s: restic hat die Kennung des neuen Standes nicht genannt. Er gilt deshalb als unvollständig' "$1")"
-    elif ! merken "$offen" "$(cat "$offen" 2>/dev/null; echo "$NEU_STAND")"; then UNVOLL+=" $1 "; return 0; fi
+    elif ! merk_allein merk_dazu "$offen" "$NEU_STAND"; then UNVOLL+=" $1 "; return 0; fi
   fi
   if [ -s "$offen" ]; then phase "$(txt 'Vermerke im Archiv, welche Sicherungsstände vollständig sind')"; fi
   while [ -s "$offen" ]; do
-    id="$(head -n 1 "$offen")"
+    id="$(cat "$offen" 2>/dev/null)" || { merken_kaputt; return 0; }      # nicht zu lesen heißt nicht erledigt
+    id="${id%%$'\n'*}"
     if [[ "$id" =~ ^[0-9a-f]{64}$ ]]; then      # sonst Rest einer beschädigten Merkdatei
       if ! in_der_cloud || [ ${#CLOUD_BEHALTEN[@]} -gt 0 ]; then tag_aendern "$id" unbestaetigt
       else   # Hier wird nie etwas ersetzt. Deshalb ein winziger Stand daneben, der den anderen nennt.
@@ -608,8 +667,7 @@ bestaetigen() {   # bestaetigen [NAME]: ohne NAME nur nachholen, was beim letzte
           --stdin --stdin-filename vollstaendig.txt >/dev/null
       fi || { hinweis "$(txt '⚠️ Der neue Stand ließ sich noch nicht als vollständig bestätigen. Das holt der nächste Lauf nach.')"; return 0; }
     fi
-    rest="$(tail -n +2 "$offen")"
-    if [ -n "$rest" ]; then merken "$offen" "$rest" || return 0; else rm -f "$offen" || return 0; fi
+    merk_allein merk_weg "$offen" "$id" || return 0
   done
 }
 
@@ -647,20 +705,20 @@ alarm_ausloesen() {
 vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
   local name="$1" merk="$2" alt neu grenze="${3:-}" aus rc offen da
   offen="$(archiv_ort)/vergleich-offen-$1"
-  if [ -e "$offen" ]; then merk="$(cat "$offen")"; elif [ -z "$merk" ]; then return 0; fi
+  if [ -e "$offen" ]; then merk="$(cat "$offen" 2>/dev/null)" || { unverglichen "$name"; return 0; }; elif [ -z "$merk" ]; then return 0; fi
   if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
   phase "$(txt 'Vergleiche mit der vorigen Sicherung: %s' "$name")"
   if ! da="$(staende_lesen --retry-lock 10m)" || ! da="$(printf '%s\n' "$da" | vergleichspaar "$merk" "$name")"; then unverglichen "$name"; return 0; fi
   { read -r alt; read -r neu; } <<< "$da"
-  if [ -z "$alt" ] || [ "$alt" = "$neu" ]; then rm -f "$offen"; return 0; fi      # kein früherer Stand da, oder seitdem kam nichts dazu
+  if [ -z "$alt" ] || [ "$alt" = "$neu" ]; then merk_allein merk_erledigt "$offen" "$merk"; return 0; fi      # kein früherer Stand da, oder seitdem kam nichts dazu
   if [ -z "$grenze" ]; then quelle_lesen "$name"; grenze="$Q_GRENZE"; fi
   aus="$(restic diff --retry-lock 10m --json "$alt" "$neu" 2>/dev/null \
     | python3 "$AUFFAELLIG" "$name" "${grenze:-2000}" "${GRENZE_KAPUTT:-20}")"
   rc=$?
   log "$aus"
   case $rc in
-    0) VERGLICHEN+=("$name"); rm -f "$offen" ;;
-    10) VERGLICHEN+=("$name"); if alarm_ausloesen "$aus"; then rm -f "$offen"; fi ;;      # erst wenn der Alarm sicher gespeichert ist
+    0) VERGLICHEN+=("$name"); merk_allein merk_erledigt "$offen" "$merk" ;;
+    10) VERGLICHEN+=("$name"); if alarm_ausloesen "$aus"; then merk_allein merk_erledigt "$offen" "$merk"; fi ;;      # erst wenn der Alarm sicher gespeichert ist
     *) unverglichen "$name" ;;
   esac
 }
@@ -699,7 +757,8 @@ if not alt:
 print(alt["id"] if alt else "", neu["id"], sep="\n")' "$1" "$2" "$NEU_STAND" "$(uname -n)" "$nur" 2>/dev/null
 }
 
-vergleich_merken() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, damit auch ein Ausfall danach den Vergleich nicht verschluckt
+vergleich_merken() { merk_allein vergleich_merken_jetzt "$@"; }
+vergleich_merken_jetzt() {   # vergleich_merken NAME ALTER_STAND: vor der Sicherung, damit auch ein Ausfall danach den Vergleich nicht verschluckt
   local offen; offen="$(archiv_ort)/vergleich-offen-$1"
   # Ein älterer, noch offener Vergleich geht vor. Rückgabe 1: nicht vorgemerkt, dann darf es keinen neuen Stand geben, sonst wüsste später niemand vom Vergleich
   if [ -n "$2" ] && [ ! -e "$offen" ]; then ablegen "$offen" "$2"; fi
@@ -755,7 +814,7 @@ zwischenstaende() {   # zwischenstaende NAME GRENZE LISTE SICHERN [Optionen und 
   # Vor großen Läufen: alle paar GB ein Stand mit dem Tag NAME-teil. Bricht der Lauf ab, kommt man damit an alles bis
   # dahin heran. Ein eigenes Tag, damit Vergleich, Aufbewahrung und "neuester Stand" ihn nie für vollständig halten.
   # Rückgabe 1 nur, wenn die Sicherung selbst scheitert. Klappt das Planen nicht, geht es ohne weiter.
-  local name="$1" grenze="$2" liste="$3" befehl="$4" d="$TMP/zwischen-$1" seit=0 beginn f alle hinweise=("${HINWEISE[@]}"); shift 4
+  local name="$1" grenze="$2" liste="$3" befehl="$4" d="$TMP/zwischen-$1" seit=0 beginn offen f alle hinweise=("${HINWEISE[@]}"); shift 4
   local merk="$STATUS_DIR/zwischen-$ZIELNAME-$name"
   unset FORTSCHRITT_TEIL
   rm -rf "$d"; mkdir "$d" || return 0
@@ -777,7 +836,7 @@ print(datetime.datetime.fromisoformat(t).timestamp())' 2>/dev/null)" || return 0
     TAG="$name-teil" "$befehl" "$name" --exclude-file "$f" "$@"
     HINWEISE=("${hinweise[@]}")
     [ ${#FEHLER[@]} -eq 0 ] || { unset FORTSCHRITT_TEIL; return 1; }
-    printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$(cat "$f.json")" > "$merk.neu" && mv "$merk.neu" "$merk"
+    if offen="$(cat "$f.json")"; then printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$offen" > "$merk.neu" && mv "$merk.neu" "$merk"; fi
     if [ "$ZIELNAME" = cloud ]; then touch "$STATUS_DIR/cloud-voran"; fi
   done
   FORTSCHRITT_TEIL="$(txt 'Teil %s von %s' "$((alle + 1))" "$((alle + 1))")"; export FORTSCHRITT_TEIL
@@ -930,7 +989,8 @@ systemteil() {   # systemteil BEFEHL: /etc, Paketlisten, Docker-Daten usw., gesa
 }
 
 system_festhalten() {   # Solange gelesen wird, tauscht sammeln.sh nichts aus. Sonst passten die Dateien nicht zusammen. Rückgabe 1: ging nicht
-  { exec 7< "$SYSTEMSPERRE"; } 2>/dev/null || return 0     # noch nie mit einer Fassung gesammelt, die sperrt
+  [ -e "$SYSTEMSPERRE" ] || return 0     # noch nie mit einer Fassung gesammelt, die sperrt
+  { exec 7< "$SYSTEMSPERRE"; } 2>/dev/null || return 1
   flock -s -w "${SPERRE_WARTEN:-300}" 7
 }
 
@@ -1129,10 +1189,12 @@ ziel() {   # ziel [NAME [lesen]]: Archiv für liste/probe/pruefen wählen; exter
 
 nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen kann
   if probe_anfangen 0; then probe_ende; fi      # räumt weg, was nach einem Stromausfall noch daliegt
-  exec 9> "$STATUS_DIR/sperre${1:-}"
-  flock -n 9 && return 0
-  log "$(txt 'Eine andere Sicherung läuft noch, diese wartet auf ihr Ende.')"
-  flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
+  exec 9>> "$STATUS_DIR/sperre${1:-}" || platz_fehlt
+  if ! flock -n 9; then
+    log "$(txt 'Eine andere Sicherung läuft noch, diese wartet auf ihr Ende.')"
+    flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
+  fi
+  if [ "${1:-}" = -cloud ]; then cloud_sperre_meine; fi
 }
 
 vorbereiten() {   # Jede Liste muss nachweislich ganz dastehen. Eine leere ist in Ordnung, eine gescheiterte nicht: Es fehlte etwas, oder es käme mit, was der Benutzer ausgenommen hat
@@ -1267,9 +1329,10 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
       sag '%s %s: %s, in der Cloud noch nicht als vollständig bestätigt. Das holt der nächste Upload nach' "$ZEICHEN" "$q" "$ALTER"
     else echo "$ZEICHEN $q: $ALTER"; fi
   done
-  exec 8> "$STATUS_DIR/sperre$sperre"
+  exec 8>> "$STATUS_DIR/sperre$sperre"
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
   else
+    if [ "$sperre" = -cloud ]; then cloud_sperre_meine; fi
     ZIELNAME="$titel" sperren_weg >/dev/null
     STICHPROBE=""; archiv_pruefen stichprobe="$menge" >/dev/null; rc=$?; menge="$(txt 'Teil %s von %s' "${STICHPROBE%/*}" "${STICHPROBE#*/}")"
     case "$rc" in
@@ -1280,7 +1343,7 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
       *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
     esac
   fi
-  exec 8>&-
+  CLOUD_SPERRE=""; exec 8>&-
 }
 
 bericht_text() {
@@ -1328,7 +1391,9 @@ bericht_text() {
   ausgelassen_bericht
   z="$(python3 -I "$LIB/benutzer.py" offen 2>/dev/null | paste -sd ' ')"
   if [ -n "$z" ]; then echo; sag 'ℹ️ Nicht mitgesichert werden die Dateien dieser Benutzer: %s. Entscheiden kannst du das in den Einstellungen unter „Weitere Benutzer“.' "$z"; fi
-  while IFS=$'\t' read -r _ z; do echo; echo "⚠️ $z"; done < <(python3 -I "$LIB/benutzer.py" hinweise 2>/dev/null)
+  if z="$(python3 -I "$LIB/benutzer.py" hinweise 2>/dev/null)"; then
+    while IFS=$'\t' read -r _ z; do if [ -n "$z" ]; then echo; echo "⚠️ $z"; fi; done < <(printf '%s\n' "$z")
+  else echo; sag '⚠️ Ob es auf diesem Rechner weitere Benutzer gibt, die noch nicht mitgesichert werden, ließ sich nicht feststellen'; fi
   sperren_bericht
 }
 
@@ -1538,7 +1603,7 @@ print(*[s["id"] for s in alle if len(t := s.get("tags") or []) == 1 and t[0].sta
 
 cloud_gewechselt() {   # andere Adresse. Ob dort auch ein anderes Archiv liegt, zeigt sich erst beim Öffnen (archiv_erkennen). Bis dahin bleibt jede Sperre
   local merker="$STATUS_DIR/cloud-angelegt"
-  [ -s "$merker" ] && [ "$(cat "$merker")" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
+  local da; [ -s "$merker" ] && da="$(cat "$merker")" && [ "$da" != "$(cloud_kennung)" ] || return 0      # leer: von Testversion 17 oder älter
   rm -f "$merker" "$STATUS_DIR"/{zuletzt-cloud,aufgeraeumt-cloud}
 }
 

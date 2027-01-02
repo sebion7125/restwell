@@ -115,7 +115,9 @@ mit_passwort() {   # im Terminal über sudo, sonst mit Passwortfenster
 
 benutzer_zeigen() {
   local name lage quelle heim voll ziele n=0
+  local liste; liste="$(python3 -I "$LIB/benutzer.py" liste)" || { sag 'Welche Benutzer es auf diesem Rechner gibt, ließ sich nicht feststellen. Versuche es noch einmal.' >&2; return 1; }
   while IFS=$'\t' read -r name lage quelle heim _ _ voll ziele; do
+    [ -n "$name" ] || continue
     n=1
     case "$lage" in
       dabei) sag '✅ %s: wird mitgesichert, Quelle "%s" (%s). Ziele: %s' "$name${voll:+ ($voll)}" "$quelle" "$heim" "$ziele" ;;
@@ -123,7 +125,7 @@ benutzer_zeigen() {
       ohne) sag '➖ %s: wird nicht mitgesichert, so eingestellt' "$name${voll:+ ($voll)}" ;;
       *) sag '❓ %s: wird nicht mitgesichert. Mitsichern: sicherung.sh benutzer-neu %s, sonst: sicherung.sh benutzer-ohne %s' "$name${voll:+ ($voll)}" "$name" "$name" ;;
     esac
-  done < <(python3 -I "$LIB/benutzer.py" liste)
+  done < <(printf '%s\n' "$liste")
   if [ "$n" = 0 ]; then sag 'Auf diesem Rechner gibt es keine weiteren Benutzer.'; fi
 }
 
@@ -367,7 +369,7 @@ PY
 
 melder() {   # neue Meldungen des Dienstes auf dem Bildschirm zeigen (sicherung-melder.path)
   local datei="$ANZEIGE/meldungen" marke="$EIGENES/gelesen" ab groesse art text
-  exec 8> "$EIGENES/melder-sperre"; flock 8
+  exec 8> "$EIGENES/melder-sperre"; flock 8 || return 0
   groesse="$(stat -c %s "$datei" 2>/dev/null || echo 0)"
   ab="$(cat "$marke" 2>/dev/null || echo "$groesse")"
   if [ "$ab" -gt "$groesse" ]; then ab=0; fi
@@ -549,7 +551,7 @@ loeschen_bestaetigen() {   # loeschen_bestaetigen SERIENNUMMER: vor dem Formatie
   [ -t 0 ] || { sag 'Abgebrochen: nicht bestätigt.' >&2; return 1; }
   lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL,SERIAL
   dev="$(lsblk -dnpro NAME,SERIAL | awk -v s="$1" '$2==s{print $1; exit}')"
-  if [ -n "$dev" ] && [ -z "$(lsblk -nro FSTYPE "$dev" | tr -d '[:space:]')" ]; then
+  if [ -z "$dev" ] || [ -z "$(lsblk -nro FSTYPE "$dev" | tr -d '[:space:]')" ]; then
     echo; sag 'ACHTUNG: Auf dieser Platte ist kein Dateisystem zu erkennen. Sie kann leer sein,'
     sag 'genauso sieht aber eine mit VeraCrypt verschlüsselte Platte voller Daten aus!'
   fi

@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz archiv_ort gemerkt archiv_erkennen archiv_umziehen stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz archiv_ort gemerkt archiv_erkennen archiv_einrichten archiv_umziehen alter_upload cloud_sperre_meine merk_allein merk_dazu merk_weg merk_erledigt merken_kaputt vergleich_merken_jetzt stichprobe_weiter hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden pruefung_offen pruefung_ende archiv_pruefen archiv_pruefen_jetzt zuletzt teilweise platz_fehlt pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen ablegen merken ziel_voll staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen aufraeumen_jetzt zwischenstaende_weg_jetzt cloud_aufbewahren_jetzt mit_pruefsperre schaden_gemeldet stichprobe_waehlen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
@@ -120,7 +120,7 @@ p = subprocess.Popen(["bash", "-c", sys.argv[2], "probe", *sys.argv[3:]], start_
 for _ in range(100):
     if os.path.exists(os.environ["T"] + "/laeuft"): break
     time.sleep(.05)
-time.sleep(.2); os.killpg(p.pid, getattr(signal, "SIG" + sys.argv[1])); p.wait()' "$1" "TMP='$T'; $(declare -f archiv_ort archiv_erkennen archiv_umziehen merken mit_pruefsperre stichprobe_waehlen stichprobe_weiter archiv_pruefen archiv_pruefen_jetzt pruefung_ende ablegen schaden_marke archiv_kurz in_der_cloud txt hinweis log 2>/dev/null)
+time.sleep(.2); os.killpg(p.pid, getattr(signal, "SIG" + sys.argv[1])); p.wait()' "$1" "TMP='$T'; $(declare -f archiv_ort archiv_erkennen archiv_einrichten archiv_umziehen alter_upload cloud_sperre_meine merk_allein merk_dazu merk_weg merk_erledigt merken_kaputt vergleich_merken_jetzt merken mit_pruefsperre stichprobe_waehlen stichprobe_weiter archiv_pruefen archiv_pruefen_jetzt pruefung_ende ablegen schaden_marke archiv_kurz in_der_cloud txt hinweis log 2>/dev/null)
 STATUS_DIR='$T'; RESTIC_REPOSITORY='$T/heil'; EXTERN_NAME=platte; INNEN=''; LAUF=\$\$; FERN=; HINWEISE=(); restic() { if [ \"\$1\" = cat ]; then command restic \"\$@\"; return; fi; echo \"\$TEXT\"; touch '$T/laeuft'; sleep 20; }; trap pruefung_ende EXIT; trap 'exit 130' TERM; archiv_pruefen \"\$@\"" "${@:3}"
 }
 pruefen_und KILL "load indexes"; soll "Stromausfall beim Prüfen: gesperrt" "$(darf) $(offene)" "nein 1"; archiv_pruefen > /dev/null; soll "  bis dieselbe Prüfung gelingt" "$(darf) $(offene)" "ja 0"
@@ -295,7 +295,8 @@ neu allein; rm -f "$T"/alarme; echo unbekannt > "$V"; sichern home "$Q"; verglei
 neu voll; lauf; normal home "$Q"; n="$(zahl)"; mktemp() { [[ "$*" != *.merken* ]] || return 1; command mktemp "$@"; }; lauf; OFFEN=""
 ( melden() { echo "$2" > "$T/gesagt"; }; normal home "$Q"; echo weiter ) > "$T/aus"; soll "Vergleich nicht vorzumerken: kein neuer Stand, das wird gesagt" "$(zahl) $(grep -c weiter "$T/aus") $(grep -c 'nicht merken' "$T/gesagt")" "$n 0 1"
 soll "  danach wieder Platz: gesichert und verglichen" "$(unset -f mktemp; lauf; VERGLICHEN=(); normal home "$Q" > /dev/null; echo "${VERGLICHEN[*]} $(merker) $(zahl)")" "home 0 $((n + 1))"
-printf '%s\n%s\n' "$(letzter_stand home)" "$(letzter_stand home)" > "$T/unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
+z="$(letzter_stand home)"; a="$(command restic snapshots --json --tag home | python3 -c 'import json,sys; print(next(s["id"] for s in json.load(sys.stdin) if s["id"] != sys.argv[1]))' "$z")"
+printf '%s\n%s\n' "$z" "$a" > "$T/unbestaetigt"; export T PAKET; ( bestaetigen; echo fertig > "$T/fertig" ) & p=$!; for _ in {1..150}; do [ ! -e "$T/fertig" ] || break; sleep 0.2; done; kill "$p" 2>/dev/null
 soll "Bestätigen endet, Liste bleibt" "$([ -e "$T/fertig" ] && echo ja) $(wc -l < "$T/unbestaetigt")" "ja 2"
 unset -f mktemp; echo "abc" >> "$T/unbestaetigt"; lauf; bestaetigen; soll "danach geht es weiter, auch mit einem beschädigten Rest" "$([ -e "$T/unbestaetigt" ] || echo leer) $(zahl --tag home,unbestaetigt)" "leer 0"
 fi
@@ -450,6 +451,30 @@ wege zwei; soll "wirklich ein anderes Archiv: frei" "$(sperren)" "0 frei"; echo 
 archiv_pruefen --read-data > /dev/null; soll "  dessen Prüfung hebt nur dessen Sperre auf" "$? $(sperren) $(merk)" "0 0 frei 4"
 wege eins; soll "zurück beim ersten: wieder gesperrt" "$(sperren)" "0 gesperrt"
 ( mv "$T/eins" "$T/eins-weg"; archiv_pruefen --read-data; echo "$?" > "$T/aus" ) > /dev/null 2>&1; mv "$T/eins-weg" "$T/eins"; soll "nicht zu öffnen: keine Entwarnung" "$(cat "$T/aus") $(merk)" "2 4"
+# Ein Upload der vorigen Fassung läuft beim Update noch. Er kennt nur die alten Namen, und seine Sperrdatei bleibt leer
+rm -rf "${STATUS_DIR:?}"/*; alte; wege eins; ( exec 9> "$STATUS_DIR/sperre-cloud"; flock 9; : > "$T/haelt"; while [ -e "$T/haelt" ]; do sleep .05; done ) & altlauf=$!; while [ ! -e "$T/haelt" ]; do sleep .05; done
+vorher="$(cd "$STATUS_DIR" && sha256sum beschaedigt-cloud pruefung-offen-cloud.daten.x cloud-unbestaetigt vergleich-offen-cloud-cloud)"
+soll "alter Upload läuft: nicht zugeordnet, kein Löschen" "$(sperren)" "3 gesperrt"; archiv_pruefen --read-data > /dev/null; soll "  nicht geprüft, und der Grund steht da" "$? $(grep -c 'vor dem letzten Update' <<< "$PRUEF_GRUND")" "2 1"
+soll "  seine Merkdateien bleiben unverändert, wo er sie sucht" "$(cd "$STATUS_DIR" && sha256sum beschaedigt-cloud pruefung-offen-cloud.daten.x cloud-unbestaetigt vergleich-offen-cloud-cloud)" "$vorher"
+echo spaet >> "$STATUS_DIR/cloud-unbestaetigt"; rm "$T/haelt"; wait "$altlauf"; soll "  ist er fertig, zieht alles um, auch was er noch schrieb" "$(sperren) $(xargs < "$A/unbestaetigt") $(merk)" "0 gesperrt cloud-unbestaetigt spaet 4"
+( CLOUD_SPERRE=""; exec 9>> "$STATUS_DIR/sperre-cloud"; flock 9; cloud_sperre_meine; CLOUD_SPERRE=""; sperren > "$T/aus" ); soll "  ein Upload dieser Fassung hält niemanden auf" "$(cat "$T/aus")" "0 gesperrt"
+# Eine der beiden Dateien ist beim Zusammenführen nicht oder nur halb zu lesen
+for welche in "$A/unbestaetigt" "$STATUS_DIR/cloud-unbestaetigt"; do for wieviel in nichts halb; do
+  printf 'a1\na2\n' > "$A/unbestaetigt"; printf 'b1\nb2\n' > "$STATUS_DIR/cloud-unbestaetigt"
+  e="$( cat() { if [ "$*" = "$welche" ]; then [ "$wieviel" = nichts ] || command head -n 1 "$1"; return 1; fi; command cat "$@"; }; sperren )"
+  soll "Lesefehler beim Zusammenführen ($wieviel, ${welche##*/}): nichts verloren" "$e $(xargs < "$A/unbestaetigt") $(xargs < "$STATUS_DIR/cloud-unbestaetigt")" "2 gesperrt a1 a2 b1 b2"
+done; done; soll "  danach lesbar: beides da" "$(sperren) $(xargs < "$A/unbestaetigt")" "0 gesperrt a1 a2 b1 b2"
+# Dasselbe beim täglichen Gebrauch: Was sich nicht lesen lässt, bleibt, und es wird nichts gelöscht
+archiv_erkennen; ( cat() { if [ "$1" = "$A/unbestaetigt" ]; then command head -n 1 "$1"; return 1; fi; command cat "$@"; }; HINWEISE=(); MERKEN_KAPUTT=""; merk_allein merk_dazu "$A/unbestaetigt" neu; a=$?; merk_allein merk_weg "$A/unbestaetigt" a1; b=$?; bestaetigen > /dev/null; echo "$a $b ${MERKEN_KAPUTT:-nein}" > "$T/aus" )
+soll "Merkdatei nicht lesbar: weder gekürzt noch ersetzt" "$(cat "$T/aus") $(xargs < "$A/unbestaetigt")" "1 1 1 a1 a2 b1 b2"
+# Zwei Wege zum selben Archiv ändern zugleich: Keine Zeile darf fehlen
+rm -f "$A/unbestaetigt"; for w in a b c d; do ( for n in {1..25}; do merk_allein merk_dazu "$A/unbestaetigt" "$w$n"; done ) & done; wait
+soll "vier Läufe merken sich zugleich je 25 Stände: alle da" "$(sort -u "$A/unbestaetigt" | wc -l)" 100
+for w in a b c; do ( for n in {1..25}; do merk_allein merk_weg "$A/unbestaetigt" "$w$n"; done ) & done; ( for n in {1..25}; do merk_allein merk_dazu "$A/unbestaetigt" "e$n"; done ) & wait
+soll "  drei erledigen, einer merkt dazu: genau das Übrige bleibt" "$(cut -c1 "$A/unbestaetigt" | sort | uniq -c | xargs)" "25 d 25 e"
+echo basis > "$A/vergleich-offen-home"; merk_allein merk_dazu "$A/vergleich-offen-home" neu vorhanden; merk_allein merk_erledigt "$A/vergleich-offen-home" basis; soll "Vergleich fertig, aber inzwischen kam etwas dazu: bleibt offen" "$(xargs < "$A/vergleich-offen-home")" "basis neu"
+merk_allein merk_erledigt "$A/vergleich-offen-home" $'basis\nneu'; soll "  sonst erledigt" "$([ -e "$A/vergleich-offen-home" ] || echo weg)" weg
+( exec 15< "$STATUS_DIR"; flock 15; HINWEISE=(); MERKEN_KAPUTT=""; MERK_WARTEN=1; merk_allein merk_dazu "$A/unbestaetigt" x; echo "$? $MERKEN_KAPUTT $(grep -cx x "$A/unbestaetigt")" > "$T/aus" ); soll "Sperre nicht zu bekommen: nichts geändert, kein Löschen" "$(cat "$T/aus")" "1 1 0"
 # Ein neues Archiv an der Stelle des alten, dessen Merkdateien noch keine Kennung haben
 rm -rf "${STATUS_DIR:?}"/*; alte; wege zwei; soll "leeres Archiv: fremde alte Merkdateien gelten nicht" "$(sperren)" "0 frei"; archiv_pruefen --read-data > /dev/null; soll "  und seine Prüfung löscht sie nicht" "$? $(merk)" "0 4"; wege eins; soll "  das frühere kommt zurück: gesperrt" "$(sperren) $(ls "$A" | wc -l)" "0 gesperrt 4"
 # Lässt sich nichts zuordnen, hebt auch eine gelungene Prüfung nichts auf

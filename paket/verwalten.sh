@@ -35,18 +35,22 @@ KONF=/etc/sicherung/sicherung.conf
 LIB=/usr/local/lib/sicherung
 RUN=/run/sicherung
 HELFER=/usr/local/sbin/sicherung-helfer
-# Schaltet gerade ein Update um, erst danach weiter, und zwar mit der Fassung, die dann gilt
-if { exec 6< /run/restwell-umschalten; } 2>/dev/null; then
-  flock -s -w 60 6 || true; exec 6<&-
-  if [ -z "${RESTWELL_GEWARTET:-}" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/verwalten.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/verwalten.sh" "$@"; fi
+# Wie in dienst.sh: Diese Sperre hält jeder bis zu seinem Ende. Läuft gerade ein Update, erst danach weiter, und zwar mit der Fassung, die dann gilt.
+# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen. Das braucht die Sperre für sich allein, deshalb davor
+GESPERRT=""; unset RESTWELL_UMSCHALTEN
+if [ -z "${RESTWELL_GEWARTET:-}" ]; then
+  "$LIB/abschliessen.sh" || true      # ob es geklappt hat, zeigt unten die Liste „unfertig“
+  { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
+  if [ -z "$GESPERRT" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/verwalten.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/verwalten.sh" "$@"; fi
 fi
 unset RESTWELL_GEWARTET
+mount() { command mount "$@" 6>&-; }      # kann einen Prozess laufen lassen, der sonst die Sperre behielte
 # shellcheck source=texte.sh
 source "$LIB/texte.sh"
 fehler() { sag 'Abgebrochen: %s' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fehler "$(txt 'nur als root')"
-# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen
-"$LIB/abschliessen.sh" || fehler "$(txt 'Ein Update von Restwell wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update')"
+[ -z "$GESPERRT" ] || fehler "$(txt 'Restwell wird gerade aktualisiert, und das dauert länger als üblich. Deshalb beginnt jetzt nichts Neues. Versuche es in ein paar Minuten noch einmal. Bleibt das so, starte den Rechner neu.')"
+[ ! -e "$LIB/unfertig" ] || fehler "$(txt 'Ein Update von Restwell wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update')"
 [ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$(txt '%s muss root gehören und Rechte 644 haben' "$KONF")"
 # shellcheck source=sicherung.conf
 source "$KONF"
@@ -79,7 +83,9 @@ vorab_pruefen() {   # vorab_pruefen platte|intern NAME QUELLE...: prüfen, ob de
 }
 
 formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, legt ext4 an, setzt UUID
-  local name="$1" serie="$2" treffer dev teil t u e a
+  # Jede Abfrage muss gelungen sein. Eine leere Antwort nach einem Fehler hieße sonst „nichts eingehängt“ oder „keine Sicherungsplatte“
+  local name="$1" serie="$2" treffer dev teil u e a orte arten kennungen unklar rc
+  unklar="$(txt 'Was auf der Platte ist, ließ sich nicht feststellen. Zur Sicherheit wird jetzt nichts formatiert')"
   # Verschlüsselte Laufwerke, die nicht offen sind, sehen aus wie leere Platten. Dann lieber gar nichts tun.
   while IFS= read -r a; do
     mountpoint -q "$a" || fehler "$(txt '%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert' "$a")"
@@ -90,17 +96,22 @@ formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, 
   dev="${treffer[0]}"
   [[ "$dev" =~ ^/dev/sd[a-z]+$ ]] || { [ "${3:-}" = intern ] && [[ "$dev" =~ ^/dev/nvme[0-9]+n[0-9]+$ ]]; } || fehler "$(txt '%s ist keine SATA- oder USB-Platte' "$dev")"
   # nichts anfassen, was eingehängt, entschlüsselt oder schon Sicherungsplatte ist
-  [ -z "$(lsblk -nro MOUNTPOINTS "$dev" | tr -d '[:space:]')" ] || fehler "$(txt 'auf %s ist noch etwas eingehängt' "$dev")"
-  if grep -qvE '^(disk|part)$' <<< "$(lsblk -nro TYPE "$dev")"; then fehler "$(txt 'auf %s ist noch ein verschlüsseltes Volume offen' "$dev")"; fi
+  orte="$(lsblk -nro MOUNTPOINTS "$dev")" && arten="$(lsblk -nro TYPE "$dev")" && [ -n "$arten" ] && kennungen="$(lsblk -nro PARTUUID,UUID "$dev")" || fehler "$unklar"
+  [[ "$orte" =~ ^[[:space:]]*$ ]] || fehler "$(txt 'auf %s ist noch etwas eingehängt' "$dev")"
+  if ! [[ "$arten"$'\n' =~ ^((disk|part)$'\n')+$ ]]; then fehler "$(txt 'auf %s ist noch ein verschlüsseltes Volume offen' "$dev")"; fi
   while read -r u; do
     [ -n "$u" ] || continue
     for e in "${EXTERNE[@]}"; do
       if [[ "${e,,}" == *"|${u,,}|"* ]]; then fehler "$(txt 'das ist schon eine Sicherungsplatte')"; fi
     done
     if [ "${I_WO,,}" = "${u,,}" ]; then fehler "$(txt 'das ist die interne Sicherungsplatte')"; fi
-    if grep -qiF -- "$u|" /etc/sicherung/laufwerke 2>/dev/null; then fehler "$(txt 'das ist eins deiner eingetragenen Laufwerke')"; fi
-    if grep -qiF -- "$u" /etc/fstab; then fehler "$(txt 'die Platte steht in /etc/fstab')"; fi
-  done < <(lsblk -nro PARTUUID,UUID "$dev" | tr ' ' '\n')
+    if [ -e /etc/sicherung/laufwerke ]; then
+      rc=0; grep -qiF -- "$u|" /etc/sicherung/laufwerke || rc=$?      # 1: kommt nicht vor, 2: nicht lesbar
+      case "$rc" in 0) fehler "$(txt 'das ist eins deiner eingetragenen Laufwerke')" ;; 1) ;; *) fehler "$unklar" ;; esac
+    fi
+    rc=0; grep -qiF -- "$u" /etc/fstab || rc=$?
+    case "$rc" in 0) fehler "$(txt 'die Platte steht in /etc/fstab')" ;; 1) ;; *) fehler "$unklar" ;; esac
+  done < <(printf '%s\n' "$kennungen" | tr ' ' '\n')
   wipefs -a "$dev" >/dev/null
   printf 'label: gpt\n,,L\n' | sfdisk --quiet --wipe always --wipe-partitions always "$dev" >&2
   udevadm settle
@@ -173,10 +184,15 @@ sftp_einrichten() {   # HOST BENUTZER PORT FINGERABDRUCK, Passwort von stdin. De
   "$HELFER" starten status-cloud || true
 }
 
-nichts_laeuft() {
-  [ -z "$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | grep -vE 'aufgewacht|cloud-takt' || true)" ] \
-    || fehler "$(txt 'Es läuft noch ein Auftrag der Sicherung')"
+nichts_laeuft() {   # Rückgabe 0: Kein Auftrag läuft, und bis freigeben beginnt auch keiner. Nur nachzusehen genügte nicht, gleich danach könnte einer beginnen
+  local l
+  if [ "${RESTWELL_UMSCHALTEN:-}" = gehalten ]; then return 0; fi
+  # Für einen Augenblick ist die Sperre dabei frei, deshalb danach noch einmal nach der Fassung sehen
+  flock -w 20 6 && [ "/proc/$$/fd/255" -ef "$LIB/verwalten.sh" ] && l="$(auftraege)" \
+    && [ -z "$(printf '%s\n' "$l" | grep -vE '^$|aufgewacht|cloud-takt')" ] || fehler "$(txt 'Es läuft noch ein Auftrag der Sicherung')"
+  export RESTWELL_UMSCHALTEN=gehalten      # für helfer.sh
 }
+freigeben() { unset RESTWELL_UMSCHALTEN; flock -s -w 180 6; }
 
 helfer_intern() { env -u SUDO_UID "$HELFER" "$@"; }      # Handgriffe, die sonst nur die Dienste dürfen
 
@@ -188,12 +204,13 @@ hat_eigene_daten() {   # hat_eigene_daten ORT: liegt dort mehr als ein Archiv?
 
 fest_einhaengen() {   # fest_einhaengen GERÄT PARTUUID NAME: setzt WO, wenn auf der Partition eigene Dateien liegen
   # Der Benutzer behält sie dann ganz normal unter /mnt (über /etc/fstab), verdeckt wird nur das Archiv.
-  local dev="$1" art tmp ort opt=nosuid,nodev,nofail,x-systemd.device-timeout=15 typ daten=""
+  local dev="$1" art tmp ort opt=nosuid,nodev,nofail,x-systemd.device-timeout=15 typ daten="" orte
   ort="$(findmnt --fstab -rno TARGET --source "$dev" | head -n 1 || true)"
   if [ -n "$ort" ]; then mount "$ort" || fehler "$(txt '%s lässt sich nicht einhängen' "$ort")"; WO="$ort"; return 0; fi
+  orte="$(lsblk -nro MOUNTPOINTS "$dev")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
   while read -r ort; do
     [ -z "$ort" ] || umount "$(printf '%b' "$ort")" || fehler "$(txt 'Auf der Platte ist noch etwas geöffnet. Bitte schließen und noch einmal versuchen')"
-  done < <(lsblk -nro MOUNTPOINTS "$dev")
+  done < <(printf '%s\n' "$orte")
   art="$(blkid -p -o value -s TYPE "$dev")"; typ="$art"; [ "$art" != ntfs ] || typ=ntfs3
   tmp="$(mktemp -d)"
   if ! mount -t "$typ" -o ro,nosuid,nodev,noexec "$dev" "$tmp"; then
@@ -223,7 +240,7 @@ fest_einhaengen() {   # fest_einhaengen GERÄT PARTUUID NAME: setzt WO, wenn auf
 }
 
 intern_setzen() {   # intern_setzen NAME WO QUELLE...
-  local wo="$2" art dort
+  local wo="$2" art dort orte
   case "$wo" in
     system) ;;
     /*)
@@ -236,9 +253,10 @@ intern_setzen() {   # intern_setzen NAME WO QUELLE...
       dort="$(readlink -e "/dev/disk/by-partuuid/${wo,,}")" || fehler "$(txt 'Partition nicht gefunden')"
       art="$(blkid -p -o value -s TYPE "$dort" || true)"
       [[ "$art" =~ ^(ext4|xfs|btrfs|ntfs|exfat|vfat)$ ]] || fehler "$(txt 'Auf der Partition ist kein passendes Dateisystem. Verschlüsselte Laufwerke bitte über ihren Einhängepunkt eintragen')"
+      orte="$(lsblk -nro MOUNTPOINTS "$dort")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
       while read -r art; do
         case "$art" in ""|/run/media/*|/media/*|/run/sicherung/*) ;; *) fehler "$(txt 'Die Partition ist schon unter %s eingehängt. Bitte diesen Ort eintragen' "$art")" ;; esac
-      done < <(lsblk -nro MOUNTPOINTS "$dort") ;;
+      done < <(printf '%s\n' "$orte") ;;
   esac
   nichts_laeuft
   helfer_intern intern-loesen || fehler "$(txt 'Das bisherige Archiv wird noch benutzt')"
@@ -248,7 +266,7 @@ intern_setzen() {   # intern_setzen NAME WO QUELLE...
   if [[ "$wo" == /* ]] && grep -qF "|$wo|" /etc/sicherung/laufwerke 2>/dev/null; then
     WO="$wo" G="$(id -g sicherung)" perl -pi -e 's/uid=(\d+),gid=\d+(,umask=\d+)?/uid=$1,gid=$ENV{G},umask=007/ if (split /\|/)[1] eq $ENV{WO}' /etc/sicherung/laufwerke
   fi
-  helfer_intern bereit abfrage
+  helfer_intern bereit abfrage; freigeben
   if ! setpriv --reuid=sicherung --regid=sicherung --init-groups test -w "$RUN/h"; then
     sag 'Eingetragen, aber der Dienst darf dort noch nicht schreiben. Bitte das Laufwerk einmal neu einhängen (ab- und wieder anmelden).'
   fi
@@ -417,7 +435,8 @@ case "$was" in
     "$LIB/dienste.sh" "$BENUTZER"                  # Beschreibungen der Dienste und der Empfang per Telegram
     env -u SUDO_UID "$HELFER" cloud-takt || true
     "$HELFER" starten status ;;
-  assistent) python3 -I "$LIB/assistent.py" ausfuehren ;;
+  assistent) exec 6>&-      # Jeden Schritt führt ein eigener Aufruf dieses Skripts aus, der die Sperre dann selbst nimmt
+    python3 -I "$LIB/assistent.py" ausfuehren ;;
   rclone-speichern)   # enthält den Zugang im Klartext, deshalb von Anfang an nur für root und den Dienst
     install -o root -g sicherung -m 640 /dev/null /etc/sicherung/rclone.conf.neu
     python3 -I "$LIB/assistent.py" rclone-pruefen "${1:-}" > /etc/sicherung/rclone.conf.neu || { rm -f /etc/sicherung/rclone.conf.neu; exit 1; }

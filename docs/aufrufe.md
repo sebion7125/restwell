@@ -6,6 +6,15 @@ Was passiert, wenn ein anderes Programm scheitert, nur halb antwortet oder Erfol
 - **Offen**: nur beim Zurückholen. Steht am Ende unter „Noch offen“.
 - **Verzichtbar**: Ein Fehler darf still bleiben. Hier steht, warum.
 
+## Zwei Regeln
+1. **Eine gescheiterte Abfrage ist nie ein leeres oder gutes Ergebnis.** Es gibt Ja, Nein und Unbekannt, und Unbekannt zählt wie die vorsichtigere der beiden Antworten.
+2. **Nachsehen allein genügt nicht, wenn sich der Zustand danach noch ändern kann.** Wer darauf etwas entscheidet, hält von vor dem Nachsehen bis nach dem Handeln eine Sperre. Wer sie nicht
+   bekommt, fängt nicht an.
+
+Jede Sperre, jede Abfrage von Diensten, Platten und Einhängepunkten und jedes `< <(befehl)` in `paket/` steht mit ihrer Bewertung in `tests/stellen.txt`. Kommt eine dazu oder ändert
+sich ihre Zeile, scheitert `tests/pruefen.sh`, bis jemand sie bewertet hat (`tests/stellen.py nachtragen`). Ob eine Bewertung stimmt, kann das Programm nicht prüfen.
+`tests/abfragen.sh` lässt die Abfragen vor dem Formatieren, Abschalten, Aushängen und Schlafengehen einzeln scheitern.
+
 ## Wenn sich etwas nicht schreiben lässt
 **Ein gescheitertes Schreiben darf nie dazu führen, dass Restwell weniger vorsichtig entscheidet als nach einem gelungenen.** Entscheidend ist, was danach auf der Platte steht,
 denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, dass das Schreiben davor gelungen ist.
@@ -32,9 +41,8 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Datei | Bewertet |
 |---|---|
 | `sammeln.sh`, `wiederherstellen.sh` | nach Gruppen, Testversion 36. Dass wirklich jede einzelne Stelle dabei ist, ist **nicht** nachgewiesen |
-| alle übrigen | nein. Einzelne Stellen sind geprüft, aber nicht die ganze Datei |
-
-Geplant: eine Liste mit jeder einzelnen Aufrufstelle, ihrer Art, Begründung und ihrem Test. `tests/pruefen.sh` soll melden, wenn eine Stelle fehlt oder sich geändert hat.
+| alle | Sperren, Zustandsabfragen und `< <(befehl)`: jede Stelle einzeln, Testversion 37 |
+| alle übrigen Aufrufe | **nein**. Einzelne Stellen sind geprüft, aber nicht vollständig. Das betrifft vor allem `restic`, `rclone`, `python3` und Dateibefehle, und die meisten Aufrufe in Python |
 
 ## Womit man rechnen muss
 | Aufruf | Besonderheit |

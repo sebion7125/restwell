@@ -26,13 +26,11 @@ flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. W
 # überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
 NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
 umgeschaltet() { [ -e "$LIB/unfertig" ]; }
-# Der Programmordner der vorigen Fassung. Arbeitet noch ein Upload damit, bleibt er bis zum nächsten Neustart oder Update (dienst.sh hält ihn so lange gesperrt)
-bisherige_weg() { local o; for o in "$LIB".bisher-*; do if [ -d "$o" ] && flock -n "$o" true; then rm -rf --one-file-system "${o:?}"; fi; done; }
 ende() {
   local rc=$? z
   if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi
   if ! umgeschaltet; then for z in "${BEREIT[@]}"; do rm -f "$z.neu"; done; fi
-  rm -rf --one-file-system "${LIB:?}.neu"; bisherige_weg
+  bash -p ./abschliessen.sh reste
   rm -f "${KONF:?}/sprache.neu"
   rm -rf "${ARBEIT:?}"
   if [ "$rc" != 0 ]; then platz_da 50 /usr/local /etc /var/lib "${TMPDIR:-/tmp}" || true; fi
@@ -52,6 +50,34 @@ geheim() {   # geheim QUELLE ZIEL: dasselbe, lesbar nur für root und den Dienst
   if install -o root -g sicherung -m 640 "$1" "$2.neu" && sync "$2.neu" && mv -fT "$2.neu" "$2"; then return 0; fi
   rm -f "$2.neu"; return 1
 }
+
+# --- Niemand sonst arbeitet mit Restwell ------------------------------------------------------------
+# Ab hier bis nach dem Umschalten. Jeder Auftrag hält dieselbe Sperre bis zu seinem Ende, und wer jetzt beginnen will, wartet. So bekommt keiner mittendrin Programme einer
+# anderen Fassung, und keine Einstellung geht verloren, die jemand während der Vorbereitung ändert. Nur ein Upload darf weiterlaufen, er kann Tage dauern (siehe dienst.sh).
+# Aufträge bis Testversion 36 kennen die Sperre nicht, deshalb wird auch systemd gefragt
+beschaeftigt() {   # Rückgabe 0: es läuft etwas, 1: nichts, 2: ließ sich nicht feststellen
+  local l rc=0
+  l="$(auftraege 'sicherung-*.service' datensicherung-zurueckdrehen.service)" || return 2
+  if [ "$(printf '%s\n' "$l" | grep -cvE '^$|^sicherung-cloud\.service$|aufgewacht')" != 0 ]; then return 0; fi
+  l="$(pgrep -af '^/bin/bash -p (/usr/local/lib/sicherung/(verwalten|helfer)\.sh|/usr/local/sbin/sicherung-(verwalten|helfer))')" || rc=$?
+  if [ "$rc" -gt 1 ]; then return 2; fi
+  [ "$(printf '%s\n' "$l" | grep -cvE '^$| starten cloud *$')" != 0 ]      # Der wartet nur auf den Upload
+}
+allein() {
+  local gesagt="" rc bis=$((SECONDS + ${ALLEIN_WARTEN:-600}))
+  exec 8>> /run/restwell-umschalten || return 1
+  while true; do
+    if flock -w 2 8; then
+      rc=0; beschaeftigt || rc=$?
+      if [ "$rc" = 1 ]; then return 0; fi
+      flock -u 8      # Was gerade erst beginnen will, käme sonst nie zum Ende
+    fi
+    [ "$SECONDS" -lt "$bis" ] || return 1
+    if [ -z "$gesagt" ]; then sag 'Restwell arbeitet gerade noch an etwas anderem. Das Update wartet, bis das fertig ist, höchstens 10 Minuten ...'; gesagt=1; fi
+    sleep 2
+  done
+}
+allein || { sag 'Es läuft noch etwas anderes von Restwell, oder es ließ sich nicht feststellen. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal.'; exit 1; }
 
 # --- Einstellungen aus Fassung 18 und älter: erst auf einer Kopie umstellen -----------------------
 # Klappt das nicht eindeutig, hört das Update hier auf, bevor irgendetwas geändert ist. Läuft nebenher
@@ -76,6 +102,7 @@ fi
 if ! getent passwd sicherung-bot >/dev/null; then
   dienstbenutzer /nonexistent sicherung-bot
 fi
+chown root:sicherung /run/restwell-umschalten; chmod 640 /run/restwell-umschalten      # Der Dienst muss sie sehen, sonst niemand
 install -d -o root -g root -m 755 "$VAR"
 install -d -o sicherung -g sicherung -m 700 "$VAR/status" "$VAR/cache" "$VAR/probe" "$VAR/rclone"
 install -d -o sicherung -g "$GRUPPE" -m 2750 "$VAR/anzeige"
@@ -187,10 +214,10 @@ for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.
   if [ ! -e "$KONF/$f" ]; then ganz "$neu" "$KONF/$f"; sag 'angelegt: %s' "$KONF/$f"      # nie halb, sonst gälte der Rest beim nächsten Mal als deine Liste
   elif ! cmp -s "$neu" "$KONF/$f"; then sag 'behalten: deine %s' "$f"; fi
   if [ "$f" = sicherung.conf ]; then   # neue Einstellungen ergänzen, vorhandene nicht anfassen
-    cp -p "$da" "$ARBEIT/ergaenzt"
+    cp -p "$da" "$ARBEIT/ergaenzt"; zeilen="$(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")"
     while IFS= read -r z; do
       if ! grep -q "^${z%%=*}=" "$ARBEIT/ergaenzt"; then printf '%s\n' "$z" >> "$ARBEIT/ergaenzt"; sag 'ergänzt: %s' "${z%%=*}"; fi
-    done < <(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")
+    done < <(printf '%s\n' "$zeilen")
     if ! cmp -s "$ARBEIT/ergaenzt" "$da"; then ganz "$ARBEIT/ergaenzt" "$da"; fi
   fi
   ganz "$neu" "$alt"
@@ -287,23 +314,6 @@ mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
 # Dieser Dienst hilft nach einem Stromausfall, deshalb muss es ihn schon vorher geben. Ohne etwas Unfertiges tut er nichts
 f=/etc/systemd/system/datensicherung-abschliessen.service
 mv -fT "$f.neu" "$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
-# Solange noch ein Auftrag läuft, wird nicht umgeschaltet, sonst bekäme er mittendrin Programme einer anderen Fassung. Nur ein Upload darf weiterlaufen, er kann Tage dauern
-beschaeftigt() {
-  systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' | awk '$1 != "sicherung-cloud.service" && $1 !~ /aufgewacht/ {print $1}'
-  pgrep -f '^/bin/bash -p (/usr/local/lib/sicherung/(verwalten|helfer)\.sh|/usr/local/sbin/sicherung-(verwalten|helfer))' || true
-}
-allein() {   # Rückgabe 0: Niemand arbeitet mit Restwell, und bis zum Freigeben (flock -u 8) beginnt auch niemand. Wer startet, wartet so lange
-  local gesagt="" bis=$((SECONDS + 600))
-  exec 8>> /run/restwell-umschalten; chmod 644 /run/restwell-umschalten
-  while true; do
-    flock -w 60 8 || return 1
-    if [ -z "$(beschaeftigt)" ]; then return 0; fi
-    flock -u 8      # Was gerade erst beginnen will, käme sonst nie zum Ende
-    [ "$SECONDS" -lt "$bis" ] || return 1
-    if [ -z "$gesagt" ]; then sag 'Restwell arbeitet gerade noch an etwas anderem. Das Update wartet, bis das fertig ist, höchstens 10 Minuten ...'; gesagt=1; fi
-    sleep 2
-  done
-}
 umschalten() {
   local nr bisher
   printf '%s\n' "${BEREIT[@]}" > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
@@ -322,7 +332,6 @@ dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU" "$
   if ! mv -T "$NEU" "$LIB"; then mv -T "$LIB.alt" "$LIB"; return 1; fi
   sync; mv -T "$LIB.alt" "$NEU" || true      # liegt jetzt wie nach einem Tausch
 }
-allein || { sag 'Es läuft noch etwas anderes von Restwell. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal.'; exit 1; }
 umschalten || { sag 'Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1; }
 # Dieser Ordner verdeckt vielleicht gerade das Archiv der internen Platte (helfer.sh). Er soll derselbe bleiben
 if [ -d "$NEU/gesperrt" ]; then

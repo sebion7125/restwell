@@ -19,13 +19,13 @@ for b in cp mv sync sed chmod awk python3; do stub "$b" "$zaehlen"$'\n'"exec $(t
 stub install "$zaehlen"$'\na=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; exec '"$(type -P install)"' "${a[@]}"'
 stub id 'case "$1" in -u) echo 0 ;; *) echo 1000 ;; esac'
 stub getent 'case "$2" in sicherung*) echo "$2:x:990:990::/:/x" ;; *) echo "$2:x:1000:1000::'"$W"'/heim:/bin/bash" ;; esac'
-stub systemctl 'case "$1" in is-enabled) exit 1 ;; list-units) cat "'"$T"'/laeuft" 2>/dev/null; true ;; daemon-reload) ! { [ -e "'"$T"'/reload-kaputt" ] && [ -e "'"$W"'/usr/local/lib/sicherung/unfertig" ]; } ;; esac'
+stub systemctl 'case "$1" in is-enabled) exit 1 ;; list-units) [ ! -e "'"$T"'/abfrage-kaputt" ] || exit 1; cat "'"$T"'/laeuft" 2>/dev/null; true ;; daemon-reload) ! { [ -e "'"$T"'/reload-kaputt" ] && [ -e "'"$W"'/usr/local/lib/sicherung/unfertig" ]; } ;; esac'
 for b in chown useradd visudo semodule sleep; do stub "$b" ":"; done; stub selinuxenabled 'exit 1'
 }
 attrappen; mkdir "$T/schnell"; cp "$T"/bin/* "$T/schnell/"; rm "$T"/schnell/{cp,mv,sync,sed,chmod,awk,python3}; "$(type -P sed)" -i '/voll\|echo "$n"\|fi; fi\|ART/d' "$T/schnell/install"
 welt() {   # welt ORDNER: das Paket, mit Pfaden in die kleine Welt
   cp -r paket "$1"; rm -rf "$1/__pycache__"
-  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#; s#/run/restwell#$T/restwell#g" "$1"/*.sh
+  sed -i -E "s#(^|[^A-Za-z0-9_.~}/])/(etc|usr/local|var/lib)/#\1$W/\2/#g; s#^export PATH=[^ ]*#export PATH=\$ATTRAPPEN:$PATH#; s#^python3 -I \"\\\$LIB/zurueckdrehen.py\" uebernahme.*#:#; s#/sys/class/power_supply#/gibtesnicht#; s#/run/restwell#$T/restwell#g; s#flock -s -w 180#flock -s -w 1#g" "$1"/*.sh
 }
 welt "$T/neu-p"; welt "$T/alt-p"
 for f in "$T"/alt-p/*.{sh,py}; do echo "# vorige Fassung" >> "$f"; done; sed -i 's/^Description=Restwell: /&vorher /' "$T/alt-p/dienste.sh"; echo "Fassung 18, Stand 1.1.2026" > "$T/alt-p/fassung"
@@ -101,23 +101,40 @@ if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch
   warte() { local _; for _ in {1..400}; do if eval "$1"; then return 0; fi; "$(type -P sleep)" .05; done; return 1; }
   L="$W/usr/local/lib/sicherung"; FRAGE=ja; PASSWORT="ein-langes-Passwort"; : > "$T/sagt"
   # Der echte Anfang von dienst.sh. Danach wartet er und sagt, aus welcher Fassung er selbst und seine Hilfsprogramme sind
+  cp "$T/neu-p/dienst.sh" "$T/echt.sh"
   for p in alt neu; do
-    { "$(type -P sed)" '/^exec 12<&-$/q' "$T/$p-p/dienst.sh"; echo ": > \"$T/lauf-\$1\"; for _ in {1..600}; do [ ! -e \"$T/los-\$1\" ] || break; $(type -P sleep) .05; done"; echo "echo \"\$1 $p \$(python3 -I \"\$LIB/marke.py\") \$(< \"\$LIB/fassung-probe\")\" >> \"$T/sagt\""; } > "$T/d"; cat "$T/d" > "$T/$p-p/dienst.sh"
+    { "$(type -P sed)" '/^# --- Ab hier steht die Fassung fest/q' "$T/$p-p/dienst.sh"; echo ": > \"$T/lauf-\$1\"; for _ in {1..600}; do [ ! -e \"$T/los-\$1\" ] || break; $(type -P sleep) .05; done"; echo "echo \"\$1 $p \$(python3 -I \"\$LIB/marke.py\") \$(< \"\$LIB/fassung-probe\")\" >> \"$T/sagt\""; } > "$T/d"; cat "$T/d" > "$T/$p-p/dienst.sh"
     printf 'import os, sys\nsys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))\nimport marke2\nprint(marke2.x)\n' > "$T/$p-p/marke.py"; echo "x = '$p'" > "$T/$p-p/marke2.py"; echo "$p" > "$T/$p-p/fassung-probe"
     "$(type -P sed)" -i 's#^install -m 644 gesperrt/LIESMICH.txt "$NEU/gesperrt/"#install -m 644 marke.py marke2.py fassung-probe "$NEU/"\n&#' "$T/$p-p/einrichten.sh"
   done
   dienst() { ( export ATTRAPPEN="$T/schnell"; unset RESTWELL_GEWARTET; exec "$L/dienst.sh" "$1" ) & }
   frisch; einrichten alt-p 0 || { fehler "vorige Fassung lässt sich nicht einrichten"; tail -5 "$T/aus"; }
   # Ein Auftrag läuft, dazu ein Upload. Das Update wartet auf den einen, nicht auf den anderen
-  dienst upload; warte '[ -e "$T/lauf-upload" ]'; printf 'sicherung-cloud.service x\nsicherung-taeglich.service x\n' > "$T/laeuft"
+  dienst cloud; warte '[ -e "$T/lauf-cloud" ]'; printf 'sicherung-cloud.service x\nsicherung-taeglich.service x\n' > "$T/laeuft"
   einrichten neu-p 0 & p=$!; warte 'grep -q "noch an etwas anderem" "$T/aus"' || fehler "sagt nicht, dass es wartet"
   soll "ein Auftrag läuft: noch die bisherige Fassung" "$(cat "$L/fassung-probe")" alt
   aus2="$( cd "$T/neu-p" && echo | TMPDIR="$T/tmp" ART=voll ATTRAPPEN="$T/schnell" timeout 20 bash -p ./einrichten.sh "$ich" "" "" "$T/ssh" de 2>&1 )"; soll "zweites Update zugleich: abgelehnt" "$? $(grep -c 'gerade schon installiert' <<< "$aus2")" "1 1"
   dienst dazwischen; warte '[ -e "$T/lauf-dazwischen" ]'; touch "$T/los-dazwischen"; warte 'grep -q dazwischen "$T/sagt"'; soll "ein neuer Auftrag, solange es wartet: läuft mit der bisherigen" "$(cat "$T/sagt")" "dazwischen alt alt alt"
   echo "sicherung-cloud.service x" > "$T/laeuft"; wait "$p"; soll "danach schaltet es um, das erste Update ist fertig" "$? $(cat "$L/fassung-probe") $([ -e "$L/unfertig" ] || echo fertig)" "0 neu fertig"
   soll "der Ordner der vorigen Fassung bleibt für den Upload" "$(find "$W/usr/local/lib" -maxdepth 1 -name 'sicherung.*' | wc -l)" 1
-  : > "$T/sagt"; touch "$T/los-upload"; warte 'grep -q upload "$T/sagt"'; soll "  der nimmt bis zum Ende die Programme seiner Fassung" "$(cat "$T/sagt")" "upload alt alt alt"
+  : > "$T/sagt"; touch "$T/los-cloud"; warte 'grep -q cloud "$T/sagt"'; soll "  der nimmt bis zum Ende die Programme seiner Fassung" "$(cat "$T/sagt")" "cloud alt alt alt"
   einrichten neu-p 0; soll "  danach räumt das nächste Update ihn weg" "$? $(find "$W/usr/local/lib" -maxdepth 1 -name 'sicherung.*' | wc -l)" "0 0"
+  # Die Sperre allein genügt, auch wenn systemd nichts meldet. Und umgekehrt heißt eine gescheiterte Abfrage nicht, dass nichts läuft
+  : > "$T/laeuft"; : > "$T/sagt"; rm -f "$T"/lauf-* "$T"/los-*; dienst stumm; warte '[ -e "$T/lauf-stumm" ]'; export ALLEIN_WARTEN=1
+  n="$(stat -c %i "$L")"; einrichten neu-p 0; soll "Auftrag läuft, systemd nennt ihn nicht: kein Update" "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo unverändert)" "1 unverändert"; touch "$T/los-stumm"; warte 'grep -q stumm "$T/sagt"'
+  touch "$T/abfrage-kaputt"; einrichten neu-p 0; soll "Abfrage der Dienste scheitert: kein Update" "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo unverändert)" "1 unverändert"; rm "$T/abfrage-kaputt"
+  stub pgrep 'exit 2'; cp "$T/bin/pgrep" "$T/schnell/"; einrichten neu-p 0; soll "Suche nach laufenden Befehlen scheitert: kein Update" "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo unverändert)" "1 unverändert"
+  stub pgrep 'echo "77 /bin/bash -p /usr/local/sbin/sicherung-helfer starten cloud"'; cp "$T/bin/pgrep" "$T/schnell/"; einrichten neu-p 0; soll "  wartet ein Befehl nur auf das Ende des Uploads, hält er nicht auf" "$?" 0
+  stub pgrep 'echo "77 /bin/bash -p /usr/local/sbin/sicherung-verwalten sitzung"'; cp "$T/bin/pgrep" "$T/schnell/"; einrichten neu-p 0; soll "  ein anderer schon" "$?" 1; rm "$T"/{bin,schnell}/pgrep; unset ALLEIN_WARTEN
+  # Während der Vorbereitung beginnt nichts, und niemand ändert Einstellungen: visudo läuft mittendrin und sieht nach
+  stub visudo 'if flock -s -n "'"$T"'/restwell-umschalten" true; then echo frei; else echo gesperrt; fi > "'"$T"'/mitte"'; cp "$T/bin/visudo" "$T/schnell/"; einrichten neu-p 0; soll "Die Sperre gilt schon während der Vorbereitung" "$? $(cat "$T/mitte")" "0 gesperrt"
+  # Sperre nicht zu bekommen: Jeder Auftrag hört auf, statt ohne sie weiterzumachen
+  exec 8>> "$T/restwell-umschalten"; flock 8
+  cp "$T/echt.sh" "$L/echt.sh"      # dienst.sh selbst ist hier nur der Anfang davon
+  for s in "echt.sh taeglich" "echt.sh cloud" "sammeln.sh $ich" "helfer.sh laeuft" "verwalten.sh passwort-zeigen"; do
+    # shellcheck disable=SC2086
+    aus2="$( export RESTWELL_SPRACHE=de ATTRAPPEN="$T/schnell"; timeout 20 "$L"/$s 2>&1 8>&- < /dev/null )"; soll "Sperre nicht zu bekommen: $s beginnt nicht" "$? $(grep -c 'beginnt jetzt nichts Neues' <<< "$aus2")" "1 1"
+  done; exec 8>&-
   # Ein Auftrag beginnt genau während des Umschaltens
   rm -rf "$T/n"; cp -a "$L" "$T/n"; rm -rf "$W"; cp -a "$T/alt" "$W" 2> /dev/null; frisch; einrichten alt-p 0; : > "$T/sagt"; exec 8>> "$T/restwell-umschalten"; flock 8; dienst mitten 8>&-; "$(type -P sleep)" .5
   soll "Auftrag beginnt beim Umschalten: wartet" "$([ -e "$T/lauf-mitten" ] || echo wartet)" wartet; mv "$L" "$L.weg"; mv "$T/n" "$L"; exec 8>&-; touch "$T/los-mitten"; warte 'grep -q mitten "$T/sagt"'; soll "  und nimmt dann ganz die neue Fassung" "$(cat "$T/sagt")" "mitten neu neu neu"; rm -rf "$L.weg"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # In der VM, als root, nach distribution.sh: Cloud über rclone (SFTP zu einem zweiten Benutzer) mit echtem systemd. Ein Update, während der Upload läuft, Abbruch eines Uploads und
 # Abbruch beim Zurückholen. Beim Abbruch bekommt auch rclone das Signal. Es darf keine Sperre im Archiv bleiben, und der Upload muss das Update überstehen.
-#   rclone.sh PAKET.tar.gz
+#   rclone.sh PAKET.tar.gz [TESTVERSION-36.tar.gz]      mit der zweiten Datei auch der echte Übergang: Der Upload beginnt mit Testversion 36, dann kommt das Update
 set -uo pipefail
 [ "$(uname -n)" = testrechner ] || { echo "nur in der Test-VM"; exit 1; }
 rc=0; soll() { if [[ "$2" == *"$3"* ]]; then echo "ok      $1"; else echo "FEHLER  $1: erwartet \"$3\", bekommen: $(tail -c 700 <<< "$2")"; rc=1; fi; }
@@ -59,4 +59,21 @@ soll "holt gerade, mit rclone und Sperre" "$da rclone $(pgrep -u sicherung -x rc
 b=$SECONDS; runuser -l test -c "RESTWELL_SPRACHE=de sicherung.sh abbrechen abfrage" < /dev/null 2>&1 | tail -n 1; wait "$p"; soll "Abbruch dauert nicht zu lange" "$([ $((SECONDS - b)) -lt 60 ] && echo ja) $((SECONDS - b)) s" ja
 soll "  keine Sperre bleibt im Archiv" "Sperren $(sperren)" "Sperren 0"; soll "  nichts läuft weiter" "übrig $(pgrep -u sicherung -x 'rclone|restic' | wc -l)" "übrig 0"; soll "  als unfertig gekennzeichnet" "$(ls "$D")" "Probe (unfertig)"
 rm -rf "${D:?}"; install -d -o test "$D"; soll "  noch einmal, ohne Abbruch: alles da" "$(holen "$D" 2>&1)" '"ganz": true'; soll "  danach keine Sperre" "Sperren $(sperren)" "Sperren 0"; cmp "$H/Dokumente/neu-rclone.bin" "$(find "$D" -name neu-rclone.bin | head -n 1)" && echo "ok        Inhalt gleich" || { echo "FEHLER    Inhalt verschieden"; rc=1; }
+
+if [ -n "${2:-}" ]; then
+  echo "--- Übergang: Der Upload beginnt noch mit Testversion 36, und es gibt schon Schutzvermerke"
+  installieren() { rm -rf "$H/rc"; install -d -o test "$H/rc"; tar xzf "$1" -C "$H/rc"; chown -R test: "$H/rc"; runuser -l test -c "export RESTWELL_SPRACHE=de XDG_RUNTIME_DIR=/run/user/$(id -u test); bash rc/*/paket/install.sh" < /dev/null 2>&1; }
+  Z=/var/lib/sicherung/status; ruhe; b="$(installieren "$2")"; soll "Testversion 36 ist da" "$(cat "$P/paket/fassung") $([ -e "$P/abschliessen.sh" ] && echo zu neu)" "Testversion 36"; rm -rf "$Z/archive" "$Z"/archiv-*
+  # Aufräumen ist eingeschaltet: Ohne die Vermerke würde der Upload am Ende alte Stände löschen
+  sed -i '/^CLOUD_BEHALTEN=/d' "$K/sicherung.conf"; echo 'CLOUD_BEHALTEN=(--keep-last 1)' >> "$K/sicherung.conf"; echo "2027-01-01 10:00" > "$Z/beschaedigt-cloud"; chown sicherung: "$Z/beschaedigt-cloud"
+  einstellen CLOUD_LIMIT 1500; head -c 120000000 /dev/urandom > "$H/Dokumente/neu-rclone.bin"; chown test: "$H/Dokumente/neu-rclone.bin"; ids() { wolke snapshots --json | python3 -c 'import json,sys; print(*sorted(s["id"] for s in json.load(sys.stdin)))'; }; vorher="$(ids)"
+  ruhe; a="$(date '+%F %T')"; soll "Upload von Testversion 36 läuft" "$(hochladen)" mittendrin; lauf="$(systemctl show -p InvocationID --value sicherung-cloud)"
+  soll "Update gelingt" "$(installieren "$1")" "Installiert: "; soll "  derselbe Upload läuft noch" "$(systemctl show -p InvocationID --value sicherung-cloud) $(laeuft sicherung-cloud && echo ja)" "$lauf ja"
+  b="$(runuser -l test -c 'RESTWELL_SPRACHE=de sicherung.sh pruefen cloud' < /dev/null 2>&1)"; soll "  so lange keine Prüfung, mit Grund" "$b" "vor dem letzten Update"; soll "  der Vermerk liegt, wo der alte ihn sucht" "$(cat "$Z/beschaedigt-cloud") $(laeuft sicherung-cloud && echo ja)" "2027-01-01 10:00 ja"
+  fertig sicherung-cloud; soll "  der Upload wird fertig" "$(journalctl -u sicherung-cloud --since "$a" -o cat --no-pager)" "Cloudsicherung fertig"
+  a="$(date '+%F %T')"; einstellen CLOUD_LIMIT 50000; systemctl start sicherung-cloud; soll "der nächste Upload auch" "$(journalctl -u sicherung-cloud --since "$a" -o cat --no-pager)" "Cloudsicherung fertig"
+  jetzt=" $(ids) "; n=0; for s in $vorher; do [[ "$jetzt" == *" $s "* ]] || n=$((n + 1)); done; soll "  trotz eingeschaltetem Aufräumen wurde nichts gelöscht" "fehlen $n von $(wc -w <<< "$vorher")" "fehlen 0 von "
+  soll "  der Vermerk ist umgezogen und gilt weiter" "$(cat "$Z/archive"/*/beschaedigt) $([ -e "$Z/beschaedigt-cloud" ] || echo umgezogen)" "2027-01-01 10:00 umgezogen"
+  sed -i '/^CLOUD_BEHALTEN=/d' "$K/sicherung.conf"; echo 'CLOUD_BEHALTEN=()' >> "$K/sicherung.conf"
+fi
 rm -rf "$D" "$H/rc" "$H/Dokumente/neu-rclone.bin"; echo "ENDE rc $rc"; exit "$rc"

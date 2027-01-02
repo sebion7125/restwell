@@ -114,10 +114,11 @@ kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/syste
 `einrichtung-offen` in `~/.local/state/sicherung` liegt da, bis auch der Teil von `install.sh` ohne root fertig ist. Liegt eine der drei Dateien da, meldet `update.py suchen` `"unfertig": true`.
 `/usr/local/sbin/sicherung-helfer`, `sicherung-verwalten` und `/usr/local/bin/sicherung.sh` rufen nur die Programme im Ordner auf.
 
-Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine zweite wird abgelehnt. `/run/restwell-umschalten` hält `einrichten.sh` nur beim Umschalten, und
-`abschliessen.sh` beim Reparieren. `dienst.sh`, `helfer.sh` und `verwalten.sh` warten beim Start darauf und nehmen dann die Fassung, die gilt. Umgeschaltet wird erst, wenn kein Auftrag läuft.
-Ausgenommen ist nur der Upload: `dienst.sh` hält seinen Programmordner offen und ruft alles über `/proc/self/fd/13` auf. Der Ordner heißt nach dem Tausch `sicherung.bisher-NUMMER` und
-verschwindet beim nächsten Update oder Neustart, wenn ihn niemand mehr benutzt.
+Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine zweite wird abgelehnt. `/run/restwell-umschalten` hält jeder Auftrag bis zu seinem Ende geteilt
+(`dienst.sh`, `sammeln.sh`, `helfer.sh`, `verwalten.sh`). `einrichten.sh` braucht sie für sich allein, bevor es Einstellungen liest, und bis alles umgeschaltet ist. Dieselbe Sperre nehmen
+`verwalten.sh` vor dem Formatieren und Wechseln der internen Platte (`nichts_laeuft` … `freigeben`) und `deinstallieren.sh`. Wer sie nicht bekommt, beginnt nicht.
+Aufträge bis Testversion 36 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd. Ausgenommen ist nur der Upload: `dienst.sh` hält dafür seinen Programmordner offen und
+ruft alles über `/proc/self/fd/13` auf. Geht das nicht, beginnt er nicht. Der Ordner heißt nach dem Tausch `sicherung.bisher-NUMMER`. `abschliessen.sh reste` löscht ihn, wenn ihn niemand mehr benutzt.
 
 ## Welches Archiv gemeint ist
 Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG/`. Die Kennung vergibt restic bei der Anlage. So gilt es unabhängig von Adresse, Platte und Name.
@@ -133,3 +134,6 @@ Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG
 
 `archiv_erkennen` in `dienst.sh` stellt die Kennung fest. Bis dahin wird weder geprüft noch gelöscht. Merkdateien bis Testversion 36 (`beschaedigt-NAME` usw.) ziehen dabei einzeln um.
 `archiv-NAME` nennt die Kennung nur für die Anzeige.
+
+Lesen und danach ändern geht bei diesen Dateien nur über `merk_allein`, denn zwei Ziele können dasselbe Archiv sein.
+Ein Upload, der noch mit Testversion 36 begann, kennt nur die alten Namen. Solange er läuft, zieht für die Cloud nichts um, und dort wird weder geprüft noch gelöscht (`alter_upload`).

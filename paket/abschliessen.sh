@@ -5,15 +5,22 @@
 # wiederholt werden. Solange die Liste da ist, sichert, sammelt und verwaltet Restwell nichts.
 # Gestartet von einrichten.sh, vor jedem Dienst und jedem Verwaltungsauftrag und beim Hochfahren.
 #   abschliessen.sh          Rückgabe 0: nichts mehr offen
+#   abschliessen.sh reste    nur Ordner früherer Fassungen löschen, die niemand mehr benutzt
 #   abschliessen.sh start    beim Hochfahren: auch den Zeitplan nachholen, falls er nicht fertig wurde
 set -uo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 LIB=/usr/local/lib/sicherung
+reste() {   # Programmordner der vorigen Fassung. Arbeitet noch ein Upload damit, hält dienst.sh den Ordner gesperrt, und er bleibt bis zum nächsten Update oder Neustart
+  local o; rm -rf --one-file-system "$LIB.neu"
+  [ -e "$LIB" ] || return 0      # Dann ist einer davon vielleicht der einzige
+  for o in "$LIB.alt" "$LIB".bisher-*; do if [ -d "$o" ]; then flock -n "$o" rm -rf --one-file-system "$o" || true; fi; done
+}
+if [ "${1:-}" = reste ]; then reste; exit 0; fi      # für einrichten.sh, das die Sperren schon hat
 if [ -e "$LIB/unfertig" ]; then
   # Dieselbe Sperre wie beim Umschalten in einrichten.sh. So lange beginnt auch kein Auftrag
   if [ -z "${RESTWELL_UMSCHALTEN:-}" ]; then
     exec 9>> /run/restwell-umschalten || exit 1
-    chmod 644 /run/restwell-umschalten; flock -w 60 9 || exit 1
+    chown root:sicherung /run/restwell-umschalten; chmod 640 /run/restwell-umschalten; flock -w 60 9 || exit 1
   fi
   rc=0
   if [ -e "$LIB/unfertig" ]; then      # sonst war ein anderer schneller
@@ -28,7 +35,7 @@ if [ -e "$LIB/unfertig" ]; then
   exec 9>&-
 fi
 if [ "${1:-}" = start ]; then      # Reste der vorigen Fassung, außer es läuft gerade ein Update
-  ( exec 7>> /run/restwell-einrichten && flock -n 7 && rm -rf --one-file-system "$LIB.alt" "$LIB.neu" "$LIB".bisher-* ) || true
+  ( exec 7>> /run/restwell-einrichten && flock -n 7 && reste ) || true
 fi
 if [ "${1:-}" = start ] && [ -s "$LIB/dienste-offen" ]; then exec "$LIB/dienste.sh" "$(cat "$LIB/dienste-offen")"; fi
 exit 0

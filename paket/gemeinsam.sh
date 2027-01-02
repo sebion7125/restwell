@@ -74,6 +74,16 @@ heimordner() {   # heimordner HOME DOCUMENTS|PICTURES|DESKTOP VORGABE: wie der O
   echo "$1/${o:-$3}"
 }
 
+auftraege() {   # auftraege [DIENST...]: Namen der Aufträge, die gerade laufen. Rückgabe 1: ließ sich nicht feststellen. Das heißt nie „es läuft nichts“
+  local z; z="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating "${@:-sicherung-*.service}")" || return 1
+  printf '%s\n' "$z" | awk 'NF {print $1}'
+}
+
+eingehaengt() {   # eingehaengt ORT: 0 ja, 1 nein, 2 nicht feststellbar. mountpoint unterscheidet „nein“ nicht von einem Lesefehler, etwa einer Platte, die nicht mehr antwortet
+  ORT="$1" awk '{o = $5; while (match(o, /\\[0-7][0-7][0-7]/)) {z = substr(o, RSTART + 1, 3); o = substr(o, 1, RSTART - 1) sprintf("%c", substr(z, 1, 1) * 64 + substr(z, 2, 1) * 8 + substr(z, 3, 1)) substr(o, RSTART + 4)}}
+    o == ENVIRON["ORT"] {da = 1} END {exit NR == 0 ? 2 : !da}' "${MOUNTINFO:-/proc/self/mountinfo}"
+}
+
 ist_intern() { [ -n "$I_NAME" ] && { [ "$1" = "$I_NAME" ] || [ "$1" = intern ]; }; }
 
 standard_ziel() {   # das Ziel, wenn keins genannt ist: interne Platte, sonst die erste externe, sonst die Cloud

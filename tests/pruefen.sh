@@ -39,6 +39,8 @@ pruefe "Ältere Fassungen von Programmen" bash tests/versionen.sh
 pruefe "Sprachwahl" bash tests/sprache.sh
 pruefe "Update behält eigene Einstellungen" bash tests/vorgaben.sh
 pruefe "Übernahme aus Fassung 18" bash tests/uebernahme.sh
+pruefe "Jede Abfrage und Sperre ist bewertet" python3 tests/stellen.py
+pruefe "Gescheiterte Abfragen gelten nie als leer" bash tests/abfragen.sh
 pruefe "Trojaner-Alarm" bash tests/alarm.sh
 pruefe "Freier Platz der internen Platte" bash tests/platz.sh
 pruefe "Cloud erreichbar oder warum nicht" bash tests/wolke.sh

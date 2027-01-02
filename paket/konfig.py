@@ -68,7 +68,7 @@ def grenze_setzen(zeilen, name, wert):
     zeilen[i] = f'  "{name}|{"|".join(felder)}"'
 
 
-def einhaengeort(pfad):
+def einhaengeort(pfad):      # ("", "") heißt: nicht feststellbar
     aus = subprocess.run(["findmnt", "-nro", "TARGET,FSTYPE", "-T", pfad], capture_output=True, text=True, check=False).stdout
     ort, _, art = aus.strip().split("\n")[-1].rpartition(" ")
     return ort.encode().decode("unicode_escape").encode("latin-1", "replace").decode("utf-8", "replace"), art
@@ -210,6 +210,8 @@ def main():
         if name in BELEGT or name in quellen:
             raus(txt("Den Namen {0} gibt es schon.").format(name))
         ort, art = einhaengeort(pfad)
+        if not ort or not art:      # Ohne das Laufwerk einzutragen, sähe der leere Ordner später aus, als wäre alles gelöscht
+            raus(txt("Auf welchem Laufwerk dieser Ordner liegt, ließ sich nicht feststellen. Es wurde nichts geändert. Versuche es noch einmal."))
         if NETZ.fullmatch(art):
             raus(txt("Das ist ein Ordner aus dem Netz oder aus einer Cloud. Der lässt sich nicht als Quelle nehmen."))
         zeilen.insert(eintraege(zeilen, "QUELLEN")[1], f'  "{name}|{pfad}|{"" if ort == "/" else ort}|2000|auto"')

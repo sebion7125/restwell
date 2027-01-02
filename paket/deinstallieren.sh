@@ -18,8 +18,8 @@ DIENSTE=(sicherung-{taeglich,cloud,vorab,extern@,bericht,status,status-cloud,sys
 EMPFANG=(datensicherung-telegram.service datensicherung-auftrag@{taeglich,bericht,cloud}.path)
 
 laeuft_etwas() {
-  systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service' \
-    | awk '{print $1}' | grep -xE 'sicherung-(taeglich|cloud|vorab|extern@.*|bericht|status|status-cloud|system|abfrage|sitzung|staende)\.service'
+  local l; l="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || { txt 'nicht feststellbar'; return; }
+  printf '%s\n' "$l" | awk '{print $1}' | grep -xE 'sicherung-(taeglich|cloud|vorab|extern@.*|bericht|status|status-cloud|system|abfrage|sitzung|staende)\.service'
 }
 
 abbruch() {   # noch ist nichts entfernt: Zeitgeber wieder einschalten
@@ -32,7 +32,7 @@ abbruch() {   # noch ist nichts entfernt: Zeitgeber wieder einschalten
 rest() { sag 'Nicht ganz entfernt: %s' "$1" >&2; REST=1; }
 
 main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unterwegs selbst
-  local art="${1:-}" geheim="" soll="" z was archiv="" ablage=/etc/sicherung-ablage
+  local art="${1:-}" geheim="" soll="" z was rc archiv="" ablage=/etc/sicherung-ablage
   AN=(); REST=""
   [[ "$art" =~ ^(behalten|alles)$ ]] || { echo "deinstallieren.sh behalten|alles" >&2; exit 2; }
 
@@ -57,15 +57,22 @@ main() {      # als Funktion ganz im Speicher, denn das Skript löscht sich unte
   if [ -e "$ablage/gescheitert" ]; then
     abbruch "$(txt 'Ein Austausch von Einstellungen hat nicht geklappt und wartet noch auf deine Entscheidung. Klicke zuerst unter „Zurückholen“ auf „Verwerfen“ (im Terminal: sicherung.sh zurueckdrehen-verwerfen). Was dabei aufgehoben wurde, bleibt in der Ablage')"
   fi
-  for z in "${ZEITGEBER[@]}"; do if systemctl is-active --quiet "$z"; then AN+=("$z"); fi; done
+  for z in "${ZEITGEBER[@]}"; do      # 3: aus, 4: gibt es nicht. Alles andere zählt als an, sonst bliebe er nach einem Abbruch aus
+    rc=0; systemctl is-active --quiet "$z" || rc=$?; case "$rc" in 3|4) ;; *) AN+=("$z") ;; esac
+  done
   systemctl stop "${ZEITGEBER[@]}" 2>/dev/null
   for _ in {1..20}; do [[ "$(laeuft_etwas)" == *sicherung-status* ]] || break; sleep 1; done      # dauert nur Sekunden
+  # Erst die Sperre für sich allein, dann nachsehen: So beginnt auch danach kein Auftrag und kein Update mehr. verwalten.sh hat sie schon geöffnet
+  { true >&6; } 2>/dev/null || exec 6>> /run/restwell-umschalten
+  flock -w 20 6 || abbruch "$(txt 'Es läuft noch ein Auftrag der Sicherung (%s)' "$(laeuft_etwas | paste -sd ' ')")"
+  export RESTWELL_UMSCHALTEN=gehalten      # für helfer.sh
   was="$(laeuft_etwas)"
   [ -z "$was" ] || abbruch "$(txt 'Es läuft noch ein Auftrag der Sicherung (%s)' "${was//$'\n'/, }")"
   env -u SUDO_UID "$HELFER" abgeben an || abbruch "$(txt 'Die externe Platte wird noch benutzt')"
   env -u SUDO_UID "$HELFER" intern-loesen || abbruch "$(txt 'Das Archiv auf der internen Platte wird noch benutzt')"
   # Hier darf nichts mehr eingehängt sein, sonst träfe das Aufräumen unten ein Archiv
-  if grep -qE ' /run/sicherung(-staende)?[/ ]' /proc/mounts; then abbruch "$(txt 'Unter %s ist noch etwas eingehängt' /run/sicherung)"; fi
+  rc=0; grep -qE ' /run/sicherung(-staende)?[/ ]' /proc/mounts || rc=$?
+  if [ "$rc" != 1 ]; then abbruch "$(txt 'Unter %s ist noch etwas eingehängt' /run/sicherung)"; fi
 
   # --- Ab hier wird entfernt. Klappt ein Schritt nicht, geht es trotzdem weiter ---
   sag 'Entferne Dienste und Zeitplan ...'

@@ -34,6 +34,9 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   wo Platz fehlt
 - Behoben: Ging mitten in einem Update der Platz aus oder fiel der Strom aus, konnten alte und neue Teile von Restwell gemischt sein. Jetzt legt Restwell zuerst alles vollständig bereit und
   schaltet dann in einem Schritt um. Wird es dabei unterbrochen, bringt es das beim nächsten Hochfahren von selbst zu Ende. Solange sichert es nichts
+- Behoben: Bevor Restwell eine Platte löscht, sieht es nach, ob sie gerade benutzt wird oder schon eine Sicherungsplatte ist. Scheiterte dieses Nachsehen selbst, galt das als „nein“.
+  Jetzt löscht Restwell nur, wenn alles sicher festgestellt ist. Genauso ist es, bevor es eine Platte abschaltet, den Rechner schlafen legt oder deinstalliert wird
+- Behoben: Änderst du Einstellungen genau während eines Updates, konnte die Änderung verloren gehen
 - Behoben: Ein Update und andere Arbeiten von Restwell konnten sich in die Quere kommen, und zwei Updates konnten zugleich laufen. Jetzt läuft immer nur eines, und es schaltet erst um,
   wenn Restwell gerade nichts anderes tut. Nur ein Upload in die Cloud läuft weiter wie bisher. Er arbeitet bis zum Ende mit den Programmen, mit denen er begonnen hat
 - Behoben: Blieb beim Installieren oder Aktualisieren ein Rest liegen, etwa der Zeitplan für die Sicherungen, fand die Suche nach Updates nichts mehr. Jetzt bietet sie an, die Installation

@@ -24,7 +24,7 @@ def ein(datei, stelle, name, danach=False):
     assert t.count(stelle) == 1, (name, t.count(stelle))
     open(p, "w", encoding="utf-8").write(t.replace(stelle, stelle + halt(name) if danach else halt(name) + stelle))
 ein("einrichten.sh", "if ! RESTWELL_EINSTELLUNGEN=", "ordner-bereit")
-ein("einrichten.sh", "allein || {", "alles-bereit")
+ein("einrichten.sh", "umschalten || { sag", "alles-bereit")
 ein("einrichten.sh", "  python3 -Ic 'import sys\nsys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True\nimport dateien\ndateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' \"$PWD\" \"$NEU\" \"$LIB\"", "vor-tausch")
 p = sys.argv[1] + "/einrichten.sh"; t = open(p, encoding="utf-8").read(); a = "dateien.TAUSCHEN)' \"$PWD\" \"$NEU\" \"$LIB\""; i = t.index(a); j = t.rindex("  python3 -Ic", 0, i)
 open(p, "w", encoding="utf-8").write(t[:j] + "  [ -e /run/kein-tausch ] || python3 -Ic" + t[j + 13:])      # als könnte das Dateisystem es nicht

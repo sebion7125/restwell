@@ -6,10 +6,20 @@
 set -uo pipefail
 export LC_ALL=C.UTF-8
 HIER="$(dirname "$(readlink -f "$0")")"
+# Wie in dienst.sh: Diese Sperre hält jeder Auftrag bis zu seinem Ende. Läuft gerade ein Update, erst danach beginnen, und zwar mit der Fassung, die dann gilt
+GESPERRT=""
+if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -e /run/restwell-umschalten ]; then
+  { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1
+  if [ -z "$GESPERRT" ] && [ -x "$HIER/sammeln.sh" ] && ! [ "/proc/$$/fd/255" -ef "$HIER/sammeln.sh" ]; then export RESTWELL_GEWARTET=1; exec "$HIER/sammeln.sh" "$@"; fi
+fi
+unset RESTWELL_GEWARTET
 # shellcheck source=texte.sh
 source "$HIER/texte.sh"
 if [ -e "$HIER/unfertig" ]; then      # siehe abschliessen.sh
   sag 'Ein Update von Restwell wurde unterbrochen. Bis es fertig ist, wird nichts gesichert. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update' >&2; exit 1
+fi
+if [ -n "$GESPERRT" ]; then
+  sag 'Restwell wird gerade aktualisiert, und das dauert länger als üblich. Deshalb beginnt jetzt nichts Neues. Versuche es in ein paar Minuten noch einmal. Bleibt das so, starte den Rechner neu.' >&2; exit 1
 fi
 W="${WURZEL:-}"            # nur für Tests
 WER="${1:?Benutzername fehlt}"
@@ -104,7 +114,7 @@ if [ -s "$ANGEHALTEN" ]; then
   merkliste -v s="$START" 's == "" || $4 == "" || $4 == s {if ($3 != "angehalten") $3 = "unklar"; print}'
 fi
 fortsetzen
-als() { runuser -u "$WER" -- env HOME="$HEIM" "$@" 6<&-; }
+als() { runuser -u "$WER" -- env HOME="$HEIM" "$@" 6<&- 12<&-; }
 # Für die Anzeige beim Installieren (einrichten.sh)
 schritt() { sag 'Schritt %s von 5: %s' "$1" "$2"; sag 'Schritt %s von 5: %s' "$1" "$2" >> "$A/schritt"; }      # einrichten.sh zeigt die Datei an
 # Ohne Paketliste wäre der neue Systemteil beim Zurückholen fast wertlos. Dann lieber den vorigen behalten.

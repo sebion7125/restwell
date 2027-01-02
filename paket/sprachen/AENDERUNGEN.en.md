@@ -36,6 +36,9 @@ This test version checks what happens when free space runs out while Restwell is
   space is missing
 - Fixed: If the space ran out or the power failed in the middle of an update, old and new parts of Restwell could be mixed. Now Restwell first prepares everything completely and then switches
   in one step. If it is interrupted while doing so, it finishes on its own at the next startup. Until then it backs up nothing
+- Fixed: Before Restwell erases a disk, it looks whether the disk is in use or already a backup disk. If that check itself failed, it counted as "no". Now Restwell only erases when everything
+  has been established for certain. The same applies before it switches off a disk, puts the computer to sleep or is uninstalled
+- Fixed: If you changed settings right during an update, the change could get lost
 - Fixed: An update and other work of Restwell could get in each other's way, and two updates could run at the same time. Now there is only ever one, and it switches only when Restwell is
   not doing anything else. Only an upload to the cloud keeps running as before. It works until the end with the programs it started with
 - Fixed: If something was left undone when installing or updating, for example the schedule for the backups, the search for updates found nothing any more. Now it offers to finish the
