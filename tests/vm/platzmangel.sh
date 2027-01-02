@@ -20,9 +20,12 @@ voll() {   # voll ORDNER: belegt alles, auch den für root reservierten Teil
 frei() { rm -rf "${1:?}/.fueller"; sync; }
 sobald() { for _ in {1..3000}; do if compgen -G "$1" > /dev/null; then return 0; fi; sleep 0.02; done; return 1; }
 # Nebenher läuft das im Hintergrund, deshalb steht das Ergebnis in einer Datei. Es zählt nur, wenn danach wirklich nichts mehr frei ist und der Vorgang dabei noch lief
+signal() { if [[ "$2" = *.sh ]]; then pkill "-$1" -f "$2"; else systemctl kill -s "$1" "$2.service"; fi; }      # signal STOP|CONT VORGANG
 nebenher() {   # nebenher MUSTER ORDNER VORGANG: füllt ORDNER, sobald es MUSTER gibt. VORGANG ist ein Dienst oder ein Programm
-  rm -f /run/restwell-nebenher; { if ! sobald "$1"; then echo "$1 erschien nicht"; else voll "$2"
-    if [ "$(df -k --output=avail "$2" | tail -n 1)" -gt 200 ]; then echo "nicht voll geworden"; elif systemctl is-active "$3" 2>/dev/null | grep -x activating > /dev/null || pgrep -f "$3" > /dev/null; then echo währenddessen; else echo "Vorgang war schon zu Ende"; fi; fi > /run/restwell-nebenher; } &
+  rm -f /run/restwell-nebenher; { if ! sobald "$1"; then echo "$1 erschien nicht"; else
+    # Der Vorgang steht so lange still, sonst wäre er fertig, bevor die Platte voll ist
+    signal STOP "$3"; voll "$2"
+    if [ "$(df -k --output=avail "$2" | tail -n 1)" -gt 200 ]; then echo "nicht voll geworden"; elif systemctl is-active "$3" 2>/dev/null | grep -x activating > /dev/null || pgrep -f "$3" > /dev/null; then echo währenddessen; else echo "Vorgang war schon zu Ende"; fi; fi > /run/restwell-nebenher; signal CONT "$3"; } &
 }
 traf() { wait; soll "  der Platz ging wirklich währenddessen aus" "$(cat /run/restwell-nebenher)" währenddessen; }
 sammlung() { find "$M/fertig" -type f -exec sha256sum {} + | sort | sha256sum; }
@@ -33,7 +36,8 @@ import glob, hashlib, os, sys, tarfile
 for p in sorted(glob.glob(sys.argv[1] + "/*.tar")):
     with tarfile.open(p) as t:
         for m in sorted(t.getmembers(), key=lambda m: m.name):
-            if m.name.removeprefix("./") == "usr/local/lib/sicherung/sammeln.sh":      # Für die Haltestellen ändert dieser Test sie selbst
+            # Die Haltestellen baut dieser Test selbst ein, und in „laufwerke“ steht auch der freie Platz
+            if m.name.removeprefix("./") in ("usr/local/lib/sicherung/sammeln.sh", "laufwerke"):
                 continue
             print(os.path.basename(p), m.name, oct(m.mode), m.uid, m.gid, m.linkname, hashlib.sha256(t.extractfile(m).read()).hexdigest() if m.isfile() else "")
 PY
@@ -81,7 +85,8 @@ soll "gescheitert, alle früheren Stände noch da" "$r $(fehlen "$vorher" "$(sta
 soll "sagt, woran es liegt" "$(journalctl -u sicherung-taeglich --since "$beginn" -o cat --no-pager)" "ist kein Platz mehr frei"
 frei "$A"; soll "wieder Platz: gelingt" "$(starten taeglich)" success; soll "Archiv in Ordnung, alles gelesen" "$(restic -r "$R" check --no-lock --read-data 2>&1)" "no errors were found"; umount "$A"
 echo "--- Sichern: Benutzerquote erreicht"
-if command -v setquota > /dev/null && command -v quotaon > /dev/null; then
+if [ "${OHNE_QUOTE:-}" = ja ]; then echo "---     ausgelassen: Benutzerquote, dauert eine Viertelstunde"
+elif command -v setquota > /dev/null && command -v quotaon > /dev/null; then
   QUOTE=1 klein "$A" 8G -O quota; quotaon "$A" 2>/dev/null
   belegt="$(du -sk "$A" | cut -f1)"; setquota -u sicherung 0 $((belegt + 50000)) 0 0 "$A" || { echo "FEHLER  Quote nicht gesetzt"; rc=1; }
   gross; vorher="$(staende)"; r="$(starten taeglich)"; soll "gescheitert, alle früheren Stände noch da" "$r $(fehlen "$vorher" "$(staende)")" "exit-code 0"

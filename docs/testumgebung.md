@@ -9,6 +9,7 @@ Archiven**. Die Skripte liegen in `tests/vm/`, der Ordner mit dem Abbild steht i
 | `vm.sh` | Wegwerf-Umgebung | VMs anlegen, kopieren, starten, darin Befehle ausführen, Platten ausstecken |
 | `abbild-debian.sh ORDNER` | Wegwerf-Umgebung, root | Abbild für Debian bauen |
 | `distributionen.sh [NAME]...` | Wegwerf-Umgebung | alle Distributionen nebeneinander: Abbild laden, VM anlegen, die drei Prüfungen darunter. Mit `/dev/kvm` (Hardwarebeschleunigung) schnell |
+| `abschnitte.sh SYSTEM...` | dieser Rechner | alle größeren VM-Prüfungen nebeneinander: einmal einrichten, dann je Abschnitt eine eigene Kopie. Das erste System zuerst, die übrigen nur, wenn es grün ist. `SEIT=COMMIT` wählt die Abschnitte nach den geänderten Dateien. Vor einer Veröffentlichung: `STROM=ganz QUOTE=ja` mit allen Systemen |
 | `distribution.sh PAKET` | VM, root | ganzer Durchlauf auf einer frischen Distribution, auch mit fertigen Cloud-Abbildern (Fedora, Arch, openSUSE) |
 | `distribution-zurueck.sh PROGRAMM` | VM, root | danach: Programm entfernen und mit `wiederherstellen.sh` zurückholen |
 | `eigene-pakete.sh [NAME]...` | Wegwerf-Umgebung | von Hand installierte Pakete mit je zwei VMs: sichern, auf frischem System zurückholen, vergleichen. Die Pakete legt man selbst nach `VM_ORDNER/pakete` |

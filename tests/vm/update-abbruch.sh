@@ -2,6 +2,7 @@
 # Auf diesem Rechner, nach distribution.sh in der VM: Strom weg mitten in einem Update, an festen Haltestellen, dazu Reparatur, die auch nach dem Neustart scheitert, zwei
 # Updates zugleich und eine dauerhaft volle Systemplatte über zwei Neustarts.
 # Nach jedem Hochfahren muss ohne Zutun ganz die alte oder ganz die neue Fassung da sein, und danach wird gesichert.
+#   STELLEN="vor-tausch nach-tausch" update-abbruch.sh …   nur diese Haltestellen, ohne den Rest
 #   update-abbruch.sh NAME PAKET.tar.gz      VM_ORDNER wie bei vm.sh
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1; N="${1:?}"; vm() { bash vm.sh "$@"; }; rc=0
@@ -65,6 +66,7 @@ in_vm vor 101; soll "Ausgangsstand eingerichtet" "$(in_vm los)$(in_vm lage)" "Pr
 k=101
 # Haltestelle, Zustand, der dort wirklich vorliegen muss, und was danach gilt
 while IFS='|' read -r stelle zustand danach; do
+  if [ -n "${STELLEN:-}" ] && [[ " $STELLEN " != *" $stelle "* ]]; then continue; fi
   neu=$((k + 1)); in_vm vor "$neu" < /dev/null; a="$(in_vm bis "$stelle" < /dev/null)"; soll "Update hält an: $stelle" "$a" steht; soll "  Zustand dort" "$(in_vm stand "$neu" < /dev/null)" "$zustand"
   strom_weg < /dev/null; a="$(in_vm lage < /dev/null)"; w=$k; [ "$danach" = alt ] || w=$neu; soll "  Strom weg, danach ganz die Fassung $danach, nichts offen" "$a" "Programme Kennzeichen $w, Dienste $w"$'\n'"offen: 0"
   a="$(in_vm sichern < /dev/null)"; soll "  danach wird gesichert" "$a" "Ergebnis success"; soll "  Archiv in Ordnung" "$a" "no errors were found"
@@ -78,6 +80,7 @@ nach-tausch|ordner da neu 1 unfertig ja dienste ja bereit ja|neu
 halb-umbenannt|ordner da neu 1 unfertig ja dienste ja bereit ja|neu
 dienste-offen|ordner da neu 1 unfertig nein dienste ja bereit 0|neu
 L
+if [ -n "${STELLEN:-}" ]; then echo "---     nur die Haltestellen: $STELLEN"; echo "ENDE rc $rc"; exit "$rc"; fi
 echo "--- Reparatur scheitert auch nach dem Neustart, und ein Austausch von Einstellungen ist vorgemerkt"
 neu=$((k + 1)); in_vm vor "$neu"; soll "Update hält an" "$(in_vm bis nach-tausch)" steht; in_vm fest; wie="$(in_vm vormerken)"; strom_weg
 for i in 1 2; do soll "Neustart $i: bleibt unfertig" "$(in_vm stand "$neu")" "neu 1 unfertig ja"; soll "  nichts wird gesichert" "$(in_vm sichern)" "Ergebnis exit-code"
