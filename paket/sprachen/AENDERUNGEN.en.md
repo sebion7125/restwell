@@ -39,6 +39,14 @@ This test version checks what happens when free space runs out while Restwell is
 - Fixed: Before Restwell erases a disk, it looks whether the disk is in use or already a backup disk. If that check itself failed, it counted as "no". Now Restwell only erases when everything
   has been established for certain. The same applies before it switches off a disk, puts the computer to sleep or is uninstalled
 - Fixed: If you changed settings right during an update, the change could get lost
+- Fixed: If an update was left interrupted, for example after a power failure, the repair before a backup could wait for itself for a minute and then fail
+- Fixed: If the list of remaining steps of an interrupted update got damaged, the update could count as finished although old parts were still there. Restwell now verifies each step.
+  If something cannot be completed, the next update sets everything up again completely
+- Fixed: Every night Restwell collects your system settings. If that was not possible because a backup was just reading the previous ones, Restwell did not say so. The report now states
+  from when the backed up settings are
+- Fixed: Restwell uses decoy files to notice trojans that encrypt files. If such a file was missing the first time, it was never watched later either. Now it is added as soon as it exists
+- New: If an upload that started before the update is still running afterwards, Restwell deletes no old snapshots anywhere until it has finished. If something was still open at a destination
+  before the update, the same applies until that destination has been backed up to again. Restwell tells you which one it is
 - Fixed: An update and other work of Restwell could get in each other's way, and two updates could run at the same time. Now there is only ever one, and it switches only when Restwell is
   not doing anything else. Only an upload to the cloud keeps running as before. It works until the end with the programs it started with
 - Fixed: If something was left undone when installing or updating, for example the schedule for the backups, the search for updates found nothing any more. Now it offers to finish the

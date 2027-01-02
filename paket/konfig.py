@@ -69,9 +69,13 @@ def grenze_setzen(zeilen, name, wert):
 
 
 def einhaengeort(pfad):      # ("", "") heißt: nicht feststellbar
-    aus = subprocess.run(["findmnt", "-nro", "TARGET,FSTYPE", "-T", pfad], capture_output=True, text=True, check=False).stdout
-    ort, _, art = aus.strip().split("\n")[-1].rpartition(" ")
-    return ort.encode().decode("unicode_escape").encode("latin-1", "replace").decode("utf-8", "replace"), art
+    p = subprocess.run(["findmnt", "-nro", "TARGET,FSTYPE", "-T", pfad], capture_output=True, text=True, check=False)
+    ort, _, art = p.stdout.strip().split("\n")[-1].rpartition(" ")
+    ort = ort.encode().decode("unicode_escape").encode("latin-1", "replace").decode("utf-8", "replace")
+    # Auch nach einem Fehler kann schon etwas dastehen, das gültig aussieht
+    if p.returncode or not art or not ort.startswith("/") or not (os.path.realpath(pfad) + "/").startswith(ort.rstrip("/") + "/"):
+        return "", ""
+    return ort, art
 
 
 # --- Übernahme aus Fassung 18 ---------------------------------------------------------------------

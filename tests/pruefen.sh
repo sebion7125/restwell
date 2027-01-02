@@ -63,7 +63,7 @@ pruefe "Stände: Aufbewahrung, Vorabvergleich, Rechner, Wiederherstellung" bash 
 pruefe "Update suchen und installieren" bash tests/update.sh
 pruefe "Unterbrochene Installation fertigstellen" bash tests/unfertig.sh
 pruefe "Installieren und Aktualisieren, während anderes läuft" bash tests/einrichten.sh gleichzeitig
-for n in {0..9}; do pruefe "Installieren und Aktualisieren, an jeder Stelle gestört, Teil $((n + 1)) von 10" bash tests/einrichten.sh "$n/10"; done
+for n in {0..19}; do pruefe "Installieren und Aktualisieren, an jeder Stelle gestört, Teil $((n + 1)) von 20" bash tests/einrichten.sh "$n/20"; done
 pruefe "Cloud-Anzeige" python3 -I tests/anzeige.py
 pruefe "Oberfläche" python3 tests/oberflaeche.py
 for n in "${!namen[@]}"; do

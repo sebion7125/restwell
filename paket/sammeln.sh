@@ -34,7 +34,7 @@ mkdir -p "$A" && chmod 700 "$A" || exit 1; umask 077
 exec 6< "$A" || exit 1
 if ! flock -w "${SAMMELN_WARTEN:-10}" 6; then sag 'Restwell sammelt die Systemeinstellungen gerade schon ein.' >&2; exit 1; fi
 T=""
-NICHT_VERMERKT=""; PLATZ=""
+NICHT_VERMERKT=""; PLATZ=""; BELEGT=""
 vermerken() {   # vermerken luecken|unstimmig|unlesbar TEXT: Ginge ein Eintrag verloren, sähe die Sammlung vollständig aus. Dann gilt sie am Ende nicht
   printf '%s\n' "$2" >> "$T/$1" || NICHT_VERMERKT=1
 }
@@ -87,6 +87,7 @@ ende() {
   if ! fortsetzen; then sag 'Diese Programme in Docker ließen sich nach der Sicherung nicht fortsetzen: %s' "$(stehende)" >&2; fi
   if [ -n "$T" ]; then rm -rf "${T:?}"; fi
   if [ "$rc" -ne 0 ] && [ -n "$PLATZ" ]; then echo platz >> "$A/fehler"; fi      # der Grund, für erinnern
+  if [ "$rc" -ne 0 ] && [ -n "$BELEGT" ]; then echo belegt >> "$A/fehler"; fi
 }
 trap ende EXIT
 trap 'exit 130' INT TERM
@@ -429,7 +430,8 @@ date '+%F %T' > "$NEU/stand" || exit 1
 sync -f "$NEU" || exit 1
 exec 7>> "$A/sperre" || exit 1
 if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
-  sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; rm -rf "${NEU:?}"; exit 0
+  sag 'Der Systemteil wird gerade gesichert. Es bleibt beim vorigen vom %s.' "$(cat "$ZIEL/stand" 2>/dev/null)"; rm -rf "${NEU:?}"
+  BELEGT=1; exit 1      # Die neue Sammlung gilt nicht, also auch kein Erfolg. Sonst stünde nirgends, dass die Sicherung danach die vorige enthält
 fi
 # Ein Fehler heißt nicht, dass nicht getauscht wurde: Auch das Festschreiben danach kann scheitern. Was gilt, sagt nur, welcher Ordner jetzt wo liegt
 kennung() { stat -c %d:%i "$1" 2>/dev/null; }

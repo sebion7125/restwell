@@ -19,7 +19,8 @@ for b in cp mv sync sed chmod awk python3; do stub "$b" "$zaehlen"$'\n'"exec $(t
 stub install "$zaehlen"$'\na=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; exec '"$(type -P install)"' "${a[@]}"'
 stub id 'case "$1" in -u) echo 0 ;; *) echo 1000 ;; esac'
 stub getent 'case "$2" in sicherung*) echo "$2:x:990:990::/:/x" ;; *) echo "$2:x:1000:1000::'"$W"'/heim:/bin/bash" ;; esac'
-stub systemctl 'case "$1" in is-enabled) exit 1 ;; list-units) [ ! -e "'"$T"'/abfrage-kaputt" ] || exit 1; cat "'"$T"'/laeuft" 2>/dev/null; true ;; daemon-reload) ! { [ -e "'"$T"'/reload-kaputt" ] && [ -e "'"$W"'/usr/local/lib/sicherung/unfertig" ]; } ;; esac'
+stub systemctl 'case "$1" in is-enabled) exit 1 ;; list-units) [ ! -e "'"$T"'/abfrage-kaputt" ] || exit 1; cat "'"$T"'/laeuft" 2>/dev/null; true ;; daemon-reload) ! { [ -e "'"$T"'/reload-kaputt" ] && [ -e "'"$W"'/usr/local/lib/sicherung/unfertig" ]; } ;; show) cat "'"$T"'/hauptprozess" 2>/dev/null || echo 0 ;; esac'
+stub readlink 'case "$1" in /proc/*/ns/mnt) echo gleich ;; *) exec '"$(type -P readlink)"' "$@" ;; esac'
 for b in chown useradd visudo semodule sleep; do stub "$b" ":"; done; stub selinuxenabled 'exit 1'
 }
 attrappen; mkdir "$T/schnell"; cp "$T"/bin/* "$T/schnell/"; rm "$T"/schnell/{cp,mv,sync,sed,chmod,awk,python3}; "$(type -P sed)" -i '/voll\|echo "$n"\|fi; fi\|ART/d' "$T/schnell/install"
@@ -35,7 +36,7 @@ einrichten() {   # einrichten PAKET GRENZE. Eigene Sitzung, damit ein Stromausfa
   ( cd "$T/$1" && printf '%s\n' "$PASSWORT" | TMPDIR="$T/tmp" ART="$ART" ATTRAPPEN="$T/$([ "$2" = 0 ] && echo schnell || echo bin)" setsid -w bash -p ./einrichten.sh "$ich" "$FRAGE" "$FRAGE" "$T/ssh" de 2>&1 ) | cat > "$T/aus"      # Was auf dem Bildschirm steht, braucht keinen Platz
   return "${PIPESTATUS[0]}"
 }
-frisch() { rm -rf "$W"; cp -a "$T/alt" "$W"; mkdir -p "$W"/{etc/{sudoers.d,systemd/system},usr/local/{bin,sbin,lib,share},var/lib}; }
+frisch() { rm -rf "${W:?}"; cp -a "$T/alt" "$W"; mkdir -p "$W"/{etc/{sudoers.d,systemd/system},usr/local/{bin,sbin,lib,share},var/lib}; }
 hochfahren() {   # was der Dienst datensicherung-abschliessen nach einem Neustart tut, samt seinen Bedingungen
   local l="$W/usr/local/lib/sicherung"; rm -f "$T/voll"; echo 0 > "$T/grenze"
   if [ -e "$W/etc/systemd/system/datensicherung-abschliessen.service" ] && { [ -e "$l/unfertig" ] || [ -e "$l/dienste-offen" ] || [ -e "$l.alt" ]; }; then
@@ -128,6 +129,33 @@ if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch
   stub pgrep 'echo "77 /bin/bash -p /usr/local/sbin/sicherung-verwalten sitzung"'; cp "$T/bin/pgrep" "$T/schnell/"; einrichten neu-p 0; soll "  ein anderer schon" "$?" 1; rm "$T"/{bin,schnell}/pgrep; unset ALLEIN_WARTEN
   # Während der Vorbereitung beginnt nichts, und niemand ändert Einstellungen: visudo läuft mittendrin und sieht nach
   stub visudo 'if flock -s -n "'"$T"'/restwell-umschalten" true; then echo frei; else echo gesperrt; fi > "'"$T"'/mitte"'; cp "$T/bin/visudo" "$T/schnell/"; einrichten neu-p 0; soll "Die Sperre gilt schon während der Vorbereitung" "$? $(cat "$T/mitte")" "0 gesperrt"
+  # Der echte Helfer bei einem unfertigen Update: Er hält die Sperre erst nach der Reparatur, sonst wartete sie auf ihn
+  echo ganz > "$L/unfertig"; SECONDS=0; ( export ATTRAPPEN="$T/schnell"; timeout 50 "$L/helfer.sh" laeuft ) > /dev/null 2>&1 < /dev/null; soll "Helfer bringt ein unfertiges Update zu Ende, ohne auf sich selbst zu warten" "$([ -e "$L/unfertig" ] || echo fertig) $([ "$SECONDS" -lt 15 ] && echo gleich)" "fertig gleich"
+  # Die Liste der offenen Schritte ist nicht oder nur halb zu lesen, oder etwas Bereitgelegtes fehlt: Nie gilt das Update als fertig, auch nicht beim zweiten Mal
+  z="$W/usr/local/bin/probe"; summe() { printf '%s\n' "$1" | sha256sum | cut -c1-64; }; reparatur() { ATTRAPPEN="$T/${1:-schnell}" "$L/abschliessen.sh" > /dev/null 2>&1; echo "$? $([ -e "$L/unfertig" ] && echo unfertig) $(cat "$z" 2>/dev/null)"; }
+  offen_() { echo alt > "$z"; echo neu > "$z.neu"; printf '%s  %s\nganz\n' "$(summe neu)" "$z" > "$L/unfertig"; }
+  offen_; chmod 000 "$L/unfertig"; soll "Liste nicht lesbar: bleibt unfertig" "$(reparatur) $(reparatur)" "1 unfertig alt 1 unfertig alt"; chmod 644 "$L/unfertig"; soll "  wieder lesbar: fertig" "$(reparatur)" "0  neu"
+  mkdir "$T/halb"; cp "$T"/schnell/* "$T/halb/"; printf '#!/bin/bash\ncase "$*" in */unfertig) exit 1 ;; esac; exec %s "$@"\n' "$(type -P cat)" > "$T/halb/cat"; chmod 755 "$T/halb/cat"; offen_; soll "Lesefehler: bleibt unfertig" "$(reparatur halb)" "1 unfertig alt"
+  # Alles ausgegeben, und trotzdem ein Fehler: Auch das gilt nicht als gelesen
+  printf '#!/bin/bash\n%s "$@"; case "$*" in */unfertig) exit 1 ;; esac\n' "$(type -P cat)" > "$T/halb/cat"; soll "Lesefehler trotz vollständiger Ausgabe: bleibt unfertig" "$(reparatur halb)" "1 unfertig alt"
+  "$(type -P sed)" -i '$d' "$L/unfertig"; soll "Ende der Liste fehlt: bleibt unfertig" "$(reparatur)" "1 unfertig alt"
+  offen_; rm "$z.neu"; soll "Bereitgelegtes fehlt, am Ziel steht noch das Alte: bleibt unfertig" "$(reparatur) $(reparatur)" "1 unfertig alt 1 unfertig alt"
+  offen_; echo kaputt > "$z.neu"; soll "Bereitgelegtes ist beschädigt: wird nicht übernommen" "$(reparatur)" "1 unfertig alt"; rm "$z.neu"
+  einrichten neu-p 0; soll "  ein neues Update richtet dann alles ganz ein" "$? $([ -e "$L/unfertig" ] || echo fertig) $(grep -c 'noch einmal vollständig' "$T/aus")" "0 fertig 1"
+  offen_; mv "$z.neu" "$z"; soll "schon übernommen, nur die Liste liegt noch da: fertig" "$(reparatur)" "0  neu"; rm "$z"
+  # Testversion 36 und älter: keine Sperre, keine Bindung an den Ordner
+  cp -a "$T/alt-p" "$T/uralt-p"; printf '#!/bin/bash\n: > "%s/uralt-da"\nwhile [ ! -e "%s/uralt-los" ]; do %s .05; done\n' "$T" "$T" "$(type -P sleep)" > "$T/uralt-p/dienst.sh"; stub visudo :; cp "$T/bin/visudo" "$T/schnell/"
+  frisch; einrichten uralt-p 0; "$L/dienst.sh" cloud & u=$!; warte '[ -e "$T/uralt-da" ]'; echo "sicherung-cloud.service x" > "$T/laeuft"; echo "$u" > "$T/hauptprozess"
+  einrichten neu-p 0; soll "Upload ohne Sperre und Bindung läuft weiter und ist festgehalten" "$? $(kill -0 "$u" && echo läuft) $(cut -d' ' -f1,3 "$T/restwell-alte-auftraege")" "0 läuft $u sicherung-cloud.service"
+  einrichten neu-p 0; soll "  auch nach einem weiteren Update" "$? $(cut -d' ' -f1,3 "$T/restwell-alte-auftraege" | sort -u)" "0 $u sicherung-cloud.service"
+  touch "$T/uralt-los"; wait "$u"; rm -f "${T:?}/restwell-alte-auftraege" "${T:?}"/lauf-* "${T:?}"/los-*; : > "$T/sagt"; dienst cloud; u=$!; warte '[ -e "$T/lauf-cloud" ]'; echo "$u" > "$T/hauptprozess"
+  einrichten neu-p 0; soll "  ein Upload dieser Fassung zählt nicht dazu" "$? $([ -e "$T/restwell-alte-auftraege" ] || echo leer)" "0 leer"; touch "$T/los-cloud"; wait "$u"; rm -f "${T:?}/hauptprozess"
+  # Während der Vorbereitung beginnt trotzdem etwas Altes, oder es ändert jemand Einstellungen
+  export ALLEIN_WARTEN=1; : > "$T/laeuft"; frisch; einrichten uralt-p 0; n="$(stat -c %i "$L")"; stub visudo 'echo "sicherung-taeglich.service x" > "'"$T"'/laeuft"'; cp "$T/bin/visudo" "$T/schnell/"
+  einrichten neu-p 0; soll "alter Auftrag beginnt während der Vorbereitung: nicht umgeschaltet" "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo unverändert)" "1 unverändert"; : > "$T/laeuft"
+  stub visudo 'echo "# meine Änderung" >> "'"$W"'/etc/sicherung/sicherung.conf"'; cp "$T/bin/visudo" "$T/schnell/"
+  einrichten neu-p 0; soll "Einstellung währenddessen geändert: nicht umgeschaltet, die Änderung bleibt" "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo unverändert) $(grep -c "meine Änderung" "$W/etc/sicherung/sicherung.conf")" "1 unverändert 1"; stub visudo :; cp "$T/bin/visudo" "$T/schnell/"; unset ALLEIN_WARTEN
+  frisch; einrichten neu-p 0
   # Sperre nicht zu bekommen: Jeder Auftrag hört auf, statt ohne sie weiterzumachen
   exec 8>> "$T/restwell-umschalten"; flock 8
   cp "$T/echt.sh" "$L/echt.sh"      # dienst.sh selbst ist hier nur der Anfang davon

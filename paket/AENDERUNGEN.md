@@ -37,6 +37,14 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Behoben: Bevor Restwell eine Platte löscht, sieht es nach, ob sie gerade benutzt wird oder schon eine Sicherungsplatte ist. Scheiterte dieses Nachsehen selbst, galt das als „nein“.
   Jetzt löscht Restwell nur, wenn alles sicher festgestellt ist. Genauso ist es, bevor es eine Platte abschaltet, den Rechner schlafen legt oder deinstalliert wird
 - Behoben: Änderst du Einstellungen genau während eines Updates, konnte die Änderung verloren gehen
+- Behoben: Blieb ein Update unterbrochen liegen, zum Beispiel nach einem Stromausfall, konnte die Reparatur vor einer Sicherung eine Minute lang auf sich selbst warten und dann scheitern
+- Behoben: Ging bei einem unterbrochenen Update die Liste der offenen Schritte kaputt, konnte es als fertig gelten, obwohl noch alte Teile da waren. Jetzt prüft Restwell jeden Schritt
+  einzeln nach. Lässt sich etwas nicht zu Ende bringen, richtet das nächste Update alles noch einmal vollständig ein
+- Behoben: Restwell sammelt jede Nacht deine Systemeinstellungen ein. Ging das nicht, weil gerade eine Sicherung die vorigen las, sagte Restwell davon nichts. Jetzt steht im Bericht, von wann
+  die gesicherten Einstellungen sind
+- Behoben: Mit Köderdateien bemerkt Restwell Trojaner, die Dateien verschlüsseln. Fehlte so eine Datei beim ersten Mal, wurde sie auch später nie überwacht. Jetzt kommt sie dazu, sobald es sie gibt
+- Neu: Läuft nach dem Update noch ein Upload, der vorher begonnen hat, löscht Restwell bis zu seinem Ende nirgends alte Sicherungsstände. War bei einem Ziel vor dem Update noch etwas offen,
+  gilt das auch, bis dort wieder gesichert wurde. Restwell nennt dir dieses Ziel
 - Behoben: Ein Update und andere Arbeiten von Restwell konnten sich in die Quere kommen, und zwei Updates konnten zugleich laufen. Jetzt läuft immer nur eines, und es schaltet erst um,
   wenn Restwell gerade nichts anderes tut. Nur ein Upload in die Cloud läuft weiter wie bisher. Er arbeitet bis zum Ende mit den Programmen, mit denen er begonnen hat
 - Behoben: Blieb beim Installieren oder Aktualisieren ein Rest liegen, etwa der Zeitplan für die Sicherungen, fand die Suche nach Updates nichts mehr. Jetzt bietet sie an, die Installation

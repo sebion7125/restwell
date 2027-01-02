@@ -262,7 +262,8 @@ class GoogleZugang(QWidget):
         n = self.wahl.currentData() or "google"
         t = self.neu_text
         if self.wahl.currentData():
-            t = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL).stdout
+            p = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+            t = "" if p.returncode else p.stdout      # halb gelesen wäre er unbrauchbar
         return {"rclone": {"name": n, "text": t}}, f"rclone:{n}:{self.ordner.text().strip()}"
 
 

@@ -25,7 +25,11 @@ flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. W
 # Zuerst wird alles vollständig danebengelegt: der ganze Programmordner als $NEU, alles andere als DATEI.neu. Dann tauscht umschalten() den Ordner in einem Schritt. Vorher gilt
 # überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
 NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
-umgeschaltet() { [ -e "$LIB/unfertig" ]; }
+NR=""; umgeschaltet() { [ -n "$NR" ] && [ "$(stat -c %i "$LIB" 2>/dev/null)" = "$NR" ]; }      # Gilt schon der Ordner dieses Updates?
+wert() {   # Prüfsumme des Inhalts, bei einer Verknüpfung ihres Ziels, in WERT
+  WERT=""; if [ -L "$1" ]; then WERT="$(readlink "$1" | sha256sum)"; else WERT="$(sha256sum < "$1")"; fi 2>/dev/null || { WERT=""; return 1; }
+  WERT="${WERT%% *}"
+}
 ende() {
   local rc=$? z
   if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi
@@ -39,8 +43,8 @@ ende() {
 trap ende EXIT
 trap 'exit 130' INT TERM HUP
 if [ ! -e "$LIB" ] && [ -e "$LIB.alt" ]; then mv -T "$LIB.alt" "$LIB"; fi      # Der Strom fiel genau im Austausch aus
-# Auch ein Update, das schon umgeschaltet hatte, zuerst zu Ende bringen
-if umgeschaltet && ! bash -p ./abschliessen.sh; then sag 'Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu und versuche es dann noch einmal.'; exit 1; fi
+# Auch ein Update, das schon umgeschaltet hatte, zuerst zu Ende bringen. Ist davon etwas verloren gegangen, hilft nur, alles noch einmal ganz einzurichten. Bis dahin bleibt Restwell gesperrt
+if [ -e "$LIB/unfertig" ] && ! bash -p ./abschliessen.sh; then sag 'Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Restwell wird deshalb jetzt noch einmal vollständig eingerichtet.'; fi
 ganz() {   # ganz QUELLE ZIEL: eine einzelne Datei mit ihren Rechten ablegen, vollständig oder gar nicht
   rm -f "$2.neu"      # Rest eines Stromausfalls
   if cp -p "$1" "$2.neu" && sync "$2.neu" && mv -fT "$2.neu" "$2"; then return 0; fi
@@ -78,6 +82,8 @@ allein() {
   done
 }
 allein || { sag 'Es läuft noch etwas anderes von Restwell, oder es ließ sich nicht feststellen. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal.'; exit 1; }
+
+VORHER=""; if [ -e "$KONF/sicherung.conf" ]; then VORHER="$(sha256sum < "$KONF/sicherung.conf")"; fi
 
 # --- Einstellungen aus Fassung 18 und älter: erst auf einer Kopie umstellen -----------------------
 # Klappt das nicht eindeutig, hört das Update hier auf, bevor irgendetwas geändert ist. Läuft nebenher
@@ -218,7 +224,10 @@ for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.
     while IFS= read -r z; do
       if ! grep -q "^${z%%=*}=" "$ARBEIT/ergaenzt"; then printf '%s\n' "$z" >> "$ARBEIT/ergaenzt"; sag 'ergänzt: %s' "${z%%=*}"; fi
     done < <(printf '%s\n' "$zeilen")
-    if ! cmp -s "$ARBEIT/ergaenzt" "$da"; then ganz "$ARBEIT/ergaenzt" "$da"; fi
+    if ! cmp -s "$ARBEIT/ergaenzt" "$da"; then
+      if [ "$da" = "$KONF/$f" ] && [ "$(sha256sum < "$da")" = "$VORHER" ]; then VORHER="$(sha256sum < "$ARBEIT/ergaenzt")"; fi      # Das hier war das Update selbst, siehe unten beim Umschalten
+      ganz "$ARBEIT/ergaenzt" "$da"
+    fi
   fi
   ganz "$neu" "$alt"
 done
@@ -315,11 +324,16 @@ mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
 f=/etc/systemd/system/datensicherung-abschliessen.service
 mv -fT "$f.neu" "$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
 umschalten() {
-  local nr bisher
-  printf '%s\n' "${BEREIT[@]}" > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
+  local nr bisher z alle=()
+  { for z in "${BEREIT[@]}"; do      # datensicherung-abschliessen.service ist schon eingerichtet, siehe oben. Dann zählt das Ziel
+      if [ -L "$z.neu" ]; then wert "$z.neu" && printf '%s  %s\n' "$WERT" "$z" || return 1
+      elif [ -e "$z.neu" ]; then alle+=("$z.neu"); else alle+=("$z"); fi
+    done
+    sha256sum "${alle[@]}" | sed 's/\.neu$//' || return 1
+    echo ganz; } > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
     && sync -f "$NEU" && sync -f /etc/systemd/system && sync -f "$KONF" && sync -f /usr/local/bin || return 1
+  nr="$(stat -c %i "$NEU")" && [ -n "$nr" ] || return 1; NR="$nr"
   if [ ! -e "$LIB" ]; then mv -T "$NEU" "$LIB"; return; fi
-  nr="$(stat -c %i "$NEU")"
   # Nach dem Tausch liegt das Bisherige gleich unter dem Namen, den es behält. Ein Upload, der es noch benutzt, merkt nichts davon
   bisher="$LIB.bisher-$(stat -c %i "$LIB")"; rm -rf --one-file-system "$bisher"; mv -T "$NEU" "$bisher" || return 1; NEU="$bisher"
   python3 -Ic 'import sys
@@ -332,6 +346,17 @@ dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU" "$
   if ! mv -T "$NEU" "$LIB"; then mv -T "$LIB.alt" "$LIB"; return 1; fi
   sync; mv -T "$LIB.alt" "$NEU" || true      # liegt jetzt wie nach einem Tausch
 }
+# Aufträge bis Testversion 36 hält die Sperre nicht auf. Hat inzwischen einer begonnen, warten, bis er fertig ist. Beginnt genau jetzt noch einer, hält abschliessen.sh ihn fest
+if [ -e "$LIB/dienst.sh" ] && ! grep -q restwell-umschalten "$LIB/dienst.sh"; then
+  bis=$((SECONDS + ${ALLEIN_WARTEN:-600}))
+  while rc=0; beschaeftigt || rc=$?; [ "$rc" != 1 ]; do
+    if [ "$SECONDS" -ge "$bis" ]; then sag 'Es läuft noch etwas anderes von Restwell, oder es ließ sich nicht feststellen. Das Update wurde deshalb nicht eingeschaltet, es läuft alles weiter wie vor diesem Versuch. Versuche es später noch einmal.'; exit 1; fi
+    sleep 2
+  done
+fi
+if [ -n "$VORHER" ] && [ "$(sha256sum < "$KONF/sicherung.conf")" != "$VORHER" ]; then      # sonst ginge die Änderung verloren
+  sag 'Während des Updates wurden Einstellungen geändert. Das Update wurde deshalb nicht eingeschaltet, und deine Änderung gilt. Starte das Update noch einmal.'; exit 1
+fi
 umschalten || { sag 'Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1; }
 # Dieser Ordner verdeckt vielleicht gerade das Archiv der internen Platte (helfer.sh). Er soll derselbe bleiben
 if [ -d "$NEU/gesperrt" ]; then
@@ -361,7 +386,7 @@ schritte_zeigen() {   # alle neuen Zeilen, denn manche Schritte dauern kürzer a
 systemctl start sicherung-system.service & auftrag=$!
 while kill -0 "$auftrag" 2>/dev/null; do schritte_zeigen; sleep 0.3; done
 schritte_zeigen
-wait "$auftrag" || sag 'Fehlgeschlagen: journalctl -u sicherung-system'
+wait "$auftrag" || sag 'Die Systemeinstellungen ließen sich jetzt nicht einsammeln. Gab es schon welche, gelten die weiter, und Restwell versucht es in der nächsten Nacht wieder. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system'
 sag 'Lese den Zustand der Sicherungen ...'
 systemctl start sicherung-status.service || sag 'Fehlgeschlagen: journalctl -u sicherung-status'
 # Python legt beim Einrichten Zwischendateien an, die hier root gehören. Der Benutzer soll den Ordner löschen können.

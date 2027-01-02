@@ -78,3 +78,7 @@
     Programmen, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
   - Tests: den Platz an jeder einzelnen Stelle ausgehen lassen, nicht nur mit voller Platte anfangen. Einmalig und dauerhaft. In der VM echte kleine Laufwerke, die ein
     zweites Programm währenddessen füllt
+- **Ganzen Rechner zurückholen: Schutz des Archivs geht mittendrin verloren** (P2). Endet der Nebenlauf, der das Archiv gesperrt hält, während noch geschrieben wird, soll Restwell das
+  bemerken und im Ergebnis sagen (`Restic.gesperrt` in `rechner.py`)
+- **Ganzen Rechner zurückholen: Schreibfehler ganz am Ende** (P2). Meldet die Platte beim letzten Schritt einen echten Schreibfehler, genügt der Rat „neu starten und nach dem Namen sehen“
+  nicht. Das Ergebnis ist dann nicht bestätigt, und der Inhalt muss noch einmal geprüft werden (`_umbenennen` und `schluss` in `rechner.py`)

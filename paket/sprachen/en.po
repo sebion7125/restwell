@@ -5113,6 +5113,14 @@ msgid "Alte Stände bleiben diesmal alle stehen."
 msgstr "This time all old snapshots are kept."
 
 #: dienst.sh
+msgid "Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Bis er fertig ist, werden keine alten Stände gelöscht."
+msgstr "A job that started before the last update of Restwell is still running. Until it has finished, no old snapshots are deleted."
+
+#: dienst.sh
+msgid "⚠️ Bei „%s“ war vor dem Update auf diese Testversion noch etwas offen. Bis dort wieder gesichert wurde, werden nirgends alte Stände gelöscht. Schließe die Platte dafür einmal an, oder entferne das Ziel in den Einstellungen, wenn du es nicht mehr benutzt"
+msgstr "⚠️ Something was still open at “%s” before the update to this test version. Until it has been backed up to again, no old snapshots are deleted anywhere. Connect the disk once for this, or remove the destination in the settings if you no longer use it"
+
+#: dienst.sh
 msgid "⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft"
 msgstr "⚠️ Damage was found in the archive on %s. Old snapshots are therefore not deleted until a check of the whole archive passes without errors"
 
@@ -5153,8 +5161,8 @@ msgid "Das Archiv lässt sich gerade nicht öffnen."
 msgstr "The archive cannot be opened right now."
 
 #: dienst.sh
-msgid "Ein Upload in die Cloud läuft noch, der vor dem letzten Update von Restwell begonnen hat. Geprüft wird erst danach."
-msgstr "An upload to the cloud that started before the last update of Restwell is still running. The check can only run after that."
+msgid "Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat, zum Beispiel ein Upload. Geprüft wird erst danach."
+msgstr "A job that started before the last update of Restwell is still running, for example an upload. The check can only run after that."
 
 #: dienst.sh
 msgid "Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz."
@@ -5179,6 +5187,10 @@ msgstr "Creating a new archive: %s"
 #: dienst.sh
 msgid "Archiv konnte nicht angelegt werden."
 msgstr "The archive could not be created."
+
+#: dienst.sh
+msgid "Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Danach geht es wieder."
+msgstr "A job that started before the last update of Restwell is still running. It will work again after that."
 
 #: dienst.sh
 msgid "Archiv lässt sich nicht öffnen (Passwort?)."
@@ -5433,6 +5445,10 @@ msgid "Tägliche Sicherung auf die interne Platte läuft."
 msgstr "Daily backup to the internal drive is running."
 
 #: dienst.sh
+msgid "%%d.%%m.%%Y %%H:%%M"
+msgstr "%%d %%b %%Y %%H:%%M"
+
+#: dienst.sh
 msgid "Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system"
 msgstr "The backed-up system settings are older than 7 days, because Restwell has not been able to collect them again since then. This command in the terminal shows the reason: journalctl -u sicherung-system"
 
@@ -5445,8 +5461,12 @@ msgid "⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln,
 msgstr "⚠️ The system settings could not be collected again recently because there is too little free space on the system drive. The previous ones are backed up. Free up space there, for example in the trash. After that it continues by itself"
 
 #: dienst.sh
-msgid "Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system"
-msgstr "The system part could not be collected again last time, the previous one is being backed up: journalctl -u sicherung-system"
+msgid "Die Systemeinstellungen ließen sich zuletzt nicht erneuern, weil gerade eine Sicherung die vorigen las, zum Beispiel ein langer Upload. Gesichert sind die vom %s. In der nächsten Nacht versucht Restwell es wieder"
+msgstr "The system settings could not be renewed recently because a backup was just reading the previous ones, for example a long upload. The backed-up ones are from %s. Restwell will try again next night"
+
+#: dienst.sh
+msgid "Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln. Gesichert sind die vom %s. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system"
+msgstr "The system settings could not be collected again recently. The backed-up ones are from %s. This command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: dienst.sh
 msgid "⚠️ Diese Programme in Docker stehen vielleicht still: %s. Restwell hat sie für die Sicherung kurz angehalten und konnte sie danach nicht fortsetzen. Starte den Rechner neu, oder gib im Terminal ein: sudo docker unpause %s"
@@ -5463,10 +5483,6 @@ msgstr "No external backup for more than %s days. Please plug in a drive."
 #: dienst.sh
 msgid "Auf die externe Platte wurde noch nie gesichert. Bitte anstecken."
 msgstr "The external drive has never been backed up to. Please plug it in."
-
-#: dienst.sh
-msgid "%%d.%%m.%%Y %%H:%%M"
-msgstr "%%d %%b %%Y %%H:%%M"
 
 #: dienst.sh
 msgid " (vor 1 Tag)"
@@ -5901,8 +5917,8 @@ msgid "Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bi
 msgstr "Restwell is already being installed or updated. Please wait until that is finished. Nothing was changed here."
 
 #: einrichten.sh
-msgid "Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu und versuche es dann noch einmal."
-msgstr "An earlier update was interrupted and could not be finished. Restart the computer and then try again."
+msgid "Ein früheres Update wurde unterbrochen und ließ sich nicht zu Ende bringen. Restwell wird deshalb jetzt noch einmal vollständig eingerichtet."
+msgstr "An earlier update was interrupted and could not be completed. Restwell is therefore now being set up completely once more."
 
 #: einrichten.sh
 msgid "Restwell arbeitet gerade noch an etwas anderem. Das Update wartet, bis das fertig ist, höchstens 10 Minuten ..."
@@ -5977,6 +5993,10 @@ msgid "Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles w
 msgstr "The services of Restwell could not be set up. Everything keeps running as before this attempt. Your settings and archives are intact."
 
 #: einrichten.sh
+msgid "Während des Updates wurden Einstellungen geändert. Das Update wurde deshalb nicht eingeschaltet, und deine Änderung gilt. Starte das Update noch einmal."
+msgstr "Settings were changed during the update. The update was therefore not switched on, and your change is kept. Please start the update again."
+
+#: einrichten.sh
 msgid "Die neuen Programme ließen sich nicht einschalten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt."
 msgstr "The new programs could not be switched on. Everything keeps running as before this attempt. Your settings and archives are intact."
 
@@ -6001,8 +6021,8 @@ msgid "Sammle den Systemteil, das kann ein paar Minuten dauern ..."
 msgstr "Collecting the system part, this can take a few minutes ..."
 
 #: einrichten.sh
-msgid "Fehlgeschlagen: journalctl -u sicherung-system"
-msgstr "Failed: journalctl -u sicherung-system"
+msgid "Die Systemeinstellungen ließen sich jetzt nicht einsammeln. Gab es schon welche, gelten die weiter, und Restwell versucht es in der nächsten Nacht wieder. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system"
+msgstr "The system settings could not be collected now. If there were some already, those remain valid, and Restwell will try again next night. This command in the terminal shows the reason: journalctl -u sicherung-system"
 
 #: einrichten.sh
 msgid "Lese den Zustand der Sicherungen ..."
@@ -7151,6 +7171,10 @@ msgstr "Cancelled: %s"
 #: verwalten.sh
 msgid "Ein Update von Restwell wurde unterbrochen und ließ sich nicht zu Ende bringen. Starte den Rechner neu. Hilft das nicht, öffne ein Terminal und gib ein: sicherung.sh update"
 msgstr "An update of Restwell was interrupted and could not be finished. Restart the computer. If that does not help, open a terminal and enter: sicherung.sh update"
+
+#: verwalten.sh
+msgid "Die Programme von Restwell sind unvollständig. Öffne ein Terminal und gib ein: sicherung.sh update"
+msgstr "The programs of Restwell are incomplete. Open a terminal and enter: sicherung.sh update"
 
 #: verwalten.sh
 msgid "Es läuft schon eine andere Abfrage"

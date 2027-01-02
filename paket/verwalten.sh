@@ -58,8 +58,10 @@ source "$KONF"
 source "$LIB/gemeinsam.sh"
 
 sandbox() {   # sandbox UNITNAME PROGRAMM ARGUMENTE...
-  local name="$1" z eig=() art=--pipe rc=0; shift
-  while IFS= read -r z; do [ -z "$z" ] || eig+=(-p "$z"); done < "$LIB/haertung.conf"
+  local name="$1" z eig=() art=--pipe rc=0 regeln; shift
+  # Ohne diese Regeln liefe die Abfrage mit mehr Rechten als nötig. Dann lieber gar nicht
+  regeln="$(cat "$LIB/haertung.conf")" && [[ "$regeln" == *User=sicherung* ]] || fehler "$(txt 'Die Programme von Restwell sind unvollständig. Öffne ein Terminal und gib ein: sicherung.sh update')"
+  while IFS= read -r z; do [ -z "$z" ] || eig+=(-p "$z"); done < <(printf '%s\n' "$regeln")
   if [ "${MIT_TASTATUR:-}" = 1 ]; then art=--pty; fi
   if systemctl is-active --quiet "$name.service"; then fehler "$(txt 'Es läuft schon eine andere Abfrage')"; fi
   trap 'systemctl stop "$name.service" 2>/dev/null' INT TERM HUP
@@ -83,15 +85,18 @@ vorab_pruefen() {   # vorab_pruefen platte|intern NAME QUELLE...: prüfen, ob de
 }
 
 formatieren() {   # formatieren NAME SERIENNUMMER [intern]: LÖSCHT DIE PLATTE, legt ext4 an, setzt UUID
-  # Jede Abfrage muss gelungen sein. Eine leere Antwort nach einem Fehler hieße sonst „nichts eingehängt“ oder „keine Sicherungsplatte“
-  local name="$1" serie="$2" treffer dev teil u e a orte arten kennungen unklar rc
+  # Jede Abfrage muss gelungen sein, bevor ihre Antwort zählt. Nach einem Fehler kann sie leer sein oder nur ein Teil, und der sähe genauso gültig aus
+  local name="$1" serie="$2" liste platten treffer dev teil u e a orte arten kennungen unklar rc
   unklar="$(txt 'Was auf der Platte ist, ließ sich nicht feststellen. Zur Sicherheit wird jetzt nichts formatiert')"
   # Verschlüsselte Laufwerke, die nicht offen sind, sehen aus wie leere Platten. Dann lieber gar nichts tun.
+  liste="$(alle_laufwerke)" || fehler "$unklar"
+  if [ -e /etc/sicherung/laufwerke ]; then a="$(cut -s -d'|' -f2 /etc/sicherung/laufwerke)" || fehler "$unklar"; liste+=$'\n'"$a"; fi
+  platten="$(lsblk -dnpro NAME,SERIAL,TYPE)" || fehler "$unklar"
   while IFS= read -r a; do
-    mountpoint -q "$a" || fehler "$(txt '%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert' "$a")"
-  done < <(alle_laufwerke; cut -s -d'|' -f2 /etc/sicherung/laufwerke 2>/dev/null)
+    [ -z "$a" ] || mountpoint -q "$a" || fehler "$(txt '%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert' "$a")"
+  done < <(printf '%s\n' "$liste")
   [ -n "$serie" ] || fehler "$(txt 'Seriennummer fehlt')"
-  mapfile -t treffer < <(lsblk -dnpro NAME,SERIAL,TYPE | awk -v s="$serie" '$2==s && $3=="disk"{print $1}')
+  mapfile -t treffer < <(printf '%s\n' "$platten" | awk -v s="$serie" '$2==s && $3=="disk"{print $1}')
   [ ${#treffer[@]} -eq 1 ] || fehler "$(txt '%s Platten mit Seriennummer %s gefunden' "${#treffer[@]}" "$serie")"
   dev="${treffer[0]}"
   [[ "$dev" =~ ^/dev/sd[a-z]+$ ]] || { [ "${3:-}" = intern ] && [[ "$dev" =~ ^/dev/nvme[0-9]+n[0-9]+$ ]]; } || fehler "$(txt '%s ist keine SATA- oder USB-Platte' "$dev")"
@@ -198,13 +203,14 @@ helfer_intern() { env -u SUDO_UID "$HELFER" "$@"; }      # Handgriffe, die sonst
 
 # shellcheck disable=SC2016  # $RECYCLE.BIN heißt wirklich so
 hat_eigene_daten() {   # hat_eigene_daten ORT: liegt dort mehr als ein Archiv?
-  [ -n "$(find "$1" -mindepth 1 -maxdepth 1 ! -name "$ARCHIV_NAME" ! -name lost+found ! -name 'System Volume Information' \
-    ! -iname '$RECYCLE.BIN' ! -name '.Trash-*' ! -name wiederherstellen.sh ! -name LIESMICH.md -print -quit)" ]
+  local z; z="$(find "$1" -mindepth 1 -maxdepth 1 ! -name "$ARCHIV_NAME" ! -name lost+found ! -name 'System Volume Information' \
+    ! -iname '$RECYCLE.BIN' ! -name '.Trash-*' ! -name wiederherstellen.sh ! -name LIESMICH.md -print -quit)" || return 0      # nicht zu lesen: lieber ja
+  [ -n "$z" ]
 }
 
 fest_einhaengen() {   # fest_einhaengen GERÄT PARTUUID NAME: setzt WO, wenn auf der Partition eigene Dateien liegen
   # Der Benutzer behält sie dann ganz normal unter /mnt (über /etc/fstab), verdeckt wird nur das Archiv.
-  local dev="$1" art tmp ort opt=nosuid,nodev,nofail,x-systemd.device-timeout=15 typ daten="" orte
+  local dev="$1" art tmp ort opt=nosuid,nodev,nofail,x-systemd.device-timeout=15 typ daten="" orte inhalt
   ort="$(findmnt --fstab -rno TARGET --source "$dev" | head -n 1 || true)"
   if [ -n "$ort" ]; then mount "$ort" || fehler "$(txt '%s lässt sich nicht einhängen' "$ort")"; WO="$ort"; return 0; fi
   orte="$(lsblk -nro MOUNTPOINTS "$dev")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
@@ -221,7 +227,7 @@ fest_einhaengen() {   # fest_einhaengen GERÄT PARTUUID NAME: setzt WO, wenn auf
   [ -n "$daten" ] || return 0
   case "$art" in ntfs|exfat|vfat) opt+=",uid=$(id -u "$BENUTZER"),gid=$(id -g sicherung),umask=007" ;; esac
   ort="$( (blkid -p -o value -s LABEL "$dev" || true) | tr -cd 'A-Za-z0-9_-')"; ort="/mnt/${ort:-$3}"
-  if [ -e "$ort" ] && { mountpoint -q "$ort" || [ -n "$(ls -A "$ort")" ]; }; then ort="$ort-sicherung"; fi
+  if [ -e "$ort" ] && { mountpoint -q "$ort" || ! inhalt="$(ls -A "$ort")" || [ -n "$inhalt" ]; }; then ort="$ort-sicherung"; fi
   if findmnt --fstab -n --mountpoint "$ort" >/dev/null 2>&1; then fehler "$(txt '%s steht schon in /etc/fstab' "$ort")"; fi
   mkdir -p "$ort"
   cp -p /etc/fstab /etc/fstab.vor-sicherung

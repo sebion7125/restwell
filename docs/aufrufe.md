@@ -8,11 +8,15 @@ Was passiert, wenn ein anderes Programm scheitert, nur halb antwortet oder Erfol
 
 ## Zwei Regeln
 1. **Eine gescheiterte Abfrage ist nie ein leeres oder gutes Ergebnis.** Es gibt Ja, Nein und Unbekannt, und Unbekannt zählt wie die vorsichtigere der beiden Antworten.
+   Ein gescheiterter Aufruf kann auch schon etwas ausgegeben haben, das gültig aussieht, aber nicht vollständig ist. Erst kommt deshalb der Rückgabewert, dann zählt die Ausgabe.
+   „Nach einem Fehler ist sie leer“ ist keine Begründung.
 2. **Nachsehen allein genügt nicht, wenn sich der Zustand danach noch ändern kann.** Wer darauf etwas entscheidet, hält von vor dem Nachsehen bis nach dem Handeln eine Sperre. Wer sie nicht
    bekommt, fängt nicht an.
 
-Jede Sperre, jede Abfrage von Diensten, Platten und Einhängepunkten und jedes `< <(befehl)` in `paket/` steht mit ihrer Bewertung in `tests/stellen.txt`. Kommt eine dazu oder ändert
-sich ihre Zeile, scheitert `tests/pruefen.sh`, bis jemand sie bewertet hat (`tests/stellen.py nachtragen`). Ob eine Bewertung stimmt, kann das Programm nicht prüfen.
+Jede von `tests/stellen.py` erkannte Sperre, Abfrage von Diensten, Platten und Einhängepunkten, Schleife über eine Datei und jedes erkannte `< <(befehl)` in `paket/` steht mit ihrer Bewertung in `tests/stellen.txt`. Kommt eine dazu oder ändert
+sich ihre Zeile, scheitert `tests/pruefen.sh`, bis jemand sie bewertet hat (`tests/stellen.py nachtragen`). Für Schleifen gilt: Ein Lesefehler mittendrin sieht aus wie das Ende der Datei. Hängt etwas davon ab, wird die Datei erst ganz gelesen und der
+Rückgabewert geprüft. Eine Stelle ist Datei, Funktion und Zeile, gleiche Zeilen zählen einzeln. Das ist ein Verzeichnis bekannter Aufrufmuster und keine Analyse des
+Programms: Ein Aufruf in anderer Schreibweise fällt nicht auf, und ob eine Bewertung stimmt oder nach einer Änderung ringsum noch stimmt, muss ein Mensch ansehen.
 `tests/abfragen.sh` lässt die Abfragen vor dem Formatieren, Abschalten, Aushängen und Schlafengehen einzeln scheitern.
 
 ## Wenn sich etwas nicht schreiben lässt

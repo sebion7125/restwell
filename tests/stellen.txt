@@ -1,403 +1,469 @@
 # Was gilt, wenn diese Abfrage scheitert oder sich der Zustand gleich danach ändert? Siehe tests/stellen.py und docs/aufrufe.md
-abschliessen.sh: for o in "$LIB.alt" "$LIB".bisher-*; do if [ -d "$o" ]; then flock -n "$o" rm -rf --one-file-system "$o" || true; fi; done
+abschliessen.sh reste: for o in "$LIB.alt" "$LIB".bisher-*; do if [ -d "$o" ]; then flock -n "$o" rm -rf --one-file-system "$o" || true; fi; done
     Gesperrt oder Fehler: Der Ordner bleibt liegen. flock hält die Sperre, während gelöscht wird
-abschliessen.sh: chown root:sicherung /run/restwell-umschalten; chmod 640 /run/restwell-umschalten; flock -w 60 9 || exit 1
+abschliessen.sh alte_auftraege: local f=/run/restwell-alte-auftraege liste u p s neu=""
+    Nur der Name der Datei
+abschliessen.sh alte_auftraege: liste="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || return 1
     Ende mit Fehler, „unfertig“ bleibt liegen, und es wird nichts gesichert
-abschliessen.sh: ( exec 7>> /run/restwell-einrichten && flock -n 7 && reste ) || true
+abschliessen.sh alte_auftraege: p="$(systemctl show -p MainPID --value "$u")" && [[ "$p" =~ ^[0-9]+$ ]] || return 1
+    Ende mit Fehler, „unfertig“ bleibt liegen, und es wird nichts gesichert
+abschliessen.sh alte_auftraege: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+abschliessen.sh -: chown root:sicherung /run/restwell-umschalten; chmod 640 /run/restwell-umschalten; flock -w 60 9 || exit 1
+    Ende mit Fehler, „unfertig“ bleibt liegen, und es wird nichts gesichert
+abschliessen.sh -: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde. Fehlt am Ende „ganz“, gilt sie nicht
+abschliessen.sh -: ( exec 7>> /run/restwell-einrichten && flock -n 7 && reste ) || true
     Nichts wird gelöscht, der nächste Start räumt auf
-assistent.py: aus = subprocess.run(["lsblk", "-Jbo", "NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS,MODEL,SERIAL,TRAN,HOTPLUG"],
+assistent.py sftp_finger: aus = subprocess.run(["ssh-keyscan", "-T", "15", "-p", port, "-t", "ed25519", host], capture_output=True, text=True, check=False).stdout
+    Wird nur gezeigt. Den Fingerabdruck vergleicht der Benutzer, und verwalten.sh prüft ihn beim Einrichten noch einmal
+assistent.py sftp_finger: aus = subprocess.run(["ssh-keygen", "-lf", "-"], input=zeile + "\n", capture_output=True, text=True, check=False).stdout if zeile else ""
+    Wird nur gezeigt. Den Fingerabdruck vergleicht der Benutzer, und verwalten.sh prüft ihn beim Einrichten noch einmal
+assistent.py platten: aus = subprocess.run(["lsblk", "-Jbo", "NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS,MODEL,SERIAL,TRAN,HOTPLUG"],
     Es wird keine Platte angeboten. Vor dem Formatieren sieht verwalten.sh selbst nach
-assistent.py: aus = subprocess.run(["findmnt", "-Jbo", "TARGET,FSTYPE,SIZE,AVAIL,SOURCE", "--real", "--list"],
+assistent.py platten: capture_output=True, text=True, check=False).stdout
+    Eine halbe Liste ist kein gültiges JSON und bricht ab. Vor dem Formatieren sieht verwalten.sh selbst nach
+assistent.py eigene_laufwerke: aus = subprocess.run(["findmnt", "-Jbo", "TARGET,FSTYPE,SIZE,AVAIL,SOURCE", "--real", "--list"],
     Es wird kein Laufwerk angeboten
-assistent.py: text = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False).stdout
-    Leer: rclone_pruefen lehnt es ab
-botschaft.py: aus = subprocess.run(["systemctl", "show", "-p", "ActiveState,Result,InvocationID,ExecMainStatus", f"sicherung-{auftrag}.service"],
+assistent.py eigene_laufwerke: capture_output=True, text=True, check=False).stdout
+    Eine halbe Liste ist kein gültiges JSON und bricht ab. Es wird nur etwas zur Auswahl angeboten
+assistent.py -: p = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False)
+    Nach einem Fehler zählt die Ausgabe nicht, und rclone_pruefen lehnt Leeres ab
+botschaft.py zustand: aus = subprocess.run(["systemctl", "show", "-p", "ActiveState,Result,InvocationID,ExecMainStatus", f"sicherung-{auftrag}.service"],
     Gilt als „läuft nicht“, der Start eines laufenden Dienstes ändert nichts
-botschaft.py: aus = subprocess.run(["systemctl", "list-units", "--plain", "--no-legend", "--state=active,activating,deactivating",
+botschaft.py zustand: capture_output=True, text=True, check=False).stdout
+    Nur für die Antwort per Telegram, es wird nichts gelöscht oder geändert
+botschaft.py andere: aus = subprocess.run(["systemctl", "list-units", "--plain", "--no-legend", "--state=active,activating,deactivating",
     Verzichtbar: Es fehlt nur der Hinweis, dass es etwas dauert
-deinstallieren.sh: local l; l="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || { txt 'nicht feststellbar'; return; }
+botschaft.py andere: capture_output=True, text=True, check=False).stdout
+    Nur für die Antwort per Telegram, es wird nichts gelöscht oder geändert
+deinstallieren.sh laeuft_etwas: local l; l="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || { txt 'nicht feststellbar'; return; }
     „nicht feststellbar“ steht in der Liste, also gilt es als laufender Auftrag, und nichts wird entfernt
-deinstallieren.sh: flock -n 8 || abbruch "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+deinstallieren.sh main: flock -n 8 || abbruch "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
     Abbruch, nichts wird entfernt
-deinstallieren.sh: rc=0; systemctl is-active --quiet "$z" || rc=$?; case "$rc" in 3|4) ;; *) AN+=("$z") ;; esac
+deinstallieren.sh main: rc=0; systemctl is-active --quiet "$z" || rc=$?; case "$rc" in 3|4) ;; *) AN+=("$z") ;; esac
     Unbekannt zählt als an: Nach einem Abbruch wird er wieder eingeschaltet
-deinstallieren.sh: flock -w 20 6 || abbruch "$(txt 'Es läuft noch ein Auftrag der Sicherung (%s)' "$(laeuft_etwas | paste -sd ' ')")"
+deinstallieren.sh main: flock -w 20 6 || abbruch "$(txt 'Es läuft noch ein Auftrag der Sicherung (%s)' "$(laeuft_etwas | paste -sd ' ')")"
     Abbruch. Mit der Sperre kann bis zum Ende kein Auftrag und kein Update beginnen
-deinstallieren.sh: rc=0; grep -qE ' /run/sicherung(-staende)?[/ ]' /proc/mounts || rc=$?
+deinstallieren.sh main: rc=0; grep -qE ' /run/sicherung(-staende)?[/ ]' /proc/mounts || rc=$?
     Nur ein sicheres „kommt nicht vor“ (1) lässt weitermachen
-dienst.sh: if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -e /run/restwell-umschalten ]; then { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1; fi
+dienst.sh -: if [ -z "${RESTWELL_GEWARTET:-}" ] && [ -e /run/restwell-umschalten ]; then { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1; fi
     Der Auftrag beginnt nicht und sagt, warum
-dienst.sh: if { exec 13< "$LIB"; } 2>/dev/null && flock -s -n 13; then LIB=/proc/self/fd/13; else UNGEBUNDEN=1; fi
+dienst.sh -: if { exec 13< "$LIB"; } 2>/dev/null && flock -s -n 13; then LIB=/proc/self/fd/13; else UNGEBUNDEN=1; fi
     Ein Upload beginnt dann nicht. Alle anderen hält die Sperre oben zusammen
-dienst.sh: if ! flock -n 6; then
+dienst.sh -: ALTE_AUFTRAEGE=/run/restwell-alte-auftraege
+    Nur der Name der Datei
+dienst.sh probe_anfangen: if ! flock -n 6; then
     Danach wird gewartet, siehe nächste Zeile
-dienst.sh: if [ "${1:-1800}" = 0 ] || ! flock -w "${1:-1800}" 6; then exec 6>&-; return 1; fi
+dienst.sh probe_anfangen: if [ "${1:-1800}" = 0 ] || ! flock -w "${1:-1800}" 6; then exec 6>&-; return 1; fi
     Rückgabe 1: Es wird nichts auf die Systemplatte geholt
-dienst.sh: mapfile -d '' -t reste < <(find "$PROBE_ORT" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+dienst.sh probe_anfangen: mapfile -d '' -t reste < <(find "$PROBE_ORT" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
     Reste bleiben liegen, der nächste Lauf räumt auf
-dienst.sh: mountpoint -q "$p" || abbruch "$(txt '%s ist nicht eingehängt, Sicherung abgebrochen.' "$p")"
+dienst.sh brauche: mountpoint -q "$p" || abbruch "$(txt '%s ist nicht eingehängt, Sicherung abgebrochen.' "$p")"
     Gilt als nicht eingehängt: Abbruch
-dienst.sh: done < <(laufwerke_fuer "$@")
+dienst.sh brauche: done < <(laufwerke_fuer "$@")
     Rechnet nur mit schon gelesenen Einstellungen. quelle_sichern sieht für jede Quelle noch einmal nach
-dienst.sh: [ -n "$I_NAME" ] && mountpoint -q "$INNEN" && { [ "$I_ART" != ort ] || mountpoint -q "$I_WO"; }
+dienst.sh innen_da: [ -n "$I_NAME" ] && mountpoint -q "$INNEN" && { [ "$I_ART" != ort ] || mountpoint -q "$I_WO"; }
     Gilt als nicht da: kein Auftrag auf dieses Ziel
-dienst.sh: if [[ "$(findmnt -no OPTIONS -T "$INNEN" | tail -n 1)" =~ (^|,)ro(,|$) ]]; then abbruch "$(txt 'Die interne Platte lässt sich nur lesen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten.')"; fi
+dienst.sh innen_pruefen: if [[ "$(findmnt -no OPTIONS -T "$INNEN" | tail -n 1)" =~ (^|,)ro(,|$) ]]; then abbruch "$(txt 'Die interne Platte lässt sich nur lesen. Bei einer Windows-Platte: Windows ganz herunterfahren und den Schnellstart ausschalten.')"; fi
     Nur für eine bessere Meldung. Sonst scheitert restic beim Schreiben
-dienst.sh: while IFS= read -r p; do mountpoint -q "$p" || fehlt+=("$p"); done < <(laufwerke_fuer "$1")
+dienst.sh warte_auf: while IFS= read -r p; do mountpoint -q "$p" || fehlt+=("$p"); done < <(laufwerke_fuer "$1")
     Gilt als fehlend, darauf wird gewartet
-dienst.sh: if ! { exec 14< "$STATUS_DIR"; } 2>/dev/null || ! flock -w "${MERK_WARTEN:-60}" 14; then exec 14<&-; merken_kaputt; return 1; fi
+dienst.sh liste_lesen: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh merk_allein: if ! { exec 14< "$STATUS_DIR"; } 2>/dev/null || ! flock -w "${MERK_WARTEN:-60}" 14; then exec 14<&-; merken_kaputt; return 1; fi
     Nichts wird geändert, und in diesem Lauf wird nichts gelöscht
-dienst.sh: while IFS= read -r z; do if [ -n "$z" ] && [ "$z" != "$2" ]; then rest+="${rest:+$'\n'}$z"; fi; done < <(printf '%s\n' "$da")
+dienst.sh merk_weg: while IFS= read -r z; do if [ -n "$z" ] && [ "$z" != "$2" ]; then rest+="${rest:+$'\n'}$z"; fi; done < <(printf '%s\n' "$da")
     Liest nur eine Variable, die vorher geprüft wurde
-dienst.sh: if ! flock -n 5; then
+dienst.sh mit_pruefsperre: if ! flock -n 5; then
     Danach wird gewartet, siehe nächste Zeile
-dienst.sh: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; hinweis "$(txt 'Das Archiv wird gerade geprüft. Alte Stände räumt Restwell deshalb erst beim nächsten Mal auf')"; return 0; fi
+dienst.sh mit_pruefsperre: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; hinweis "$(txt 'Das Archiv wird gerade geprüft. Alte Stände räumt Restwell deshalb erst beim nächsten Mal auf')"; return 0; fi
     Es wird nicht gelöscht
-dienst.sh: if ( exec 8< "$f" && flock -s -n 8 ) 2>/dev/null; then return 1; fi
-    Gesperrt oder Fehler: Danach entscheidet der Inhalt. Leer heißt alter Upload, dann wird nichts umgezogen, geprüft oder gelöscht. Nach einem Update kann kein alter mehr beginnen
-dienst.sh: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
+dienst.sh alter_auftrag: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh archiv_einrichten: done < <(alte_vermerke "$k")
+    Sieht nur nach Dateinamen im eigenen Ordner des Dienstes, kein Befehl, der scheitern kann
+dienst.sh archiv_pruefen: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
     Es wird nicht geprüft, keine Sperre wird aufgehoben
-dienst.sh: sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:-}" "$rc" < <(printf '%s\n' "$da")
+dienst.sh tag_aendern: sys.exit(0 if gut or not t and not dazu and ganz == "0" else 1)' "$1" "$2" "${3:-}" "$rc" < <(printf '%s\n' "$da")
     Liest nur eine Variable, die vorher geprüft wurde
-dienst.sh: findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,os,re,sys
+dienst.sh koeder_ergaenzen: while IFS= read -r z; do da+=("${z#* }"); done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh fremde_mounts: findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,os,re,sys
     Rückgabe ungleich 0 (pipefail), vorbereiten bricht ab
-dienst.sh: if offen="$(cat "$f.json")"; then printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$offen" > "$merk.neu" && mv "$merk.neu" "$merk"; fi
+dienst.sh zwischenstaende: if offen="$(cat "$f.json")"; then printf '{"zeit": %s, "offen": %s}\n' "$beginn" "$offen" > "$merk.neu" && mv "$merk.neu" "$merk"; fi
     Der vorige Zwischenstand bleibt vermerkt. Beim Fortsetzen wird höchstens etwas doppelt angesehen
-dienst.sh: mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
+dienst.sh zwischenstaende_weg_jetzt: mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
     Leer: Es wird kein Zwischenstand gelöscht
-dienst.sh: if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${hier[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
+dienst.sh ausgelassen_nennen: if ! findmnt -rno TARGET,FSTYPE | python3 -I "$LIB/etappen.py" --anders "$TMP/zwischen-$1/anders" "${hier[@]}" > "$merk.neu"; then rm -f "$merk.neu"; return 0; fi
     Der vorige Vermerk bleibt stehen. Gesichert wird gleich viel
-dienst.sh: done < <(cat "$@" 2>/dev/null | sort -u)
+dienst.sh ausgelassen_orte: done < <(cat "$@" 2>/dev/null | sort -u)
     Verzichtbar: nur der Hinweis, was nicht dabei ist. Der nächste Lauf nennt es wieder
-dienst.sh: read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}")
+dienst.sh ausgelassen_bericht: read -ra da <<< "$I_QUELLEN"; mapfile -t da < <(ausgelassen_dateien taeglich "${da[@]}"); orte+=("${da[@]}")
     Nur für den Bericht
-dienst.sh: name="${e%%|*}"; read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-$name" "${da[@]}"); orte+=("${da[@]}")
+dienst.sh ausgelassen_bericht: name="${e%%|*}"; read -ra da <<< "${e##*|}"; mapfile -t da < <(ausgelassen_dateien "extern-$name" "${da[@]}"); orte+=("${da[@]}")
     Nur für den Bericht
-dienst.sh: done < <(cat "$SYSTEMTEIL/zu-gross" 2>/dev/null)
+dienst.sh zu_gross_nennen: done < <(cat "$SYSTEMTEIL/zu-gross" 2>/dev/null)
     Verzichtbar: nur der Hinweis. Die Datei gibt es nur, wenn etwas ausgelassen wurde
-dienst.sh: findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,re,sys
+dienst.sh netz_mounts: findmnt -rno TARGET,FSTYPE | python3 -Ic 'import codecs,re,sys
     Rückgabe ungleich 0 (pipefail), der Aufrufer bricht ab. Sonst gingen Netzordner mit in die Cloud
-dienst.sh: if [ -n "$Q_LAUFWERK" ] && ! mountpoint -q "$Q_LAUFWERK"; then FEHLER+=("$(txt '%s: %s ist nicht eingehängt' "$1" "$Q_LAUFWERK")"); return; fi
+dienst.sh quelle_sichern: if [ -n "$Q_LAUFWERK" ] && ! mountpoint -q "$Q_LAUFWERK"; then FEHLER+=("$(txt '%s: %s ist nicht eingehängt' "$1" "$Q_LAUFWERK")"); return; fi
     Gilt als nicht eingehängt: Fehler, kein neuer Stand. Verschwindet es danach, meldet restic Fehler oder der Vergleich schlägt an
-dienst.sh: if [ "$Q_INODE" = nein ] || [[ "$(findmnt -no FSTYPE -T "$Q_PFAD")" =~ ^(exfat|vfat)$ ]]; then opt=(--ignore-inode); fi
+dienst.sh quelle_sichern: if [ "$Q_INODE" = nein ] || [[ "$(findmnt -no FSTYPE -T "$Q_PFAD")" =~ ^(exfat|vfat)$ ]]; then opt=(--ignore-inode); fi
     Es wird nur mehr gelesen als nötig
-dienst.sh: flock -s -w "${SPERRE_WARTEN:-300}" 7
+dienst.sh system_festhalten: flock -s -w "${SPERRE_WARTEN:-300}" 7
     Rückgabe 1: Der Systemteil fehlt diesmal, und das wird gesagt
-dienst.sh: da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
+dienst.sh fehlende_suchen: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh gesichert_vermerken: da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
     Liest nur eine Variable, die vorher geprüft wurde. Das Ergebnis steht in einer Zuweisung und wird geprüft
-dienst.sh: mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
+dienst.sh gesichert_vermerken: mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
     Am Ende muss „ganz“ stehen, sonst gilt es als gescheitert
-dienst.sh: local zeilen; mapfile -t zeilen < <(cat "$STATUS_DIR/zuletzt-$1" 2>/dev/null)
+dienst.sh teilweise: local zeilen; mapfile -t zeilen < <(cat "$STATUS_DIR/zuletzt-$1" 2>/dev/null)
     Nur für die Anzeige
-dienst.sh: [ "$(cat "$LAUFZEIT/extern-name" 2>/dev/null)" = "$EXTERN_NAME" ] && mountpoint -q "$EXTERN_ORT" \
+dienst.sh extern_waehlen: [ "$(cat "$LAUFZEIT/extern-name" 2>/dev/null)" = "$EXTERN_NAME" ] && mountpoint -q "$EXTERN_ORT" \
     Gilt als nicht eingehängt: Abbruch
-dienst.sh: if ! flock -n 9; then
+dienst.sh nur_einmal: if ! flock -n 9; then
     Danach wird gewartet, siehe nächste Zeile
-dienst.sh: flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
+dienst.sh nur_einmal: flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
     Abbruch, es wird nicht gesichert
-dienst.sh: if [ -e "${SYSTEMTEIL%/*}/fehler-vorab" ] && ( exec 8< "${SYSTEMTEIL%/*}" && flock -n -s 8 ) 2>/dev/null; then
+dienst.sh erinnern: if [ -e "${SYSTEMTEIL%/*}/fehler-vorab" ] && ( exec 8< "${SYSTEMTEIL%/*}" && flock -n -s 8 ) 2>/dev/null; then
     Nur für einen Hinweis. Sonst nennt ihn die nächste Sicherung
-dienst.sh: { read -r z; read -r halb; read -r offen; } < <(python3 -Ic 'import json,sys
+dienst.sh archiv_bericht: { read -r z; read -r halb; read -r offen; } < <(python3 -Ic 'import json,sys
     Leer erscheint im Bericht als „noch nie“, also auffälliger und nie besser als in Wirklichkeit
-dienst.sh: if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
+dienst.sh archiv_bericht: if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
     Die Prüfung entfällt, und der Bericht sagt es
-dienst.sh: while IFS=$'\t' read -r _ z; do if [ -n "$z" ]; then echo; echo "⚠️ $z"; fi; done < <(printf '%s\n' "$z")
+dienst.sh bericht_text: while IFS=$'\t' read -r _ z; do if [ -n "$z" ]; then echo; echo "⚠️ $z"; fi; done < <(printf '%s\n' "$z")
     Liest nur eine Variable, die vorher geprüft wurde
-dienst.sh: done < <(tail -n 20 "$STATUS_DIR/sperren-entfernt" 2>/dev/null)
+dienst.sh sperren_bericht: done < <(tail -n 20 "$STATUS_DIR/sperren-entfernt" 2>/dev/null)
     Nur für den Bericht
-dienst.sh: read -r FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR < <(cloud_tempo)
+dienst.sh cloud_etappen: read -r FORTSCHRITT_TEMPO FORTSCHRITT_FAKTOR < <(cloud_tempo)
     Nur für die geschätzte Restzeit
-dienst.sh: mapfile -t ids < <(python3 -Ic 'import json,sys
+dienst.sh cloud_aufbewahren_jetzt: mapfile -t ids < <(python3 -Ic 'import json,sys
     Leer: Es wird kein Vermerk gelöscht
-dienst.sh: 2>/dev/null < <(printf '%s\n' "$da") | grep .)
+dienst.sh cloud_aufbewahren_jetzt: 2>/dev/null < <(printf '%s\n' "$da") | grep .)
     Liest nur eine Variable, die vorher geprüft wurde
-dienst.sh: if [ "$(cat "$TMP/snap")" != null ]; then da="$(cloud_vorbereiten && PLATZ_FRIST=30 && cloud_platz)"; printf '%s\n' "$da" > "$TMP/platz" || return 1; fi
+dienst.sh status: if [ "$(cat "$TMP/snap")" != null ]; then da="$(cloud_vorbereiten && PLATZ_FRIST=30 && cloud_platz)"; printf '%s\n' "$da" > "$TMP/platz" || return 1; fi
     Es wird höchstens einmal mehr nach dem Platz gefragt
-dienst.sh: done < <( (for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung) | awk '!da[$0]++')
+dienst.sh zugriff: done < <( (for p in "${QUELLEN[@]}"; do cut -d'|' -f2 <<< "$p"; done; if [ "$I_ART" = ort ]; then echo "$I_WO"; fi; printf '%s\n' /etc /usr/local/lib/sicherung) | awk '!da[$0]++')
     Nur für die Anzeige, was der Dienst lesen darf
-dienst.sh: { flock -w 30 8 || rc=1
+dienst.sh status_ablegen: { flock -w 30 8 || rc=1
     Die vorige Übersicht bleibt stehen
-dienst.sh: mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$LIB/zurueckdrehen.py" ordner "$Q_PFAD" && printf 'ganz\0')
+dienst.sh -: mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$LIB/zurueckdrehen.py" ordner "$Q_PFAD" && printf 'ganz\0')
     Am Ende muss „ganz“ stehen, sonst gilt es als gescheitert
-dienste.sh: exec 8< "$UNITS"; flock -w 60 8 || { sag 'Die Dienste von Restwell werden gerade schon eingerichtet.' >&2; exit 1; }
+dienste.sh -: exec 8< "$UNITS"; flock -w 60 8 || { sag 'Die Dienste von Restwell werden gerade schon eingerichtet.' >&2; exit 1; }
     Ende mit Fehler, die vorigen Dienste bleiben
-einrichten.sh: flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert.'; exit 1; }
+einrichten.sh -: flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert.'; exit 1; }
     Die Installation beginnt nicht
-einrichten.sh: if [ -n "$TAKT" ] && systemctl is-enabled --quiet sicherung-cloud-takt.timer 2>/dev/null; then systemctl start sicherung-cloud-takt.timer || true; fi
+einrichten.sh ende: if [ -n "$TAKT" ] && systemctl is-enabled --quiet sicherung-cloud-takt.timer 2>/dev/null; then systemctl start sicherung-cloud-takt.timer || true; fi
     Nur nach einem gescheiterten Update: Der Takt beginnt dann erst mit dem nächsten Neustart wieder. Die geplanten Uploads laufen trotzdem
-einrichten.sh: beschaeftigt() {
+einrichten.sh beschaeftigt: beschaeftigt() {
     Unterscheidet ja, nein und unbekannt
-einrichten.sh: l="$(auftraege 'sicherung-*.service' datensicherung-zurueckdrehen.service)" || return 2
+einrichten.sh beschaeftigt: l="$(auftraege 'sicherung-*.service' datensicherung-zurueckdrehen.service)" || return 2
     Unbekannt, es wird weiter gewartet und dann nicht aktualisiert
-einrichten.sh: l="$(pgrep -af '^/bin/bash -p (/usr/local/lib/sicherung/(verwalten|helfer)\.sh|/usr/local/sbin/sicherung-(verwalten|helfer))')" || rc=$?
+einrichten.sh beschaeftigt: l="$(pgrep -af '^/bin/bash -p (/usr/local/lib/sicherung/(verwalten|helfer)\.sh|/usr/local/sbin/sicherung-(verwalten|helfer))')" || rc=$?
     1 heißt keiner, alles darüber unbekannt: Es wird gewartet und dann nicht aktualisiert
-einrichten.sh: if flock -w 2 8; then
+einrichten.sh allein: if flock -w 2 8; then
     Es wird weiter gewartet. Mit der Sperre kann danach kein Auftrag mehr beginnen
-einrichten.sh: rc=0; beschaeftigt || rc=$?
+einrichten.sh allein: rc=0; beschaeftigt || rc=$?
     Nur ein sicheres Nein (1) lässt weitermachen, und zwar schon unter der Sperre
-einrichten.sh: flock -u 8
+einrichten.sh allein: flock -u 8
     Gibt nur frei
-einrichten.sh: done < <(printf '%s\n' "$zeilen")
+einrichten.sh -: done < <(printf '%s\n' "$zeilen")
     Liest nur eine Variable. Scheitert das Lesen davor, endet das Update (set -e)
-einrichtung.py: t = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL).stdout
-    Leer: rclone_pruefen in assistent.py lehnt es ab
-etappen.py: aus = subprocess.run(["findmnt", "-rno", "TARGET,FSTYPE"], stdout=subprocess.PIPE, text=True, check=False).stdout
-    Verzichtbar: Der Assistent nennt abgetrennte Bereiche nicht, die erste Sicherung schon
-gemeinsam.sh: auftraege() {
-    Rückgabe 1 heißt unbekannt. Jeder Aufrufer behandelt das getrennt
-gemeinsam.sh: local z; z="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating "${@:-sicherung-*.service}")" || return 1
-    Rückgabe 1 heißt unbekannt
-gemeinsam.sh: o == ENVIRON["ORT"] {da = 1} END {exit NR == 0 ? 2 : !da}' "${MOUNTINFO:-/proc/self/mountinfo}"
-    2 heißt unbekannt, auch wenn nichts zu lesen war
-gemeinsam.sh: done < <(alle_laufwerke)
-    Rechnet nur mit schon gelesenen Einstellungen
-gemeinsam.sh: while IFS= read -r l; do mountpoint -q "$l" || return 1; done < <(laufwerke_fuer "$@")
-    Gilt als nicht da, der Auftrag wartet
-gemeinsam.sh: read -r _ groesse _ frei prozent _ < <(tail -n 1)
-    Ohne Prozentzahl heißt es „unbekannt“
-gemeinsam.sh: ort|uuid) mountpoint -q "$I_ORT" 2>/dev/null || return 0 ;;
-    Nur für die Anzeige: kein Wert
-helfer.sh: { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
-    Der Auftrag beginnt nicht und sagt, warum
-helfer.sh: beschaeftigt() {
-    Unbekannt gilt als Ja
-helfer.sh: local l; l="$(auftraege 'sicherung-extern@*.service' sicherung-abfrage.service sicherung-sitzung.service sicherung-staende.service)" || return 0
-    Unbekannt gilt als Ja
-helfer.sh: art="$(blkid -p -o value -s TYPE "$ab" || true)"
-    Kein bekanntes Dateisystem: Die Platte wird nicht eingehängt
-helfer.sh: case "$(findmnt -no FSTYPE -T "$1" | tail -n 1)" in
-    Die Rechte werden nicht gesetzt. Der Dienst kann dann nicht schreiben, und das fällt sofort auf
-helfer.sh: while mountpoint -q "$p" || eingehaengt "$p"; do umount "$p" || return 1; done
-    Beide müssen Nein sagen. Ist noch etwas eingehängt, gelingt umount oder es ist ein Fehler
-helfer.sh: art="$(blkid -p -o value -s TYPE "$1" || true)"
-    Unbekanntes Dateisystem: Abbruch
-helfer.sh: local wo liste; liste="$(lsblk -nro MOUNTPOINTS "$1")" || fehler "$(txt 'Ob die Platte "%s" schon irgendwo eingehängt ist, ließ sich nicht feststellen. Stecke sie neu an und versuche es noch einmal' "$2")"
-    Abbruch, die Platte wird nicht eingehängt
-helfer.sh: done < <(printf '%s\n' "$liste")
-    Liest nur eine Variable, die vorher geprüft wurde
-helfer.sh: exec 8> "$RUN/h-sperre"; flock 8 || exit 1
-    Ende mit Fehler, nichts wird eingehängt
-helfer.sh: ort) mountpoint -q "$I_ORT" || exit 0 ;;
-    Gilt als nicht da. Der Auftrag sieht selbst noch einmal nach und bricht ab
-helfer.sh: if ! mountpoint -q "$I_ORT"; then
-    Gilt als nicht da: Das Einhängen scheitert dann mit einer Meldung
-helfer.sh: while mountpoint -q "$RUN/h"; do umount "$RUN/h" || exit 1; done
-    Danach vergleicht die Funktion, ob wirklich die richtige Platte dort liegt
-helfer.sh: if ! mountpoint -q "$RUN/h"; then
-    Es wird höchstens noch einmal eingehängt. Danach wird verglichen, ob die richtige Platte dort liegt
-helfer.sh: if ! mountpoint -q "$RUN/h" || [ "$(stat -c %d "$RUN/h")" != "$h" ] || [ "$(stat -c %d "$ort")" = "$h" ]; then
-    Im Zweifel wird neu eingerichtet und am Ende geprüft
-helfer.sh: exec 9> "$RUN/extern-sperre"; flock -w 30 9 || fehler "$(txt 'Eine andere Platte wird gerade eingehängt')"
-    Abbruch
-helfer.sh: da=0; eingehaengt "$EXT" || da=$?
-    Nur ein sicheres Nein (1) zählt. Sonst heißt es nicht, dass die Platte heraus darf, und eine andere wird nicht darüber eingehängt
-helfer.sh: case "$(blkid -p -o value -s TYPE "$dev" || true)" in
-    Leer heißt verschlüsselt: Es wird nach dem Passwort gefragt, und das Öffnen scheitert
-helfer.sh: mountpoint -q "$EXT" || fehler "$(txt 'Die Platte wurde nicht eingehängt')"
-    Gilt als nicht eingehängt: Abbruch
-helfer.sh: dev="$(geraet "$1")"; platte="$(lsblk -dnro PKNAME "$dev")"
-    Leer passt nicht auf das Muster danach: Abbruch
-helfer.sh: orte="$(lsblk -nro MOUNTPOINTS "/dev/$platte")" && arten="$(lsblk -nro TYPE "/dev/$platte")" && [ -n "$arten" ] || fehler "$(txt 'noch in Benutzung')"
-    Gilt als in Benutzung, die Platte wird nicht abgeschaltet
-helfer.sh: local da=0; eingehaengt "$EXT" || da=$?
-    Nur ein sicheres Nein (1) zählt. Sonst heißt es nicht, dass die Platte heraus darf, und eine andere wird nicht darüber eingehängt
-helfer.sh: mapfile -t noetig < <(laufwerke_fuer "$@")
-    Rechnet nur mit schon gelesenen Einstellungen
-helfer.sh: until mountpoint -q "$p"; do
-    Gilt als nicht da, es wird weiter gewartet, mit Grenze
-helfer.sh: case "$(loginctl show-user "$BENUTZER" -p State --value 2>/dev/null)" in active|online) t=$((t + 5)) ;; esac
-    Gilt als nicht angemeldet: Die Wartezeit läuft noch nicht
-helfer.sh: laeuft() { case "$(systemctl show -p ActiveState --value "$1")" in active|activating|deactivating|reloading) return 0 ;; esac; return 1; }
-    Gilt als „läuft nicht“. Darauf folgt höchstens ein Start, und der ändert bei einem laufenden Dienst nichts
-helfer.sh: local t; t="$(systemctl show -p InactiveEnterTimestamp --value "$1")"
-    Die Viertelstunde Pause entfällt, sonst nichts
-helfer.sh: && ! laeuft sicherung-taeglich.service && ! gerade_beendet sicherung-taeglich.service && laufwerke_da taeglich; then
-    Ein zweiter Start ändert bei einem laufenden Dienst nichts
-helfer.sh: if laeuft sicherung-cloud.service; then aktiv=1; fi
-    Ein zweiter Start ändert nichts. Angehalten wird beim nächsten Takt
-helfer.sh: if [ ! -e /run/sicherung-geweckt ] || ! systemctl is-active --quiet sicherung-aufgewacht.service; then
-    Gilt als „jemand ist da“, der Rechner bleibt an
-helfer.sh: liste="$(loginctl list-sessions --no-legend)" || return 1
-    Gilt als „jemand ist da“
-helfer.sh: art="$(loginctl show-session "$s" -p Class --value)" || return 1
-    Gilt als „jemand ist da“
-helfer.sh: fern="$(loginctl show-session "$s" -p Remote --value)" || return 1
-    Gilt als „jemand ist da“
-helfer.sh: typ="$(loginctl show-session "$s" -p Type --value)"
-    Gilt als nicht gesperrt, der Rechner bleibt an
-helfer.sh: && [ "$(loginctl show-session "$s" -p LockedHint --value)" = yes ]; then gesperrt=1
-    Gilt als nicht gesperrt, der Rechner bleibt an
-helfer.sh: if [ "$1" = taeglich ] && systemctl is-active --quiet sicherung-cloud.timer && [ ! -s "$ANZEIGE/cloud-wartet" ]; then sag 'Danach folgt noch die Cloud.'; return 0; fi
-    Der Rechner schläft vielleicht vor dem Upload ein. Der läuft beim nächsten Mal weiter
-helfer.sh: andere="$(auftraege)" || { sag 'Rechner bleibt an.'; return 0; }
-    Der Rechner bleibt an. Zwischen Nachsehen und Schlafen vergeht eine Minute. Ein Auftrag, der dann beginnt, wird nur angehalten und geht nach dem Aufwachen weiter
-helfer.sh: if [ "$2" = extern ] && { ! mountpoint -q "$EXT" || [ "$(cat "$RUN/extern-name" 2>/dev/null)" != "$3" ]; }; then fehler "$(txt 'Platte "%s" ist nicht eingehängt' "$3")"; fi
-    Gilt als nicht eingehängt: Abbruch
-helfer.sh: mountpoint -q "$ort" && fehler "$(txt '%s ist schon eingehängt' "$ort")"
-    Das Einhängen scheitert danach selbst
-helfer.sh: l="$(auftraege)" && [[ "$l" != *sicherung-* || -z "$(printf '%s\n' "$l" | grep -vE 'aufgewacht|cloud-takt')" ]] \
-    Abbruch, die Laufwerke bleiben eingehängt. Beginnt gleich danach ein Auftrag, scheitert das Aushängen, weil die Platte benutzt wird
-helfer.sh: abgeben) beschaeftigt && fehler "$(txt 'Die Platte wird noch benutzt')"
-    Unbekannt gilt als Ja. Beginnt gleich danach etwas, scheitert das Aushängen
-install.sh: if { mkdir -p "$STAND" && exec 7>> "$STAND/einrichtung-sperre"; } 2>/dev/null && ! flock -n 7; then
-    Die Installation beginnt nicht. Ohne Sperrdatei gilt noch die in einrichten.sh
-install.sh: if [ -e "$f" ] && ! flock -n "$f" true; then sag 'Es läuft gerade eine Sicherung. Bitte warten, bis sie fertig ist.'; exit 1; fi
-    Die Installation beginnt nicht
-install.sh: local l; l="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || { txt 'nicht feststellbar'; return 0; }
-    „nicht feststellbar“ steht in der Liste, also gilt es als laufender Auftrag. Entscheidend ist einrichten.sh, das unter der Sperre noch einmal nachsieht
-install.sh: cloud_ist() { systemctl show -p "$1" --value sicherung-cloud.service; }
-    Nur für die Meldung am Ende, ob der Upload weiterläuft
-install.sh: with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    Gilt als belegt, es wird gewartet. apt wartet danach selbst noch einmal
-konfig.py: aus = subprocess.run(["findmnt", "-nro", "TARGET,FSTYPE", "-T", pfad], capture_output=True, text=True, check=False).stdout
-    Leer heißt unbekannt: Ein neuer Ordner wird dann nicht eingetragen
-oberflaeche.py: with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
-    Nur für die Anzeige. Vor dem Formatieren sieht verwalten.sh selbst nach
-oberflaeche.py: Befehl(self, "lsblk", "-J", "-b", "-o", "NAME,TYPE,SIZE,MODEL,SERIAL,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS") \
-    Es wird keine Platte angeboten
-rechner.py: with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
-    Nicht gefunden heißt Abbruch (Problem)
-rechner.py: if subprocess.run(["systemctl", "is-active", "--quiet", DIENST + ".service"], check=False).returncode == 0:
-    systemd startet keinen zweiten Dienst mit demselben Namen
-sammeln.sh: { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1
-    Das Einsammeln beginnt nicht und sagt, warum. Die vorige Sammlung bleibt
-sammeln.sh: if ! flock -w "${SAMMELN_WARTEN:-10}" 6; then sag 'Restwell sammelt die Systemeinstellungen gerade schon ein.' >&2; exit 1; fi
-    Ende mit Fehler, die vorige Sammlung bleibt
-sammeln.sh: if pausiert="$(timeout -k 2 10 docker ps -q --filter status=paused 2>/dev/null)"; then
-    Alles bleibt eingetragen, der nächste Versuch folgt
-sammeln.sh: if [ "$1" = eigenes ] && grep -qF " $p " /proc/self/mountinfo; then continue; fi
-    Gilt als eigener Ordner und damit als Lücke
-sammeln.sh: printf '%s\n' "$(lsblk -f 2>/dev/null)" > "$L/laufwerke" || exit 1
-    Verzichtbar: nur zum Nachsehen
-sammeln.sh: systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' > "$L/dienste-aktiv" || vorige_liste dienste-aktiv "$(txt 'Liste der eingeschalteten Dienste')"
-    Die vorige Liste bleibt, und es gilt als Lücke (pipefail)
-sammeln.sh: done < <(unlesbares alle "$T/find.log" | sed 's,^/,,')
-    Dann stößt tar selbst auf das Unlesbare, und es gilt als Lücke
-sammeln.sh: if ! docker ps -aq > "$T/alle" || ! docker ps --filter status=running --format '{{.ID}} {{.Names}}' > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
-    Lücke, nichts wird angehalten
-sammeln.sh: if [ ${#alle[@]} -gt 0 ] && ! docker inspect "${alle[@]}" > "$L/docker-container.json"; then rm -f "${L:?}/docker-container.json"; docker_luecke "$(txt 'Die Startdaten der Programme ließen sich nicht lesen')"; fi
-    Lücke
-sammeln.sh: if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then rm -f "${L:?}/docker-netze.json"; docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
-    Lücke
-sammeln.sh: elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then
-    Gilt als laufend, also vielleicht unstimmig, und das wird vermerkt
-sammeln.sh: vermerken unstimmig "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')"
-    Es fehlt nur der Name im Vermerk
-sammeln.sh: if [ -n "$MERKLISTE_KAPUTT" ]; then docker_luecke "$(txt 'Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen')"; fi
-    Nur der Text einer Meldung
-sammeln.sh: if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
-    Die neue Sammlung wird verworfen, die vorige bleibt
-sicherung.sh: done < <(systemctl --user show-environment 2>/dev/null)
-    Nur für Meldungen auf dem Bildschirm
-sicherung.sh: done < <(printf '%s\n' "$liste")
-    Liest nur eine Variable, die vorher geprüft wurde
-sicherung.sh: lsblk -nro MOUNTPOINTS "/dev/disk/by-partuuid/$uuid" 2>/dev/null | grep -E '^/(run/)?media/' | head -n 1
-    Es fehlt nur der Hinweis. Beim Einhängen sieht helfer.sh selbst nach
-sicherung.sh: if [ -z "$(lsblk -dnro FSTYPE "/dev/disk/by-partuuid/${uuid,,}")" ]; then
-    Leer heißt verschlüsselt: Es wird nach dem Passwort gefragt, und das Öffnen scheitert
-sicherung.sh: if [ -z "${1:-}" ] && [ "$I_ART" = ort ] && mountpoint -q "$I_WO" && grep -q '"erreichbar": false' "$d" 2>/dev/null \
-    Die Übersicht wird etwas später aufgefrischt
-sicherung.sh: local da_innen=1; if [ "$I_ART" = ort ] && ! mountpoint -q "$I_WO"; then da_innen=""; fi
-    Nur für die Anzeige: nicht erreichbar
-sicherung.sh: exec 8> "$EIGENES/melder-sperre"; flock 8 || return 0
-    Jetzt wird nichts gezeigt, die Meldungen bleiben für das nächste Mal
-sicherung.sh: done < <(tail -c +"$((ab + 1))" "$datei" | head -c "$((groesse - ab))")
-    Nur die Anzeige auf dem Bildschirm. Die Meldung steht auch in der Übersicht und im Protokoll
-sicherung.sh: lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL,SERIAL
-    Nur zum Ansehen vor der Rückfrage
-sicherung.sh: dev="$(lsblk -dnpro NAME,SERIAL | awk -v s="$1" '$2==s{print $1; exit}')"
-    Dann kommt die Warnung vor verschlüsselten Platten
-sicherung.sh: if [ -z "$dev" ] || [ -z "$(lsblk -nro FSTYPE "$dev" | tr -d '[:space:]')" ]; then
-    Leer: Die Warnung vor verschlüsselten Platten kommt
-sicherung.sh: case "$3" in system) dev="$(findmnt -no SOURCE /var | head -n 1)"; [ -n "$dev" ] || dev="$(findmnt -no SOURCE /)" ;;
-    Verzichtbar: Es entfällt ein Hinweis
-sicherung.sh: /*) dev="$(findmnt -no SOURCE -T "$3")" ;; *) dev="$(readlink -e "/dev/disk/by-partuuid/${3,,}")" ;; esac
-    Verzichtbar: Der Hinweis „dieselbe Platte wie dein System“ entfällt
-sicherung.sh: sys="$(platte_von "$(findmnt -no SOURCE /)")"
-    Verzichtbar: Der Hinweis „dieselbe Platte wie dein System“ entfällt
-sicherung.sh: platte_von() { lsblk -nsro NAME,TYPE "${1%%[*}" 2>/dev/null | awk '$2=="disk"{print $1; exit}'; }
-    Leer heißt unbekannt, siehe die Aufrufe
-sicherung.sh: local dran="" aus seit uuid geraet; read -r aus seit < <(zuletzt_drin) || true
+einrichten.sh -: mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
+    Gerade selbst geschrieben, und das Schreiben ist geprüft. Fehlte darin etwas, gälten die Dienste der vorigen Fassung, bis dienste.sh sie gleich danach neu schreibt
+einrichten.sh -: while rc=0; beschaeftigt || rc=$?; [ "$rc" != 1 ]; do
+    Nur ein sicheres Nein (1) lässt weitermachen. Was danach noch beginnt, hält abschliessen.sh fest
+einrichten.sh schritte_zeigen: local z=(); if [ -e "$SCHRITTE" ]; then mapfile -t z < "$SCHRITTE"; fi
     Nur für die Anzeige
-sicherung.sh: if [ "$I_ART" = ort ] && mountpoint -q "$I_ORT"; then
-    Nur für die Selbstprüfung. Sie sagt dann, dass sie das Archiv nicht prüfen kann
-texte.sh: read -r frei alle dateien < <(df -k --output=avail,itotal,iavail "$o" 2>/dev/null | tail -n 1) || continue
-    Keine Aussage über den Platz. Wird es wirklich knapp, scheitert das Schreiben, und das wird gemeldet
-verwalten.sh: { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
+einrichtung.py plan: p = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+    Nach einem Fehler zählt die Ausgabe nicht, und rclone_pruefen in assistent.py lehnt Leeres ab
+etappen.py abgetrennt: aus = subprocess.run(["findmnt", "-rno", "TARGET,FSTYPE"], stdout=subprocess.PIPE, text=True, check=False).stdout
+    Verzichtbar: Der Assistent nennt abgetrennte Bereiche nicht, die erste Sicherung schon
+gemeinsam.sh auftraege: auftraege() {
+    Rückgabe 1 heißt unbekannt. Jeder Aufrufer behandelt das getrennt
+gemeinsam.sh auftraege: local z; z="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating "${@:-sicherung-*.service}")" || return 1
+    Rückgabe 1 heißt unbekannt
+gemeinsam.sh eingehaengt: o == ENVIRON["ORT"] {da = 1} END {exit NR == 0 ? 2 : !da}' "${MOUNTINFO:-/proc/self/mountinfo}"
+    2 heißt unbekannt, auch wenn nichts zu lesen war
+gemeinsam.sh laufwerke_fuer: done < <(alle_laufwerke)
+    Rechnet nur mit schon gelesenen Einstellungen
+gemeinsam.sh laufwerke_da: while IFS= read -r l; do mountpoint -q "$l" || return 1; done < <(laufwerke_fuer "$@")
+    Gilt als nicht da, der Auftrag wartet
+gemeinsam.sh platz: read -r _ groesse _ frei prozent _ < <(tail -n 1)
+    Ohne Prozentzahl heißt es „unbekannt“
+gemeinsam.sh platz_intern: ort|uuid) mountpoint -q "$I_ORT" 2>/dev/null || return 0 ;;
+    Nur für die Anzeige: kein Wert
+helfer.sh -: { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
     Der Auftrag beginnt nicht und sagt, warum
-verwalten.sh: if systemctl is-active --quiet "$name.service"; then fehler "$(txt 'Es läuft schon eine andere Abfrage')"; fi
-    systemd startet keinen zweiten Dienst mit demselben Namen
-verwalten.sh: mountpoint -q "$a" || fehler "$(txt '%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert' "$a")"
-    Gilt als nicht eingehängt: Es wird nichts formatiert
-verwalten.sh: done < <(alle_laufwerke; cut -s -d'|' -f2 /etc/sicherung/laufwerke 2>/dev/null)
-    Rechnet mit schon gelesenen Einstellungen. Ob sich die Liste der Laufwerke lesen lässt, prüft formatieren weiter unten selbst
-verwalten.sh: mapfile -t treffer < <(lsblk -dnpro NAME,SERIAL,TYPE | awk -v s="$serie" '$2==s && $3=="disk"{print $1}')
-    Keine Platte gefunden: Es wird nichts formatiert
-verwalten.sh: orte="$(lsblk -nro MOUNTPOINTS "$dev")" && arten="$(lsblk -nro TYPE "$dev")" && [ -n "$arten" ] && kennungen="$(lsblk -nro PARTUUID,UUID "$dev")" || fehler "$unklar"
-    Es wird nichts formatiert. Hängt jemand die Platte gleich danach ein, lehnen wipefs und sfdisk sie als benutzt ab
-verwalten.sh: done < <(printf '%s\n' "$kennungen" | tr ' ' '\n')
+helfer.sh beschaeftigt: beschaeftigt() {
+    Unbekannt gilt als Ja
+helfer.sh beschaeftigt: local l; l="$(auftraege 'sicherung-extern@*.service' sicherung-abfrage.service sicherung-sitzung.service sicherung-staende.service)" || return 0
+    Unbekannt gilt als Ja
+helfer.sh veracrypt_selbst: art="$(blkid -p -o value -s TYPE "$ab" || true)"
+    Kein bekanntes Dateisystem: Die Platte wird nicht eingehängt
+helfer.sh archiv_vorbereiten: case "$(findmnt -no FSTYPE -T "$1" | tail -n 1)" in
+    Die Rechte werden nicht gesetzt. Der Dienst kann dann nicht schreiben, und das fällt sofort auf
+helfer.sh leeren: da=0; eingehaengt "$1" || da=$?
+    Unbekannt (2) ist ein Fehler und gilt nie als ausgehängt
+helfer.sh leeren: if [ "$da" = 1 ] && ! mountpoint -q "$1"; then return 0; fi
+    Erst wenn beide Nein sagen, gilt es als ausgehängt. Unbekannt ist davor schon ausgeschieden
+helfer.sh partition_einhaengen: art="$(blkid -p -o value -s TYPE "$1" || true)"
+    Unbekanntes Dateisystem: Abbruch
+helfer.sh fremd_aushaengen: local wo liste; liste="$(lsblk -nro MOUNTPOINTS "$1")" || fehler "$(txt 'Ob die Platte "%s" schon irgendwo eingehängt ist, ließ sich nicht feststellen. Stecke sie neu an und versuche es noch einmal' "$2")"
+    Abbruch, die Platte wird nicht eingehängt
+helfer.sh fremd_aushaengen: done < <(printf '%s\n' "$liste")
     Liest nur eine Variable, die vorher geprüft wurde
-verwalten.sh: UUID="$(blkid -p -o value -s PART_ENTRY_UUID "$teil")"
-    Die Kennung passt nicht auf das Muster: Abbruch, nichts wird eingetragen
-verwalten.sh: flock -w 20 6 && [ "/proc/$$/fd/255" -ef "$LIB/verwalten.sh" ] && l="$(auftraege)" \
-    Abbruch. Mit der Sperre beginnt bis freigeben kein Auftrag und kein Update
-verwalten.sh: freigeben() { unset RESTWELL_UMSCHALTEN; flock -s -w 180 6; }
-    Gibt nur frei. Scheitert es, endet der Auftrag, und alles ist schon eingetragen
-verwalten.sh: ort="$(findmnt --fstab -rno TARGET --source "$dev" | head -n 1 || true)"
-    Gilt als nicht eingetragen. Ein doppelter Eintrag fällt beim Einhängen danach auf, und die alte fstab kommt zurück
-verwalten.sh: orte="$(lsblk -nro MOUNTPOINTS "$dev")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
-    Abbruch, es wurde nichts geändert
-verwalten.sh: done < <(printf '%s\n' "$orte")
-    Liest nur eine Variable, die vorher geprüft wurde
-verwalten.sh: art="$(blkid -p -o value -s TYPE "$dev")"; typ="$art"; [ "$art" != ntfs ] || typ=ntfs3
-    Ende mit Fehler (set -e), es wurde nichts geändert
-verwalten.sh: ort="$( (blkid -p -o value -s LABEL "$dev" || true) | tr -cd 'A-Za-z0-9_-')"; ort="/mnt/${ort:-$3}"
-    Der Ordner heißt dann nach der Platte
-verwalten.sh: if [ -e "$ort" ] && { mountpoint -q "$ort" || [ -n "$(ls -A "$ort")" ]; }; then ort="$ort-sicherung"; fi
-    Scheitert das Nachsehen, wird in einen leeren Ordner eingehängt. Gelöscht wird dort nichts
-verwalten.sh: if findmnt --fstab -n --mountpoint "$ort" >/dev/null 2>&1; then fehler "$(txt '%s steht schon in /etc/fstab' "$ort")"; fi
-    Gilt als nicht eingetragen. Ein doppelter Eintrag fällt beim Einhängen danach auf, und die alte fstab kommt zurück
-verwalten.sh: if ! mount "$ort" || [[ ",$(findmnt -no OPTIONS "$ort")," != *,rw,* ]]; then
-    Gilt als nicht beschreibbar: Die alte fstab kommt zurück
-verwalten.sh: mountpoint -q "$wo" && [ "$wo" != / ] || fehler "$(txt '%s ist kein eingehängtes Laufwerk' "$wo")"
-    Gilt als nicht eingehängt: Abbruch
-verwalten.sh: art="$(findmnt -no FSTYPE -T "$wo" | tail -n 1)"
-    Passt nicht auf das Muster danach: Abbruch
-verwalten.sh: art="$(blkid -p -o value -s TYPE "$dort" || true)"
-    Passt nicht auf das Muster danach: Abbruch
-verwalten.sh: orte="$(lsblk -nro MOUNTPOINTS "$dort")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
-    Abbruch, es wurde nichts geändert
-verwalten.sh: done < <(printf '%s\n' "$orte") ;;
-    Liest nur eine Variable, die vorher geprüft wurde
-verwalten.sh: flock -n 8 || fehler "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+helfer.sh innen_schuetzen: exec 8> "$RUN/h-sperre"; flock 8 || exit 1
+    Ende mit Fehler, nichts wird eingehängt
+helfer.sh innen_schuetzen: ort) mountpoint -q "$I_ORT" || exit 0 ;;
+    Gilt als nicht da. Der Auftrag sieht selbst noch einmal nach und bricht ab
+helfer.sh innen_schuetzen: if ! mountpoint -q "$I_ORT"; then
+    Gilt als nicht da: Das Einhängen scheitert dann mit einer Meldung
+helfer.sh innen_schuetzen: if ! mountpoint -q "$RUN/h"; then
+    Es wird höchstens noch einmal eingehängt. Danach wird verglichen, ob die richtige Platte dort liegt
+helfer.sh innen_schuetzen: if ! mountpoint -q "$RUN/h" || [ "$(stat -c %d "$RUN/h")" != "$h" ] || [ "$(stat -c %d "$ort")" = "$h" ]; then
+    Im Zweifel wird neu eingerichtet und am Ende geprüft
+helfer.sh extern_einhaengen: exec 9> "$RUN/extern-sperre"; flock -w 30 9 || fehler "$(txt 'Eine andere Platte wird gerade eingehängt')"
     Abbruch
-verwalten.sh: mapfile -d '' -t teile < <(python3 -I "$z" pruefen <<< "$plan")
-    Das Programm gibt alles auf einmal aus, und zwar erst nach der ganzen Prüfung. Weniger als zwei Teile: Abbruch
-verwalten.sh: systemctl is-active --quiet sicherung-staende.service && fehler "$(txt 'Es ist schon ein Archiv als Ordner geöffnet')"
-    systemd startet keinen zweiten Dienst mit demselben Namen
-wiederherstellen.sh: with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+helfer.sh extern_einhaengen: da=0; eingehaengt "$EXT" || da=$?
+    Nur ein sicheres Nein (1) zählt. Sonst heißt es nicht, dass die Platte heraus darf, und eine andere wird nicht darüber eingehängt
+helfer.sh extern_einhaengen: case "$(blkid -p -o value -s TYPE "$dev" || true)" in
+    Leer heißt verschlüsselt: Es wird nach dem Passwort gefragt, und das Öffnen scheitert
+helfer.sh extern_einhaengen: mountpoint -q "$EXT" || fehler "$(txt 'Die Platte wurde nicht eingehängt')"
+    Gilt als nicht eingehängt: Abbruch
+helfer.sh stilllegen: dev="$(geraet "$1")"; platte="$(lsblk -dnro PKNAME "$dev")"
+    Leer passt nicht auf das Muster danach: Abbruch
+helfer.sh stilllegen: orte="$(lsblk -nro MOUNTPOINTS "/dev/$platte")" && arten="$(lsblk -nro TYPE "/dev/$platte")" && [ -n "$arten" ] || fehler "$(txt 'noch in Benutzung')"
+    Gilt als in Benutzung, die Platte wird nicht abgeschaltet
+helfer.sh extern_loesen: da=0; eingehaengt "$EXT" || da=$?
+    Nur ein sicheres Nein (1) zählt. Sonst heißt es nicht, dass die Platte heraus darf, und eine andere wird nicht darüber eingehängt
+helfer.sh extern_fertig: local da=0; eingehaengt "$EXT" || da=$?
+    Nur ein sicheres Nein (1) zählt. Sonst heißt es nicht, dass die Platte heraus darf, und eine andere wird nicht darüber eingehängt
+helfer.sh warten_auf_laufwerke: mapfile -t noetig < <(laufwerke_fuer "$@")
+    Rechnet nur mit schon gelesenen Einstellungen
+helfer.sh warten_auf_laufwerke: until mountpoint -q "$p"; do
+    Gilt als nicht da, es wird weiter gewartet, mit Grenze
+helfer.sh warten_auf_laufwerke: case "$(loginctl show-user "$BENUTZER" -p State --value 2>/dev/null)" in active|online) t=$((t + 5)) ;; esac
+    Gilt als nicht angemeldet: Die Wartezeit läuft noch nicht
+helfer.sh laeuft: laeuft() { case "$(systemctl show -p ActiveState --value "$1")" in active|activating|deactivating|reloading) return 0 ;; esac; return 1; }
+    Gilt als „läuft nicht“. Darauf folgt höchstens ein Start, und der ändert bei einem laufenden Dienst nichts
+helfer.sh gerade_beendet: local t; t="$(systemctl show -p InactiveEnterTimestamp --value "$1")"
+    Die Viertelstunde Pause entfällt, sonst nichts
+helfer.sh takt: && ! laeuft sicherung-taeglich.service && ! gerade_beendet sicherung-taeglich.service && laufwerke_da taeglich; then
+    Ein zweiter Start ändert bei einem laufenden Dienst nichts
+helfer.sh cloud_takt: if laeuft sicherung-cloud.service; then aktiv=1; fi
+    Ein zweiter Start ändert nichts. Angehalten wird beim nächsten Takt
+helfer.sh niemand_da: if [ ! -e /run/sicherung-geweckt ] || ! systemctl is-active --quiet sicherung-aufgewacht.service; then
+    Gilt als „jemand ist da“, der Rechner bleibt an
+helfer.sh niemand_da: liste="$(loginctl list-sessions --no-legend)" || return 1
+    Gilt als „jemand ist da“
+helfer.sh niemand_da: art="$(loginctl show-session "$s" -p Class --value)" || return 1
+    Gilt als „jemand ist da“
+helfer.sh niemand_da: fern="$(loginctl show-session "$s" -p Remote --value)" || return 1
+    Gilt als „jemand ist da“
+helfer.sh niemand_da: typ="$(loginctl show-session "$s" -p Type --value)"
+    Gilt als nicht gesperrt, der Rechner bleibt an
+helfer.sh niemand_da: && [ "$(loginctl show-session "$s" -p LockedHint --value)" = yes ]; then gesperrt=1
+    Gilt als nicht gesperrt, der Rechner bleibt an
+helfer.sh niemand_da: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+helfer.sh schlafen: if [ "$1" = taeglich ] && systemctl is-active --quiet sicherung-cloud.timer && [ ! -s "$ANZEIGE/cloud-wartet" ]; then sag 'Danach folgt noch die Cloud.'; return 0; fi
+    Der Rechner schläft vielleicht vor dem Upload ein. Der läuft beim nächsten Mal weiter
+helfer.sh schlafen: andere="$(auftraege)" || { sag 'Rechner bleibt an.'; return 0; }
+    Der Rechner bleibt an. Zwischen Nachsehen und Schlafen vergeht eine Minute. Ein Auftrag, der dann beginnt, wird nur angehalten und geht nach dem Aufwachen weiter
+helfer.sh -: if [ "$2" = extern ] && { ! mountpoint -q "$EXT" || [ "$(cat "$RUN/extern-name" 2>/dev/null)" != "$3" ]; }; then fehler "$(txt 'Platte "%s" ist nicht eingehängt' "$3")"; fi
+    Gilt als nicht eingehängt: Abbruch
+helfer.sh -: mountpoint -q "$ort" && fehler "$(txt '%s ist schon eingehängt' "$ort")"
+    Das Einhängen scheitert danach selbst
+helfer.sh -: l="$(auftraege)" && [[ "$l" != *sicherung-* || -z "$(printf '%s\n' "$l" | grep -vE 'aufgewacht|cloud-takt')" ]] \
+    Abbruch, die Laufwerke bleiben eingehängt. Beginnt gleich danach ein Auftrag, scheitert das Aushängen, weil die Platte benutzt wird
+helfer.sh -: abgeben) beschaeftigt && fehler "$(txt 'Die Platte wird noch benutzt')"
+    Unbekannt gilt als Ja. Beginnt gleich danach etwas, scheitert das Aushängen
+install.sh -: if { mkdir -p "$STAND" && exec 7>> "$STAND/einrichtung-sperre"; } 2>/dev/null && ! flock -n 7; then
+    Die Installation beginnt nicht. Ohne Sperrdatei gilt noch die in einrichten.sh
+install.sh -: if [ -e "$f" ] && ! flock -n "$f" true; then sag 'Es läuft gerade eine Sicherung. Bitte warten, bis sie fertig ist.'; exit 1; fi
+    Die Installation beginnt nicht
+install.sh offen: local l; l="$(systemctl list-units --plain --no-legend --state=active,activating,deactivating 'sicherung-*.service')" || { txt 'nicht feststellbar'; return 0; }
+    „nicht feststellbar“ steht in der Liste, also gilt es als laufender Auftrag. Entscheidend ist einrichten.sh, das unter der Sperre noch einmal nachsieht
+install.sh cloud_ist: cloud_ist() { systemctl show -p "$1" --value sicherung-cloud.service; }
+    Nur für die Meldung am Ende, ob der Upload weiterläuft
+install.sh -: with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     Gilt als belegt, es wird gewartet. apt wartet danach selbst noch einmal
-wiederherstellen.sh: mapfile -t kennungen < <(grep . <<< "$namen")
-    Liest nur eine Variable. Leer: Ende mit Fehler
-wiederherstellen.sh: mapfile -t lesbar < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin)], sep="\n")' <<< "$LISTE" | grep .)
-    Leer: Ende mit Fehler
-wiederherstellen.sh: done < <(awk 'NR == FNR { p[$1]; next } NF == 2 && $1 !~ /\// && $2 in p' "$L/apt-ohne-quelle" "$S/$f")
-    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
-wiederherstellen.sh: mapfile -t neu < <(cut -f2 "$A/treffer" | sort -u | while read -r p; do ist_da "$p" || echo "$p"; done)
-    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
-wiederherstellen.sh: mapfile -t pk < <(comm -12 "$A/soll" "$A/verfuegbar" | while read -r p; do ist_da "$p" || echo "$p"; done)
-    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
-wiederherstellen.sh: done < <(cat "$A/soll"; printf '%s\n' "$INHALT")
-    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
-wiederherstellen.sh: done < <(awk '!/^[[:space:]]*#/ && $2 ~ /^\/mnt\//' <<< "$INHALT")
-    Liest nur eine Variable
-wiederherstellen.sh: elif ! z="$(sudo docker ps -q)" || [ -n "$z" ]; then
-    Gilt als „es läuft noch etwas“: Die Docker-Daten werden nicht angerührt, und es steht unter „Noch offen“
-wiederherstellen.sh: offen "$(txt 'In Docker laufen noch Programme, deshalb wurden die Docker-Daten nicht zurückgeholt. Beende sie (docker ps zeigt sie, docker stop NAME beendet eines) und starte dieses Skript noch einmal. Die Daten liegen auch in %s' "$S/docker-volumes.tar")"
+konfig.py einhaengeort: p = subprocess.run(["findmnt", "-nro", "TARGET,FSTYPE", "-T", pfad], capture_output=True, text=True, check=False)
+    Nach einem Fehler zählt die Ausgabe nicht, auch wenn sie gültig aussieht. Der Ort muss außerdem zum Ordner passen
+oberflaeche.py -: with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+    Nur für die Anzeige. Vor dem Formatieren sieht verwalten.sh selbst nach
+oberflaeche.py suchen: Befehl(self, "lsblk", "-J", "-b", "-o", "NAME,TYPE,SIZE,MODEL,SERIAL,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS") \
+    Es wird keine Platte angeboten
+rechner.py -: with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
+    Nicht gefunden heißt Abbruch (Problem)
+rechner.py dienst: if subprocess.run(["systemctl", "is-active", "--quiet", DIENST + ".service"], check=False).returncode == 0:
+    systemd startet keinen zweiten Dienst mit demselben Namen
+sammeln.sh -: { { exec 12< /run/restwell-umschalten; } 2>/dev/null && flock -s -w 180 12; } || GESPERRT=1
+    Das Einsammeln beginnt nicht und sagt, warum. Die vorige Sammlung bleibt
+sammeln.sh -: if ! flock -w "${SAMMELN_WARTEN:-10}" 6; then sag 'Restwell sammelt die Systemeinstellungen gerade schon ein.' >&2; exit 1; fi
+    Ende mit Fehler, die vorige Sammlung bleibt
+sammeln.sh fortsetzen: if pausiert="$(timeout -k 2 10 docker ps -q --filter status=paused 2>/dev/null)"; then
+    Alles bleibt eingetragen, der nächste Versuch folgt
+sammeln.sh -: while IFS=$'\t' read -r c _ z s; do if [ "$z" = angehalten ] && [ -n "$START" ] && [ "$s" = "$START" ]; then DARF[$c]=1; fi; done < "$ANGEHALTEN"
+    Restwell setzt dann nichts fort. Die Programme bleiben eingetragen, und der Bericht nennt sie
+sammeln.sh unlesbares: if [ "$1" = eigenes ] && grep -qF " $p " /proc/self/mountinfo; then continue; fi
+    Gilt als eigener Ordner und damit als Lücke
+sammeln.sh unlesbares: done < "$2"
+    Die Liste hat derselbe Lauf gerade geschrieben. Dass es überhaupt Fehler gab, zeigt schon der Rückgabewert von find oder tar
+sammeln.sh -: printf '%s\n' "$(lsblk -f 2>/dev/null)" > "$L/laufwerke" || exit 1
+    Verzichtbar: nur zum Nachsehen
+sammeln.sh -: done < "$T/startdateien"; fi \
+    Gerade selbst geschrieben. Es fehlen höchstens Zuordnungen für den Umzug auf ein anderes System, die Programme selbst stehen in einer anderen Liste
+sammeln.sh -: systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' > "$L/dienste-aktiv" || vorige_liste dienste-aktiv "$(txt 'Liste der eingeschalteten Dienste')"
+    Die vorige Liste bleibt, und es gilt als Lücke (pipefail)
+sammeln.sh -: done < "$T/umgebungen" > "$L/python-umgebungen" || kaputt=1
+    Nicht zu öffnen gilt als Lücke. Sonst gerade selbst geschrieben
+sammeln.sh -: done < "$L/apt-ohne-quelle"
+    Gerade selbst geschrieben. Fehlt darin etwas, fehlt nur die Kopie des Pakets, der Name steht in der Liste
+sammeln.sh -: done < <(unlesbares alle "$T/find.log" | sed 's,^/,,')
+    Dann stößt tar selbst auf das Unlesbare, und es gilt als Lücke
+sammeln.sh einpacken: done < "$T/tar.log"
+    Dass etwas war, steht schon fest. Ohne erkannte Zeile gilt der ganze Bereich als Lücke
+sammeln.sh -: if ! docker ps -aq > "$T/alle" || ! docker ps --filter status=running --format '{{.ID}} {{.Names}}' > "$T/laufend" || ! docker network ls -q --filter type=custom > "$T/netze" \
+    Lücke, nichts wird angehalten
+sammeln.sh -: mapfile -t alle < "$T/alle"; mapfile -t laufend < "$T/laufend"; mapfile -t netze < "$T/netze"; wo="$wo/volumes"
+    Gerade selbst geschrieben, und das Schreiben ist geprüft
+sammeln.sh -: if [ ${#alle[@]} -gt 0 ] && ! docker inspect "${alle[@]}" > "$L/docker-container.json"; then rm -f "${L:?}/docker-container.json"; docker_luecke "$(txt 'Die Startdaten der Programme ließen sich nicht lesen')"; fi
+    Lücke
+sammeln.sh -: if [ ${#netze[@]} -gt 0 ] && ! docker network inspect "${netze[@]}" > "$L/docker-netze.json"; then rm -f "${L:?}/docker-netze.json"; docker_luecke "$(txt 'Die Netzwerke ließen sich nicht lesen')"; fi
+    Lücke
+sammeln.sh -: elif [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != false ]; then
+    Gilt als laufend, also vielleicht unstimmig, und das wird vermerkt
+sammeln.sh -: vermerken unstimmig "Docker $(docker inspect -f '{{.Name}}' "$c" 2>/dev/null | sed 's,^/,,')"
+    Es fehlt nur der Name im Vermerk
+sammeln.sh -: if [ -n "$MERKLISTE_KAPUTT" ]; then docker_luecke "$(txt 'Welche Programme angehalten wurden, ließ sich nicht speichern. Prüfe mit „sudo docker ps“, ob alle laufen')"; fi
     Nur der Text einer Meldung
-wiederherstellen.sh: elif ! sudo systemctl stop docker.socket docker.service || sudo systemctl is-active --quiet docker.service; then
+sammeln.sh -: if ! flock -w "${SPERRE_WARTEN:-120}" 7; then
+    Die neue Sammlung wird verworfen, die vorige bleibt
+sicherung.sh grafik: done < <(systemctl --user show-environment 2>/dev/null)
+    Nur für Meldungen auf dem Bildschirm
+sicherung.sh benutzer_zeigen: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+sicherung.sh -: lsblk -nro MOUNTPOINTS "/dev/disk/by-partuuid/$uuid" 2>/dev/null | grep -E '^/(run/)?media/' | head -n 1
+    Es fehlt nur der Hinweis. Beim Einhängen sieht helfer.sh selbst nach
+sicherung.sh einhaengen: if [ -z "$(lsblk -dnro FSTYPE "/dev/disk/by-partuuid/${uuid,,}")" ]; then
+    Leer heißt verschlüsselt: Es wird nach dem Passwort gefragt, und das Öffnen scheitert
+sicherung.sh status: if [ -z "${1:-}" ] && [ "$I_ART" = ort ] && mountpoint -q "$I_WO" && grep -q '"erreichbar": false' "$d" 2>/dev/null \
+    Die Übersicht wird etwas später aufgefrischt
+sicherung.sh status: local da_innen=1; if [ "$I_ART" = ort ] && ! mountpoint -q "$I_WO"; then da_innen=""; fi
+    Nur für die Anzeige: nicht erreichbar
+sicherung.sh -: exec 8> "$EIGENES/melder-sperre"; flock 8 || return 0
+    Jetzt wird nichts gezeigt, die Meldungen bleiben für das nächste Mal
+sicherung.sh -: done < <(tail -c +"$((ab + 1))" "$datei" | head -c "$((groesse - ab))")
+    Nur die Anzeige auf dem Bildschirm. Die Meldung steht auch in der Übersicht und im Protokoll
+sicherung.sh loeschen_bestaetigen: lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL,SERIAL
+    Nur zum Ansehen vor der Rückfrage
+sicherung.sh loeschen_bestaetigen: dev="$(lsblk -dnpro NAME,SERIAL | awk -v s="$1" '$2==s{print $1; exit}')"
+    Dann kommt die Warnung vor verschlüsselten Platten
+sicherung.sh loeschen_bestaetigen: if [ -z "$dev" ] || [ -z "$(lsblk -nro FSTYPE "$dev" | tr -d '[:space:]')" ]; then
+    Leer: Die Warnung vor verschlüsselten Platten kommt
+sicherung.sh intern_eintragen: case "$3" in system) dev="$(findmnt -no SOURCE /var | head -n 1)"; [ -n "$dev" ] || dev="$(findmnt -no SOURCE /)" ;;
+    Verzichtbar: Es entfällt ein Hinweis
+sicherung.sh intern_eintragen: /*) dev="$(findmnt -no SOURCE -T "$3")" ;; *) dev="$(readlink -e "/dev/disk/by-partuuid/${3,,}")" ;; esac
+    Verzichtbar: Der Hinweis „dieselbe Platte wie dein System“ entfällt
+sicherung.sh intern_eintragen: sys="$(platte_von "$(findmnt -no SOURCE /)")"
+    Verzichtbar: Der Hinweis „dieselbe Platte wie dein System“ entfällt
+sicherung.sh platte_von: platte_von() { lsblk -nsro NAME,TYPE "${1%%[*}" 2>/dev/null | awk '$2=="disk"{print $1; exit}'; }
+    Leer heißt unbekannt, siehe die Aufrufe
+sicherung.sh platten: local dran="" aus seit uuid geraet; read -r aus seit < <(zuletzt_drin) || true
+    Nur für die Anzeige
+sicherung.sh schutz: if [ "$I_ART" = ort ] && mountpoint -q "$I_ORT"; then
+    Nur für die Selbstprüfung. Sie sagt dann, dass sie das Archiv nicht prüfen kann
+texte.sh platz_da: read -r frei alle dateien < <(df -k --output=avail,itotal,iavail "$o" 2>/dev/null | tail -n 1) || continue
+    Keine Aussage über den Platz. Wird es wirklich knapp, scheitert das Schreiben, und das wird gemeldet
+verwalten.sh -: { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
+    Der Auftrag beginnt nicht und sagt, warum
+verwalten.sh sandbox: while IFS= read -r z; do [ -z "$z" ] || eig+=(-p "$z"); done < <(printf '%s\n' "$regeln")
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh sandbox: if systemctl is-active --quiet "$name.service"; then fehler "$(txt 'Es läuft schon eine andere Abfrage')"; fi
+    systemd startet keinen zweiten Dienst mit demselben Namen
+verwalten.sh formatieren: platten="$(lsblk -dnpro NAME,SERIAL,TYPE)" || fehler "$unklar"
+    Es wird nichts formatiert
+verwalten.sh formatieren: [ -z "$a" ] || mountpoint -q "$a" || fehler "$(txt '%s ist nicht eingehängt. Zur Sicherheit wird jetzt nichts formatiert' "$a")"
+    Gilt als nicht eingehängt: Es wird nichts formatiert
+verwalten.sh formatieren: done < <(printf '%s\n' "$liste")
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh formatieren: mapfile -t treffer < <(printf '%s\n' "$platten" | awk -v s="$serie" '$2==s && $3=="disk"{print $1}')
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh formatieren: orte="$(lsblk -nro MOUNTPOINTS "$dev")" && arten="$(lsblk -nro TYPE "$dev")" && [ -n "$arten" ] && kennungen="$(lsblk -nro PARTUUID,UUID "$dev")" || fehler "$unklar"
+    Es wird nichts formatiert. Hängt jemand die Platte gleich danach ein, lehnen wipefs und sfdisk sie als benutzt ab
+verwalten.sh formatieren: done < <(printf '%s\n' "$kennungen" | tr ' ' '\n')
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh formatieren: UUID="$(blkid -p -o value -s PART_ENTRY_UUID "$teil")"
+    Die Kennung passt nicht auf das Muster: Abbruch, nichts wird eingetragen
+verwalten.sh nichts_laeuft: flock -w 20 6 && [ "/proc/$$/fd/255" -ef "$LIB/verwalten.sh" ] && l="$(auftraege)" \
+    Abbruch. Mit der Sperre beginnt bis freigeben kein Auftrag und kein Update
+verwalten.sh freigeben: freigeben() { unset RESTWELL_UMSCHALTEN; flock -s -w 180 6; }
+    Gibt nur frei. Scheitert es, endet der Auftrag, und alles ist schon eingetragen
+verwalten.sh fest_einhaengen: ort="$(findmnt --fstab -rno TARGET --source "$dev" | head -n 1 || true)"
+    Gilt als nicht eingetragen. Ein doppelter Eintrag fällt beim Einhängen danach auf, und die alte fstab kommt zurück
+verwalten.sh fest_einhaengen: orte="$(lsblk -nro MOUNTPOINTS "$dev")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
+    Abbruch, es wurde nichts geändert
+verwalten.sh fest_einhaengen: done < <(printf '%s\n' "$orte")
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh fest_einhaengen: art="$(blkid -p -o value -s TYPE "$dev")"; typ="$art"; [ "$art" != ntfs ] || typ=ntfs3
+    Ende mit Fehler (set -e), es wurde nichts geändert
+verwalten.sh fest_einhaengen: ort="$( (blkid -p -o value -s LABEL "$dev" || true) | tr -cd 'A-Za-z0-9_-')"; ort="/mnt/${ort:-$3}"
+    Der Ordner heißt dann nach der Platte
+verwalten.sh fest_einhaengen: if [ -e "$ort" ] && { mountpoint -q "$ort" || ! inhalt="$(ls -A "$ort")" || [ -n "$inhalt" ]; }; then ort="$ort-sicherung"; fi
+    Scheitert das Nachsehen, gilt der Ordner als belegt, und ein anderer wird genommen
+verwalten.sh fest_einhaengen: if findmnt --fstab -n --mountpoint "$ort" >/dev/null 2>&1; then fehler "$(txt '%s steht schon in /etc/fstab' "$ort")"; fi
+    Gilt als nicht eingetragen. Ein doppelter Eintrag fällt beim Einhängen danach auf, und die alte fstab kommt zurück
+verwalten.sh fest_einhaengen: if ! mount "$ort" || [[ ",$(findmnt -no OPTIONS "$ort")," != *,rw,* ]]; then
+    Gilt als nicht beschreibbar: Die alte fstab kommt zurück
+verwalten.sh intern_setzen: mountpoint -q "$wo" && [ "$wo" != / ] || fehler "$(txt '%s ist kein eingehängtes Laufwerk' "$wo")"
+    Gilt als nicht eingehängt: Abbruch
+verwalten.sh intern_setzen: art="$(findmnt -no FSTYPE -T "$wo" | tail -n 1)"
+    Passt nicht auf das Muster danach: Abbruch
+verwalten.sh intern_setzen: art="$(blkid -p -o value -s TYPE "$dort" || true)"
+    Passt nicht auf das Muster danach: Abbruch
+verwalten.sh intern_setzen: orte="$(lsblk -nro MOUNTPOINTS "$dort")" || fehler "$(txt 'Was auf der Platte eingehängt ist, ließ sich nicht feststellen. Es wurde nichts geändert')"
+    Abbruch, es wurde nichts geändert
+verwalten.sh intern_setzen: done < <(printf '%s\n' "$orte") ;;
+    Liest nur eine Variable, die vorher geprüft wurde
+verwalten.sh zurueck_allein: flock -n 8 || fehler "$(txt 'Es läuft schon ein anderer Auftrag zum Zurückdrehen. Bitte warte, bis er fertig ist.')"
+    Abbruch
+verwalten.sh zurueck_holen: mapfile -d '' -t teile < <(python3 -I "$z" pruefen <<< "$plan")
+    Das Programm gibt alles auf einmal aus, und zwar erst nach der ganzen Prüfung. Weniger als zwei Teile: Abbruch
+verwalten.sh -: systemctl is-active --quiet sicherung-staende.service && fehler "$(txt 'Es ist schon ein Archiv als Ordner geöffnet')"
+    systemd startet keinen zweiten Dienst mit demselben Namen
+wiederherstellen.sh apt_frei: with open(p, "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    Gilt als belegt, es wird gewartet. apt wartet danach selbst noch einmal
+wiederherstellen.sh -: mapfile -t kennungen < <(grep . <<< "$namen")
+    Liest nur eine Variable. Leer: Ende mit Fehler
+wiederherstellen.sh -: mapfile -t lesbar < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin)], sep="\n")' <<< "$LISTE" | grep .)
+    Leer: Ende mit Fehler
+wiederherstellen.sh -: done < <(awk 'NR == FNR { p[$1]; next } NF == 2 && $1 !~ /\// && $2 in p' "$L/apt-ohne-quelle" "$S/$f")
+    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
+wiederherstellen.sh umzug_pakete: mapfile -t neu < <(cut -f2 "$A/treffer" | sort -u | while read -r p; do ist_da "$p" || echo "$p"; done)
+    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
+wiederherstellen.sh umzug_pakete: done < "$A/gesucht" > "$A/fehlt"
+    Gerade selbst geschrieben. Es geht nur um die Liste, was noch von Hand zu tun ist
+wiederherstellen.sh andere_pakete: mapfile -t pk < <(comm -12 "$A/soll" "$A/verfuegbar" | while read -r p; do ist_da "$p" || echo "$p"; done)
+    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
+wiederherstellen.sh andere_pakete: done < <(cat "$A/soll"; printf '%s\n' "$INHALT")
+    Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
+wiederherstellen.sh -: mapfile -t pk < "$A/installieren"
+    Gerade selbst geschrieben. Am Ende wird jedes gewünschte Programm einzeln nachgesehen. Was fehlt, steht unter „Noch offen“
+wiederherstellen.sh -: done < "$A/fehlt"
+    Gerade selbst geschrieben. Es geht nur um die Liste, was noch von Hand zu tun ist
+wiederherstellen.sh -: done < <(awk '!/^[[:space:]]*#/ && $2 ~ /^\/mnt\//' <<< "$INHALT")
+    Liest nur eine Variable
+wiederherstellen.sh -: elif ! z="$(sudo docker ps -q)" || [ -n "$z" ]; then
+    Gilt als „es läuft noch etwas“: Die Docker-Daten werden nicht angerührt, und es steht unter „Noch offen“
+wiederherstellen.sh -: offen "$(txt 'In Docker laufen noch Programme, deshalb wurden die Docker-Daten nicht zurückgeholt. Beende sie (docker ps zeigt sie, docker stop NAME beendet eines) und starte dieses Skript noch einmal. Die Daten liegen auch in %s' "$S/docker-volumes.tar")"
+    Nur der Text einer Meldung
+wiederherstellen.sh -: elif ! sudo systemctl stop docker.socket docker.service || sudo systemctl is-active --quiet docker.service; then
     Davor muss das Anhalten gelungen sein. Sonst steht es unter „Noch offen“
-zurueckdrehen.py: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+zurueckdrehen.py sperren: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     Belegt: Es wird gewartet, dann Abbruch. Jeder andere Fehler bricht gleich ab
-zurueckdrehen.py: fcntl.flock(f, fcntl.LOCK_EX)
+zurueckdrehen.py vorsicherung_annehmen: fcntl.flock(f, fcntl.LOCK_EX)
     Ein Fehler bricht ab, der Auftrag gilt als nicht angenommen

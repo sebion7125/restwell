@@ -24,6 +24,12 @@ ANZEIGE=/var/lib/sicherung/anzeige
 # Wie in dienst.sh: Diese Sperre hält jeder bis zu seinem Ende. Läuft gerade ein Update, erst danach weiter, und zwar mit der Fassung, die dann gilt. Beide Variablen kommen
 # nur von Restwell selbst, sudo lässt sie nicht durch. „gehalten“: verwalten.sh oder deinstallieren.sh hat die Sperre schon für sich allein
 GESPERRT=""
+# Aus einem Dienst heraus gestartet, stecken wir in dessen eigener Sicht auf das Dateisystem.
+# Ein- und Aushängen muss aber im echten System geschehen.
+if [ "$(id -u)" -eq 0 ] && [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then exec nsenter -t 1 -m -- "$0" "$@"; fi
+# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen. Das braucht die Sperre für sich allein, deshalb davor.
+# Gelingt es nicht, sichert dienst.sh nichts und sagt es. Laufwerke gehen trotzdem
+if [ "$(id -u)" -eq 0 ] && [ -z "${RESTWELL_GEWARTET:-}" ]; then "$LIB/abschliessen.sh" || true; fi
 if [ "${RESTWELL_UMSCHALTEN:-}" != gehalten ] && [ -z "${RESTWELL_GEWARTET:-}" ]; then
   { { exec 6>> /run/restwell-umschalten; } 2>/dev/null && chown root:sicherung /run/restwell-umschalten && chmod 640 /run/restwell-umschalten && flock -s -w 180 6; } || GESPERRT=1
   if [ -z "$GESPERRT" ] && ! [ "/proc/$$/fd/255" -ef "$LIB/helfer.sh" ]; then export RESTWELL_GEWARTET=1; exec "$LIB/helfer.sh" "$@"; fi
@@ -37,11 +43,6 @@ source "$LIB/texte.sh"
 fehler() { echo "$*" >&2; exit 1; }
 [ -z "$GESPERRT" ] || fehler "$(txt 'Restwell wird gerade aktualisiert, und das dauert länger als üblich. Deshalb beginnt jetzt nichts Neues. Versuche es in ein paar Minuten noch einmal. Bleibt das so, starte den Rechner neu.')"
 [ "$(id -u)" -eq 0 ] || fehler "$(txt 'nur als root')"
-# Aus einem Dienst heraus gestartet, stecken wir in dessen eigener Sicht auf das Dateisystem.
-# Ein- und Aushängen muss aber im echten System geschehen.
-if [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then exec nsenter -t 1 -m -- "$0" "$@"; fi
-# Wurde ein Update mitten im Umschalten unterbrochen, zuerst zu Ende bringen
-"$LIB/abschliessen.sh" || true      # Gelingt es nicht, sichert dienst.sh nichts und sagt es. Laufwerke gehen trotzdem
 [ "$(stat -c '%u %a' "$KONF")" = "0 644" ] || fehler "$(txt '%s muss root gehören und Rechte 644 haben' "$KONF")"
 # shellcheck source=sicherung.conf
 source "$KONF"
@@ -124,13 +125,20 @@ archiv_vorbereiten() {   # Ordner anlegen; auf Dateisystemen mit Besitzern gehö
   esac
 }
 
+leeren() {   # leeren ORT: alles aushängen, auch mehrfach übereinander. 0 nur, wenn danach sicher nichts mehr dort hängt
+  local da
+  while true; do
+    da=0; eingehaengt "$1" || da=$?
+    if [ "$da" = 2 ]; then return 1; fi      # nicht festzustellen
+    if [ "$da" = 1 ] && ! mountpoint -q "$1"; then return 0; fi
+    umount "$1" || return 1
+  done
+}
+
 innen_loesen() {   # Abdeckung und Zugang des Dienstes entfernen, auch mehrfach übereinander liegende
   local p orte=("$RUN/h")
   case "$I_ART" in ort) orte=("$I_ORT/$ARCHIV_NAME" "$RUN/h") ;; uuid) orte=("$RUN/h" "$I_ORT") ;; esac
-  for p in "${orte[@]}"; do
-    # Zwei Wege nachzusehen: Antwortet die Platte nicht mehr, sagt mountpoint nein, obwohl sie noch eingehängt ist
-    while mountpoint -q "$p" || eingehaengt "$p"; do umount "$p" || return 1; done
-  done
+  for p in "${orte[@]}"; do leeren "$p" || return 1; done
 }
 
 partition_einhaengen() {   # partition_einhaengen GERÄT ORT: unverschlüsselt formatierte Partition, nur für den Dienst
@@ -166,7 +174,7 @@ innen_schuetzen() (   # Archiv der internen Platte für den Dienst nach $RUN/h h
     uuid)
       if ! mountpoint -q "$I_ORT"; then
         dev="$(readlink -e "/dev/disk/by-partuuid/${I_WO,,}")" || { sag 'Interne Platte "%s" nicht gefunden' "$I_NAME"; exit 0; }
-        while mountpoint -q "$RUN/h"; do umount "$RUN/h" || exit 1; done
+        leeren "$RUN/h" || exit 1
         install -d -o root -g root -m 755 "$I_ORT"      # erreichbar nur über $RUN, das ist zu
         fremd_aushaengen "$dev" "$I_NAME"
         partition_einhaengen "$dev" "$I_ORT" || exit 1

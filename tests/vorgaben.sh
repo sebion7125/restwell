@@ -8,7 +8,7 @@ sed -n '/^for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.
 grep -q 'angelegt' "$T/teil.sh" || { echo "Abschnitt in einrichten.sh nicht gefunden"; exit 1; }
 sed -n '/^ganz() {/,/^}/p' einrichten.sh > "$T/ganz.sh"
 sed -i "1i source $PWD/texte.sh; source $PWD/gemeinsam.sh; source $T/ganz.sh; ARBEIT=\"\$(mktemp -d -p $T)\"" "$T/teil.sh"
-lauf() { UMGESTELLT="${3:-}" KONF="$1" HEIM="${2:-/heim/test}" WER=test bash -euo pipefail "$T/teil.sh"; }
+lauf() { VORHER="" UMGESTELLT="${3:-}" KONF="$1" HEIM="${2:-/heim/test}" WER=test bash -euo pipefail "$T/teil.sh"; }
 
 mkdir -p "$T/neu/.paket"; lauf "$T/neu" >/dev/null
 for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.txt system-ausnahmen.txt cloud.env; do [ -e "$T/neu/$f" ]; done

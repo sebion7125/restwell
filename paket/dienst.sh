@@ -23,6 +23,7 @@ KONF_DIR=/etc/sicherung
 AUSSCHLUSS=""      # um andere Benutzer ergänzte ausschluss.txt, siehe vorbereiten
 STATUS_DIR=/var/lib/sicherung/status      # nur für den Dienst
 ANZEIGE=/var/lib/sicherung/anzeige        # lesbar für dich: Zustand, Fortschritt, Meldungen
+ALTE_AUFTRAEGE=/run/restwell-alte-auftraege      # schreibt abschliessen.sh, siehe alter_auftrag
 LAUFZEIT=/run/sicherung                   # Einhängepunkte, für andere Programme unzugänglich
 SYSTEMTEIL=/var/lib/sicherung-system/fertig
 SYSTEMSPERRE=/var/lib/sicherung-system/sperre   # hält sammeln.sh auf, solange der Systemteil gelesen wird
@@ -192,12 +193,12 @@ warte_auf() {   # warte_auf AUFTRAG WAS: Fehlt ein Laufwerk, einmal ruhig melden
 }
 
 liste_lesen() {   # Datei ohne Kommentare und Leerzeilen, nur vorhandene Pfade
-  local z
-  while IFS= read -r z || [ -n "$z" ]; do
+  local z liste; liste="$(cat "$KONF_DIR/$1")" || return 1      # eine halb gelesene Liste sähe vollständig aus
+  while IFS= read -r z; do
     [[ -z "$z" || "$z" == \#* ]] && continue
     if [ -e "$z" ]; then printf '%s\n' "$z" || return 1
     else log "$(txt 'Hinweis: %s gibt es nicht (aus %s)' "$z" "$1")" >&2; fi
-  done < "$KONF_DIR/$1"
+  done < <(printf '%s\n' "$liste")
 }
 
 sperren_weg() {   # Endet restic hart (Stromausfall, vor 0.17 auch beim Anhalten), bleibt seine Sperre liegen und blockiert Aufräumen und Prüfung
@@ -329,6 +330,11 @@ loeschen_erlaubt() {   # Jedes Löschen von Ständen fragt zuerst hier. Im Zweif
     return 1
   fi
   if [ ! -d "$(archiv_ort)" ]; then log "$(txt 'Alte Stände bleiben diesmal alle stehen.')"; return 1; fi      # Welches Archiv das ist, steht nicht fest
+  # Dasselbe Archiv kann auch unter einem anderen Ziel eingetragen sein. Dort liegen vielleicht noch Vermerke, die für dieses hier gelten
+  if alter_auftrag; then log "$(txt 'Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Bis er fertig ist, werden keine alten Stände gelöscht.')"; return 1; fi
+  if fremde_vermerke; then
+    hinweis "$(txt '⚠️ Bei „%s“ war vor dem Update auf diese Testversion noch etwas offen. Bis dort wieder gesichert wurde, werden nirgends alte Stände gelöscht. Schließe die Platte dafür einmal an, oder entferne das Ziel in den Einstellungen, wenn du es nicht mehr benutzt' "$FREMD")"; return 1
+  fi
   if [ -e "$(schaden_marke)" ]; then
     hinweis "$(txt '⚠️ Im Archiv wurde am %s ein Schaden festgestellt. Alte Stände werden deshalb nicht gelöscht, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft' "$(cat "$(schaden_marke)")")"
     return 1
@@ -410,7 +416,7 @@ stichprobe_weiter() {   # stichprobe_weiter N T: Dieser Teil ist in Ordnung. War
 }
 
 archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das ist. neu: eben erst angelegt
-  # Rückgabe 1: nicht zu öffnen oder ohne Kennung, Grund in $TMP/fehler. 2: Restwell kann sich dazu nichts merken. 3: Ein Upload der vorigen Fassung läuft noch.
+  # Rückgabe 1: nicht zu öffnen oder ohne Kennung, Grund in $TMP/fehler. 2: Restwell kann sich dazu nichts merken. 3: Ein Auftrag der vorigen Fassung läuft noch.
   # In allen drei Fällen gilt nichts, und gelöscht wird nichts
   local k id ort konf f=""
   ARCHIV_ORT=""; ARCHIV_FUER=""; k="$(archiv_kurz)"
@@ -419,21 +425,39 @@ archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das i
   { : > "$TMP/fehler"; } 2>/dev/null
   [[ "$konf" =~ \"id\":\ *\"([0-9a-f]{64})\" ]] || return 1
   id="${BASH_REMATCH[1]}"; ort="$STATUS_DIR/archive/$id"
-  if [ "$k" = cloud ] && alter_upload; then return 3; fi
+  if alter_auftrag "$([ "$k" = cloud ] && echo cloud || echo andere)"; then return 3; fi
   if [ ! -d "$ort" ] && [ "${1:-}" != neu ]; then f="$(restic list snapshots --no-lock 2>"$TMP/fehler")" || return 1; fi
   merk_allein archiv_einrichten "$k" "$id" "$ort" "$f" || return 2
   ARCHIV_ORT="$ort"; ARCHIV_FUER="$RESTIC_REPOSITORY"
 }
 
-# Ein Upload, der vor dem Update auf Testversion 37 begann, läuft danach weiter und kennt nur die Merkdateien mit den alten Namen. Zögen sie um, sähe er seine eigenen Sperren nicht
-# mehr. Bis er fertig ist, bleibt deshalb alles liegen, und das Cloud-Archiv wird weder geprüft noch aufgeräumt. Erkennbar ist er an der Sperre der Cloud: Wer sie heute
-# nimmt, schreibt etwas hinein (cloud_sperre_meine), früher blieb sie leer
-cloud_sperre_meine() { CLOUD_SPERRE=1; { echo 37 > "$STATUS_DIR/sperre-cloud"; } 2>/dev/null || true; }
-alter_upload() {
-  local f="$STATUS_DIR/sperre-cloud"
-  if [ -n "${CLOUD_SPERRE:-}" ] || [ ! -e "$f" ]; then return 1; fi
-  if ( exec 8< "$f" && flock -s -n 8 ) 2>/dev/null; then return 1; fi      # Niemand lädt hoch
-  [ ! -s "$f" ]
+# Was vor dem Update auf Testversion 37 begann, läuft danach vielleicht weiter und kennt nur die Merkdateien mit den alten Namen. Zögen sie um, sähe es seine eigenen Sperren nicht
+# mehr. Bis es fertig ist, bleiben sie deshalb liegen. abschliessen.sh hält beim Umschalten fest, welche Prozesse das sind. An einer Sperre ließe es sich nicht sicher erkennen, denn
+# die nimmt der alte Upload erst nach seiner Vorbereitung
+alter_auftrag() {   # alter_auftrag [cloud|andere]: läuft noch so einer? Im Zweifel ja
+  local liste p s art stat; [ -e "$ALTE_AUFTRAEGE" ] || return 1
+  liste="$(cat "$ALTE_AUFTRAEGE" 2>/dev/null)" || return 0
+  while read -r p s art; do
+    if [ "$art" = sicherung-cloud.service ]; then art=cloud; else art=andere; fi
+    if [ -z "$p" ] || { [ -n "${1:-}" ] && [ "$1" != "$art" ]; } || [ ! -e "/proc/$p" ]; then continue; fi
+    stat="$(cat "/proc/$p/stat" 2>/dev/null)" || { [ -e "/proc/$p" ] || continue; return 0; }
+    if [ "$(cut -d' ' -f20 <<< "${stat##*) }")" = "$s" ]; then return 0; fi      # sonst hat inzwischen ein anderer Prozess diese Nummer
+  done < <(printf '%s\n' "$liste")
+  return 1
+}
+
+alte_vermerke() {   # alte_vermerke NAME: die Merkdateien eines Ziels mit den Namen bis Testversion 36
+  local f; for f in "$STATUS_DIR/beschaedigt-$1" "$STATUS_DIR/$1-unbestaetigt" "$STATUS_DIR/pruefung-offen-$1."* "$STATUS_DIR/vergleich-offen-$1-"*; do if [ -e "$f" ]; then printf '%s\n' "$f"; fi; done
+}
+
+fremde_vermerke() {   # Gibt es noch alte Vermerke eines anderen Ziels, von dem nicht feststeht, welches Archiv dort liegt? Es könnte dasselbe sein wie hier. Setzt FREMD
+  local k hier; hier="$(archiv_kurz)"; FREMD=""
+  if [ -e "$(archiv_ort)/von-anfang" ]; then return 1; fi      # Dieses Archiv ist neuer als jeder alte Vermerk
+  for k in ${I_NAME:+taeglich} "${EXTERNE[@]/#/extern-}" ${CLOUD_ARCHIV:+cloud}; do
+    k="${k%%|*}"; if [ "$k" = "$hier" ] || [ -e "$STATUS_DIR/archiv-$k" ] || [ -z "$(alte_vermerke "$k")" ]; then continue; fi
+    case "$k" in cloud) FREMD="$(txt 'Cloud')" ;; taeglich) FREMD="$I_NAME" ;; *) FREMD="${k#extern-}" ;; esac; return 0
+  done
+  return 1
 }
 
 archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil von archiv_erkennen, nur über merk_allein aufrufen
@@ -445,9 +469,9 @@ archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil vo
   # Merkdateien bis Testversion 36 hießen nach Platte oder Cloud und nicht nach dem Archiv. Jede einzelne zieht hierher um, und solange noch eine übrig ist, gilt das Archiv
   # als nicht erkannt. Deshalb darf es an jeder Stelle abbrechen
   if [ ! -e "$ort/von-anfang" ]; then
-    for f in "$STATUS_DIR/beschaedigt-$k" "$STATUS_DIR/$k-unbestaetigt" "$STATUS_DIR/pruefung-offen-$k."* "$STATUS_DIR/vergleich-offen-$k-"*; do
-      if [ -e "$f" ]; then archiv_umziehen "$f" "$ort" "$k" || return 2; fi
-    done
+    while IFS= read -r f; do
+      if [ -n "$f" ]; then archiv_umziehen "$f" "$ort" "$k" || return 2; fi
+    done < <(alte_vermerke "$k")
   fi
   if [ "$(cat "$STATUS_DIR/archiv-$k" 2>/dev/null)" != "$id" ]; then      # nur für die Anzeige, siehe gemerkt
     if [ -e "$STATUS_DIR/archiv-$k" ]; then
@@ -464,7 +488,11 @@ archiv_umziehen() {   # archiv_umziehen DATEI ORDNER NAME: nur über merk_allein
     beschaedigt-*) z=beschaedigt ;;
     *-unbestaetigt) z=unbestaetigt ;;
     pruefung-offen-*) z="pruefung-offen.${z#"pruefung-offen-$3."}" ;;
-    *) z="vergleich-offen-${z#"vergleich-offen-$3-"}" ;;
+    *) z="vergleich-offen-${z#"vergleich-offen-$3-"}"
+      # Die erste Zeile nennt den Stand, mit dem zu vergleichen ist, die übrigen kamen danach. Aneinandergehängt ginge einer von zwei Vergleichen verloren. Deshalb bleibt jeder für sich
+      if [ -e "$2/$z" ]; then
+        dort=2; while [ -e "$2/vergleich-offen-weitere$dort-${z##*-}" ]; do dort=$((dort + 1)); done; z="vergleich-offen-weitere$dort-${z##*-}"
+      fi ;;
   esac
   # Gibt es dort schon eine, kam die alte von einem Lauf, den das Update nicht unterbrochen hat. Dann gilt beides
   # Erst müssen beide ganz gelesen sein, dann muss das Ergebnis auf der Platte stehen, und erst dann darf die alte weg
@@ -483,7 +511,7 @@ archiv_pruefen() {   # archiv_pruefen [Optionen]: 0 = in Ordnung, 1 = beschädig
   if [ "$rc" = 1 ]; then
     PRUEF_TEXT="$(cat "$TMP/fehler" 2>/dev/null)"; PRUEF_GRUND="$(sed -nE '/already locked by|^Fatal/p' <<< "$PRUEF_TEXT" | sed -n 1p | cut -c1-300)"
     PRUEF_GRUND="${PRUEF_GRUND:-$(txt 'Das Archiv lässt sich gerade nicht öffnen.')}"; return 2
-  elif [ "$rc" = 3 ]; then PRUEF_GRUND="$(txt 'Ein Upload in die Cloud läuft noch, der vor dem letzten Update von Restwell begonnen hat. Geprüft wird erst danach.')"; return 2
+  elif [ "$rc" = 3 ]; then PRUEF_GRUND="$(txt 'Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat, zum Beispiel ein Upload. Geprüft wird erst danach.')"; return 2
   elif [ "$rc" != 0 ]; then PRUEF_GRUND="$(txt 'Restwell könnte sich das Ergebnis nicht merken. Meist ist die Systemplatte voll, schaffe dort bitte Platz.')"; return 2; fi
   sperre="$(archiv_ort)/pruefung-sperre"
   # Nacheinander, sonst höbe die eine die Sperre der anderen auf
@@ -550,6 +578,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
   fi
   archiv_erkennen "$neu"; rc=$?
   if [ "$rc" = 2 ]; then platz_fehlt; fi
+  if [ "$rc" = 3 ]; then abbruch "$(txt 'Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Danach geht es wieder.')"; fi
   [ "$rc" = 0 ] || { cat "$TMP/fehler" >&2; abbruch "$(txt 'Archiv lässt sich nicht öffnen (Passwort?).')"; }
   sperren_weg
   bestaetigen
@@ -702,9 +731,9 @@ alarm_ausloesen() {
 # Offene Vergleiche stehen in vergleich-offen-ARCHIV-QUELLE: zuerst der Stand, mit dem zu vergleichen ist (oder "unbekannt"), danach alle, die
 # seitdem dazukamen. Die Datei entsteht vor der Sicherung. Weg darf sie nur nach einem gelungenen Vergleich, nach einer Entwarnung, oder
 # wenn das vollständig gelesene Archiv keinen anderen Stand dieser Quelle enthält. Restwell selbst löscht bis dahin nichts.
-vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE]
+vergleichen() {   # vergleichen NAME ALTER_STAND [GRENZE [DATEI]]
   local name="$1" merk="$2" alt neu grenze="${3:-}" aus rc offen da
-  offen="$(archiv_ort)/vergleich-offen-$1"
+  offen="${4:-$(archiv_ort)/vergleich-offen-$1}"
   if [ -e "$offen" ]; then merk="$(cat "$offen" 2>/dev/null)" || { unverglichen "$name"; return 0; }; elif [ -z "$merk" ]; then return 0; fi
   if [ -z "$NEU_STAND" ] && [ -z "${NACHHOLEN:-}" ]; then unverglichen "$name"; return 0; fi
   phase "$(txt 'Vergleiche mit der vorigen Sicherung: %s' "$name")"
@@ -768,7 +797,7 @@ vergleiche_nachholen() {   # für Quellen, die diesmal nicht an der Reihe waren 
   local f NEU_STAND="" NACHHOLEN=1
   if in_der_cloud || [ -n "$UNVERGLICHEN" ] || [ -e "$ALARM" ]; then return 0; fi
   for f in "$(archiv_ort)/vergleich-offen-"*; do
-    if [ -e "$f" ]; then vergleichen "${f##*-}" ""; fi
+    if [ -e "$f" ]; then vergleichen "${f##*-}" "" "" "$f"; fi
   done
 }
 
@@ -777,10 +806,13 @@ unverglichen() {
   hinweis "$(txt '⚠️ %s: Der Vergleich mit dem vorigen Stand (Trojaner-Alarm) war nicht möglich. Er wird beim nächsten Mal nachgeholt, bis dahin bleiben alte Stände stehen' "$1")"
 }
 
-koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von sicherung.sh, nicht hier.
-  local k neu      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
+koeder_erfassen() {   # koeder_erfassen [DATEI...]: Prüfsummen merken, ohne Angabe von allen neu. Angelegt werden die Köder von sicherung.sh, nicht hier.
+  # Mit Angabe kommen nur diese dazu. Die vorhandenen Prüfsummen bleiben, wie sie sind, sonst wäre ein veränderter Köder damit gutgeheißen
+  local k neu dazu=("$@")      # eigene Zwischendatei, Cloud und Platten laufen gleichzeitig
   if neu="$(mktemp "$KOEDER_SUMMEN.XXXXXX" 2>/dev/null)"; then
-    for k in "${KOEDER[@]}"; do
+    if [ ${#dazu[@]} -gt 0 ] && ! cat "$KOEDER_SUMMEN" > "$neu"; then rm -f "$neu"; neu=""; dazu=(); set --; fi
+    if [ $# = 0 ] && [ -n "$neu" ]; then dazu=("${KOEDER[@]}"); fi
+    for k in "${dazu[@]}"; do
       if [ ! -f "$k" ]; then log "$(txt 'Köder fehlt noch: %s' "$k")"
       elif ! sha256sum "$k" >> "$neu"; then rm -f "$neu"; neu=""; break; fi      # Eine halbe Liste bliebe für immer so, und die übrigen Köder wären unbewacht
     done
@@ -790,11 +822,21 @@ koeder_erfassen() {   # Prüfsummen merken. Angelegt werden die Köder von siche
   hinweis "$(txt '⚠️ Restwell konnte sich die Köderdateien nicht merken, mit denen es Trojaner bemerkt. Bis das klappt, fehlt dieser Teil des Schutzes. Ist die Systemplatte voll? Die nächste Sicherung versucht es wieder')"
 }
 
+koeder_ergaenzen() {   # Köder, die es beim ersten Erfassen noch nicht gab oder die erst später eingetragen wurden, überwachte sonst nie jemand
+  local k liste z fehlt=() da=()
+  liste="$(cat "$KOEDER_SUMMEN")" || return 0
+  while IFS= read -r z; do da+=("${z#*  }"); done < <(printf '%s\n' "$liste")
+  for k in "${KOEDER[@]}"; do
+    if [ -f "$k" ] && z="$(sha256sum "$k" 2>/dev/null)" && ! printf '%s\n' "${da[@]}" | grep -xF -- "${z#*  }" > /dev/null; then fehlt+=("$k"); fi
+  done
+  if [ ${#fehlt[@]} -gt 0 ]; then koeder_erfassen "${fehlt[@]}"; fi
+}
+
 koeder_pruefen() {
   local aus
   [ ${#KOEDER[@]} -gt 0 ] || return 0
   if [ ! -s "$KOEDER_SUMMEN" ]; then koeder_erfassen; return 0; fi
-  aus="$(LC_ALL=C sha256sum --check --quiet "$KOEDER_SUMMEN" 2>/dev/null)" && return 0
+  aus="$(LC_ALL=C sha256sum --check --quiet "$KOEDER_SUMMEN" 2>/dev/null)" && { koeder_ergaenzen; return 0; }
   alarm_ausloesen "$(txt 'Köderdatei verändert oder verschwunden:')"$'\n'"$aus"
 }
 
@@ -1026,11 +1068,11 @@ liste_luecken() {   # liste_luecken NAME LISTE: Fehlt etwas, das in einem frühe
 }
 
 fehlende_suchen() {   # fehlende_suchen LISTE GELESEN: setzt WEG auf alles aus der Liste, das nicht in GELESEN steht
-  local z
-  WEG=()
-  while IFS= read -r z || [ -n "$z" ]; do
+  local z liste
+  WEG=(); liste="$(cat "$KONF_DIR/$1")" || { WEG=("$KONF_DIR/$1"); return 0; }
+  while IFS= read -r z; do
     if [[ -n "$z" && "$z" != \#* ]] && ! grep -qxF -- "$z" "$2"; then WEG+=("$z"); fi
-  done < "$KONF_DIR/$1"
+  done < <(printf '%s\n' "$liste")
 }
 
 zuletzt_dabei() {   # zuletzt_dabei TAG letzter|alle PFAD...: War einer davon im letzten oder in irgendeinem vollständigen Stand? Stände als JSON von stdin
@@ -1194,7 +1236,6 @@ nur_einmal() {   # die Cloud hat eine eigene Sperre, weil sie tagelang laufen ka
     log "$(txt 'Eine andere Sicherung läuft noch, diese wartet auf ihr Ende.')"
     flock -w 21600 9 || abbruch "$(txt 'Es läuft bereits eine andere Sicherung.')"
   fi
-  if [ "${1:-}" = -cloud ]; then cloud_sperre_meine; fi
 }
 
 vorbereiten() {   # Jede Liste muss nachweislich ganz dastehen. Eine leere ist in Ordnung, eine gescheiterte nicht: Es fehlte etwas, oder es käme mit, was der Benutzer ausgenommen hat
@@ -1243,7 +1284,8 @@ lauf_taeglich() {
 }
 
 erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
-  local neueste stand="$SYSTEMTEIL/stand"
+  local neueste stand="$SYSTEMTEIL/stand" wann=""
+  if [ -e "$stand" ]; then wann="$(date -r "$stand" "+$(txt '%%d.%%m.%%Y %%H:%%M')" 2>/dev/null)"; fi
   if [ -e "$stand" ] && [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then      # Fehlt er ganz, sagt das schon systemteil
     HINWEISE+=("$(txt 'Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system')")
   fi
@@ -1252,8 +1294,10 @@ erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
     HINWEISE+=("$(txt 'Das Einsammeln der Systemeinstellungen wurde unterbrochen, zum Beispiel durch einen Stromausfall. Gesichert werden die vorigen. Beim nächsten Mal versucht Restwell es wieder')")
   elif [ -e "${SYSTEMTEIL%/*}/fehler" ] && grep -qx platz "${SYSTEMTEIL%/*}/fehler"; then
     HINWEISE+=("$(txt '⚠️ Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln, weil auf der Systemplatte zu wenig Platz frei ist. Gesichert werden die vorigen. Schaffe dort Platz, zum Beispiel im Papierkorb. Danach geht es von selbst weiter')")
+  elif [ -e "${SYSTEMTEIL%/*}/fehler" ] && grep -qx belegt "${SYSTEMTEIL%/*}/fehler"; then
+    HINWEISE+=("$(txt 'Die Systemeinstellungen ließen sich zuletzt nicht erneuern, weil gerade eine Sicherung die vorigen las, zum Beispiel ein langer Upload. Gesichert sind die vom %s. In der nächsten Nacht versucht Restwell es wieder' "${wann:-?}")")
   elif [ -e "${SYSTEMTEIL%/*}/fehler" ]; then
-    HINWEISE+=("$(txt 'Der Systemteil ließ sich zuletzt nicht neu einsammeln, gesichert wird der vorige: journalctl -u sicherung-system')")
+    HINWEISE+=("$(txt 'Die Systemeinstellungen ließen sich zuletzt nicht neu einsammeln. Gesichert sind die vom %s. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system' "${wann:-?}")")
   fi
   neueste="$(awk -F'\t' '$3 == "angehalten" {print $2}' "${SYSTEMTEIL%/*}/docker-angehalten" 2>/dev/null | paste -sd ' ')"
   if [ -n "$neueste" ]; then
@@ -1332,7 +1376,6 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
   exec 8>> "$STATUS_DIR/sperre$sperre"
   if ! flock -w "${BERICHT_WARTEN:-3600}" 8; then sag '⏳ Sicherung läuft gerade, Prüfung entfällt'
   else
-    if [ "$sperre" = -cloud ]; then cloud_sperre_meine; fi
     ZIELNAME="$titel" sperren_weg >/dev/null
     STICHPROBE=""; archiv_pruefen stichprobe="$menge" >/dev/null; rc=$?; menge="$(txt 'Teil %s von %s' "${STICHPROBE%/*}" "${STICHPROBE#*/}")"
     case "$rc" in
@@ -1343,7 +1386,7 @@ print(d["quellen"].get(sys.argv[1], ""), d["unvollstaendig"].get(sys.argv[1], ""
       *) sag '⚠️ Prüfung nicht möglich, über den Zustand des Archivs sagt das nichts: %s' "$PRUEF_GRUND"; printf '%s\n' "$PRUEF_TEXT" >&2 ;;
     esac
   fi
-  CLOUD_SPERRE=""; exec 8>&-
+  exec 8>&-
 }
 
 bericht_text() {
@@ -1552,15 +1595,21 @@ cloud_unterbrochen() {   # Netz weg o. Ä.: der Takt versucht es weiter, gemelde
   exit 1
 }
 
+weitere_vergleiche() {   # weitere_vergleiche GRENZE: für die Cloud, was beim Umzug der Merkdateien eigenständig blieb (archiv_umziehen). Platten erledigen das in vergleiche_nachholen
+  local f NEU_STAND="" NACHHOLEN=1
+  for f in "$(archiv_ort)/vergleich-offen-weitere"*-cloud; do if [ -e "$f" ]; then vergleichen cloud "" "$1" "$f"; fi; done
+}
+
 cloud_vergleichen() {   # cloud_vergleichen ALTER_STAND: gleiche Prüfung wie bei Platten, Grenze der großzügigsten Quelle
   local e grenze=0
   # Was gerade erst als harmlos bestätigt wurde, soll hier nicht noch einmal Alarm geben
-  if [ "$STATUS_DIR/entwarnt" -nt "$STATUS_DIR/zuletzt-cloud" ]; then log "$(txt 'Nach der Entwarnung entfällt der Vergleich dieses Mal.')"; rm -f "$(archiv_ort)/vergleich-offen-cloud"; return 0; fi
+  if [ "$STATUS_DIR/entwarnt" -nt "$STATUS_DIR/zuletzt-cloud" ]; then log "$(txt 'Nach der Entwarnung entfällt der Vergleich dieses Mal.')"; rm -f "$(archiv_ort)/vergleich-offen-cloud" "$(archiv_ort)/vergleich-offen-weitere"*-cloud; return 0; fi
   for e in "${QUELLEN[@]}"; do
     quelle_lesen "${e%%|*}"
     if [ "${Q_GRENZE:-0}" -gt "$grenze" ]; then grenze="$Q_GRENZE"; fi
   done
   vergleichen cloud "$1" "$grenze"
+  weitere_vergleiche "$grenze"
 }
 
 cloud_luecken() {   # Ordner aus cloud.txt, die es gerade nicht gibt. liste_lesen lässt sie weg.
@@ -1639,6 +1688,7 @@ lauf_cloud() {
   phase "$(txt 'Verbinde mit dem Cloudspeicher')"
   archiv_erkennen; platz=$?
   if [ "$platz" = 2 ]; then platz_fehlt; fi
+  if [ "$platz" = 3 ]; then cloud_unterbrochen "$(txt 'Ein Auftrag läuft noch, der vor dem letzten Update von Restwell begonnen hat. Danach geht es wieder.')"; fi
   if [ "$platz" != 0 ]; then
     # Nur beim allerersten Mal anlegen, nicht bei einer Netzstörung.
     if [ -e "$STATUS_DIR/cloud-angelegt" ]; then

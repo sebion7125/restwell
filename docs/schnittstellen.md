@@ -117,7 +117,9 @@ kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/syste
 Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine zweite wird abgelehnt. `/run/restwell-umschalten` hält jeder Auftrag bis zu seinem Ende geteilt
 (`dienst.sh`, `sammeln.sh`, `helfer.sh`, `verwalten.sh`). `einrichten.sh` braucht sie für sich allein, bevor es Einstellungen liest, und bis alles umgeschaltet ist. Dieselbe Sperre nehmen
 `verwalten.sh` vor dem Formatieren und Wechseln der internen Platte (`nichts_laeuft` … `freigeben`) und `deinstallieren.sh`. Wer sie nicht bekommt, beginnt nicht.
-Aufträge bis Testversion 36 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd. Ausgenommen ist nur der Upload: `dienst.sh` hält dafür seinen Programmordner offen und
+Aufträge bis Testversion 36 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd, und zwar vor der Vorbereitung und noch einmal direkt vor dem Umschalten.
+In der Liste `unfertig` steht je Zeile eine Prüfsumme und ein Ort, am Ende `ganz`. Übernommen ist ein Schritt erst, wenn am Ort der richtige Inhalt steht.
+`abschliessen.sh` braucht die Sperre bei einem unterbrochenen Update für sich allein. Wer es aufruft, darf sie deshalb noch nicht halten (`helfer.sh`, `verwalten.sh`). Ausgenommen ist nur der Upload: `dienst.sh` hält dafür seinen Programmordner offen und
 ruft alles über `/proc/self/fd/13` auf. Geht das nicht, beginnt er nicht. Der Ordner heißt nach dem Tausch `sicherung.bisher-NUMMER`. `abschliessen.sh reste` löscht ihn, wenn ihn niemand mehr benutzt.
 
 ## Welches Archiv gemeint ist
@@ -136,4 +138,10 @@ Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG
 `archiv-NAME` nennt die Kennung nur für die Anzeige.
 
 Lesen und danach ändern geht bei diesen Dateien nur über `merk_allein`, denn zwei Ziele können dasselbe Archiv sein.
-Ein Upload, der noch mit Testversion 36 begann, kennt nur die alten Namen. Solange er läuft, zieht für die Cloud nichts um, und dort wird weder geprüft noch gelöscht (`alter_upload`).
+Was noch mit Testversion 36 begann, kennt nur die alten Namen und keine Sperre. `abschliessen.sh` schreibt beim Umschalten auf, welche dieser Dienste noch laufen, mit Prozessnummer und
+Startzeit (`/run/restwell-alte-auftraege`). Gezählt wird der ganze Dienst, auch seine Vorbereitung. Solange einer davon lebt (`alter_auftrag`), löscht Restwell in keinem Archiv etwas. Bei einem
+alten Upload zieht für die Cloud außerdem nichts um, und sie wird nicht geprüft.
+Zieht ein offener Vergleich um, und es gibt dort schon einen für dieselbe Quelle, bleibt er als `vergleich-offen-weitereN-QUELLE` eigenständig. Zusammenhängen darf man sie nicht: Die erste
+Zeile nennt den Stand, mit dem zu vergleichen ist, die übrigen kamen danach.
+Dasselbe Archiv kann unter zwei Zielen eingetragen sein. Liegen für ein anderes eingetragenes Ziel noch Merkdateien mit alten Namen, und steht nicht fest, welches Archiv das ist, wird deshalb
+ebenfalls nirgends gelöscht, bis dieses Ziel wieder an der Reihe war (`fremde_vermerke`).

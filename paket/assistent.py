@@ -388,8 +388,8 @@ def fragen(nur_sftp=False):
                 sftp(w == 0)
             elif w is not None:
                 n = zugaenge[w - 2][0]
-                text = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False).stdout
-                plan["rclone"] = {"name": n, "text": rclone_pruefen(n, text)}
+                p = subprocess.run(["rclone", "config", "show", n], capture_output=True, text=True, check=False)
+                plan["rclone"] = {"name": n, "text": rclone_pruefen(n, "" if p.returncode else p.stdout)}
                 conf["CLOUD_ARCHIV"] = f"rclone:{n}:{frage(txt('Ordner in der Cloud'), 'restic-archiv')}"
                 zeitplan["CLOUD"] = "ja"
             if conf.get("CLOUD_ARCHIV"):
