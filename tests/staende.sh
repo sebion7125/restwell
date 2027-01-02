@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/../paket"
 command -v restic >/dev/null || { echo "staende: übersprungen, restic fehlt"; exit 0; }
 if [ $# -eq 0 ]; then   # restic braucht je Aufruf fast eine Sekunde, deshalb laufen die Abschnitte nebeneinander
   A="$(mktemp -d)"; trap 'rm -rf "${A:?}"' EXIT; rc=0; pids=()
-  for t in aufbewahrung austausch zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste vorher gesichert getrennt gross platte; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
+  for t in aufbewahrung austausch zwischen abbruch halb vorab rechner wiederherstellen systemteil sperre schaden lokal luecken zustand nachholen vermerk stumm merkdatei zurueckliste vorher gesichert getrennt gross platte zwischenspeicher; do bash ../tests/staende.sh "$t" > "$A/$t" 2>&1 & pids+=("$!"); done
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
   cat "$A"/*; [ "$rc" = 0 ] && echo "staende: alles in Ordnung"; exit "$rc"
 fi
@@ -18,7 +18,7 @@ funktion() { local f; for f in "${@:2}"; do sed -n "/^$f() /{/}\$/{p;b};:a;p;n;/
 # shellcheck source=/dev/null
 source texte.sh
 # shellcheck source=/dev/null
-source <(funktion dienst.sh archiv_kurz hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
+source <(funktion dienst.sh archiv_kurz loeschliste hinweis orte_nennen loeschen_erlaubt unverglichen cloud_luecken liste_luecken fehlende_suchen zuletzt_dabei ausgelassen_nennen ausgelassen_orte ausgelassen_dateien ausgelassen_bericht vorsicherung_uebernehmen probe_weg probe_anfangen probe_ende nur_einmal ausgelassen_text zu_gross_nennen gesichert_vermerken sonderfaelle systemteil system_festhalten cloud_aufbewahren bericht_text schaden_marke schaden_melden archiv_pruefen pruefen sperren_weg sperren_bericht sichern listen_vermerken unvollstaendig zurueck_offen bestaetigen merken staende_lesen tag_aendern vergleichspaar vergleich_merken vergleiche_nachholen in_der_cloud letzter_stand vergleichen aufraeumen staende_zeiten alter archiv_bericht lauf_vorab lauf_extern normal zwischenstaende zwischenstaende_weg cloud_gewechselt)
 # shellcheck source=/dev/null
 source <(funktion gemeinsam.sh cloud_kennung)
 PROBE=""; PROBE_ORT="$T/probe"; mkdir "$PROBE_ORT"
@@ -494,6 +494,33 @@ soll "Zwischenstand nur auf ausdrücklichen Wunsch" "$(waehle t5)" "t5h e4s e4a"
 soll "mehrdeutige Kennung wird abgelehnt" "$( (waehle e) 2>/dev/null || echo nein)" nein
 soll "unbekannte Kennung wird abgelehnt" "$( (waehle zzzz) 2>/dev/null || echo nein)" nein
 
+elif [ "$1" = zwischenspeicher ]; then
+# Der jüngste Stand ist beschädigt. restic hat ihn aber noch im Zwischenspeicher und nennt ihn ohne Fehler. Aufgeräumt werden darf dann nichts, sonst ginge der lesbare und der kaputte bliebe
+neu heil; for n in "01 10" "02 10" "02 12"; do echo "$n" > "$Q/a"; command restic backup -q --host "$RECHNER" --tag home --time "2026-06-$n:00:00" "$Q"; done; rm "$Q/b"
+namen() { find "$RESTIC_REPOSITORY/snapshots" -type f -printf '%f\n' | sort | paste -sd ' '; }; loeschen_erlaubt() { return 0; }; vergleiche_nachholen() { :; }
+mapfile -t z < <(command restic snapshots --json | python3 -c 'import json,sys; print(*[s["id"] for s in sorted(json.load(sys.stdin), key=lambda s: s["time"])], sep="\n")')
+gesund="$RESTIC_REPOSITORY"; cp -r "$gesund" "$T/probe1"; RESTIC_REPOSITORY="$T/probe1"; aufraeumen x --keep-daily 7; soll "gesund: der mittlere Stand wird aufgeräumt" "$(namen | grep -c "${z[1]}") $(zahl)" "0 2"
+for art in kaputt leer; do
+  cp -r "$gesund" "$T/$art"; RESTIC_REPOSITORY="$T/$art"; RESTIC_CACHE_DIR="$T/cache-$art"; command restic snapshots > /dev/null; f="$T/$art/snapshots/${z[2]}"; chmod u+w "$f"; if [ "$art" = leer ]; then : > "$f"; else echo kaputt > "$f"; fi
+  soll "jüngster $art: restic merkt es mit Zwischenspeicher nicht" "$(command restic snapshots --json 2>&1 | grep -c Ignoring) $(zahl)" "0 3"; vorher="$(namen)"; HINWEISE=(); rm -f "$T/aufgeraeumt-x"
+  aufraeumen x --keep-daily 7; soll "  nichts aufgeräumt, und es wird gesagt" "$([ "$(namen)" = "$vorher" ] && echo alle) $(grep -c 'nicht vollständig lesbar' <<< "${HINWEISE[*]}")" "alle 1"
+  soll "  der mittlere lässt sich noch zurückholen" "$(RESTIC_CACHE_DIR="$T/frisch-$art" command restic dump "${z[1]}" "$Q/a")" "02 10"
+  UNVOLL=""; command restic backup -q --host "$RECHNER" --tag home-teil "$Q" > /dev/null; vorher="$(namen)"; zwischenstaende_weg home; soll "  auch Zwischenstände bleiben" "$([ "$(namen)" = "$vorher" ] && echo alle)" alle
+done
+# Genau eine der Abfragen nacheinander ist lückenhaft oder scheitert, danach geht alles wieder. Ab da darf nichts mehr gelöscht werden, auf der Platte wie in der Cloud
+RESTIC_CACHE_DIR="$T/cache"; cloud_ablauf() { zwischenstaende_weg cloud; cloud_aufbewahren; }; platte_ablauf() { aufraeumen x --keep-daily 7; }; source <(funktion dienst.sh loeschen_erlaubt); alter_auftrag() { return 1; }; fremde_vermerke() { return 1; }; pruefung_offen() { return 1; }
+ablauf() {   # ablauf ZIEL NUMMER ART: die wievielte Abfrage gestört ist, 0 = keine. Nennt die Löschbefehle davor und danach und die Hinweise
+  ( n=0; HINWEISE=(); FEHLER=(); UNVOLL=""; LISTE_LUECKE=""; ZWISCHEN_FERTIG=(home); CLOUD_BEHALTEN=(--keep-daily 7); ARCHIV_ORT="$T/ort"; mkdir -p "$ARCHIV_ORT"; rm -f "$T/folge"; touch -d '90 days ago' "$T/aufgeraeumt-x" "$T/aufgeraeumt-cloud"
+  rm -rf "$T/lauf"; cp -r "$gesund" "$T/lauf"; RESTIC_REPOSITORY="$T/lauf"; ARCHIV_FUER="$T/lauf"; for z in home cloud; do command restic backup -q --host "$RECHNER" --tag "$z-teil" "$Q" > /dev/null; done
+  if [ "$1" = cloud ]; then CLOUD_ARCHIV="$T/lauf"; fi
+  restic() { case "$1" in snapshots) echo s >> "$T/folge"; if [ "$(grep -c s "$T/folge")" = "$stoer" ]; then echo X >> "$T/folge"; if [ "$art" = luecke ]; then echo 'Ignoring "abc": kaputt' >&2; command restic "$@"; return 0; fi; return 1; fi ;;
+    forget) if [[ "$*" == *--prune* ]]; then echo p >> "$T/folge"; else echo f >> "$T/folge"; fi ;; esac; command restic "$@"; }
+  stoer="$2"; art="${3:-}"; "$1_ablauf" > /dev/null 2>&1; folge="$(tr -d '\n' < "$T/folge")"; nach=""; if [[ "$folge" == *X* ]]; then nach="${folge#*X}"; fi; echo "$folge $(tr -cd 'fp' <<< "$nach" | wc -c) $(grep -c 'nicht vollständig lesbar' <<< "${HINWEISE[*]}")" ); }
+for ziel in platte cloud; do
+  ohne="$(ablauf "$ziel" 0)"; soll "$ziel ohne Störung: es wird gelöscht, auch endgültig" "$([[ "${ohne%% *}" == *f*p* ]] && echo ja) ${ohne#* }" "ja 0 0"; wie_oft="$(tr -cd s <<< "${ohne%% *}" | wc -c)"
+  for ((k = 1; k <= wie_oft; k++)); do for art in luecke weg; do aus="$(ablauf "$ziel" "$k" "$art")"; soll "  Abfrage $k von $wie_oft gestört ($art): danach kein Löschen, mit Hinweis" "$([[ "$aus" == *X* ]] && echo gestört) ${aus#* }" "gestört 0 1"; done; done
+  soll "  der nächste Lauf räumt wieder auf" "$(ablauf "$ziel" 0)" "$ohne"
+done
 elif [ "$1" = systemteil ]; then
 # Systemteil: Solange eine Sicherung liest, wird nichts ausgetauscht
 source <(sed -n '/^austausch_offen()/,/^}/p;/^docker_stand()/p' "$PAKET/sammeln.sh"); W="$T/wurzel"

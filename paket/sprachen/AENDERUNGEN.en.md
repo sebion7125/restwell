@@ -2,6 +2,11 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
+## Fassung 19 (Testversion 37)
+This test version fixes an error when cleaning up old backups. Please update soon.
+- Fixed: If the newest backup in the archive was damaged, cleaning up could delete the older, still readable one from the same day and keep the damaged one. The damage went unnoticed
+  because a copy of the details on your computer was still fine. Restwell now looks into the archive itself before every deletion, and deletes nothing when in doubt
+
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.
 - Fixed: For the backup, Restwell briefly pauses programs in Docker so that their data fits together. If one of them could not be resumed afterwards, it stayed paused unnoticed. Now

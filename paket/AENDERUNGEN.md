@@ -1,5 +1,10 @@
 # Änderungen
 
+## Fassung 19 (Testversion 37)
+Diese Testversion behebt einen Fehler beim Aufräumen alter Sicherungsstände. Bitte bald aktualisieren.
+- Behoben: War der neueste Sicherungsstand im Archiv beschädigt, konnte Restwell beim Aufräumen den älteren, noch lesbaren vom selben Tag löschen und den beschädigten behalten. Der Schaden
+  fiel nicht auf, weil eine Kopie der Angaben auf deinem Rechner noch in Ordnung war. Jetzt sieht Restwell vor jedem Löschen im Archiv selbst nach und löscht im Zweifel nichts
+
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.
 - Behoben: Für die Sicherung hält Restwell Programme in Docker kurz an, damit ihre Daten zusammenpassen. Ließ sich eines danach nicht fortsetzen, blieb es unbemerkt stehen. Jetzt
