@@ -148,13 +148,14 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER 
 WantedBy=multi-user.target
 U
 # Stromausfall mitten in einem Update: abschliessen.sh macht dort weiter. Kann das Dateisystem Ordner nicht in einem Schritt tauschen, gibt es einen Augenblick lang gar
-# keinen Programmordner. Dann kommt der vorige zurück
+# keinen Programmordner. Dann kommt der vorige zurück. Auch ein Ordner der vorigen Fassung, den beim Update noch ein Auftrag benutzte, verschwindet so beim Hochfahren
 cat > "$FERTIG/datensicherung-abschliessen.service" <<U
 [Unit]
 Description=Restwell: $(txt 'Bringt ein unterbrochenes Update zu Ende')
 ConditionPathExists=|$LIB/unfertig
 ConditionPathExists=|$LIB/dienste-offen
 ConditionPathExists=|$LIB.alt
+ConditionPathExistsGlob=|$LIB.bisher-*
 Before=datensicherung-zurueckdrehen.service
 
 [Service]
