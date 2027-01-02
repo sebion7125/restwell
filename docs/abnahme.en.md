@@ -2,7 +2,7 @@
 
 [Deutsch](abnahme.md) (the original, this is its translation)
 
-As of 1 Jan 2027, test version 36. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
+As of 2 Jan 2027, test version 38. **Real** means: on a laptop with Kubuntu 26.04. **Simulated** means: in virtual machines
 with Ubuntu 26.04, real systemd and real VeraCrypt ([docs/testumgebung.md](testumgebung.md), German). Since test version 17 also
 on a desktop with several drives, details below.
 
@@ -68,6 +68,20 @@ Old program versions with test version 24 on Ubuntu 24.04 (restic 0.16.4, Qt 6.4
 - Paused upload: restic older than 0.17 leaves a lock in the archive, newer versions only after a hard abort. The next run removes it
   and reports it, the lock of a running upload stays (`tests/staende.sh`)
 
+Test version 38, what happens when space runs out, the power fails or something else runs at the same time. In VMs with Ubuntu 24.04 and 26.04, Debian 13, Fedora 44,
+openSUSE Tumbleweed and Arch, with `a6b1518` in the public repository:
+- Without errors on all six: installation, further users, restoring, `vollstaendig.sh`, `docker.sh` including a real restart
+- Power cut at seven points of an update (`update-abbruch.sh`): afterwards either the old or the new version was there completely, and earlier backups were kept
+- Update during an upload (`rclone.sh`): the upload continues and finishes. The same if it was started by test version 36, checked on five of the six systems
+- Full drives (`platzmangel.sh`): the previous collection of system settings and earlier backups are kept, an update takes effect completely or not at all.
+  On openSUSE the drive did not fill up during the update, so that case is not tested there
+- Found and fixed, then repeated **only on Ubuntu 26.04**: a different drive at the location of the internal archive went unnoticed. An old program folder was left behind after an update
+- Only on Ubuntu 26.04: storage limit for a user (quota) reached. Restwell stops after a quarter of an hour, restic keeps trying for that long
+- Not caused by Restwell: with rclone 1.60.1 from Ubuntu 26.04, restoring from an SFTP destination hangs, even with restic alone. Uploading works, and with rclone 1.71.2 from rclone.org both work.
+  Restwell does not warn about this yet
+- Left out: restoring the whole computer on Fedora, Arch and openSUSE, where it hung with restic 0.19 and later. The fix for that has not been tested in VMs yet
+- Only simulated (`tests/staende.sh`, `tests/wolke.sh`): the overview no longer lists its own archive and deliberately deselected folders as missing
+
 Test version 36, whether Restwell notices when another program did not do what it was supposed to do. Targeted runs in fresh VMs with Ubuntu 24.04 and 26.04, Debian 13,
 Fedora 44, openSUSE Tumbleweed and Arch, with `7d775e8` in the public repo, 88 to 90 checks each without errors:
 - Installation, further users, restoring, `vollstaendig.sh` and `docker.sh`
@@ -98,7 +112,7 @@ Test version 34, compared to test version 33 only the display of whether the clo
 - Only simulated: the timing in the window, hanging queries, several queries at once, unreadable snapshots (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Not tested: a real storage box, Google Drive, a real interruption of the internet connection, VPN
 
-Restoring the whole computer, step 1 (only into new, empty folders), included since test version 37. Two reviews found eleven points. Nobody from outside has looked at
+Restoring the whole computer, step 1 (only into new, empty folders), included since test version 38. Two reviews found eleven points. Nobody from outside has looked at
 the corrections from the second one and the merged version yet:
 - With real restic 0.16.4, 0.17.3 and 0.18.1, `tests/rechner.py`: choice of snapshots, contents, permissions, owners by name, hard links, cancelling, full disk,
   incomplete backups through to the result, a list of owners with gaps, access rights for unknown users, the lock against cleaning up. Measured separately: the lock renews itself after 5 minutes

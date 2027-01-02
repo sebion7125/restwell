@@ -2,7 +2,7 @@
 
 The headings stay German, the updater reads them. They are translated when shown.
 
-## Fassung 19 (Testversion 37)
+## Fassung 19 (Testversion 38)
 This test version checks what happens when free space runs out while Restwell is working. That can happen at any time, for example because a large update is being downloaded.
 - Fixed: If Restwell could no longer store temporary files while preparing a backup, VeraCrypt containers and other files you had entered were missing. The reason given was that they do
   not exist and that you should remove them from the list. Now Restwell says that space is missing, and makes up for the backup by itself as soon as there is space again
@@ -40,8 +40,6 @@ This test version checks what happens when free space runs out while Restwell is
   has been established for certain. The same applies before it switches off a disk, puts the computer to sleep or is uninstalled
 - Fixed: If you changed settings right during an update, the change could get lost
 - Fixed: If an update was left interrupted, for example after a power failure, the repair before a backup could wait for itself for a minute and then fail
-- Fixed: If the newest backup in the archive was damaged, cleaning up could delete the older, still readable one from the same day and keep the damaged one. The damage went unnoticed
-  because a copy of the details on your computer was still fine. Restwell now looks into the archive itself before every deletion, and deletes nothing when in doubt
 - Fixed: If the same archive is entered in two ways, for example as cloud and as a drive, and one of them was replaced by a new archive, the lock against deletion after damage
   had been found could get lost. Now it stays until a check of the whole archive finishes without errors
 - Fixed: If a prepared file got lost during an update, the update could still count as successful. Now every single one is checked first, including every program of Restwell, and otherwise everything stays as it was
@@ -69,6 +67,11 @@ This test version checks what happens when free space runs out while Restwell is
 - Improved: Under “Not included”, the overview also listed the folder holding the backup archive itself and folders you had deliberately deselected for a destination. That sounded like a
   gap although there was nothing to do. The overview and the weekly report now only list what is unexpectedly not backed up anywhere. To see what you have deselected, open “More”,
   “What is backed up? ...” for the drive
+
+## Fassung 19 (Testversion 37)
+This test version fixes an error when cleaning up old backups. Please update soon.
+- Fixed: If the newest backup in the archive was damaged, cleaning up could delete the older, still readable one from the same day and keep the damaged one. The damage went unnoticed
+  because a copy of the details on your computer was still fine. Restwell now looks into the archive itself before every deletion, and deletes nothing when in doubt
 
 ## Fassung 19 (Testversion 36)
 This test version fixes errors found by a systematic review. The point is whether Restwell notices when another program did not do what it was supposed to do.

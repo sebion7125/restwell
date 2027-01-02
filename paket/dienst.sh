@@ -314,7 +314,7 @@ archiv_ort() { if [ -n "${ARCHIV_ORT:-}" ] && [ "${ARCHIV_FUER:-}" = "$RESTIC_RE
 
 gemerkt() {   # gemerkt NAME DATEI: nur zum Anzeigen, ohne das Archiv zu öffnen: die Merkdatei des Archivs, das zuletzt unter diesem Namen lag (Name wie archiv_kurz)
   local id f; id="$(cat "$STATUS_DIR/archiv-$1" 2>/dev/null)"; f="$STATUS_DIR/archive/${id:-unbekannt}/$2"
-  if [ ! -e "$f" ] && [ ! -e "$STATUS_DIR/archive/${id:-unbekannt}/von-anfang" ]; then if [ "$2" = unbestaetigt ]; then f="$STATUS_DIR/$1-$2"; else f="$STATUS_DIR/$2-$1"; fi; fi      # bis Testversion 36
+  if [ ! -e "$f" ] && [ ! -e "$STATUS_DIR/archive/${id:-unbekannt}/von-anfang" ]; then if [ "$2" = unbestaetigt ]; then f="$STATUS_DIR/$1-$2"; else f="$STATUS_DIR/$2-$1"; fi; fi      # bis Testversion 37
   echo "$f"
 }
 
@@ -440,7 +440,7 @@ archiv_erkennen() {   # archiv_erkennen [neu]: stellt fest, welches Archiv das i
   ARCHIV_ORT="$ort"; ARCHIV_FUER="$RESTIC_REPOSITORY"
 }
 
-# Was vor dem Update auf Testversion 37 begann, läuft danach vielleicht weiter und kennt nur die Merkdateien mit den alten Namen. Zögen sie um, sähe es seine eigenen Sperren nicht
+# Was vor dem Update auf Testversion 38 begann, läuft danach vielleicht weiter und kennt nur die Merkdateien mit den alten Namen. Zögen sie um, sähe es seine eigenen Sperren nicht
 # mehr. Bis es fertig ist, bleiben sie deshalb liegen. abschliessen.sh hält beim Umschalten fest, welche Prozesse das sind. An einer Sperre ließe es sich nicht sicher erkennen, denn
 # die nimmt der alte Upload erst nach seiner Vorbereitung
 alter_auftrag() {   # alter_auftrag [cloud|andere]: läuft noch so einer? Im Zweifel ja
@@ -455,7 +455,7 @@ alter_auftrag() {   # alter_auftrag [cloud|andere]: läuft noch so einer? Im Zwe
   return 1
 }
 
-alte_vermerke() {   # alte_vermerke NAME: die Merkdateien eines Ziels mit den Namen bis Testversion 36
+alte_vermerke() {   # alte_vermerke NAME: die Merkdateien eines Ziels mit den Namen bis Testversion 37
   local f; for f in "$STATUS_DIR/beschaedigt-$1" "$STATUS_DIR/$1-unbestaetigt" "$STATUS_DIR/pruefung-offen-$1."* "$STATUS_DIR/vergleich-offen-$1-"*; do if [ -e "$f" ]; then printf '%s\n' "$f"; fi; done
 }
 
@@ -503,7 +503,7 @@ archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil vo
     # Zum ersten Mal hier. Ist noch kein Stand darin, kann auch nichts von früher gemeint sein. Der Ordner erscheint erst, wenn das mit darin steht
     { rm -rf "${ort:?}.neu" && mkdir -p "$ort.neu" && { [ -n "$f" ] || : > "$ort.neu/von-anfang"; } && sync "$ort.neu" && { mv -T "$ort.neu" "$ort" || [ -d "$ort" ]; } && sync "$STATUS_DIR/archive"; } 2>/dev/null || return 2
   fi
-  # Merkdateien bis Testversion 36 hießen nach Platte oder Cloud und nicht nach dem Archiv. Jede einzelne zieht hierher um, und solange noch eine übrig ist, gilt das Archiv
+  # Merkdateien bis Testversion 37 hießen nach Platte oder Cloud und nicht nach dem Archiv. Jede einzelne zieht hierher um, und solange noch eine übrig ist, gilt das Archiv
   # als nicht erkannt. Deshalb darf es an jeder Stelle abbrechen
   if [ ! -e "$ort/von-anfang" ]; then
     while IFS= read -r f; do
@@ -1226,7 +1226,7 @@ abschluss() {   # abschluss NAME
 
 zuletzt() { head -n 1 "$STATUS_DIR/zuletzt-$1" 2>/dev/null; }   # zuletzt ZIEL: wann dort zuletzt gesichert wurde
 
-teilweise() {   # teilweise ZIEL: was dabei fehlte. Bis Testversion 36 stand das in einer eigenen Datei
+teilweise() {   # teilweise ZIEL: was dabei fehlte. Bis Testversion 37 stand das in einer eigenen Datei
   local zeilen; mapfile -t zeilen < <(cat "$STATUS_DIR/zuletzt-$1" 2>/dev/null)
   if [ ${#zeilen[@]} -ge 2 ]; then echo "${zeilen[1]}"; else cat "$STATUS_DIR/teilweise-$1" 2>/dev/null; fi
 }

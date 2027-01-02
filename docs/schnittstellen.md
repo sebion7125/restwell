@@ -117,7 +117,7 @@ kommt mit. Teile, die man besser neu einrichtet, kommen in `/etc/sicherung/syste
 Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine zweite wird abgelehnt. `/run/restwell-umschalten` hält jeder Auftrag bis zu seinem Ende geteilt
 (`dienst.sh`, `sammeln.sh`, `helfer.sh`, `verwalten.sh`). `einrichten.sh` braucht sie für sich allein, bevor es Einstellungen liest, und bis alles umgeschaltet ist. Dieselbe Sperre nehmen
 `verwalten.sh` vor dem Formatieren und Wechseln der internen Platte (`nichts_laeuft` … `freigeben`) und `deinstallieren.sh`. Wer sie nicht bekommt, beginnt nicht.
-Aufträge bis Testversion 36 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd, und zwar vor der Vorbereitung und noch einmal direkt vor dem Umschalten.
+Aufträge bis Testversion 37 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd, und zwar vor der Vorbereitung und noch einmal direkt vor dem Umschalten.
 Die Prüfsummen stammen von dem Augenblick, in dem eine Datei bereitgelegt wird. Liegt beim Umschalten nicht genau das als `DATEI.neu` da, schaltet das Update nicht um. Auch ergänzte
 Einstellungen gelten erst mit dem Umschalten. Geprüft werden Inhalt und Rechte, auch von jeder Datei im neuen Programmordner. `conf-vorher` nennt die Prüfsumme der `sicherung.conf`, aus der sie entstanden. Gilt am Ende eine andere, legt `abschliessen.sh` sie als
 `sicherung.conf.deine` daneben, und der Bericht nennt sie.
@@ -138,11 +138,11 @@ Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG
 | `mitgenommen` | alte Merkdateien eines anderen Ziels, die dieses Archiv vorsichtshalber übernommen hat, weil unter dem Namen dort inzwischen ein ganz neues liegt (`archiv_mitnehmen`) |
 | `von-anfang` | das Archiv war beim ersten Öffnen leer, alte Merkdateien ohne Kennung gehören also nicht dazu |
 
-`archiv_erkennen` in `dienst.sh` stellt die Kennung fest. Bis dahin wird weder geprüft noch gelöscht. Merkdateien bis Testversion 36 (`beschaedigt-NAME` usw.) ziehen dabei einzeln um.
+`archiv_erkennen` in `dienst.sh` stellt die Kennung fest. Bis dahin wird weder geprüft noch gelöscht. Merkdateien bis Testversion 37 (`beschaedigt-NAME` usw.) ziehen dabei einzeln um.
 `archiv-NAME` nennt die Kennung nur für die Anzeige.
 
 Lesen und danach ändern geht bei diesen Dateien nur über `merk_allein`, denn zwei Ziele können dasselbe Archiv sein.
-Was noch mit Testversion 36 begann, kennt nur die alten Namen und keine Sperre. `abschliessen.sh` schreibt beim Umschalten auf, welche dieser Dienste noch laufen, mit Prozessnummer und
+Was noch mit Testversion 37 oder früher begann, kennt nur die alten Namen und keine Sperre. `abschliessen.sh` schreibt beim Umschalten auf, welche dieser Dienste noch laufen, mit Prozessnummer und
 Startzeit (`/run/restwell-alte-auftraege`). Gezählt wird der ganze Dienst, auch seine Vorbereitung. Solange einer davon lebt (`alter_auftrag`), löscht Restwell in keinem Archiv etwas. Bei einem
 alten Upload zieht für die Cloud außerdem nichts um, und sie wird nicht geprüft.
 Zieht ein offener Vergleich um, und es gibt dort schon einen für dieselbe Quelle, bleibt er als `vergleich-offen-weitereN-QUELLE` eigenständig. Zusammenhängen darf man sie nicht: Die erste

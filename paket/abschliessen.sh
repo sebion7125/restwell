@@ -26,7 +26,7 @@ reste() {   # Programmordner der vorigen Fassung. Arbeitet noch ein Upload damit
   [ -e "$LIB" ] || return 0      # Dann ist einer davon vielleicht der einzige
   for o in "$LIB.alt" "$LIB".bisher-*; do if [ -d "$o" ]; then flock -n "$o" rm -rf --one-file-system "$o" || true; fi; done
 }
-alte_auftraege() {   # Aufträge bis Testversion 36 kennen weder die Sperre noch die Ablage der Merkdateien unter der Archivkennung. Läuft noch einer, steht er danach hier, mit
+alte_auftraege() {   # Aufträge bis Testversion 37 kennen weder die Sperre noch die Ablage der Merkdateien unter der Archivkennung. Läuft noch einer, steht er danach hier, mit
   # Prozessnummer und Startzeit. dienst.sh zieht so lange nichts um und löscht nichts (alter_auftrag). Gezählt wird der ganze Dienst, auch seine Vorbereitung. Wer erst nach dem
   # Tausch beginnt, bekommt schon das neue Programm. Nach einem Neustart läuft keiner mehr, und die Datei ist weg
   local f=/run/restwell-alte-auftraege liste u p s neu=""

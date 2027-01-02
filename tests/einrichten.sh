@@ -175,7 +175,7 @@ P
   # Erst nach dem Umschalten, zum Beispiel weil der Strom weg war und jemand die Datei vor der Reparatur ändert: Seine Fassung bleibt daneben liegen
   ausgang fehlt; "$(type -P sed)" 's/^BEREIT=.*VORZEITIG=""/&/; s/^if ! RESTWELL_UMSCHALTEN=gehalten/exit 9; &/' "$T/neu-p/einrichten.sh" > "$T/gestoert-p/einrichten.sh"; einrichten gestoert-p 0; echo "# meine" >> "$K"
   ATTRAPPEN="$T/schnell" "$L/abschliessen.sh"; soll "geändert zwischen Umschalten und Reparatur: nichts verloren" "$? $([ -e "$L/unfertig" ] || echo fertig) $(grep -c '^CLOUD_ARCHIV=' "$K") $(grep -c '^# meine' "$K.deine") $(find "$L" -name conf-vorher | wc -l)" "0 fertig 1 1 0"
-  # Testversion 36 und älter: keine Sperre, keine Bindung an den Ordner
+  # Testversion 37 und älter: keine Sperre, keine Bindung an den Ordner
   cp -a "$T/alt-p" "$T/uralt-p"; printf '#!/bin/bash\n: > "%s/uralt-da"\nwhile [ ! -e "%s/uralt-los" ]; do %s .05; done\n' "$T" "$T" "$(type -P sleep)" > "$T/uralt-p/dienst.sh"; stub visudo :; cp "$T/bin/visudo" "$T/schnell/"
   frisch; einrichten uralt-p 0; "$L/dienst.sh" cloud & u=$!; warte '[ -e "$T/uralt-da" ]'; echo "sicherung-cloud.service x" > "$T/laeuft"; echo "$u" > "$T/hauptprozess"
   einrichten neu-p 0; soll "Upload ohne Sperre und Bindung läuft weiter und ist festgehalten" "$? $(kill -0 "$u" && echo läuft) $(cut -d' ' -f1,3 "$T/restwell-alte-auftraege")" "0 läuft $u sicherung-cloud.service"

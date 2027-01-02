@@ -32,6 +32,6 @@ Nach einer Korrektur wird die Korrektur mit ihren Auswirkungen geprüft und nich
 - G5: Ändert jemand `sicherung.conf` mit einem Editor in dem winzigen Augenblick zwischen dem letzten Vergleich und dem Umbenennen, geht das verloren. Die eigenen Programme kann das nicht
   treffen, sie warten auf die Sperre
 - G1: `tests/stellen.txt` erfasst Sperren, Zustandsabfragen und Schleifen über Dateien und Befehle. Die übrigen Aufrufe sind nicht vollständig bewertet, siehe [aufrufe.md](aufrufe.md)
-- G4: Ein Upload, der noch mit Testversion 36 begann, räumt an seinem Ende nach den alten Regeln auf, wenn das für die Cloud eingeschaltet ist. Was Restwell inzwischen über einen zweiten
+- G4: Ein Upload, der noch mit Testversion 37 oder früher begann, räumt an seinem Ende nach den alten Regeln auf, wenn das für die Cloud eingeschaltet ist. Was Restwell inzwischen über einen zweiten
   Weg zum selben Archiv festgestellt hat, sieht er nicht
 - G2 und G3 beim Zurückholen des ganzen Rechners (`rechner.py`): Verlorener Schutz des Archivs mittendrin und ein Schreibfehler ganz am Ende, siehe [offen.md](offen.md)

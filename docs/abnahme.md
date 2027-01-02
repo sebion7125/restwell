@@ -2,7 +2,7 @@
 
 [English](abnahme.en.md)
 
-Stand 01.01.2027, Testversion 36. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
+Stand 02.01.2027, Testversion 38. **Echt** heißt: auf einem Laptop mit Kubuntu 26.04. **Nachgestellt** heißt: in virtuellen
 Maschinen mit Ubuntu 26.04, echtem systemd und echtem VeraCrypt (`docs/testumgebung.md`). Seit Testversion 17 auch
 auf einem Desktop mit mehreren Laufwerken, Einzelheiten unten.
 
@@ -66,6 +66,20 @@ Alte Programmversionen mit Testversion 24 auf Ubuntu 24.04 (restic 0.16.4, Qt 6.
 - Angehaltener Upload: restic vor 0.17 lässt eine Sperre im Archiv liegen, neuere nur nach einem harten Abbruch. Der nächste Lauf
   entfernt sie und meldet es, die Sperre eines laufenden Uploads bleibt (`tests/staende.sh`)
 
+Testversion 38, was geschieht, wenn der Platz ausgeht, der Strom ausfällt oder anderes gleichzeitig läuft. In VMs mit Ubuntu 24.04 und 26.04, Debian 13, Fedora 44,
+openSUSE Tumbleweed und Arch, mit `a6b1518` im öffentlichen Repo:
+- Ohne Fehler auf allen sechs: Installation, weitere Benutzer, Wiederherstellung, `vollstaendig.sh`, `docker.sh` samt echtem Neustart
+- Strom weg an sieben Stellen eines Updates (`update-abbruch.sh`): danach war immer ganz die alte oder ganz die neue Fassung da, und frühere Sicherungsstände blieben
+- Update während eines Uploads (`rclone.sh`): Der Upload läuft weiter und wird fertig. Begann er noch mit Testversion 36, auch das, geprüft auf fünf der sechs Systeme
+- Volle Laufwerke (`platzmangel.sh`): Die vorige Sammlung der Systemeinstellungen und frühere Sicherungsstände bleiben, ein Update wird ganz oder gar nicht wirksam.
+  Auf openSUSE wurde die Platte beim Update nicht voll, der Fall ist dort also nicht geprüft
+- Gefunden und behoben, danach **nur auf Ubuntu 26.04** wiederholt: Ein anderes Laufwerk am Ort des internen Archivs wurde nicht bemerkt. Nach einem Update blieb ein alter Programmordner liegen
+- Nur auf Ubuntu 26.04: Speichergrenze für einen Benutzer (Quota) erreicht. Restwell bricht nach einer Viertelstunde ab, so lange versucht restic es weiter
+- Nicht von Restwell: Mit dem rclone 1.60.1 aus Ubuntu 26.04 bleibt das Zurückholen über ein SFTP-Ziel stehen, auch mit restic allein. Hochladen geht, und mit rclone 1.71.2 von rclone.org geht beides.
+  Restwell warnt davor noch nicht
+- Ausgelassen: ganzen Rechner zurückholen auf Fedora, Arch und openSUSE, dort hing es mit restic ab 0.19. Die Korrektur dafür ist noch nicht in VMs geprüft
+- Nur nachgestellt (`tests/staende.sh`, `tests/wolke.sh`): Die Übersicht nennt das eigene Archiv und bewusst Abgewähltes nicht mehr als fehlend
+
 Testversion 36, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte. Gezielt in frischen VMs mit Ubuntu 24.04 und 26.04, Debian 13,
 Fedora 44, openSUSE Tumbleweed und Arch, mit `7d775e8` im öffentlichen Repo, je 88 bis 90 Punkte ohne Fehler:
 - Installation, weitere Benutzer, Wiederherstellung, `vollstaendig.sh` und `docker.sh`
@@ -96,7 +110,7 @@ Testversion 34, gegenüber Testversion 33 nur die Anzeige, ob die Cloud erreichb
 - Nur nachgestellt: der Takt in der Oberfläche, hängende Abfragen, mehrere Abfragen zugleich, unlesbare Sicherungsstände (`tests/oberflaeche.py`, `wolke.sh`, `platz.sh`, `netz.py`)
 - Nicht getestet: eine echte Storage Box, Google Drive, eine echte Unterbrechung der Internetverbindung, VPN
 
-Ganzen Rechner zurückholen, Schritt 1 (nur in neue, leere Ordner), seit Testversion 37 dabei. Zwei Reviews fanden elf Punkte. Die Korrekturen aus dem zweiten und den
+Ganzen Rechner zurückholen, Schritt 1 (nur in neue, leere Ordner), seit Testversion 38 dabei. Zwei Reviews fanden elf Punkte. Die Korrekturen aus dem zweiten und den
 zusammengeführten Stand hat noch niemand von außen durchgesehen:
 - Mit echtem restic 0.16.4, 0.17.3 und 0.18.1, `tests/rechner.py`: Auswahl der Stände, Inhalte, Rechte, Eigentümer nach Namen, Hardlinks, Abbruch, volle Platte,
   unvollständige Sicherungen bis zum Ergebnis, lückenhafte Liste der Eigentümer, Zugriffsrechte für Unbekannte, Sperre gegen Aufräumen. Einzeln gemessen: Die Sperre erneuert sich nach 5 Minuten

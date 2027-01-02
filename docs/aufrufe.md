@@ -45,7 +45,7 @@ denn der nächste Lauf kennt nur das. Eine spätere Schreibprobe beweist nicht, 
 | Datei | Bewertet |
 |---|---|
 | `sammeln.sh`, `wiederherstellen.sh` | nach Gruppen, Testversion 36. Dass wirklich jede einzelne Stelle dabei ist, ist **nicht** nachgewiesen |
-| alle | Sperren, Zustandsabfragen und `< <(befehl)`: jede Stelle einzeln, Testversion 37 |
+| alle | Sperren, Zustandsabfragen und `< <(befehl)`: jede Stelle einzeln, Testversion 38 |
 | alle übrigen Aufrufe | **nein**. Einzelne Stellen sind geprüft, aber nicht vollständig. Das betrifft vor allem `restic`, `rclone`, `python3` und Dateibefehle, und die meisten Aufrufe in Python |
 
 ## Womit man rechnen muss

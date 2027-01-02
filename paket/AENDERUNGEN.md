@@ -1,6 +1,6 @@
 # Änderungen
 
-## Fassung 19 (Testversion 37)
+## Fassung 19 (Testversion 38)
 Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während Restwell arbeitet. Das kann jederzeit passieren, zum Beispiel weil gerade ein großes Update lädt.
 - Behoben: Konnte Restwell beim Vorbereiten einer Sicherung nichts mehr zwischenspeichern, fehlten VeraCrypt-Container und andere von dir eingetragene Dateien. Als Grund stand da, es
   gebe sie nicht, und du solltest sie aus der Liste nehmen. Jetzt sagt Restwell, dass Platz fehlt, und holt die Sicherung von selbst nach, sobald wieder welcher da ist
@@ -38,8 +38,6 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   Jetzt löscht Restwell nur, wenn alles sicher festgestellt ist. Genauso ist es, bevor es eine Platte abschaltet, den Rechner schlafen legt oder deinstalliert wird
 - Behoben: Änderst du Einstellungen genau während eines Updates, konnte die Änderung verloren gehen
 - Behoben: Blieb ein Update unterbrochen liegen, zum Beispiel nach einem Stromausfall, konnte die Reparatur vor einer Sicherung eine Minute lang auf sich selbst warten und dann scheitern
-- Behoben: War der neueste Sicherungsstand im Archiv beschädigt, konnte Restwell beim Aufräumen den älteren, noch lesbaren vom selben Tag löschen und den beschädigten behalten. Der Schaden
-  fiel nicht auf, weil eine Kopie der Angaben auf deinem Rechner noch in Ordnung war. Jetzt sieht Restwell vor jedem Löschen im Archiv selbst nach und löscht im Zweifel nichts
 - Behoben: Ist dasselbe Archiv über zwei Wege eingetragen, zum Beispiel als Cloud und als Platte, und wurde eines davon durch ein neues Archiv ersetzt, konnte die Löschsperre nach einem
   gefundenen Schaden verloren gehen. Jetzt bleibt sie, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft
 - Behoben: Ging während eines Updates eine vorbereitete Datei verloren, konnte das Update trotzdem als gelungen gelten. Jetzt wird jede einzelne vorher geprüft, auch jedes Programm von Restwell, und sonst bleibt alles wie es war
@@ -67,6 +65,11 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
 - Verbessert: Die Übersicht nannte unter „Nicht dabei“ auch den Ordner mit dem Sicherungsarchiv selbst und Ordner, die du für ein Ziel bewusst abgewählt hast. Das klang nach einer
   Lücke, obwohl nichts zu tun war. Jetzt steht dort und im Wochenbericht nur noch, was unerwartet nirgends gesichert wird. Was du abgewählt hast, siehst du bei der Platte unter
   „Mehr“, „Was wird gesichert? ...“
+
+## Fassung 19 (Testversion 37)
+Diese Testversion behebt einen Fehler beim Aufräumen alter Sicherungsstände. Bitte bald aktualisieren.
+- Behoben: War der neueste Sicherungsstand im Archiv beschädigt, konnte Restwell beim Aufräumen den älteren, noch lesbaren vom selben Tag löschen und den beschädigten behalten. Der Schaden
+  fiel nicht auf, weil eine Kopie der Angaben auf deinem Rechner noch in Ordnung war. Jetzt sieht Restwell vor jedem Löschen im Archiv selbst nach und löscht im Zweifel nichts
 
 ## Fassung 19 (Testversion 36)
 Diese Testversion behebt Fehler, die eine systematische Durchsicht gefunden hat. Es geht darum, ob Restwell merkt, wenn ein anderes Programm nicht getan hat, was es sollte.

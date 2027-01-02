@@ -58,7 +58,7 @@ geheim() {   # geheim QUELLE ZIEL: dasselbe, lesbar nur für root und den Dienst
 # --- Niemand sonst arbeitet mit Restwell ------------------------------------------------------------
 # Ab hier bis nach dem Umschalten. Jeder Auftrag hält dieselbe Sperre bis zu seinem Ende, und wer jetzt beginnen will, wartet. So bekommt keiner mittendrin Programme einer
 # anderen Fassung, und keine Einstellung geht verloren, die jemand während der Vorbereitung ändert. Nur ein Upload darf weiterlaufen, er kann Tage dauern (siehe dienst.sh).
-# Aufträge bis Testversion 36 kennen die Sperre nicht, deshalb wird auch systemd gefragt
+# Aufträge bis Testversion 37 kennen die Sperre nicht, deshalb wird auch systemd gefragt
 beschaeftigt() {   # Rückgabe 0: es läuft etwas, 1: nichts, 2: ließ sich nicht feststellen
   local l rc=0
   l="$(auftraege 'sicherung-*.service' datensicherung-zurueckdrehen.service)" || return 2
@@ -370,7 +370,7 @@ dateien.umbenennen(sys.argv[2], sys.argv[3], dateien.TAUSCHEN)' "$PWD" "$NEU" "$
   if ! mv -T "$NEU" "$LIB"; then mv -T "$LIB.alt" "$LIB"; return 1; fi
   sync; mv -T "$LIB.alt" "$NEU" || true      # liegt jetzt wie nach einem Tausch
 }
-# Aufträge bis Testversion 36 hält die Sperre nicht auf. Hat inzwischen einer begonnen, warten, bis er fertig ist. Beginnt genau jetzt noch einer, hält abschliessen.sh ihn fest
+# Aufträge bis Testversion 37 hält die Sperre nicht auf. Hat inzwischen einer begonnen, warten, bis er fertig ist. Beginnt genau jetzt noch einer, hält abschliessen.sh ihn fest
 if [ -e "$LIB/dienst.sh" ] && ! grep -q restwell-umschalten "$LIB/dienst.sh"; then
   bis=$((SECONDS + ${ALLEIN_WARTEN:-600}))
   while rc=0; beschaeftigt || rc=$?; [ "$rc" != 1 ]; do

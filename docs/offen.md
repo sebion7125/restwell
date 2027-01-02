@@ -52,18 +52,18 @@
   (`LIESMICH.md`). Denkbar ist ein Knopf mit Passwort und Warnung
 - **Änderungen über eingeblendeten Speicher (mmap) in gewöhnlichen Sicherungen.** Ändert ein Programm so eine Datei, kurz nachdem restic sie gelesen hat, bleiben Größe und Zeiten
   manchmal gleich. restic liest sie dann erst wieder, wenn sie sich das nächste Mal ändert. Abhilfe wäre, ab und zu alles neu zu lesen (`--force`), das dauert bei großen Homes lange
-- **Kein Platz mehr, während etwas läuft** (Testversion 37, zusammen mit der Durchsicht der Aufrufe). Eine Platzprüfung am Anfang garantiert nichts: Ein anderes Programm kann
+- **Kein Platz mehr, während etwas läuft** (Testversion 38, zusammen mit der Durchsicht der Aufrufe). Eine Platzprüfung am Anfang garantiert nichts: Ein anderes Programm kann
   den Platz inzwischen belegen. Gemeint sind auch verbrauchte Inodes (keine neue Datei mehr möglich), Benutzerquoten, Platzmangel in der Fehlerbehandlung selbst und danach
   Stromausfall. Regel: Was vor einem Schritt dauerhaft gespeichert ist, muss genügen, um ihn nach einem Abbruch zu erkennen und sicher weiterzubehandeln. Nie darf das davon
   abhängen, dass sich nach dem Fehler noch etwas schreiben lässt.
   - Geprüft ist: Zurückdrehen, Platte voll bei einzelnen Schreibschritten des Austauschs (`tests/austausch.py`). Merkdateien der Sicherung nicht schreibbar: gesichert wird,
     gelöscht nichts (`tests/staende.sh`)
-  - Erledigt in Testversion 37, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
-  - Erledigt in Testversion 37, `sammeln.sh`: Lücken vermerken, Platz vorher prüfen, Reste nach einem Stromausfall, halbe Pakete (`tests/staende.sh sammelplatz`, nachgestellt: Das ganze
+  - Erledigt in Testversion 38, `dienst.sh`: Arbeitslisten, Telegram, Köderliste, Liste der Stände, Archivprüfung, Zeitpunkte, Übersicht (`tests/staende.sh platzmangel`, nachgestellt)
+  - Erledigt in Testversion 38, `sammeln.sh`: Lücken vermerken, Platz vorher prüfen, Reste nach einem Stromausfall, halbe Pakete (`tests/staende.sh sammelplatz`, nachgestellt: Das ganze
     Skript läuft mit 19 verschiedenen Grenzen)
-  - Erledigt in Testversion 37, Installation und Update: erst alles danebenlegen, dann umschalten (`tests/einrichten.sh`, nachgestellt: Der Platz geht an jeder Stelle
+  - Erledigt in Testversion 38, Installation und Update: erst alles danebenlegen, dann umschalten (`tests/einrichten.sh`, nachgestellt: Der Platz geht an jeder Stelle
     dauerhaft aus, danach ein zweiter Anlauf). Nicht geprüft: Platzmangel in der Paketverwaltung selbst, davor schützt nur der Blick auf den freien Platz vorher
-  - Erledigt in Testversion 37, Umschalten beim Update: der ganze Programmordner in einem Schritt, der Rest nach einer Liste, die nach einem Abbruch beim Hochfahren abgearbeitet wird
+  - Erledigt in Testversion 38, Umschalten beim Update: der ganze Programmordner in einem Schritt, der Rest nach einer Liste, die nach einem Abbruch beim Hochfahren abgearbeitet wird
     (`abschliessen.sh`). `tests/einrichten.sh` lässt an jeder Stelle auch das Umbenennen scheitern und den Strom ausfallen (nachgestellt). Für echte VMs gibt es `tests/vm/update-abbruch.sh`
   - Bekannt: Kann das Dateisystem zwei Ordner nicht in einem Schritt tauschen, gibt es beim Update einen winzigen Augenblick ohne Programme. Ein laufender Upload kann dann scheitern und
     geht später weiter. ext4, btrfs und xfs können es
@@ -72,7 +72,7 @@
     dagegen von selbst
   - Bekannt: Ist die Platte mit dem Archiv voll, räumt Restwell dort auch nicht auf, denn ein neuer Stand ist noch nicht bestätigt. Der Benutzer muss selbst Platz schaffen.
     Meldungen auf dem Bildschirm stehen in einer Datei und fehlen, wenn auf der Systemplatte gar nichts mehr geht. Telegram und Protokoll gehen dann noch
-  - Erledigt in Testversion 37, Zurückdrehen und Rückabwicklung: Platte an jeder Stelle einmalig oder dauerhaft voll, auch über mehrere Neustarts und mit Stromausfall danach
+  - Erledigt in Testversion 38, Zurückdrehen und Rückabwicklung: Platte an jeder Stelle einmalig oder dauerhaft voll, auch über mehrere Neustarts und mit Stromausfall danach
     (`tests/austausch.py abbrueche`, `tests/zurueckdrehen.py strom` und `garantien`, nachgestellt). Nicht geprüft: Platzmangel in `tar` beim Holen aus dem Archiv
   - Zu prüfen: Inodes und Quoten, `wiederherstellen.sh` samt halb installierten
     Programmen, Archiv auf einer wirklich vollen Platte, Anzeige des Fortschritts
@@ -85,6 +85,8 @@
 - **Verlorene Bestätigung nachholen** (P2). Lässt sich nach einer Sicherung nicht merken, dass sie vollständig war (Systemplatte voll), bleibt dieser Stand dauerhaft unbestätigt. Gelöscht wird
   dadurch nichts, und der nächste vollständige löst ihn ab. Nachträglich bestätigen darf Restwell ihn nur mit einem eigenen Nachweis. Alter, ein neuerer Stand oder ein lesbares Archiv
   genügen nicht. Zu testen über zwei Läufe, dazwischen ist wieder Platz
+- **Warnen, wenn sich aus der Cloud nicht lesen lässt** (P1). Mit dem rclone 1.60.1 aus Ubuntu 26.04 bleibt das Lesen über ein SFTP-Ziel stehen. Hochladen geht, deshalb fiele es erst beim
+  Zurückholen auf. Restwell soll nach dem Hochladen eine kleine Probe lesen, mit Zeitgrenze, und sonst sagen, was zu tun ist.
 - **Speichergrenze (Quota) erreicht: Anzeige sagt es erst nach 15 Minuten** (P3). restic hält das für vorübergehend und versucht es so lange weiter. Die Anzeige zeigt dabei „Sichere …“ mit einer
   Restzeit. Danach bricht Restwell richtig ab und nennt den Grund (Ubuntu 26.04, echt geprüft).
 - **Nach dem Zurückholen: fremd klingende Zeilen in den Startmeldungen** (P3). `wiederherstellen.sh` hebt vorhandene Dateien unter `/etc` als `NAME.vor-wiederherstellung` auf. Liegen sie bei
