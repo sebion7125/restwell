@@ -51,7 +51,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
   local n ende a b r datei wann summe halb nur_alt nur_neu i was="$1${2:+, $2}" gesperrt gleich; ART="${2:-voll}"
   frisch; bild > "$T/bild-alt"; rm -f "$T/folge"; einrichten neu-p 99999 || { fehler "$was: läuft ohne Störung nicht"; tail -5 "$T/aus"; return; }
   ende="$(cat "$T/zahl")"; bild > "$T/bild-neu"; i=0
-  if grep -q '\.neu\|\.alt\|\.bisher\|/unfertig\|/dienste-offen' "$T/bild-neu"; then fehler "$was: ohne Störung bleibt etwas liegen: $(grep -m3 '\.neu\|\.alt\|fertig\|offen' "$T/bild-neu")"; fi
+  if grep -q '\.neu\|\.alt\|\.bisher\|/unfertig\|/conf-vorher\|/dienste-offen' "$T/bild-neu"; then fehler "$was: ohne Störung bleibt etwas liegen: $(grep -m3 '\.neu\|\.alt\|fertig\|offen' "$T/bild-neu")"; fi
   declare -A A=() N=() GESEHEN=(); while read -r summe datei; do A[$datei]="$summe"; done < "$T/bild-alt"; while read -r summe datei; do N[$datei]="$summe"; done < "$T/bild-neu"
   local -a folge; mapfile -t -O 1 folge < "$T/folge"; a=0
   for ((n = 1; n <= ende; n++)); do
@@ -63,7 +63,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
     halb=""; nur_alt=""; nur_neu=""; local -A da=()
     while read -r summe datei; do
       # Was noch danebenliegt, zählt nicht: nach einem Stromausfall immer, sonst nur solange die Liste „unfertig“ da ist
-      if [[ "$datei" == */sicherung/@(unfertig|dienste-offen) ]]; then continue; fi
+      if [[ "$datei" == */sicherung/@(unfertig|conf-vorher|dienste-offen) ]]; then continue; fi
       if [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == *.bisher-*/* || "$datei" == */.restwell.* ]] && { [ "$ART" = aus ] || [ -n "$gesperrt" ]; }; then continue; fi
       da[$datei]=1
       if [ "$summe" != "${A[$datei]:-}" ] && [ "$summe" != "${N[$datei]:-}" ] && [ "$summe" != "${ZWISCHEN[$datei]:-}" ]; then halb+=" $datei"; fi
@@ -71,6 +71,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
         if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
     done < "$T/bild"
     if [ "$ART" != aus ]; then for datei in "${!A[@]}"; do if [ -z "${da[$datei]:-}" ]; then halb+=" fehlt:$datei"; fi; done; fi
+    if [ -z "$gesperrt" ] && [ "$ART" != aus ] && grep -q '/sicherung/conf-vorher$' "$T/bild"; then halb+=" conf-vorher"; fi      # gehört nur zu einem unfertigen Update
     if [ -n "$halb" ]; then fehler "$was ab $n: halb oder übrig:${halb:0:200}"; fi
     if [ -n "$nur_alt" ] && [ -n "$nur_neu" ] && [ -z "$gesperrt" ]; then fehler "$was ab $n: alte und neue Programme gemischt ($nur_alt, $nur_neu)"; fi
     if [ "$ART" != aus ] && [ -n "$(ls -A "$T/tmp")" ]; then fehler "$was ab $n: Zwischendateien bleiben liegen"; fi
@@ -81,7 +82,7 @@ pruefen() {   # pruefen FALL [ART]: Ausgang ist $T/alt
     # Neustart: Danach ist es ganz das Alte oder ganz das Neue, ohne dass jemand etwas tut
     hochfahren || fehler "$was ab $n: Neustart scheitert: $(tail -2 "$T/aus")"; bild > "$T/bild"; nur_alt=""; nur_neu=""
     gleich=""; if cmp -s "$T/bild" "$T/bild-davor"; then gleich=1; fi      # Der Neustart hatte nichts zu tun
-    if grep -q '/sicherung/unfertig$\|/sicherung/dienste-offen$' "$T/bild"; then fehler "$was ab $n: nach dem Neustart immer noch unfertig"; fi
+    if grep -q '/sicherung/unfertig$\|/sicherung/conf-vorher$\|/sicherung/dienste-offen$' "$T/bild"; then fehler "$was ab $n: nach dem Neustart immer noch unfertig"; fi
     while read -r summe datei; do
       if [[ "$datei" != ./usr/local/* && "$datei" != ./etc/systemd/* && "|$datei" != "${MIT:-nichts}" ]] || [[ "$datei" == *.neu || "$datei" == *.neu/* || "$datei" == *.alt/* || "$datei" == *.bisher-*/* || "$datei" == */.restwell.* || "$datei" == */datensicherung-abschliessen.service ]]; then continue; fi
       if [ "${A[$datei]:-}" != "${N[$datei]:-}" ]; then if [ "$summe" = "${N[$datei]:-}" ]; then nur_neu="$datei"; else nur_alt="$datei"; fi; fi
@@ -143,6 +144,32 @@ if [ "$TEIL" = gleichzeitig ]; then      # Was während eines Updates sonst noch
   offen_; echo kaputt > "$z.neu"; soll "Bereitgelegtes ist beschädigt: wird nicht übernommen" "$(reparatur)" "1 unfertig alt"; rm "$z.neu"
   einrichten neu-p 0; soll "  ein neues Update richtet dann alles ganz ein" "$? $([ -e "$L/unfertig" ] || echo fertig) $(grep -c 'noch einmal vollständig' "$T/aus")" "0 fertig 1"
   offen_; mv "$z.neu" "$z"; soll "schon übernommen, nur die Liste liegt noch da: fertig" "$(reparatur)" "0  neu"; rm "$z"
+  # Gestört wird an zwei Stellen: wenn alles bereitliegt, kurz vor dem Umschalten, und gleich nachdem die Einstellungen zum Ergänzen kopiert sind
+  cp -a "$T/neu-p" "$T/gestoert-p"; K="$W/etc/sicherung/sicherung.conf"; "$(type -P python3)" - "$T/gestoert-p/einrichten.sh" "$T" <<'P'
+import sys
+p, t = sys.argv[1:]; s = open(p).read()
+for a, wo, davor in (("umschalten || { sag", "bereit", True), ("    zeilen=\"$(grep -E", "kopiert", False)):
+    assert s.count(a) == 1, a
+    s = s.replace(a, f'if [ -e {t}/stoer-{wo} ]; then source {t}/stoer-{wo}; fi\n' + a)
+open(p, "w").write(s)
+P
+  ausgang() { frisch; einrichten alt-p 0; if [ "$1" = 18 ]; then "$(type -P sed)" -e "s|~HOME~|$W/heim|g; s|~BENUTZER~|$ich|g" tests/fassung-18.conf > "$K"; elif [ "$1" = fehlt ]; then "$(type -P sed)" -i '/^CLOUD_ARCHIV=/d' "$K"; fi; }
+  lage() { n="$(stat -c %i "$L")"; einrichten gestoert-p 0; echo "$? $([ "$(stat -c %i "$L")" = "$n" ] && echo alt || echo neu) $([ ! -e "$L/unfertig" ] && [ ! -e "$L/dienste-offen" ] && echo fertig) $(find "$W/etc" "$W/usr" -name '*.neu' | wc -l)"; }
+  ausgang 18; soll "Fassung 18 ohne Störung: umgestellt" "$(lage) $(grep -c '^QUELLEN=(' "$K")" "0 neu fertig 0 1"
+  D="$W/etc/systemd/system/sicherung-taeglich.service"; B="$W/usr/local/bin/sicherung.sh"; O="$W/usr/local/bin/sicherung-oberflaeche"
+  for was in "rm -f $K.neu" "echo kaputt > $K.neu" "rm -f $D.neu" "echo kaputt > $D.neu" "rm -f $B.neu" "rm -f $O.neu" "ln -sfT /falsch $O.neu"; do
+    ausgang 18; vorher="$(sha256sum "$K" "$D" "$B")"; echo "$was" > "$T/stoer-bereit"; soll "vor dem Umschalten: ${was//"$W"/}: nicht umgeschaltet, alles wie vorher" "$(lage) $([ "$(sha256sum "$K" "$D" "$B")" = "$vorher" ] && echo unverändert)" "1 alt fertig 0 unverändert"
+    rm "$T/stoer-bereit"; soll "  der nächste Anlauf gelingt" "$(lage) $(grep -c '^QUELLEN=(' "$K")" "0 neu fertig 0 1"
+  done
+  # Jemand ändert die Einstellungen genau dann, wenn das Update sie gerade kopiert hat. Einmal ist nichts zu ergänzen, einmal fehlt eine Einstellung
+  for fall in ganz fehlt; do
+    ausgang "$fall"; echo "$(type -P sed) -i 's/^CLOUD_LIMIT=.*/CLOUD_LIMIT=123/' $K" > "$T/stoer-kopiert"; soll "Änderung gleich nach dem Kopieren ($fall): nicht umgeschaltet, sie bleibt" "$(lage) $(grep -c '^CLOUD_LIMIT=123' "$K")" "1 alt fertig 0 1"
+    rm "$T/stoer-kopiert"; soll "  der nächste Anlauf übernimmt sie" "$(lage) $(grep -c '^CLOUD_LIMIT=123' "$K") $(grep -c '^CLOUD_ARCHIV=' "$K")" "0 neu fertig 0 1 1"
+  done
+  ausgang fehlt; soll "nur das Update selbst ergänzt etwas: geht durch" "$(lage) $(grep -c '^CLOUD_ARCHIV=' "$K")" "0 neu fertig 0 1"
+  # Erst nach dem Umschalten, zum Beispiel weil der Strom weg war und jemand die Datei vor der Reparatur ändert: Seine Fassung bleibt daneben liegen
+  ausgang fehlt; "$(type -P sed)" 's/^BEREIT=.*VORZEITIG=""/&/; s/^if ! RESTWELL_UMSCHALTEN=gehalten/exit 9; &/' "$T/neu-p/einrichten.sh" > "$T/gestoert-p/einrichten.sh"; einrichten gestoert-p 0; echo "# meine" >> "$K"
+  ATTRAPPEN="$T/schnell" "$L/abschliessen.sh"; soll "geändert zwischen Umschalten und Reparatur: nichts verloren" "$? $([ -e "$L/unfertig" ] || echo fertig) $(grep -c '^CLOUD_ARCHIV=' "$K") $(grep -c '^# meine' "$K.deine") $(find "$L" -name conf-vorher | wc -l)" "0 fertig 1 1 0"
   # Testversion 36 und älter: keine Sperre, keine Bindung an den Ordner
   cp -a "$T/alt-p" "$T/uralt-p"; printf '#!/bin/bash\n: > "%s/uralt-da"\nwhile [ ! -e "%s/uralt-los" ]; do %s .05; done\n' "$T" "$T" "$(type -P sleep)" > "$T/uralt-p/dienst.sh"; stub visudo :; cp "$T/bin/visudo" "$T/schnell/"
   frisch; einrichten uralt-p 0; "$L/dienst.sh" cloud & u=$!; warte '[ -e "$T/uralt-da" ]'; echo "sicherung-cloud.service x" > "$T/laeuft"; echo "$u" > "$T/hauptprozess"

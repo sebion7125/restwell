@@ -14,6 +14,13 @@ wert() {   # Prüfsumme des Inhalts, bei einer Verknüpfung ihres Ziels, in WERT
   WERT=""; if [ -L "$1" ]; then WERT="$(readlink "$1" | sha256sum)"; else WERT="$(sha256sum < "$1")"; fi 2>/dev/null || { WERT=""; return 1; }
   WERT="${WERT%% *}"
 }
+aenderung_behalten() {   # aenderung_behalten DATEI SOLL: Hat jemand die Einstellungen noch geändert, als die neuen schon fertig dalagen? Dann bleibt seine Fassung daneben liegen
+  local vorher ziel="$1.deine"; [ -e "$LIB/conf-vorher" ] && [ -e "$1" ] || return 0
+  vorher="$(cat "$LIB/conf-vorher")" && wert "$1" || return 1
+  if [ "$WERT" = "$vorher" ] || [ "$WERT" = "$2" ]; then return 0; fi
+  if [ -e "$ziel" ]; then ziel+="-$(date +%s)"; fi      # eine frühere nie ersetzen
+  cp -p "$1" "$ziel.neu" && sync "$ziel.neu" && mv -fT "$ziel.neu" "$ziel"       # dienst.sh sagt es dem Benutzer (erinnern)
+}
 reste() {   # Programmordner der vorigen Fassung. Arbeitet noch ein Upload damit, hält dienst.sh den Ordner gesperrt, und er bleibt bis zum nächsten Update oder Neustart
   local o; rm -rf --one-file-system "$LIB.neu"
   [ -e "$LIB" ] || return 0      # Dann ist einer davon vielleicht der einzige
@@ -53,6 +60,7 @@ if [ -e "$LIB/unfertig" ]; then
       if [ "$z" = ganz ]; then continue; fi
       soll="${z%%  *}"; z="${z#*  }"
       if [ -e "$z.neu" ] || [ -L "$z.neu" ]; then
+        if [ "$z" = /etc/sicherung/sicherung.conf ] && ! aenderung_behalten "$z" "$soll"; then rc=1; continue; fi
         if wert "$z.neu" && [ "$WERT" = "$soll" ] && mv -fT "$z.neu" "$z"; then continue; fi
         rc=1; continue
       fi
@@ -62,7 +70,7 @@ if [ -e "$LIB/unfertig" ]; then
     sync -f "$LIB" && sync -f /etc/systemd/system && sync -f /etc/sicherung && sync -f /usr/local/bin || exit 1      # Erst muss alles auf der Platte stehen, dann darf die Liste weg
     systemctl daemon-reload || exit 1      # Sonst liefen die neuen Programme mit den alten Diensten
     alte_auftraege || exit 1      # Solange die Liste da ist, beginnt nichts. Deshalb steht es fest, bevor der erste neue Auftrag danach fragt
-    rm -f "$LIB/unfertig" || exit 1
+    rm -f "$LIB/conf-vorher" "$LIB/unfertig" || exit 1
   fi
   exec 9>&-
 fi

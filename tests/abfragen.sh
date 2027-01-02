@@ -67,4 +67,9 @@ echo "--- Eigener Ordner als Quelle"
 mkdir -p "$T/bin" "$T/ordner"; printf '#!/bin/bash\necho "/ ext4"; exit 1\n' > "$T/bin/findmnt"; chmod 755 "$T/bin/findmnt"; cp sicherung.conf "$T/konf"; cp "$T/konf" "$T/konf-vorher"
 python3 -I konfig.py "$T/konf" ordner probe "$T/ordner" > /dev/null 2>&1; a=$?; grep -c '"probe|' "$T/konf" > "$T/z"; cp "$T/konf-vorher" "$T/konf"; PATH="$T/bin:$PATH" python3 -I konfig.py "$T/konf" ordner probe "$T/ordner" > /dev/null 2>&1; b=$?
 soll "ohne Störung eingetragen, Laufwerk unbekannt: nicht" "$a $(cat "$T/z") $b $(cmp -s "$T/konf" "$T/konf-vorher" && echo unverändert)" "0 1 1 unverändert"
+echo "--- Abfrage ohne Härtung"
+source <(funktion verwalten.sh sandbox); LIB="$T/lib"; HELFER=x; mkdir -p "$LIB"; systemctl() { return 1; }; systemd-run() { ruf "$([[ " $* " == *" User=sicherung "* ]] && echo gehaertet || echo offen)"; }
+ab() { ( sandbox probe true ) > /dev/null 2>&1 < /dev/null; echo "$? $(gerufen)"; }
+printf 'User=sicherung\nNoNewPrivileges=yes\n' > "$LIB/haertung.conf"; soll "Regeln da: läuft damit" "$(ab)" "0 gehaertet"; soll "  Lesefehler nach einem Teil: läuft nicht" "$(cat() { command cat "$@"; return 1; }; ab)" "1 nichts"
+: > "$LIB/haertung.conf"; soll "  leer: läuft nicht" "$(ab)" "1 nichts"; rm "$LIB/haertung.conf"; soll "  fehlt: läuft nicht" "$(ab)" "1 nichts"
 [ "$rc" != 0 ] || echo "alles in Ordnung"; exit "$rc"

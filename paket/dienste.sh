@@ -3,7 +3,7 @@
 # schaltet sie ein oder aus. Läuft als root, gestartet von einrichten.sh und einstellen.py.
 # Aufruf: dienste.sh BENUTZER. Rückgabe 3: Im Zeitplan stimmt etwas nicht, oder etwas startet nicht. Alles andere: nicht fertig geworden.
 # Solange es nicht ganz geklappt hat, liegt dienste-offen im Programmordner. Dann holt es der nächste Neustart nach, und das Update bietet an, es fertigzustellen.
-#   dienste.sh BENUTZER bereitlegen    nur für einrichten.sh: alles als DATEI.neu danebenlegen und die Namen nennen, nichts einschalten
+#   dienste.sh BENUTZER bereitlegen    nur für einrichten.sh: alles als DATEI.neu danebenlegen und je Datei Prüfsumme und Ort nennen, nichts einschalten
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
@@ -237,7 +237,10 @@ ExecStart=/usr/bin/rm -f /run/datensicherung-bot/%i
 ExecStart=/usr/bin/systemctl start --no-block --job-mode=ignore-dependencies sicherung-%i.service
 U
 if [ -n "$NUR" ]; then
-  for f in "$FERTIG"/*; do mv -fT "$f" "$UNITS/${f##*/}.neu"; echo "$UNITS/${f##*/}"; done
+  # Je Zeile Prüfsumme und Ort. Die Summe stammt von hier, bevor etwas dazwischenkommen kann
+  summen="$(cd "$FERTIG" && sha256sum -- *)"
+  for f in "$FERTIG"/*; do mv -fT "$f" "$UNITS/${f##*/}.neu"; done
+  while IFS= read -r z; do printf '%s  %s\n' "${z%%  *}" "$UNITS/${z#*  }"; done < <(printf '%s\n' "$summen")
   sync -f "$UNITS"; exit 0
 fi
 sync -f "$FERTIG"; mv -f "$FERTIG"/* "$UNITS/"

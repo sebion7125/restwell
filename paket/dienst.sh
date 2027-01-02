@@ -450,14 +450,42 @@ alte_vermerke() {   # alte_vermerke NAME: die Merkdateien eines Ziels mit den Na
   local f; for f in "$STATUS_DIR/beschaedigt-$1" "$STATUS_DIR/$1-unbestaetigt" "$STATUS_DIR/pruefung-offen-$1."* "$STATUS_DIR/vergleich-offen-$1-"*; do if [ -e "$f" ]; then printf '%s\n' "$f"; fi; done
 }
 
+ziele_namen() {   # alle eingetragenen Ziele, benannt wie in archiv_kurz
+  local k; for k in ${I_NAME:+taeglich} "${EXTERNE[@]/#/extern-}" ${CLOUD_ARCHIV:+cloud}; do printf '%s\n' "${k%%|*}"; done
+}
+
 fremde_vermerke() {   # Gibt es noch alte Vermerke eines anderen Ziels, von dem nicht feststeht, welches Archiv dort liegt? Es könnte dasselbe sein wie hier. Setzt FREMD
-  local k hier; hier="$(archiv_kurz)"; FREMD=""
+  # Dass unter dem Namen inzwischen ein Archiv geöffnet wurde (archiv-NAME), klärt nichts: Es kann ein anderes sein als das, von dem die Vermerke stammen
+  local k f hier da=""; hier="$(archiv_kurz)"; FREMD=""
   if [ -e "$(archiv_ort)/von-anfang" ]; then return 1; fi      # Dieses Archiv ist neuer als jeder alte Vermerk
-  for k in ${I_NAME:+taeglich} "${EXTERNE[@]/#/extern-}" ${CLOUD_ARCHIV:+cloud}; do
-    k="${k%%|*}"; if [ "$k" = "$hier" ] || [ -e "$STATUS_DIR/archiv-$k" ] || [ -z "$(alte_vermerke "$k")" ]; then continue; fi
-    case "$k" in cloud) FREMD="$(txt 'Cloud')" ;; taeglich) FREMD="$I_NAME" ;; *) FREMD="${k#extern-}" ;; esac; return 0
-  done
+  if [ -e "$(archiv_ort)/mitgenommen" ]; then da="$(cat "$(archiv_ort)/mitgenommen" 2>/dev/null)" || da=""; fi
+  while IFS= read -r k; do
+    if [ -z "$k" ] || [ "$k" = "$hier" ]; then continue; fi
+    while IFS= read -r f; do
+      if [ -z "$f" ] || [[ $'\n'"$da"$'\n' == *$'\n'"${f##*/}"$'\n'* ]]; then continue; fi
+      case "$k" in cloud) FREMD="$(txt 'Cloud')" ;; taeglich) FREMD="$I_NAME" ;; *) FREMD="${k#extern-}" ;; esac; return 0
+    done < <(alte_vermerke "$k")
+  done < <(ziele_namen)
   return 1
+}
+
+# Unter dem Namen eines anderen Ziels liegt inzwischen ein ganz neues Archiv, und die alten Vermerke dort können nicht von ihm sein. Dann gehören sie vielleicht zu diesem hier.
+# Es übernimmt sie deshalb als seine eigenen: Ein Schaden gilt, bis eine ganze Prüfung ihn widerlegt, und ein offener Vergleich findet hier statt. So löst es sich von selbst, und
+# niemand muss raten. Die Vorlage bleibt liegen, denn sie könnte auch zu einem dritten Archiv gehören
+archiv_mitnehmen() {   # archiv_mitnehmen ORDNER NAME: nur über merk_allein aufrufen
+  local k f id da=""
+  if [ -e "$1/mitgenommen" ]; then da="$(cat "$1/mitgenommen" 2>/dev/null)" || return 1; fi
+  while IFS= read -r k; do
+    if [ -z "$k" ] || [ "$k" = "$2" ] || [ ! -e "$STATUS_DIR/archiv-$k" ]; then continue; fi
+    id="$(cat "$STATUS_DIR/archiv-$k" 2>/dev/null)" && [ -n "$id" ] || return 1
+    [ -e "$STATUS_DIR/archive/$id/von-anfang" ] || continue      # sonst ziehen sie dorthin um, sobald das Ziel wieder an der Reihe ist
+    while IFS= read -r f; do
+      if [ -z "$f" ] || [[ $'\n'"$da"$'\n' == *$'\n'"${f##*/}"$'\n'* ]]; then continue; fi
+      # Bricht es nach dem Umziehen ab, kommt dasselbe noch einmal dazu. Das schadet nicht
+      { mkdir -p "$1/kopie" && cp "$f" "$1/kopie/${f##*/}" && sync "$1/kopie/${f##*/}"; } 2>/dev/null || return 1
+      archiv_umziehen "$1/kopie/${f##*/}" "$1" "$k" && merk_dazu "$1/mitgenommen" "${f##*/}" || return 1
+    done < <(alte_vermerke "$k")
+  done < <(ziele_namen)
 }
 
 archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil von archiv_erkennen, nur über merk_allein aufrufen
@@ -472,6 +500,7 @@ archiv_einrichten() {   # archiv_einrichten NAME KENNUNG ORDNER STÄNDE: Teil vo
     while IFS= read -r f; do
       if [ -n "$f" ]; then archiv_umziehen "$f" "$ort" "$k" || return 2; fi
     done < <(alte_vermerke "$k")
+    archiv_mitnehmen "$ort" "$k" || return 2
   fi
   if [ "$(cat "$STATUS_DIR/archiv-$k" 2>/dev/null)" != "$id" ]; then      # nur für die Anzeige, siehe gemerkt
     if [ -e "$STATUS_DIR/archiv-$k" ]; then
@@ -586,7 +615,7 @@ archiv_bereit() {   # legt das Archiv beim ersten Mal an
 
 sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Welcher Stand der neue ist, sagt restic. Der zeitlich neueste muss es nicht sein, zum Beispiel nach einer Korrektur der Uhr.
-  local name="$1" rc tag=(--tag "${TAG:-$1}") liste=0 halb=""; shift
+  local name="$1" rc tag=(--tag "${TAG:-$1}") liste=0 halb="" knapp=""; shift
   # restic merkt sich zu jedem Stand die Ausschlüsse. Dieser trifft keine Datei, er nennt nur den Lauf. Ein Tag ginge nicht: Aufgeräumt wird nach Tags getrennt
   tag+=(--exclude "/restwell-lauf-$LAUF")
   if [ -z "${TAG:-}" ]; then tag+=(--tag unbestaetigt); fi
@@ -602,7 +631,8 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
   # Fällt die Anzeige aus, läuft die Sicherung trotzdem weiter.
   RESTIC_PROGRESS_FPS=1 restic backup --json "${tag[@]}" --retry-lock 10m "$@" 2>&1 \
     | { { [ -n "$FORT" ] && [ -r "$FORTSCHRITT" ] && FORTSCHRITT_STAND="$TMP/neuer-stand" python3 "$FORTSCHRITT" "$FORT" "$ZIELNAME" "$name" "$$"; } \
-      || grep -v '"message_type":"status"' | tee -a "$TMP/neuer-stand" | grep -v '"message_type":"summary"'; }
+      || grep -v '"message_type":"status"' | tee -a "$TMP/neuer-stand" | grep -v '"message_type":"summary"'; } \
+    | tee "$TMP/restic-sagt"      # ins Protokoll, und für den Grund, falls es scheitert
   rc=${PIPESTATUS[0]}
   NEU_STAND="$(grep -ohE '"snapshot_id": ?"[0-9a-f]{64}"' "$TMP/neuer-stand" | tail -n 1 | cut -d'"' -f4)"
   # Ab restic 0.20 scheitert an einem einzigen beschädigten Eintrag schon die Suche nach dem vorigen Stand. Dann noch einmal ohne ihn:
@@ -629,8 +659,13 @@ sichern() {   # sichern NAME [restic-Optionen und Pfade]
       fi ;;
     3) HINWEISE+=("$(txt '%s: Stand ist unvollständig, einzelne Dateien waren nicht lesbar oder verschwanden währenddessen' "$name")")
       if [ -z "${TAG:-}" ]; then UNVOLL+=" $name "; unvollstaendig "$name"; fi ;;
-    *) if ziel_voll; then
+    *) if grep -qiE 'no space left on device|disk quota exceeded|not enough space' "$TMP/restic-sagt" 2>/dev/null; then knapp=sicher; fi
+      if [ -n "$knapp" ] && ziel_voll; then
         FEHLER+=("$(txt '%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz, oder nimm eine größere Platte' "$name")")
+      elif [ -n "$knapp" ]; then
+        FEHLER+=("$(txt '%s: Beim Sichern ging der Platz aus, am Ort des Archivs oder auf der Systemplatte. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz' "$name")")
+      elif ziel_voll; then      # Der Platz ist knapp, gesagt hat restic aber etwas anderes oder nichts
+        FEHLER+=("$(txt '%s: restic-Fehler %s. Den genauen Grund nennt das Protokoll. Vielleicht liegt es am Platz, auf der Platte mit dem Archiv ist nur noch wenig frei' "$name" "$rc")")
       else FEHLER+=("$(txt '%s: restic-Fehler %s' "$name" "$rc")"); fi ;;
   esac
 }
@@ -890,7 +925,7 @@ zwischenstaende_weg_jetzt() {   # zwischenstaende_weg NAME: Der vollständige St
   # Blieb der neue Stand unvollständig, können in den Zwischenständen Dateien stecken, die ihm fehlen. Dann bleiben sie.
   local ids da
   if [[ "$UNVOLL" == *" $1 "* ]] || ! loeschen_erlaubt; then return 0; fi
-  da="$(staende_lesen --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0
+  da="$(staende_lesen --no-cache --no-lock --host "$(uname -n)" --tag "$1-teil")" || return 0      # ohne Zwischenspeicher, siehe aufraeumen
   mapfile -t ids < <(python3 -Ic 'import json,sys; print(*[s["id"] for s in json.load(sys.stdin) or []], sep="\n")' 2>/dev/null < <(printf '%s\n' "$da") | grep .)
   if [ ${#ids[@]} -gt 0 ]; then phase "$(txt 'Entferne Zwischenstände: %s' "${#ids[@]}")"; restic forget --quiet --retry-lock 1m "${ids[@]}" || log "$(txt 'Zwischenstände bleiben vorerst stehen.')"; fi
 }
@@ -1094,7 +1129,8 @@ aufraeumen_jetzt() {   # aufraeumen NAME AUFBEWAHRUNG...
   vergleiche_nachholen
   loeschen_erlaubt || return 0
   phase "$(txt 'Räume alte Sicherungsstände auf')"
-  if ! staende_lesen --retry-lock 10m >/dev/null; then
+  # Ohne Zwischenspeicher: Daraus nennt restic einen Stand auch dann noch ohne Fehler, wenn er im Archiv beschädigt ist. Aufgeräumt würde dann der lesbare, und der kaputte bliebe
+  if ! staende_lesen --no-cache --retry-lock 10m >/dev/null; then
     hinweis "$(txt '⚠️ Die Liste der Stände ist nicht vollständig lesbar. Alte Stände werden deshalb diesmal nicht gelöscht. Bleibt das so, bitte das ganze Archiv prüfen')"; return 0
   fi
   for z in "${ZWISCHEN_FERTIG[@]}"; do zwischenstaende_weg "$z"; done
@@ -1124,7 +1160,7 @@ gesichert_vermerken() {   # Steht im Archiv wirklich, was der Benutzer vor dem Z
   [ -n "$VORSICHERUNG" ] && [ -s "$TMP/gesichert" ] || return 0
   phase "$(txt 'Sehe im Archiv nach, ob deine jetzigen Einstellungen darin sind')"
   quelle_lesen home
-  da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
+  da="$(staende_lesen --no-cache --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
   mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
   [ ${#pfade[@]} -gt 0 ] && [ "${pfade[-1]}" = ganz ] || return 0
   unset "pfade[-1]"
@@ -1283,8 +1319,13 @@ lauf_taeglich() {
   abschluss "$(txt 'Tägliche Sicherung')" taeglich
 }
 
-erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran
-  local neueste stand="$SYSTEMTEIL/stand" wann=""
+erinnern() {   # Hinweise: Systemteil veraltet, lange keine externe Platte dran, beiseitegelegte Einstellungen
+  local neueste stand="$SYSTEMTEIL/stand" wann="" f
+  for f in "$KONF_DIR/sicherung.conf.deine"*; do      # von abschliessen.sh
+    if [ -e "$f" ] && [[ "$f" != *.neu ]]; then
+      HINWEISE+=("$(txt 'Während eines Updates wurden Einstellungen geändert. Es gelten die von vor der Änderung. Deine geänderten liegen in %s. Trage die Änderung in Restwell unter „Einstellungen“ noch einmal ein und lösche dann diese Datei.' "$f")")
+    fi
+  done
   if [ -e "$stand" ]; then wann="$(date -r "$stand" "+$(txt '%%d.%%m.%%Y %%H:%%M')" 2>/dev/null)"; fi
   if [ -e "$stand" ] && [ -z "$(find "$stand" -mtime -7 2>/dev/null)" ]; then      # Fehlt er ganz, sagt das schon systemteil
     HINWEISE+=("$(txt 'Die gesicherten Systemeinstellungen sind älter als 7 Tage, weil Restwell sie seitdem nicht neu einsammeln konnte. Den Grund zeigt dieser Befehl im Terminal: journalctl -u sicherung-system')")
@@ -1641,7 +1682,7 @@ cloud_aufbewahren_jetzt() {   # nur wenn ausdrücklich eingestellt, sonst wird i
   aufraeumen cloud "${CLOUD_BEHALTEN[@]}"
   # Vermerke aus der Zeit ohne Aufbewahrung, deren Stand es nicht mehr gibt
   local ids da
-  da="$(staende_lesen --no-lock)" || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
+  da="$(staende_lesen --no-cache --no-lock)" || return 0      # sonst sähe ein nicht lesbarer Stand wie ein gelöschter aus
   mapfile -t ids < <(python3 -Ic 'import json,sys
 alle = json.load(sys.stdin) or []
 da = {s["id"] for s in alle}

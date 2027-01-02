@@ -40,6 +40,12 @@ This test version checks what happens when free space runs out while Restwell is
   has been established for certain. The same applies before it switches off a disk, puts the computer to sleep or is uninstalled
 - Fixed: If you changed settings right during an update, the change could get lost
 - Fixed: If an update was left interrupted, for example after a power failure, the repair before a backup could wait for itself for a minute and then fail
+- Fixed: If the newest backup in the archive was damaged, cleaning up could delete the older, still readable one from the same day and keep the damaged one. The damage went unnoticed
+  because a copy of the details on your computer was still fine. Restwell now looks into the archive itself before every deletion, and deletes nothing when in doubt
+- Fixed: If the same archive is entered in two ways, for example as cloud and as a drive, and one of them was replaced by a new archive, the lock against deletion after damage
+  had been found could get lost. Now it stays until a check of the whole archive finishes without errors
+- Fixed: If a prepared file got lost during an update, the update could still count as successful. Now every single one is checked first, and otherwise everything stays as it was
+- Fixed: If you changed settings exactly during an update, the change could get lost. Now the update stops and your change stays
 - Fixed: If the list of remaining steps of an interrupted update got damaged, the update could count as finished although old parts were still there. Restwell now verifies each step.
   If something cannot be completed, the next update sets everything up again completely
 - Fixed: Every night Restwell collects your system settings. If that was not possible because a backup was just reading the previous ones, Restwell did not say so. The report now states

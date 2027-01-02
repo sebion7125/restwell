@@ -118,6 +118,9 @@ Zwei Sperren: `/run/restwell-einrichten` gilt für die ganze Installation, eine 
 (`dienst.sh`, `sammeln.sh`, `helfer.sh`, `verwalten.sh`). `einrichten.sh` braucht sie für sich allein, bevor es Einstellungen liest, und bis alles umgeschaltet ist. Dieselbe Sperre nehmen
 `verwalten.sh` vor dem Formatieren und Wechseln der internen Platte (`nichts_laeuft` … `freigeben`) und `deinstallieren.sh`. Wer sie nicht bekommt, beginnt nicht.
 Aufträge bis Testversion 36 kennen sie nicht, deshalb fragt `einrichten.sh` zusätzlich systemd, und zwar vor der Vorbereitung und noch einmal direkt vor dem Umschalten.
+Die Prüfsummen stammen von dem Augenblick, in dem eine Datei bereitgelegt wird. Liegt beim Umschalten nicht genau das als `DATEI.neu` da, schaltet das Update nicht um. Auch ergänzte
+Einstellungen gelten erst mit dem Umschalten. `conf-vorher` nennt die Prüfsumme der `sicherung.conf`, aus der sie entstanden. Gilt am Ende eine andere, legt `abschliessen.sh` sie als
+`sicherung.conf.deine` daneben, und der Bericht nennt sie.
 In der Liste `unfertig` steht je Zeile eine Prüfsumme und ein Ort, am Ende `ganz`. Übernommen ist ein Schritt erst, wenn am Ort der richtige Inhalt steht.
 `abschliessen.sh` braucht die Sperre bei einem unterbrochenen Update für sich allein. Wer es aufruft, darf sie deshalb noch nicht halten (`helfer.sh`, `verwalten.sh`). Ausgenommen ist nur der Upload: `dienst.sh` hält dafür seinen Programmordner offen und
 ruft alles über `/proc/self/fd/13` auf. Geht das nicht, beginnt er nicht. Der Ordner heißt nach dem Tausch `sicherung.bisher-NUMMER`. `abschliessen.sh reste` löscht ihn, wenn ihn niemand mehr benutzt.
@@ -132,6 +135,7 @@ Was über ein Archiv gemerkt ist, liegt im Zustandsordner unter `archive/KENNUNG
 | `unbestaetigt` | Stände, deren Vermerk „vollständig“ noch aussteht |
 | `vergleich-offen-QUELLE` | Vergleich für den Trojaner-Alarm steht aus |
 | `stichprobe`, `pruefung-sperre` | Reihenfolge der Stichproben, Sperre gegen zwei Prüfungen zugleich |
+| `mitgenommen` | alte Merkdateien eines anderen Ziels, die dieses Archiv vorsichtshalber übernommen hat, weil unter dem Namen dort inzwischen ein ganz neues liegt (`archiv_mitnehmen`) |
 | `von-anfang` | das Archiv war beim ersten Öffnen leer, alte Merkdateien ohne Kennung gehören also nicht dazu |
 
 `archiv_erkennen` in `dienst.sh` stellt die Kennung fest. Bis dahin wird weder geprüft noch gelöscht. Merkdateien bis Testversion 36 (`beschaedigt-NAME` usw.) ziehen dabei einzeln um.

@@ -24,7 +24,7 @@ flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. W
 # --- Wenn der Platz ausgeht oder der Strom -----------------------------------------------------------
 # Zuerst wird alles vollständig danebengelegt: der ganze Programmordner als $NEU, alles andere als DATEI.neu. Dann tauscht umschalten() den Ordner in einem Schritt. Vorher gilt
 # überall noch die bisherige Fassung, danach die neue, und abschliessen.sh benennt den Rest um, notfalls nach einem Stromausfall beim nächsten Hochfahren
-NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); TAKT=""
+NEU="$LIB.neu"; ARBEIT="$(mktemp -d)"; BEREIT=(); declare -A SOLL=(); VORZEITIG=""; TAKT=""
 NR=""; umgeschaltet() { [ -n "$NR" ] && [ "$(stat -c %i "$LIB" 2>/dev/null)" = "$NR" ]; }      # Gilt schon der Ordner dieses Updates?
 wert() {   # Prüfsumme des Inhalts, bei einer Verknüpfung ihres Ziels, in WERT
   WERT=""; if [ -L "$1" ]; then WERT="$(readlink "$1" | sha256sum)"; else WERT="$(sha256sum < "$1")"; fi 2>/dev/null || { WERT=""; return 1; }
@@ -125,7 +125,9 @@ fi
 # --- Programme: gehören root -------------------------------------------------
 # Erst alles in einen neuen Ordner. Ein laufender Upload arbeitet mit seiner alten dienst.sh weiter, bash liest das Skript nämlich nach und nach.
 hinlegen() {   # hinlegen RECHTE DATEI ZIEL: für alles außerhalb des Programmordners. Gültig wird es erst mit dem Umschalten
-  BEREIT+=("$3"); install -m "$1" "$2" "$3.neu"
+  # Die Prüfsumme kommt von der Vorlage. Umgeschaltet wird nur, wenn dann noch genau das daliegt
+  if [ -z "${SOLL[$3]:-}" ]; then BEREIT+=("$3"); fi
+  wert "$2"; SOLL[$3]="$WERT"; install -m "$1" "$2" "$3.neu"
 }
 rm -rf --one-file-system "$NEU"
 install -d -o root -g root -m 755 "$NEU" "$NEU/gesperrt" "$NEU/sprachen" "$NEU/paket" "$NEU/paket/gesperrt" "$NEU/paket/sprachen"
@@ -164,6 +166,7 @@ Keywords=Backup;Datensicherung;Sicherung;restic;Wiederherstellen;Restore;
 U
 hinlegen 644 "$ARBEIT/sicherung.desktop" /usr/local/share/applications/sicherung.desktop
 BEREIT+=(/usr/local/bin/sicherung-oberflaeche); ln -sfT "$LIB/oberflaeche.py" /usr/local/bin/sicherung-oberflaeche.neu
+wert /usr/local/bin/sicherung-oberflaeche.neu; SOLL[/usr/local/bin/sicherung-oberflaeche]="$WERT"
 
 # --- Einstellungen --------------------------------------------------------------
 nur_zuweisungen() {   # sicherung.conf wird auch von root gelesen, darf also keine Befehle enthalten
@@ -220,18 +223,17 @@ for f in sicherung.conf ausschluss.txt trotzdem-sichern.txt container.txt cloud.
   if [ ! -e "$KONF/$f" ]; then ganz "$neu" "$KONF/$f"; sag 'angelegt: %s' "$KONF/$f"      # nie halb, sonst gälte der Rest beim nächsten Mal als deine Liste
   elif ! cmp -s "$neu" "$KONF/$f"; then sag 'behalten: deine %s' "$f"; fi
   if [ "$f" = sicherung.conf ]; then   # neue Einstellungen ergänzen, vorhandene nicht anfassen
-    cp -p "$da" "$ARBEIT/ergaenzt"; zeilen="$(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")"
+    # Die Datei, die gerade gilt, bleibt unberührt. Auch die ergänzte gilt erst mit dem Umschalten, und nur, wenn bis dahin niemand etwas geändert hat
+    cp -p "$da" "$ARBEIT/ergaenzt"; if [ -z "$VORHER" ]; then VORHER="$(sha256sum < "$ARBEIT/ergaenzt")"; fi
+    zeilen="$(grep -E '^[A-Za-z_]+=([^(]|$|\(.*\))' "$neu")"
     while IFS= read -r z; do
       if ! grep -q "^${z%%=*}=" "$ARBEIT/ergaenzt"; then printf '%s\n' "$z" >> "$ARBEIT/ergaenzt"; sag 'ergänzt: %s' "${z%%=*}"; fi
     done < <(printf '%s\n' "$zeilen")
-    if ! cmp -s "$ARBEIT/ergaenzt" "$da"; then
-      if [ "$da" = "$KONF/$f" ] && [ "$(sha256sum < "$da")" = "$VORHER" ]; then VORHER="$(sha256sum < "$ARBEIT/ergaenzt")"; fi      # Das hier war das Update selbst, siehe unten beim Umschalten
-      ganz "$ARBEIT/ergaenzt" "$da"
-    fi
+    if [ -n "$UMGESTELLT" ] || [ "$(sha256sum < "$ARBEIT/ergaenzt")" != "$VORHER" ]; then hinlegen 644 "$ARBEIT/ergaenzt" "$KONF/$f"; fi
   fi
   ganz "$neu" "$alt"
 done
-EINSTELLUNGEN="$KONF/sicherung.conf"; if [ -n "$UMGESTELLT" ]; then EINSTELLUNGEN+=.neu; fi
+EINSTELLUNGEN="$KONF/sicherung.conf"; if [ -n "${SOLL[$KONF/sicherung.conf]:-}" ]; then EINSTELLUNGEN+=.neu; fi
 nur_zuweisungen "$EINSTELLUNGEN"
 chown root:root "$KONF"/*.conf "$KONF"/*.txt; chmod 644 "$KONF"/*.conf "$KONF"/*.txt
 
@@ -319,18 +321,23 @@ if ! RESTWELL_EINSTELLUNGEN="$EINSTELLUNGEN" "$NEU/dienste.sh" "$WER" bereitlege
   rm -f /etc/systemd/system/{sicherung,datensicherung}-*.neu
   sag 'Die Dienste von Restwell ließen sich nicht einrichten. Es läuft alles weiter wie vor diesem Versuch. Deine Einstellungen und Archive sind unversehrt.'; exit 1
 fi
-mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
+zeilen="$(cat "$ARBEIT/dienste")"; [ -n "$zeilen" ]
+while IFS= read -r z; do BEREIT+=("${z#*  }"); SOLL[${z#*  }]="${z%%  *}"; done < <(printf '%s\n' "$zeilen")
 # Dieser Dienst hilft nach einem Stromausfall, deshalb muss es ihn schon vorher geben. Ohne etwas Unfertiges tut er nichts
 f=/etc/systemd/system/datensicherung-abschliessen.service
-mv -fT "$f.neu" "$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
+mv -fT "$f.neu" "$f"; VORZEITIG="$f"; systemctl daemon-reload; systemctl enable --quiet datensicherung-abschliessen.service
 umschalten() {
-  local nr bisher z alle=()
-  { for z in "${BEREIT[@]}"; do      # datensicherung-abschliessen.service ist schon eingerichtet, siehe oben. Dann zählt das Ziel
-      if [ -L "$z.neu" ]; then wert "$z.neu" && printf '%s  %s\n' "$WERT" "$z" || return 1
-      elif [ -e "$z.neu" ]; then alle+=("$z.neu"); else alle+=("$z"); fi
-    done
-    sha256sum "${alle[@]}" | sed 's/\.neu$//' || return 1
-    echo ganz; } > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
+  local nr bisher z da alle=() erwartet=""
+  # Erst nachsehen, ob noch alles so daliegt, wie es hingelegt wurde. Fehlt etwas oder ist es beschädigt, wird gar nicht umgeschaltet. Dass am Ziel schon etwas steht, genügt
+  # nicht, das ist das Bisherige. Die eine Ausnahme ist der Dienst, der schon vorher eingerichtet wurde
+  for z in "${BEREIT[@]}"; do
+    da="$z.neu"; if [ "$z" = "$VORZEITIG" ]; then da="$z"; fi
+    if [ -L "$da" ]; then wert "$da" && [ "$WERT" = "${SOLL[$z]}" ] || return 1
+    else alle+=("$da"); erwartet+="${SOLL[$z]}  $da"$'\n'; fi
+  done
+  [ "$(sha256sum "${alle[@]}")" = "${erwartet%$'\n'}" ] || return 1
+  if [ -n "${SOLL[$KONF/sicherung.conf]:-}" ]; then echo "${VORHER%% *}" > "$NEU/conf-vorher" || return 1; fi      # für abschliessen.sh: was galt, als die neue entstand
+  { for z in "${BEREIT[@]}"; do printf '%s  %s\n' "${SOLL[$z]}" "$z" || return 1; done; echo ganz; } > "$NEU/unfertig" && echo "$WER" > "$NEU/dienste-offen" \
     && sync -f "$NEU" && sync -f /etc/systemd/system && sync -f "$KONF" && sync -f /usr/local/bin || return 1
   nr="$(stat -c %i "$NEU")" && [ -n "$nr" ] || return 1; NR="$nr"
   if [ ! -e "$LIB" ]; then mv -T "$NEU" "$LIB"; return; fi
@@ -369,6 +376,10 @@ if ! RESTWELL_UMSCHALTEN=gehalten "$LIB/abschliessen.sh"; then
   sag 'Die neue Fassung ist da, aber noch nicht ganz eingeschaltet. Bis dahin wird nichts gesichert. Starte den Rechner neu, dann holt Restwell den Rest nach.'; exit 1
 fi
 BEREIT=(); exec 8>&-      # Aufträge dürfen wieder beginnen
+for f in "$KONF/sicherung.conf.deine"*; do
+  [ -e "$f" ] || continue
+  sag 'Während eines Updates wurden Einstellungen geändert. Es gelten die von vor der Änderung. Deine geänderten liegen in %s. Trage die Änderung in Restwell unter „Einstellungen“ noch einmal ein und lösche dann diese Datei.' "$f"
+done
 if [ -n "$UMGESTELLT" ]; then sag 'umgestellt: sicherung.conf (die alte Datei bleibt als sicherung.conf.fassung-18.bak)'; fi
 # Vor den Diensten: Blieb mit Testversion 31 ein Austausch von Einstellungen halb stehen, dürfen sie davon keine alten Sicherungsstände löschen
 python3 -I "$LIB/zurueckdrehen.py" uebernahme || sag 'Früher Zurückgedrehtes ließ sich nicht übernehmen. Es bleibt liegen, und Restwell versucht es beim nächsten Neustart noch einmal.'

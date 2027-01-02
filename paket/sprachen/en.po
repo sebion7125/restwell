@@ -5221,6 +5221,14 @@ msgid "%s: Auf der Platte mit dem Archiv ist kein Platz mehr frei. Der neue Sich
 msgstr "%s: There is no space left on the drive with the archive. The new snapshot was not finished, the earlier ones are still there unchanged. Free up space there, or use a larger drive"
 
 #: dienst.sh
+msgid "%s: Beim Sichern ging der Platz aus, am Ort des Archivs oder auf der Systemplatte. Der neue Sicherungsstand ist nicht fertig geworden, die früheren sind unverändert da. Schaffe dort Platz"
+msgstr "%s: Space ran out during the backup, either where the archive is stored or on the system drive. The new backup was not completed, the earlier ones are still there unchanged. Free up space there"
+
+#: dienst.sh
+msgid "%s: restic-Fehler %s. Den genauen Grund nennt das Protokoll. Vielleicht liegt es am Platz, auf der Platte mit dem Archiv ist nur noch wenig frei"
+msgstr "%s: restic error %s. The log shows the exact reason. Space may be the cause, there is only little left on the drive with the archive"
+
+#: dienst.sh
 msgid "%s: restic-Fehler %s"
 msgstr "%s: restic error %s"
 
@@ -5443,6 +5451,10 @@ msgstr "Preparing"
 #: dienst.sh
 msgid "Tägliche Sicherung auf die interne Platte läuft."
 msgstr "Daily backup to the internal drive is running."
+
+#: dienst.sh
+msgid "Während eines Updates wurden Einstellungen geändert. Es gelten die von vor der Änderung. Deine geänderten liegen in %s. Trage die Änderung in Restwell unter „Einstellungen“ noch einmal ein und lösche dann diese Datei."
+msgstr "Settings were changed during an update. The ones from before that change apply. Your changed ones are in %s. Enter the change again in Restwell under “Settings”, then delete this file."
 
 #: dienst.sh
 msgid "%%d.%%m.%%Y %%H:%%M"

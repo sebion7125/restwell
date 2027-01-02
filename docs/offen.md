@@ -82,3 +82,6 @@
   bemerken und im Ergebnis sagen (`Restic.gesperrt` in `rechner.py`)
 - **Ganzen Rechner zurückholen: Schreibfehler ganz am Ende** (P2). Meldet die Platte beim letzten Schritt einen echten Schreibfehler, genügt der Rat „neu starten und nach dem Namen sehen“
   nicht. Das Ergebnis ist dann nicht bestätigt, und der Inhalt muss noch einmal geprüft werden (`_umbenennen` und `schluss` in `rechner.py`)
+- **Verlorene Bestätigung nachholen** (P2). Lässt sich nach einer Sicherung nicht merken, dass sie vollständig war (Systemplatte voll), bleibt dieser Stand dauerhaft unbestätigt. Gelöscht wird
+  dadurch nichts, und der nächste vollständige löst ihn ab. Nachträglich bestätigen darf Restwell ihn nur mit einem eigenen Nachweis. Alter, ein neuerer Stand oder ein lesbares Archiv
+  genügen nicht. Zu testen über zwei Läufe, dazwischen ist wieder Platz

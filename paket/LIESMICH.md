@@ -391,6 +391,8 @@ abgelegt, nicht installiert.
 - **Ergebnis:** Jede Datei wird mit der Sicherung verglichen. Fehlt etwas, heißt der Ordner „(unvollständig)“, und in „Was hier liegt.txt“ steht, was.
 - **Abgebrochen:** Der Ordner bleibt als „(unfertig)“ liegen. Löschen kannst du ihn nur im Terminal mit `sudo rm -r`, den genauen Befehl nennt Restwell.
 
+Plane genug Platz ein: Abbilder virtueller Maschinen und ähnliche Dateien sind oft viel größer angelegt, als sie wirklich belegen. Nach dem Zurückholen belegen sie ihre volle Größe.
+
 ### Auf eine andere Distribution umziehen
 
 Geht auch, aber nicht so vollständig. Der Benutzername muss gleich sein.

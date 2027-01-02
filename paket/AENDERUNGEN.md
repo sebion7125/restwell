@@ -38,6 +38,12 @@ Diese Testversion prüft, was geschieht, wenn der freie Platz ausgeht, während 
   Jetzt löscht Restwell nur, wenn alles sicher festgestellt ist. Genauso ist es, bevor es eine Platte abschaltet, den Rechner schlafen legt oder deinstalliert wird
 - Behoben: Änderst du Einstellungen genau während eines Updates, konnte die Änderung verloren gehen
 - Behoben: Blieb ein Update unterbrochen liegen, zum Beispiel nach einem Stromausfall, konnte die Reparatur vor einer Sicherung eine Minute lang auf sich selbst warten und dann scheitern
+- Behoben: War der neueste Sicherungsstand im Archiv beschädigt, konnte Restwell beim Aufräumen den älteren, noch lesbaren vom selben Tag löschen und den beschädigten behalten. Der Schaden
+  fiel nicht auf, weil eine Kopie der Angaben auf deinem Rechner noch in Ordnung war. Jetzt sieht Restwell vor jedem Löschen im Archiv selbst nach und löscht im Zweifel nichts
+- Behoben: Ist dasselbe Archiv über zwei Wege eingetragen, zum Beispiel als Cloud und als Platte, und wurde eines davon durch ein neues Archiv ersetzt, konnte die Löschsperre nach einem
+  gefundenen Schaden verloren gehen. Jetzt bleibt sie, bis eine Prüfung des ganzen Archivs ohne Fehler durchläuft
+- Behoben: Ging während eines Updates eine vorbereitete Datei verloren, konnte das Update trotzdem als gelungen gelten. Jetzt wird jede einzelne vorher geprüft, und sonst bleibt alles wie es war
+- Behoben: Hast du genau während eines Updates Einstellungen geändert, konnte die Änderung verloren gehen. Jetzt bricht das Update ab, und deine Änderung bleibt
 - Behoben: Ging bei einem unterbrochenen Update die Liste der offenen Schritte kaputt, konnte es als fertig gelten, obwohl noch alte Teile da waren. Jetzt prüft Restwell jeden Schritt
   einzeln nach. Lässt sich etwas nicht zu Ende bringen, richtet das nächste Update alles noch einmal vollständig ein
 - Behoben: Restwell sammelt jede Nacht deine Systemeinstellungen ein. Ging das nicht, weil gerade eine Sicherung die vorigen las, sagte Restwell davon nichts. Jetzt steht im Bericht, von wann

@@ -26,6 +26,10 @@ Mehrere Sperren nimmt ein Auftrag immer in dieser Reihenfolge: Umschalten (`/run
 Nach einer Korrektur wird die Korrektur mit ihren Auswirkungen geprüft und nicht jedes Mal das ganze Programm von vorn. Fehlerfrei ist kein erreichbares Ziel, eingehaltene Garantien schon.
 
 ## Bekannte Lücken
+- G4: Vor dem Löschen liest Restwell die Liste der Stände ohne Zwischenspeicher direkt aus dem Archiv, denn aus dem Zwischenspeicher nennt restic auch beschädigte ohne Fehler. Schäden an den
+  Dateien selbst findet erst eine Prüfung
+- G5: Ändert jemand `sicherung.conf` mit einem Editor in dem winzigen Augenblick zwischen dem letzten Vergleich und dem Umbenennen, geht das verloren. Die eigenen Programme kann das nicht
+  treffen, sie warten auf die Sperre
 - G1: `tests/stellen.txt` erfasst Sperren, Zustandsabfragen und Schleifen über Dateien und Befehle. Die übrigen Aufrufe sind nicht vollständig bewertet, siehe [aufrufe.md](aufrufe.md)
 - G4: Ein Upload, der noch mit Testversion 36 begann, räumt an seinem Ende nach den alten Regeln auf, wenn das für die Cloud eingeschaltet ist. Was Restwell inzwischen über einen zweiten
   Weg zum selben Archiv festgestellt hat, sieht er nicht

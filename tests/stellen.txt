@@ -81,6 +81,14 @@ dienst.sh mit_pruefsperre: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5
     Es wird nicht gelöscht
 dienst.sh alter_auftrag: done < <(printf '%s\n' "$liste")
     Liest nur eine Variable, die vorher geprüft wurde
+dienst.sh fremde_vermerke: done < <(alte_vermerke "$k")
+    Sucht nur Dateinamen im eigenen Ordner. Lässt er sich nicht lesen, gelingt auch das Erkennen des Archivs nicht, und gelöscht wird nichts
+dienst.sh fremde_vermerke: done < <(ziele_namen)
+    Gibt nur Variablen aus, die schon gelesen sind
+dienst.sh archiv_mitnehmen: done < <(alte_vermerke "$k")
+    Sucht nur Dateinamen im eigenen Ordner. Lässt er sich nicht lesen, gelingt auch das Erkennen des Archivs nicht, und gelöscht wird nichts
+dienst.sh archiv_mitnehmen: done < <(ziele_namen)
+    Gibt nur Variablen aus, die schon gelesen sind
 dienst.sh archiv_einrichten: done < <(alte_vermerke "$k")
     Sieht nur nach Dateinamen im eigenen Ordner des Dienstes, kein Befehl, der scheitern kann
 dienst.sh archiv_pruefen: if ! flock -w "${PRUEFEN_WARTEN:-600}" 5; then exec 5>&-; PRUEF_GRUND="$(txt 'Dieses Archiv wird gerade schon geprüft.')"; return 2; fi
@@ -115,8 +123,8 @@ dienst.sh system_festhalten: flock -s -w "${SPERRE_WARTEN:-300}" 7
     Rückgabe 1: Der Systemteil fehlt diesmal, und das wird gesagt
 dienst.sh fehlende_suchen: done < <(printf '%s\n' "$liste")
     Liest nur eine Variable, die vorher geprüft wurde
-dienst.sh gesichert_vermerken: da="$(staende_lesen --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
-    Liest nur eine Variable, die vorher geprüft wurde. Das Ergebnis steht in einer Zuweisung und wird geprüft
+dienst.sh gesichert_vermerken: da="$(staende_lesen --no-cache --retry-lock 10m)" && staende="$(python3 -I "$z" bestaetigte "$TMP/gesichert" < <(printf '%s\n' "$da"))" || return 0
+    Liest nur eine Variable, die vorher geprüft wurde
 dienst.sh gesichert_vermerken: mapfile -d '' -t pfade < <(python3 -I "$z" vorsicherung-pfade "$VORSICHERUNG" "$Q_PFAD" && printf 'ganz\0')
     Am Ende muss „ganz“ stehen, sonst gilt es als gescheitert
 dienst.sh teilweise: local zeilen; mapfile -t zeilen < <(cat "$STATUS_DIR/zuletzt-$1" 2>/dev/null)
@@ -153,6 +161,8 @@ dienst.sh -: mapfile -d '' -t ordner < <(printf '%s\n' "$oben" | python3 -I "$LI
     Am Ende muss „ganz“ stehen, sonst gilt es als gescheitert
 dienste.sh -: exec 8< "$UNITS"; flock -w 60 8 || { sag 'Die Dienste von Restwell werden gerade schon eingerichtet.' >&2; exit 1; }
     Ende mit Fehler, die vorigen Dienste bleiben
+dienste.sh -: while IFS= read -r z; do printf '%s %s\n' "${z%% *}" "$UNITS/${z#* }"; done < <(printf '%s\n' "$summen")
+    Liest nur eine Variable, das Rechnen davor ist geprüft
 einrichten.sh -: flock -n 7 || { sag 'Restwell wird gerade schon installiert oder aktualisiert. Warte bitte, bis das fertig ist. Hier wurde nichts geändert.'; exit 1; }
     Die Installation beginnt nicht
 einrichten.sh ende: if [ -n "$TAKT" ] && systemctl is-enabled --quiet sicherung-cloud-takt.timer 2>/dev/null; then systemctl start sicherung-cloud-takt.timer || true; fi
@@ -171,8 +181,8 @@ einrichten.sh allein: flock -u 8
     Gibt nur frei
 einrichten.sh -: done < <(printf '%s\n' "$zeilen")
     Liest nur eine Variable. Scheitert das Lesen davor, endet das Update (set -e)
-einrichten.sh -: mapfile -t -O "${#BEREIT[@]}" BEREIT < "$ARBEIT/dienste"
-    Gerade selbst geschrieben, und das Schreiben ist geprüft. Fehlte darin etwas, gälten die Dienste der vorigen Fassung, bis dienste.sh sie gleich danach neu schreibt
+einrichten.sh -: while IFS= read -r z; do BEREIT+=("${z#* }"); SOLL[${z#* }]="${z%% *}"; done < <(printf '%s\n' "$zeilen")
+    Liest nur eine Variable, die vorher geprüft wurde. Fehlte darin etwas, käme es beim Umschalten nicht mit, deshalb darf sie nicht leer sein
 einrichten.sh -: while rc=0; beschaeftigt || rc=$?; [ "$rc" != 1 ]; do
     Nur ein sicheres Nein (1) lässt weitermachen. Was danach noch beginnt, hält abschliessen.sh fest
 einrichten.sh schritte_zeigen: local z=(); if [ -e "$SCHRITTE" ]; then mapfile -t z < "$SCHRITTE"; fi
